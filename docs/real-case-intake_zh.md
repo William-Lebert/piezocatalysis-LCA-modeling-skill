@@ -8,7 +8,7 @@
 4. **能源与物料**：记录超声及辅助设备是实测墙插功率、设备读数还是额定估算，运行时间及量程；记录光照、氧化剂、pH 调节、洗涤、制备、产率和废物处理，注明数据来源及证据类别。
 5. **H₂O₂ 产品（如适用）**：明确净积累、回收产品及使用位置，测量方法、外加量修正、原位消耗和催化剂分摊；不要自动把不同产品基准或污染物去除服务当成等价。
 6. **背景与软件**：记录获得授权的数据库版本、系统模型、地域、LCIA 方法和 openLCA 版本；逐项审核候选数据集、参考产品、单位、输入/输出方向、供应商和代理偏差。背景数据库及受限衍生数据按许可保存。
-7. **独立核对**：提供一个可手算的质量或能耗锚点和一个预先约定容差的计算对照；由领域研究者和独立 LCA 审阅者分别核对来源、功能单位、边界、映射、覆盖和结论。缺失、相关性和不确定性应明确列出，不因文件摘要通过而视为已获批准。
+7. **独立核对**：至少提供一组可手算的质量与单位锚点和一组能源锚点，记录取值位置、公式、期望值和预先约定的容差。由领域研究者和独立 LCA 审阅者分别核对来源、功能单位、边界、映射、覆盖和结论。
 
 进一步步骤和验收边界见 [真实案例验证方案](real-case-validation-protocol.md)。
 
@@ -26,3 +26,11 @@
 | 独立核对 | 提供一组可手算的质量平衡或电能记录，指定可核对原件和实验解释的研究者。后续接入背景数据时再补数据库版本、地区、方法和代理依据。 |
 
 逐循环表观去除案例可用 `piezocatalysis-lca-modeling/scripts/real_case_intake.py` 执行接入。填写 intake 的 `experiment.campaign_id`、`service.kind`、`import.foreground_template` 和 `import.observations_csv`。`raw_records` 填额外原件的 `id`、`local_path` 及可选 `sha256`。如果没有额外原件，填空数组。仪器原生数据、Excel 或 PDF 先按给定 CSV 列整理，保留导出与原件的对应。接入后输出规范化观测、清单、manifest、证据和审查报告。见 [可执行合成示例](../piezocatalysis-lca-modeling/assets/examples/synthetic-intake/README.md)。
+
+## 从原始记录核到前景及交付
+
+1. 在本地准入副本记录材料授权和边界。每条从独立原件抄录的观测应填 `original_id` 与具体的 `original_locator`，例如工作表、单元格及原始列。给进水和出水各自关联取样事件，配对其浓度与处理水体积。保留复测及入选理由。功能单位的方案文字须和 `/treatment_target` 的导入数值、单位及服务定义一致。
+2. 用 `evidence_chain.py` 同时复验 `evidence.json`、`foreground.json`、`inventory.csv` 和对应的 manifest。按 `evidence-report.json` 的 `links` 从原件定位对照 `observations.csv` 中的原单位和选用值，再核对前景的换算后单位、数值或限值。用 `inventory_traces` 检查活动输入、功能单位缩放及制备分摊。原件哈希核对文件版本，原始单元格与测量方法由人复核。
+3. 对照独立手算和负例。精确零填 `exact` 和 `0`，未测填 `missing` 并留空数值。本逐循环入口仅为出水浓度支持 `below_lod` 和 `below_loq`，应留空测量值并填写适用的正限值和单位。比较实际回收与负载，以及前一循环回收加本循环补加与当前负载。未知回收或水相去除区间保留为未知量或范围。独立核对用的 [合成锚点与负例](../piezocatalysis-lca-modeling/assets/examples/synthetic-intake/README.md#synthetic-hand-checks) 可用于演练。
+4. 填写 [研究者审查表](../piezocatalysis-lca-modeling/assets/templates/qa_checklist.template.md#real-case-review-record)，登记证据、角色、处置理由和待补材料。决定权归审查者。缺授权、关键样品或关键计量记录时，标明受阻的步骤。
+5. 仅整理现有材料时，用 `research_delivery.py` 和已有交付模板。可成对附 `evidence_spec`、`evidence_report`，并在获得相应授权时用 `evidence_sources.normalized` 绑定 `observations.csv`。原件和签审信息保存在受控位置，交付包引用允许共享的证据。供交付使用的源路径、文件名及其内容都要事先查验权限。组包和文件核验可在没有 LCIA 的情况下完成，缺项写入记录。

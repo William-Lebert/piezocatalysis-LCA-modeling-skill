@@ -193,3 +193,24 @@ T-806 的执行记录见下节。
 组包、校验和重组期间没有调用网络连接或启动子进程。已有 LCIA 样本保留原值，缺少 LCIA 的样本无结果表。原始前景、清单及 manifest 的摘要一致。基线、命令、四条路由输出及验收见本地诊断目录 `20261127_Phase0_T-806`。
 
 建议 **v1.8.1 PATCH**。候选分支 `codex/t-806-agent-routing`，开发条目为 `Unreleased`，状态 **NOT_PUBLISHED**。Phase 1 本地维护任务已收尾，T-802 的 GitHub runner 及 T-804 未实测平台的 IPC 验收仍按各节原有范围记录。下一项仅推荐 **T-901 · 真实案例准入与交付协议**，可先用合成数据验证来源定位、手算锚点、缺失及删失负例和研究者审查表。真实验证依赖获授权原始资料。
+
+## T-901 · 真实案例准入与交付协议
+
+状态 **DONE（本地合成候选）**。2026-11-28 从干净的 T-806 `8ed9ef54a768ddd352af0eed9d6f33dfaa14d294` 建立 Phase 0。远端 main 和正式版本 v1.8.0 同为 `42b58c5`。macOS 27.2.1 arm64、CPython 3.11.15、matplotlib 3.9.4 基线 375 项通过，0 跳过。已安装 openLCA 2.7.0，本轮为离线前景和交付验证。
+
+复用准入模板与公开合成逐循环案例。补充[准入指南](../real-case-intake_zh.md)、[验证协议](../real-case-validation-protocol.md)、[研究者审查表](../../piezocatalysis-lca-modeling/assets/templates/qa_checklist.template.md#real-case-review-record)及[合成手算与负例](../../piezocatalysis-lca-modeling/assets/examples/synthetic-intake/README.md#synthetic-hand-checks)。手算和实测对照包括去除量 20 与 12.5 mg、合计 32.5 mg/组、65 mg 功能单位等于 2 组/功能单位、干催化剂 0.2 制备批次/组、制备用电 0.8 kWh/FU、两次处理用电分别为 0.12 与 0.18 kWh/FU。
+
+以电表原件的 90 Wh 定位到 R24，核对转换为 0.09 kWh 的前景量及缩放为 0.18 kWh/FU 的清单行。证据回放覆盖 26 个数量、8 条前景清单活动，并绑定清单和 manifest。缺用时、干产量、回收量分别保留受影响的未知量。检出限案例保留 35.9–38 mg 区间，清单数量字段留空，暂不进行精确缩放。非正限值、超量回收及循环衔接失败均退出 1 且不留下输出目录。
+
+| 命令或证据 | 状态 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| `python -m unittest discover -s tests -p 'test_<模块>.py' -v` | PASS | 0 | 准入 7、循环前景 15、证据链 18、实验质量 7、交付 26，共 73 项 |
+| `python replay_t901.py REPO OUTPUT` | PASS | 0 | 基线和候选各 16 次 CLI 调用，包括 3 次预期拒绝。112 份数据与证据逐字节一致 |
+| `python -m unittest discover -s tests -v` | PASS | 0 | 本机候选 378 项，0 跳过 |
+| `git diff --check` 与 `git diff --cached --check` | PASS | 0 | Git 空白检查通过 |
+| GitHub CI、外部引擎和独立 LCIA 对照 | NOT_RUN | — | 本轮只执行合成前景与离线交付验证 |
+| 真实案例验证 | BLOCKED | — | 需要获授权的真实原始资料。科学模型和结论均 NOT_EVALUATED |
+
+原准入 JSON 模板、脚本、合成输入及公式沿用基线。文件完整性和前景计算回放已核对。研究者审查表将科学模型及结论单独留待签审。交付验收保留证据引用与缺项，原电表文件仅在单独的合成源档中留存。
+
+分支为 `codex/t-901-real-case-intake`，候选、复验脚本及日志位于本地诊断目录 `20261128_Phase0_T-901`。开发条目为 `Unreleased`，状态 **NOT_PUBLISHED**。本项文档与测试兼容 PATCH，路线图归入 v1.9.x 准备。下一项仅推荐 **T-902 · 首例真实案例独立验证**，须在真实资料使用授权后执行。
