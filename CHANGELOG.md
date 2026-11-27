@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add Linux standard-library test jobs for Python 3.11 and 3.12 and document the scope of optional rendering and external-engine checks.
 - Distinguish archived software citations and historical validation from current development, and check release metadata consistency in the existing test suite.
 
 ## 1.8.0 — 2026-11-27

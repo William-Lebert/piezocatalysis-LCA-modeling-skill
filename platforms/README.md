@@ -1,21 +1,38 @@
-# Windows 与 macOS 开发入口
+# 平台开发与测试
 
-两个平台从同一个 `main` 开发，共用一次版本发布。克隆仓库后，按系统选入口。
+各平台使用同一套 Skill 源码和合成案例。[Windows 开发与手动 IPC](windows/README.md) · [macOS 开发与受控 IPC](macos/README.md)
 
-- [Windows](windows/README.md) 使用 PowerShell，运行共用工具和测试，openLCA 由用户启动并通过本机 IPC 连接。
-- [macOS](macos/README.md) 使用终端，运行同一套工具和测试。匹配验证环境时可让 Skill 临时启动 openLCA，再在副本中计算。
+## GitHub Actions 覆盖
+
+| Runner | Python | 配置的测试 |
+| --- | --- | --- |
+| Windows | 3.11 | 单元及合成测试，安装 matplotlib 后包含绘图和图表交付 |
+| macOS | 3.11 | 单元及合成测试，安装 matplotlib 后包含绘图和图表交付 |
+| Linux（Ubuntu） | 3.11、3.12 | 在干净虚拟环境中运行标准库单元及合成测试，3.12 为试验配置 |
+
+测试入口为 `python -m unittest discover -s tests -v`。依赖 matplotlib 的测试在未安装时由现有测试标记跳过，日志显示原因。平台若禁止创建文件符号链接，相应用例也会给出跳过原因。具体提交的执行结果见[开发状态](../docs/development/DEVELOPMENT_STATUS.md)。
+
+Brightway 有独立的[合成示例和依赖环境](../piezocatalysis-lca-modeling/assets/examples/synthetic-brightway/README.md)。真实 openLCA IPC 使用单独的 `tests/integration_*.py` 入口，需要相应平台的安装和授权数据库。SimaPro 的接入条件见[双语手册](../USER_MANUAL_BILINGUAL.md#7-simapro-quick-start--simapro-快速开始)。这些联调在默认 CI 之外运行。
+
+## Linux
+
+从仓库根目录执行。以下命令复现 Linux 的标准库测试配置。
+
+```sh
+python3.11 -m venv .venv
+PYTHONUTF8=1 MPLBACKEND=Agg .venv/bin/python -m unittest discover -s tests -v
+```
+
+试验 Python 3.12 时，用 `python3.12` 建立独立环境。若需本地验证渲染，先在虚拟环境安装[绘图依赖](../piezocatalysis-lca-modeling/assets/examples/synthetic-plotting/requirements.txt)，再运行同一条测试命令。
 
 ## 仓库布局
 
 | 目录 | 放什么 |
 | --- | --- |
-| `piezocatalysis-lca-modeling/` | 可单独安装的 Skill。包含共有的证据、清单、映射、计算接口、图表、交付代码、模板和示例。 |
-| `platforms/windows/` | Windows 上的开发、测试和本机软件接入说明，供 Windows 专用入口后续扩展。 |
-| `platforms/macos/` | macOS 上的开发、测试和本机软件接入说明。现有受控启动器随 Skill 安装。 |
-| `tests/` | 两端共用的测试和合成样例。 |
+| `piezocatalysis-lca-modeling/` | 可单独安装的 Skill。包含证据、清单、映射、计算接口、图表、交付代码、模板和示例。 |
+| `platforms/` | 操作系统的开发和软件接入说明。 |
+| `tests/` | 共用的测试和合成样例。 |
 | `docs/` | 版本说明、迁移、科研验收及回滚记录。 |
-| `.github/workflows/` | 用 Windows 和 macOS 分别运行共用测试。 |
+| `.github/workflows/` | 跨平台测试配置。 |
 
-涉及功能单位、单位换算、科研规则或输出格式的改动放在 Skill 的共有代码中。系统路径、软件安装或进程管理的改动从对应平台入口着手。有新任务时，从 `main` 开出短期分支，例如 `codex/windows-ipc` 或 `codex/macos-launch`，同一份测试通过后合并。两端可各自保存本机软件配置和授权数据库。提交仓库的验证输入采用合成数据，Git 保留证据表和 JSON 的原始字节，以便两台机器读到相同的文件哈希。
-
-自动测试核对 Python 流程和合成样例。openLCA、ecoinvent 和 SimaPro 的真实接入另用对应系统上的授权安装验收。
+功能单位、单位换算、科研规则和输出格式的改动放在 Skill 的共有代码中。系统路径、软件安装或进程管理从对应平台入口着手。按开发计划开短期分支，合并前核对适用平台的实际 CI。提交仓库的验证输入采用合成数据。Git 保留证据表和 JSON 的原始字节，使各平台读到相同的文件哈希。

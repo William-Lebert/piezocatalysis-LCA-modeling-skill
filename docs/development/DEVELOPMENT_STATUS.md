@@ -60,4 +60,28 @@ README 明确引用正式归档，开发变动进入 CHANGELOG 的 Unreleased。
 
 版本建议为 **v1.8.1 PATCH**，理由是文档和测试维护，兼容现有接口。当前开发条目为 Unreleased，发布状态为 **NOT_PUBLISHED**，最近正式归档仍为 v1.8.0。
 
-下一项推荐 **T-802 · 跨平台 CI 与环境声明**（TODO，前置 T-801 已完成）。验收以新增 Linux 纯 Python/合成任务的真实 CI 结果为准，保留 Windows/macOS Python 3.11 并核验拟新增的 Python 次版本。后续任务保持 TODO，T-1105 默认 DEFERRED。T-902 需完成 T-901 并获得授权真实资料。
+T-801 完成后转入 T-802，见下节。T-1105 默认 DEFERRED。T-902 需完成 T-901 并获得授权真实资料。
+
+## T-802 · 跨平台 CI 与环境声明
+
+状态 **DONE（本地实现与复核）**。GitHub runner 验收待授权后执行。2026-11-27 从干净的本地 T-801 提交 `cd7eb73f3d7f3d2f6d838ba10461165c383e4ba7` 建立本轮基线，远端 `main` 和 `v1.8.0` 均为 `42b58c5`。共 254 个跟踪文件，科研源码沿用 v1.8.0。开发分支为 `codex/t-802-platform-ci`。
+
+- 基线为 macOS 27.2.1（26B131）arm64、CPython 3.11.15、matplotlib 3.9.4。`python -m unittest discover -s tests` 通过 345 项，退出码 0，0 跳过。已安装 openLCA 2.7.0，未发现该进程或本机 IPC 监听。
+- 改动范围为现有 GitHub Actions 矩阵、平台与安装说明、CHANGELOG 和本页。预期对 CLI、Schema、旧产物、科研模型和计算结果无影响。
+- 保留 Windows/macOS 的 Python 3.11 渲染覆盖和检查名称。新增 Linux 标准库测试并评估 Python 3.12。风险是把本地 Python 3.12 试验、工作流静态校验或合成案例误当成真实平台 CI 和引擎联调。
+
+### 本轮验证 · 2026-11-27
+
+| 环境与命令 | 状态 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 本机 CPython 3.11.15，matplotlib 3.9.4，`python -m unittest discover -s tests -v` | PASS | 0 | 345 项通过，0 跳过 |
+| 本机 CPython 3.11.15，干净虚拟环境，`python -m unittest discover -s tests -v` | PASS | 0 | 338 项通过，7 项绘图或图表交付用例因未安装 matplotlib 跳过 |
+| 本机 CPython 3.12.16，干净虚拟环境，`python -m unittest discover -s tests -v` | PASS | 0 | 338 项通过，7 项同样跳过 |
+| `actionlint .github/workflows/platform-tests.yml`（1.7.12）与 `git diff --check` | PASS | 0 | 工作流静态检查和 Git 空白检查通过 |
+| 本轮 GitHub Actions（Windows、macOS、Ubuntu 3.11/3.12） | NOT_RUN | — | 仅本地提交。v1.8.0 的历史 Windows/macOS CI 仍可核对 |
+| openLCA IPC、Brightway、SimaPro | NOT_RUN | — | 单独环境验收。默认测试范围为单元和合成用例 |
+| 真实实验及独立科学审查 | NOT_EVALUATED | — | 本轮未引入真实实验和计算改动 |
+
+Linux 两项配置在干净虚拟环境执行。Python 3.12 为试验配置。Windows/macOS 保留 Python 3.11 与绘图用例，检查名称继续兼容既有 CI。真实平台能否通过由该提交的 GitHub Actions 决定。本地日志在诊断目录 `20261127_Phase0_T-802`，包括 `baseline-unittest.log`、`t802-python311-rendering.log`、`t802-python311-core.log`、`t802-python312-core.log`、`actionlint.log`。
+
+CLI、Schema、旧数据、科研模型、正式引用及作者元数据沿用基线。版本建议继续为 **v1.8.1 PATCH**。状态 **NOT_PUBLISHED**。待授权后可在维护分支执行本矩阵并记录真实 runner 结果。下一项开发任务建议 **T-803 · 公共校验、单位换算和模型 Schema**（TODO），先为现有 CLI 和有效历史输入固定回归基线，再补边界负例。
