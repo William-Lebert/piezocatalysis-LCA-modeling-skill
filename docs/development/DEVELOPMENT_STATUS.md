@@ -1,0 +1,63 @@
+# 开发状态
+
+[路线图与完整执行计划](ROADMAP.md)
+
+## Phase 0 · 2026-11-27 · DONE
+
+以干净的正式检出 `main` 建立基线。本地 `HEAD`、远端 `main` 和 `v1.8.0` 标签均为 `42b58c52b486ae2dff3a34e67c7d32f254b38170`。Git 状态和差异为空，现有标签截至 v1.8.0。开发使用本地分支 `codex/t-801-release-evidence`。旧外层检出的未跟踪内容保留在原处。
+
+| 范围 | 基线 |
+| --- | --- |
+| 源码 | 250 个跟踪文件，核心 Skill、Agent 配置、37 个 Python 工具、方法参考、模板与合成案例。现有功能包括证据分类和追溯、逐循环、H₂O₂、处理服务、背景映射和 LCIA coverage、情景绑定和复算、交付与重组、显式阶段依赖及合成不确定性示例。 |
+| 平台 | macOS 27.2.1（26B131），arm64。仓库 CI 定义为 Windows/macOS、Python 3.11。 |
+| Python | 系统 Python 3.9.6，实测用隔离 CPython 3.11.15 和既有绘图依赖 matplotlib 3.9.4。 |
+| openLCA | 已安装 2.7.0。基线检查未发现运行进程或 IPC 监听。本轮未启动服务或数据库。 |
+| 可选联调 | 实测虚拟环境未安装 Brightway 或 openLCA Python 扩展。Brightway 与 SimaPro 未执行。 |
+
+| 基线命令（仓库根目录） | 状态 | 退出码 | 数量 |
+| --- | --- | --- | --- |
+| `python -m unittest discover -s tests -p test_zenodo_metadata.py` | PASS | 0 | 1 |
+| `python -m unittest discover -s tests -p test_model_spec.py` | PASS | 0 | 8 |
+| `python -m unittest discover -s tests -p test_workflow_state.py` | PASS | 0 | 4 |
+| `python -m unittest discover -s tests` | PASS | 0 | 339，0 失败、0 跳过 |
+| openLCA 集成和跨平台 CI | NOT_RUN | — | 仅核对现状。本轮不触及 IPC 与 CI。 |
+
+全量测试有 matplotlib/pyparsing 的既有弃用提示。v1.8.0 的 [双平台 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/45955893016)与[复算记录](../RELEASE_v1.8.0_zh.md)属于历史结果。
+
+## T-801 · 版本与发布证据一致性
+
+状态 **DONE**。本地开发仅涉及文档、现有发布元数据测试和开发状态。公开 CLI、Schema、旧数据、科研公式、LCIA 路径与软件适配均沿用 v1.8.0。
+
+审查确认归档版本、日期、DOI、许可和人员角色一致。现有测试只核对 Zenodo 角色和两个禁用字段，未覆盖归档引用之间的语义一致性。历史验证报告缺少醒目标识，v1.8.0 的回滚说明仍把 v1.7.0 称为最近一次正式归档。
+
+| 待核字段 | 权威来源与仓库位置 |
+| --- | --- |
+| 已归档版本、日期 | GitHub 标签与 Zenodo 公开记录。CITATION.cff 保存版本和日期，CHANGELOG 保存历史版本与日期。 |
+| 版本 DOI、概念 DOI | Zenodo 版本记录和其父记录。CITATION.cff 与 README 的软件引用使用版本 DOI，README 的归档列表和徽章使用概念 DOI。 |
+| 标题、类型、许可 | Zenodo 公开记录。CITATION.cff 与 .zenodo.json 的标题和软件类型对应，MIT 写法可按语义比较。 |
+| 唯一作者、ORCID、角色 | Zenodo 公开记录与 .zenodo.json。CITATION.cff 列入 Pu, Xiaoyu（ORCID 0009-0002-3687-7560），Zenodo 标注 Project leader。Gu, Jing 在 Zenodo 列为 Related person。 |
+| 当前开发 | Git 分支、提交和本页。未归档的改动列在 CHANGELOG 的 Unreleased 条目。 |
+
+读时复核的正式版本为 **v1.8.0 · 2026-11-27**，版本 DOI `10.5281/zenodo.24579934`，概念 DOI `10.5281/zenodo.23813629`。GitHub 发布和 Zenodo 归档保留原快照。[GitHub v1.8.0](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/releases/tag/v1.8.0) · [Zenodo v1.8.0](https://doi.org/10.5281/zenodo.24579934)
+
+README 明确引用正式归档，开发变动进入 CHANGELOG 的 Unreleased。历史报告只修改标题和导读，保留原报告正文和数值。v1.8.0 回滚说明明确 v1.7.0 为上一正式归档。扩展既有元数据测试覆盖标题、软件类型、MIT、作者与 ORCID、角色、版本、日期和两种 DOI，并验证较新 CHANGELOG 条目可与正式引用并存。
+
+### 本轮验证 · 2026-11-27
+
+环境为同一台 macOS arm64，隔离 CPython 3.11.15 和 3.9.6，使用既有绘图依赖 matplotlib 3.9.4。下列命令从仓库根目录执行。
+
+| 命令或证据 | 状态 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| `python -m unittest discover -s tests -p test_zenodo_metadata.py` | PASS | 0 | 两个 Python 环境各 7 项。修复 README 前的新测试退出 1，报告 4 个预期的引用区块相关失败。原基线 1 项通过。 |
+| `python -m unittest discover -s tests` | PASS | 0 | 两个 Python 环境各 345 项，0 失败、0 跳过。Matplotlib/pyparsing 仍有既有弃用提示。 |
+| `git diff --check` 与 `git diff --cached --check` | PASS | 0 | 工作树和拟提交改动的空白检查通过。 |
+| `git diff --exit-code v1.8.0 -- .zenodo.json CITATION.cff LICENSE NOTICE.md piezocatalysis-lca-modeling platforms .github` | PASS | 0 | 引用元数据、许可、科研源码、平台及 CI 配置与 v1.8.0 相同。历史报告正文另经字节比较保持原样。 |
+| v1.8.0 Zenodo 公开 API、DataCite 注册和远端 Git 标签 | PASS | 0 | 版本、发布日期、具体版本及概念 DOI、角色、许可与正式标签一致。本项为只读核对历史发布。 |
+| 新候选的其他操作系统 CI、openLCA 实际复算、Brightway 和 SimaPro | NOT_RUN | — | 本轮为本地元数据与文档任务。 |
+| 授权真实实验及独立科学审查 | NOT_EVALUATED | — | 无供本轮验证的新研究数据。 |
+
+离线元数据测试按本仓库使用的单行 CFF 字段和作者列表检查，并用核验过的正式归档值阻止错误 DOI 自洽。未来正式归档经人工核对后，同步更新测试基准和正式引用。基线及验收日志存于本地诊断目录 `20261127_Phase0_T-801`，主要日志为 `baseline-unittest.log`、`t801-metadata-311.log`、`t801-metadata-39.log`、`t801-unittest-311.log` 和 `t801-unittest-39.log`。
+
+版本建议为 **v1.8.1 PATCH**，理由是文档和测试维护，兼容现有接口。当前开发条目为 Unreleased，发布状态为 **NOT_PUBLISHED**，最近正式归档仍为 v1.8.0。
+
+下一项推荐 **T-802 · 跨平台 CI 与环境声明**（TODO，前置 T-801 已完成）。验收以新增 Linux 纯 Python/合成任务的真实 CI 结果为准，保留 Windows/macOS Python 3.11 并核验拟新增的 Python 次版本。后续任务保持 TODO，T-1105 默认 DEFERRED。T-902 需完成 T-901 并获得授权真实资料。

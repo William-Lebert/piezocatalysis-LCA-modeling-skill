@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Distinguish archived software citations and historical validation from current development, and check release metadata consistency in the existing test suite.
+
 ## 1.8.0 — 2026-11-27
 
 - Reduce repeated work in openLCA 2.7.0 scenario reruns. The verified macOS guard uses indexed snapshot reads and bounded reuse of descriptors, result references and characterization-factor rows. Upstream queries cover larger or ambiguous selections.

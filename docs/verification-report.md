@@ -1,4 +1,6 @@
-# Verification report / 验证报告
+# Historical verification report / 历史验证报告
+
+This record describes the work on 2026-11-16. For the current checkout, test commands and results, see [Development status / 开发状态](development/DEVELOPMENT_STATUS.md).
 
 ## Environment and baseline
 
