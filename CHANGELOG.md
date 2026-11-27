@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Restrict structural model validation to the published schema and reject non-finite JSON numbers, boolean calculator inputs and evidence conversions that round a nonzero source to zero.
 - Add Linux standard-library test jobs for Python 3.11 and 3.12 and document the scope of optional rendering and external-engine checks.
 - Distinguish archived software citations and historical validation from current development, and check release metadata consistency in the existing test suite.
 

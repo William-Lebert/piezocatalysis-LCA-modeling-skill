@@ -121,6 +121,41 @@ class CyclicForegroundTests(unittest.TestCase):
         d['cycles'][0]['activities'].append(duplicate)
         self.assertTrue(any('repeated flow' in x for x in build(d)['warnings']))
 
+    def test_duplicate_cycle_ids_are_rejected(self):
+        data = case("constant")
+        data["cycles"][1]["cycle_id"] = data["cycles"][0]["cycle_id"]
+        with self.assertRaisesRegex(ValueError, "cycle_id must be unique"):
+            build(data)
+
+    def test_catalyst_quantities_reject_incompatible_units_and_numeric_types(self):
+        for field, value in (("unit", "L"), ("value", True), ("value", "1"),
+                             ("value", float("nan")), ("value", float("inf")),
+                             ("value", float("-inf"))):
+            with self.subTest(field=field, value=value):
+                data = case("constant")
+                data["cycles"][0]["catalyst_added"][field] = value
+                with self.assertRaisesRegex(ValueError, "catalyst_added"):
+                    build(data)
+
+    def test_nonfinite_observation_metadata_leaves_no_inventory_or_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "cycle.json"
+            output = Path(directory) / "inventory.csv"
+            data = case("constant")
+            data["cycles"][0]["extra"] = "overflow"
+            source.write_text(json.dumps(data).replace('"overflow"', "1e309"), encoding="utf-8")
+            process = subprocess.run(
+                [sys.executable, str(SKILL / "scripts/cyclic_foreground.py"),
+                 str(source), "--inventory-csv", str(output)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(process.returncode, 1)
+            self.assertEqual(process.stdout, "")
+            self.assertIn("non-finite", process.stderr)
+            self.assertNotIn("Traceback", process.stderr)
+            self.assertFalse(output.exists())
+            self.assertFalse(output.with_suffix(".csv.manifest.json").exists())
+
     def test_csv_is_functional_unit_inventory_and_validator_accepts_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             output=Path(tmp)/'inventory.csv'

@@ -1,7 +1,7 @@
 import copy,csv,hashlib,io,json,subprocess,sys,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'piezocatalysis-lca-modeling/scripts'))
-from evidence_chain import audit,read_json
+from evidence_chain import audit,conversion,read_json
 from piezocatalysis_checks import audit as domain_audit
 EX=ROOT/'piezocatalysis-lca-modeling/assets/examples/synthetic-evidence'
 class EvidenceChainTests(unittest.TestCase):
@@ -13,6 +13,42 @@ class EvidenceChainTests(unittest.TestCase):
   trace=next(x for x in r['inventory_traces'] if x['activity_id']=='ultrasound-1');self.assertEqual(len(trace['direct_input_pointers']),2);self.assertIn('/treatment_target',trace['allocation_input_pointers']);self.assertEqual(trace['unlinked_input_pointers'],[]);self.assertAlmostEqual(trace['campaign_amount'],0.1);self.assertEqual(trace['functional_unit_allocation_factor'],5);self.assertAlmostEqual(trace['amount_per_functional_unit'],0.5);self.assertIn('power converted',trace['formula'])
   review=domain_audit(self.protocol,self.fg,self.fh,r,self.domain);self.assertTrue(all(x['status']=='matches' for x in review['domain_sample_checks']))
   self.assertEqual(review['status'],'needs_review');self.assertIn('disposal_mapping_missing',{x['status'] for x in review['issues']})
+ def test_known_unit_conversions_preserve_dimensions(self):
+  for source,target,factor in (
+   ('kg','g',1000), ('mL','L',0.001), ('MJ','kWh',1/3.6), ('kW','W',1000),
+   ('min','h',1/60), ('ug/L','mg/L',0.001), ('µg/L','mg/L',0.001), ('μg/L','mg/L',0.001),
+  ):
+   with self.subTest(source=source,target=target):
+    self.assertAlmostEqual(conversion(source,target),factor)
+    self.assertAlmostEqual(conversion(target,source),1/factor)
+  for source,target in (('kg','L'), ('W','kWh'), ('mg/L','mg'), ('unknown','g')):
+   with self.subTest(source=source,target=target),self.assertRaisesRegex(ValueError,'incompatible or unsupported'):
+    conversion(source,target)
+
+ def test_nonzero_source_cannot_underflow_into_reported_zero(self):
+  spec=copy.deepcopy(self.spec)
+  link=next(x for x in spec['links'] if x['target']=='/cycles/0/catalyst_added')
+  rows=list(csv.DictReader(io.StringIO((EX/'synthetic-observations.csv').read_text(encoding='utf-8'))))
+  rows[link['record']-1].update(value='5e-324',unit='mg')
+  output=io.StringIO(newline='')
+  writer=csv.DictWriter(output,fieldnames=rows[0].keys())
+  writer.writeheader()
+  writer.writerows(rows)
+  raw=output.getvalue().encode('utf-8')
+  with tempfile.TemporaryDirectory() as directory:
+   root=Path(directory)
+   (root/'raw.csv').write_bytes(raw)
+   spec['sources'][0].update(path='raw.csv',sha256=hashlib.sha256(raw).hexdigest())
+   with self.assertRaisesRegex(ValueError,'unit conversion: numeric underflow'):
+    audit(spec,root,self.fg,self.fh)
+
+ def test_json_reader_rejects_overflowing_numbers(self):
+  with tempfile.TemporaryDirectory() as directory:
+   path=Path(directory)/'evidence.json'
+   path.write_text('{"extra": [-1e309]}',encoding='utf-8')
+   with self.assertRaisesRegex(ValueError,'JSON number must be finite'):
+    read_json(path)
+
  def test_changed_raw_or_foreground_rejected(self):
   spec=copy.deepcopy(self.spec);spec['sources'][0]['sha256']='wrong'
   with self.assertRaisesRegex(ValueError,'raw source SHA-256'):audit(spec,EX,self.fg,self.fh)

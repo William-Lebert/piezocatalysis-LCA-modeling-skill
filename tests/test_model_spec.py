@@ -17,6 +17,45 @@ validator = importlib.util.module_from_spec(spec); spec.loader.exec_module(valid
 class ModelSpecTests(unittest.TestCase):
     def setUp(self): self.data = json.loads(TEMPLATE.read_text())
     def test_template_is_structurally_valid(self): self.assertEqual(validator.validate(self.data), [])
+
+    def test_schema_versions_follow_the_published_template(self):
+        self.assertEqual(validator.validate(dict(self.data, schema_version=" 1.0 ")), [])
+        for version in ("0.9", "1.1", "2.0", "draft", 1.0, True, ""):
+            with self.subTest(version=version):
+                errors = validator.validate(dict(self.data, schema_version=version))
+                self.assertTrue(any(issue.startswith("schema_version:") for issue in errors))
+
+    def test_duplicate_system_names_are_rejected(self):
+        self.data["systems"].append(copy.deepcopy(self.data["systems"][0]))
+        self.assertTrue(any("name duplicates" in issue for issue in validator.validate(self.data)))
+
+    def test_unknown_schema_cli_fails_without_scientific_pass(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.json"
+            path.write_text(json.dumps(dict(self.data, schema_version="2.0")), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(path)], capture_output=True, text=True
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("schema_version: unsupported version", result.stdout)
+        self.assertNotIn("PASS:", result.stdout)
+        self.assertEqual(result.stderr, "")
+
+    def test_cli_rejects_overflowing_json_numbers_even_in_unchecked_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.json"
+            for token in ("1e309", "-1e309"):
+                with self.subTest(token=token):
+                    raw = json.dumps(dict(self.data, extra={"value": "overflow"}))
+                    path.write_text(raw.replace('"overflow"', token), encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPT), str(path)], capture_output=True, text=True
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("non-finite", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(result.stdout, "")
+
     def test_bad_types_do_not_crash_and_are_rejected(self):
         for key in ('study', 'functional_unit', 'system_boundary', 'lcia', 'data_policy'):
             data = copy.deepcopy(self.data); data[key] = []
@@ -32,7 +71,8 @@ class ModelSpecTests(unittest.TestCase):
             data = copy.deepcopy(self.data); data['functional_unit']['amount'] = value
             with self.subTest(value=value): self.assertTrue(validator.validate(data))
     def test_bad_foreground_fields(self):
-        for key, value in [('value', float('nan')), ('value', '1'), ('unit', ''), ('source', ''),
+        for key, value in [('value', float('nan')), ('value', float('inf')), ('value', float('-inf')),
+                           ('value', True), ('value', '1'), ('unit', ''), ('source', ''),
                            ('stage', ''), ('direction', 'sideways'), ('evidence_class', 'unknown')]:
             data = copy.deepcopy(self.data); data['systems'][0]['foreground_inventory'][0][key] = value
             with self.subTest(key=key): self.assertTrue(validator.validate(data))

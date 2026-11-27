@@ -78,6 +78,14 @@ class ValidateInventoryTests(unittest.TestCase):
     def test_negative_infinity_rejected(self):
         self.assert_rejected("-Infinity", "amount must be finite")
 
+    def test_out_of_range_csv_exponents_are_not_amounts(self):
+        for amount in ("1e309", "-1e309"):
+            with self.subTest(amount=amount):
+                self.assert_rejected(amount, "amount must be finite")
+
+    def test_blank_amount_is_not_a_measured_zero(self):
+        self.assert_rejected("", "amount is not numeric")
+
     def test_non_numeric_rejected(self):
         self.assert_rejected("not-a-number", "amount is not numeric")
 

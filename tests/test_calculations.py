@@ -60,6 +60,13 @@ class CalculationTests(unittest.TestCase):
             with self.subTest(fn=fn.__name__):
                 with self.assertRaises(ValueError): fn(*args)
 
+    def test_booleans_are_not_numeric_inputs(self):
+        for fn, args in ((calc.removal_fraction, (True, 1)),
+                         (calc.batch_energy_kwh, (1, False)),
+                         (calc.treatment_scale, (True, 1))):
+            with self.subTest(fn=fn.__name__), self.assertRaisesRegex(ValueError, "boolean"):
+                fn(*args)
+
     def test_invalid_physical_boundaries(self):
         cases = [(calc.removal_fraction, (0, 1)), (calc.removal_fraction, (1, -1)),
                  (calc.removed_mass_mg, (1, 1, 1.1)), (calc.eeo_kwh_m3_order, (-1, 1, 1)),

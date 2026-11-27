@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 REQUIRED_TOP = {"schema_version", "study", "functional_unit", "system_boundary", "systems", "lcia", "data_policy"}
+SUPPORTED_SCHEMA_VERSION = "1.0"
 MODES = {"PZC", "PC", "PPC"}
 EVIDENCE = {"measured", "reported", "calculated", "proxy", "scenario"}
 
@@ -50,8 +51,11 @@ def validate(data: object) -> list[str]:
     missing = REQUIRED_TOP - set(data)
     if missing:
         errors.append(f"missing top-level fields: {', '.join(sorted(missing))}")
-    if not _text(data.get("schema_version")):
+    version = data.get("schema_version")
+    if not _text(version):
         errors.append("schema_version: nonempty text is required")
+    elif version.strip() != SUPPORTED_SCHEMA_VERSION:
+        errors.append(f"schema_version: unsupported version {version!r}; expected {SUPPORTED_SCHEMA_VERSION}")
     for key in ("study", "functional_unit", "system_boundary", "lcia", "data_policy"):
         if not isinstance(data.get(key), dict):
             errors.append(f"{key}: must be an object")
@@ -110,7 +114,18 @@ def main() -> int:
     try:
         def reject_constant(value: str) -> None:
             raise ValueError(f"non-standard JSON numeric constant {value}")
-        data = json.loads(args.model_spec.read_text(encoding="utf-8"), parse_constant=reject_constant)
+
+        def parse_finite_float(value: str) -> float:
+            number = float(value)
+            if not math.isfinite(number):
+                raise ValueError(f"non-finite JSON number {value}")
+            return number
+
+        data = json.loads(
+            args.model_spec.read_text(encoding="utf-8"),
+            parse_constant=reject_constant,
+            parse_float=parse_finite_float,
+        )
     except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         print(f"ERROR: cannot read model specification: {exc}", file=sys.stderr)
         return 1

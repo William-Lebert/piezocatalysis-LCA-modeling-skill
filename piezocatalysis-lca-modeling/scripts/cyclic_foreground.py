@@ -11,7 +11,7 @@ import math
 from pathlib import Path
 import sys
 
-from audit_and_scale_inventory import UNITS, scaled_product, unit_factor
+from audit_and_scale_inventory import UNITS, finite, scaled_product, unit_factor
 from experimental_foreground import CANONICAL, CONCENTRATION, CSV_FIELDS, POWER, TIME, quantity, units_for
 from validate_inventory import EVIDENCE
 
@@ -283,10 +283,14 @@ def main():
     try:
         def bad(value): raise ValueError('invalid JSON number: ' + value)
         raw = args.input.read_bytes()
-        result = build(json.loads(raw, parse_constant=bad))
+        result = build(json.loads(
+            raw, parse_constant=bad, parse_float=lambda value: finite(float(value), 'JSON number'),
+        ))
+        report = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)
         if args.inventory_csv:
             write_inventory(result, raw, args.input.name, args.inventory_csv)
-        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)); return 0
+        print(report)
+        return 0
     except (OSError, UnicodeError, ValueError, TypeError, KeyError, OverflowError, ZeroDivisionError) as exc:
         print('ERROR:', exc, file=sys.stderr); return 1
 

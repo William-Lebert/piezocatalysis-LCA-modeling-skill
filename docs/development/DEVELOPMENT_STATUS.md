@@ -84,4 +84,30 @@ T-801 完成后转入 T-802，见下节。T-1105 默认 DEFERRED。T-902 需完�
 
 Linux 两项配置在干净虚拟环境执行。Python 3.12 为试验配置。Windows/macOS 保留 Python 3.11 与绘图用例，检查名称继续兼容既有 CI。真实平台能否通过由该提交的 GitHub Actions 决定。本地日志在诊断目录 `20261127_Phase0_T-802`，包括 `baseline-unittest.log`、`t802-python311-rendering.log`、`t802-python311-core.log`、`t802-python312-core.log`、`actionlint.log`。
 
-CLI、Schema、旧数据、科研模型、正式引用及作者元数据沿用基线。版本建议继续为 **v1.8.1 PATCH**。状态 **NOT_PUBLISHED**。待授权后可在维护分支执行本矩阵并记录真实 runner 结果。下一项开发任务建议 **T-803 · 公共校验、单位换算和模型 Schema**（TODO），先为现有 CLI 和有效历史输入固定回归基线，再补边界负例。
+CLI、Schema、旧数据、科研模型、正式引用及作者元数据沿用基线。版本建议继续为 **v1.8.1 PATCH**。状态 **NOT_PUBLISHED**。待授权后可在维护分支执行本矩阵并记录真实 runner 结果。T-803 的执行记录见下节。
+
+## T-803 · 公共校验、单位换算和模型 Schema
+
+状态 **DONE（本地候选）**。Phase 0 从干净的本地 T-802 提交 `a74054a79645e9bf5e9958d4e25c22f0041ff540` 开始。远端 `main` 与 `v1.8.0` 均为 `42b58c5`。本机 macOS 27.2.1 arm64、CPython 3.11.15、matplotlib 3.9.4 基线执行 `python -m unittest discover -s tests`，345 项通过，退出码 0。已安装 openLCA 2.7.0，基线未发现运行进程或本地 IPC 监听。
+
+先固定 30 次 CLI 调用，记录帮助文本、退出码、stdout/stderr、JSON、CSV 和 manifest。输入包括 v1.0.0 模型模板和 v1.8.0 已归档的公开合成案例。全部 10 个正式标签都使用模型 Schema 字符串 `1.0`。基线和复验脚本在本地诊断目录 `20261127_Phase0_T-803`。
+
+本轮只补版本、数字及单位边界的校验和测试，沿用现有 CLI、转换因子、物理模型和数据格式。回归以旧输入的输出逐项对照为准。只允许已验证的源码摘要随实现变更，保留历史原始摘要。注意区分非法数据拒绝与旧版有效缺测和删失语义。
+
+模型校验只支持历史模板使用的 Schema 字符串 `1.0`，版本声明两侧的空白仍允许。其他版本明确退出 1。保留自定义 Schema 的原文件，先确认格式兼容再在副本处理。模型、循环和证据 JSON 拒绝溢出成非有限浮点数的数值。逐循环先完成报告验证，再写 CSV 和 manifest。证据换算复用既有安全乘法，并对同量纲换算和别名补测试。计算函数拒绝布尔值。清单校验、重复 ID、缺测和删失负例采用既有规则。
+
+### 本轮验证 · 2026-11-27
+
+| 命令或证据 | 状态 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 修复前运行新增负例 | FAIL（预期） | 1 | 模型、计算、循环和证据四组复现缺陷，合计 13 个失败断言。清单边界已有保护 |
+| `python -m unittest discover -s tests -p 'test_<模块>.py'` | PASS | 0 | 分别运行 `model_spec`、`validate_inventory`、`calculations`、`cyclic_foreground`、`evidence_chain`，合计 67 项 |
+| `python -m unittest discover -s tests -v` | PASS | 0 | CPython 3.9.6 和 3.11.15 各 358 项通过，0 跳过。3.12.16 干净环境 351 项通过，7 项因未安装 matplotlib 跳过 |
+| `python replay.py REPO CANDIDATE_OUTPUT BASELINE_OUTPUT` 与 `python verify_replay.py REPO BASELINE_OUTPUT CANDIDATE_OUTPUT SUMMARY` | PASS | 0 | 本地诊断脚本。30 次 CLI 调用退出码一致。72 个输出中 65 个逐字节一致，7 个仅已核验的源代码哈希不同。历史证据和 H₂O₂ 两套原 CSV + manifest 可直接复验 |
+| `git diff --check` 与 `git diff --cached --check` | PASS | 0 | 空白检查通过 |
+| 新候选的 GitHub CI 与真实 openLCA IPC/LCIA | NOT_RUN | — | 仅本地结构、证据及数值边界验证 |
+| 真实实验及独立科学审查 | NOT_EVALUATED | — | 无新增科研输入 |
+
+历史回归覆盖模型模板、两份批次前景、三份逐循环案例、证据和 H₂O₂、处理服务 CSV/JSON 和四个数值子命令。保持转换因子、公式、CLI 参数、有效输出以及原始清单与证据摘要。结构校验仍不能判定科研完整性。日志和候选对照结果位于 `20261127_Phase0_T-803`。
+
+版本建议 **v1.8.1 PATCH**，理由是校验修复和回归测试，无新增接口。状态 **NOT_PUBLISHED**，开发条目仍为 `Unreleased`。下一项建议 **T-804 · openLCA 回归、缓存及超时恢复**（TODO），复用既有基准并先核对模型与数据库一致性。

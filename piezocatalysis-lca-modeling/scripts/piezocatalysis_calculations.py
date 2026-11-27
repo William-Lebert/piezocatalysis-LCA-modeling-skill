@@ -9,6 +9,8 @@ import sys
 
 
 def _finite(*values: float) -> None:
+    if any(isinstance(value, bool) for value in values):
+        raise ValueError("boolean inputs are not numeric measurements")
     if not all(math.isfinite(value) for value in values):
         raise ValueError("all inputs and results must be finite")
 

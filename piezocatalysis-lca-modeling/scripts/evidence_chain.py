@@ -4,7 +4,7 @@ import argparse,csv,hashlib,io,json,math,sys
 from pathlib import Path
 from cyclic_foreground import build
 from inventory_handoff import load_handoff
-from audit_and_scale_inventory import UNITS
+from audit_and_scale_inventory import UNITS, scaled_product
 from experimental_foreground import CONCENTRATION, POWER, TIME
 
 EVIDENCE={'measured','reported','calculated','proxy','scenario'}
@@ -12,7 +12,13 @@ COLUMNS={'value','unit','qualifier','limit','evidence_class','basis'}
 
 def digest(raw): return hashlib.sha256(raw).hexdigest()
 def read_json(path):
-    raw=path.read_bytes();return json.loads(raw,parse_constant=lambda v: (_ for _ in ()).throw(ValueError('invalid number '+v))),digest(raw)
+    def reject_constant(value):
+        raise ValueError('invalid number ' + value)
+
+    raw = path.read_bytes()
+    data = json.loads(raw, parse_constant=reject_constant,
+                      parse_float=lambda value: finite(value, 'JSON number'))
+    return data, digest(raw)
 def text(value,name):
     if not isinstance(value,str) or not value.strip():raise ValueError(name+' must be nonempty')
     return value.strip()
@@ -118,12 +124,17 @@ def audit(spec,root,foreground,foreground_hash,inventory=None,manifest=None):
         if source_qualifier not in ('exact','missing','below_lod','below_loq') or source_qualifier!=target_qualifier:raise ValueError(target+': qualifier mismatch')
         factor=conversion(text(row['unit'],'CSV unit'),text(q['unit'],'target unit'));measured=None;converted=None
         if source_qualifier=='exact':
-            measured=finite(row['value'],'CSV value');converted=measured*factor;value=finite(q.get('value'),'target value')
-            if not math.isfinite(converted) or not math.isclose(value,converted,rel_tol=1e-10,abs_tol=0):raise ValueError(target+': source value differs from foreground')
+            measured = finite(row['value'], 'CSV value')
+            converted = scaled_product(measured, factor, target + ': source unit conversion')
+            value = finite(q.get('value'), 'target value')
+            if not math.isclose(value, converted, rel_tol=1e-10, abs_tol=0):
+                raise ValueError(target + ': source value differs from foreground')
             if row['limit'].strip():raise ValueError(target+': exact source must not include limit')
         elif source_qualifier in ('below_lod','below_loq'):
             if row['value'].strip() or q.get('value') is not None:raise ValueError(target+': censored value must be missing')
-            measured=finite(row['limit'],'CSV limit');converted=measured*factor;value=finite(q.get('limit'),'target limit')
+            measured = finite(row['limit'], 'CSV limit')
+            converted = scaled_product(measured, factor, target + ': source unit conversion')
+            value = finite(q.get('limit'), 'target limit')
             if measured<=0 or not math.isclose(value,converted,rel_tol=1e-10,abs_tol=0):raise ValueError(target+': detection limit mismatch')
             issues.append({'target':target,'status':'censored_not_imputed'})
         else:
