@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a local source archive builder that checks committed paths, scans credentials and writes a detached SHA-256 manifest.
 - Check openLCA disposal acknowledgements against the requested result ID and preserve both cleanup errors when settling and disposal cannot be confirmed.
 - Restrict structural model validation to the published schema and reject non-finite JSON numbers, boolean calculator inputs and evidence conversions that round a nonzero source to zero.
 - Add Linux standard-library test jobs for Python 3.11 and 3.12 and document the scope of optional rendering and external-engine checks.

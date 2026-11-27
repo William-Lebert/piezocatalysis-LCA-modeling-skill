@@ -4,7 +4,7 @@
 
 ## 合成案例与复现
 
-复现示例使用 macOS Apple Silicon、Python 3.12 和独立环境。核心引擎版本为 `bw2calc==3.1.0`、`bw2data==4.8` 和 `bw_processing==1.6`。新版[依赖清单](requirements-macos-python312.txt)补齐了 asteval、fsspec 和 python-dotenv 的安全更新。原先的 `requirements-verified-macos-python39.txt` 保留为 2026-11-07 的环境记录。
+复现示例使用 macOS Apple Silicon、Python 3.12 和独立环境。核心引擎版本为 `bw2calc==3.1.0`、`bw2data==4.8` 和 `bw_processing==1.6`。新版[依赖清单](requirements-macos-python312.txt)补齐了 asteval、fsspec 和 python-dotenv 的安全更新。原先的 `requirements-verified-macos-python39.txt` 只作为 2026-11-07 的环境记录。用于当前运行时请安装上面的 Python 3.12 清单，其中三项受公告影响的历史依赖已更新。
 
 仅在独立虚拟环境安装并运行（需要联网获取公开软件包）：
 

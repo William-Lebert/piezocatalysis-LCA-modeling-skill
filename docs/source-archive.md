@@ -1,0 +1,33 @@
+# 源码归档与本地复验
+
+源码包采用同一份提交的 Git 跟踪文件，包含独立可复制安装的 Skill、公开合成样例、回归测试、文档、MIT 许可证和 NOTICE。安装仍可直接复制 `piezocatalysis-lca-modeling/`。再分发时须附带根目录的 LICENSE 和 NOTICE。
+
+公开数据限于仓库模板和 `assets/examples/synthetic-*/` 中的虚构示例。真实实验、私有科研交付、商业背景库及其受许可限制的衍生结果留在项目诊断或用户工作区。源码归档有固定目录边界和文件类型检查。即使本地凭证、缓存或数据库被强制加入 Git，也不能依赖 `.gitignore`，构建入口会再次检查提交。新增公开数据须核对来源、合成属性及许可，目录名本身不能证明数据可分发。
+
+## 从固定提交构建
+
+在正式 Git 检出中使用 Python 3.9 或更高版本、Git 和本地 Gitleaks。Git 和 Gitleaks 供发布构建使用。核心 Skill 的运行仍使用标准库。输出父目录需存在，两个目标目录均须为新目录。
+
+```sh
+python tools/build_source_archive.py --ref HEAD --output ../source-a
+python tools/build_source_archive.py --ref HEAD --output ../source-b
+cmp ../source-a/source-manifest.sha256.json ../source-b/source-manifest.sha256.json
+```
+
+构建入口拒绝不在公开源码布局中的文件、不便跨平台提取的路径、符号链接、用户目录路径和未获许可的二进制格式。它逐个核对 ZIP 内文件与 Git 对象，扫描暂存源码的凭证，并核对项目自有守护 JAR 的固定摘要和类清单。这些自动检查的范围是源码归档，发布前仍需核对素材许可和数据来源。
+
+`source-manifest.sha256.json` 在 ZIP 之外，记录提交、ZIP 的 SHA-256 及每个文件的相对路径和 SHA-256。清单不包含自身。优先比较两个目录中清单的文件摘要。ZIP 文件是否逐字节一致以当次实测为准，跨 Git 或压缩实现版本不作保证。
+
+## 在干净目录复验
+
+```sh
+python -m zipfile -e ../source-a/piezocatalysis-lca-modeling-skill-source.zip ../source-extracted
+cd ../source-extracted/piezocatalysis-lca-modeling-skill
+python -m unittest discover -s tests -v
+```
+
+在标准库环境中，可选绘图测试按各自条件跳过。可使用现有[绘图依赖](../piezocatalysis-lca-modeling/assets/examples/synthetic-plotting/requirements.txt)补测。Git 或 Gitleaks 缺失时，相应的构建工具用例会报告跳过原因。
+
+Matplotlib 与 Brightway 均从独立环境安装，第三方 wheel 和运行时文件不随源码包分发。Brightway 当前示例按 [Python 3.12 依赖清单](../piezocatalysis-lca-modeling/assets/examples/synthetic-brightway/requirements-macos-python312.txt)复现，旧清单用于历史溯源。附带的 Java 守护 JAR 只含本项目生成的类。openLCA、ASM、Trove 和 Java 编译器另行取得，适用各自许可证。[守护 JAR 构建说明](../piezocatalysis-lca-modeling/scripts/openlca_guard/README.md)
+
+GitHub 自动生成的下载包不运行此入口。正式归档前应对拟用标签单独运行检查，再按用户批准的发布路径归档。
