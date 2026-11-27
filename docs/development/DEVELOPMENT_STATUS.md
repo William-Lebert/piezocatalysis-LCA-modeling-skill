@@ -142,10 +142,30 @@ IPC 客户端要求清理响应确认请求的结果 ID。空响应、其他 ID 
 
 前后两个原数据库及输入归档的 SHA-256 一致，测试 IPC 已关闭。诊断目录 `20261127_Phase0_T-804` 保存基准、隔离 IPC 验收及日志。版本建议为 **v1.8.1 PATCH**。状态 **NOT_PUBLISHED**，开发记录仍为 `Unreleased`。
 
-下一项建议 **T-805 · 发布构建、依赖与安全**（TODO），先核对现有源码归档边界、许可证和依赖，再复验最小可分发构建。
+T-805 的执行记录见下节。
 
 ## T-805 · 发布构建、依赖与安全
 
-状态 **IN_PROGRESS**。Phase 0 基线为干净的 T-804 `0cd11ea9adc110fc716c93229eab6ab4d9181075`，254 个跟踪文件。远端 `main` 与 `v1.8.0` 仍同指 `42b58c5`。本机 macOS 27.2.1 arm64，CPython 3.11.15、matplotlib 3.9.4，全量 362 项通过，退出码 0。openLCA 2.7.0 已安装，基线无启动中的测试 IPC。
+状态 **DONE（本地候选）**。Phase 0 基线为干净的 T-804 `0cd11ea9adc110fc716c93229eab6ab4d9181075`，254 个跟踪文件。远端 `main` 与 `v1.8.0` 仍同指 `42b58c5`。本机 macOS 27.2.1 arm64，CPython 3.11.15、matplotlib 3.9.4，全量 362 项通过，退出码 0。openLCA 2.7.0 已安装，基线无启动中的测试 IPC。
 
 核对现有 Git 源码归档、MIT 与 NOTICE、三份依赖文件及守护 JAR。基线导出树的 Gitleaks 未报告凭证，工作树中的忽略日志未入包。现有 `git archive` 会照常包含误被提交的文件，发布前需要核对提交边界和包内容。新入口复用 Git 导出与本地 Gitleaks，保留 Skill 目录安装。开发与验收只在本机进行。
+
+`tools/build_source_archive.py` 从固定提交调用 Git，核对公开路径、文件模式、ZIP 成员及 Git 逐字节一致性，扫描凭证并核验守护 JAR。清单在包外记录每个文件和 ZIP 的 SHA-256。普通 Skill 的复制安装和科研接口沿用原方案。源码归档、公开合成数据、私有交付的边界见[源码归档说明](../source-archive.md)。
+
+许可证核对覆盖根目录 MIT、NOTICE、CITATION.cff 和 Zenodo 元数据。包内唯一 JAR 的固定摘要与启动器一致，内容只含项目自有类和 JAR 清单。没有随包安装 Python 第三方库或外部 Java 运行组件。
+
+### 验证记录 · 2026-11-27
+
+| 命令或证据 | 状态 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| `python -m unittest discover -s tests -p test_build_source_archive.py -v` | PASS | 0 | 9 项。拒绝强制跟踪的数据库、伪装二进制、个人路径、符号链接、合成凭证和异常嵌套资源 |
+| `python tools/build_source_archive.py --ref HEAD --output NEW_DIR`，两次独立目录 | PASS | 0 | 257 份源文件和包外 SHA-256 清单。本机两次清单及 ZIP 字节相同 |
+| 干净解包后 `python -m unittest discover -s tests -v` | PASS | 0 | Mac CPython 3.11.15 含绘图依赖，371 项通过。标准库 CPython 3.12.16 环境，357 项通过，7 项可选绘图、7 项依赖 Git 的构建测试按条件跳过 |
+| 当前 Brightway 清单与隔离示例 `python calculate.py` | PASS | 0 | 本机 Python 3.12 环境匹配声明的 49 个版本，虚构案例 3.2 和 6.4 与手算一致 |
+| OSV 查询已解析绘图依赖和两个 Brightway 清单 | PASS | 0 | 61 个不同的包版本对。命中集中在历史 Brightway 记录的 asteval 1.0.6、fsspec 2025.10.0、python-dotenv 1.2.1。当前清单及实测绘图环境没有查询命中 |
+| `git diff --check` 与 `git diff --cached --check` | PASS | 0 | 空白检查通过 |
+| GitHub CI、openLCA/SimaPro 联调 | NOT_RUN | — | 本轮核对源码分发及本机最小运行 |
+
+自动检查覆盖已提交源码、常见凭证和路径以及已知依赖公告。公开案例若变更，仍须逐项核对来源和许可。跨工具链的 ZIP 字节一致性不在本轮实测范围。候选包和验收记录位于本地诊断目录 `20261127_Phase0_T-805`。建议继续采用 **v1.8.1 PATCH**，本轮状态 **NOT_PUBLISHED**。
+
+下一项建议 **T-806 · Agent 路由与使用体验修复**（TODO），先验证现有四条任务路径和人工门槛，再只修正已证实的问题。
