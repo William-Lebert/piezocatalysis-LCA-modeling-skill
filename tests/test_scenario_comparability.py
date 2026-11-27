@@ -10,7 +10,35 @@ class ComparabilityTests(unittest.TestCase):
         result={k:'same' for k in FIELDS};result['lcia_method_uuid']='11111111-1111-4111-8111-111111111111';return result
     def test_matching_declarations(self):
         a=self.make_case(); b=copy.deepcopy(a);a['id']='baseline';b['id']='alternative'
-        self.assertEqual(assess({'cases':[a,b]})['status'],'declared_contexts_match')
+        result = assess({'cases': [a, b]})
+        self.assertEqual(result['status'], 'declared_contexts_match')
+        self.assertEqual(result['checked_fields'], list(FIELDS))
+
+    def test_declared_functional_unit_types_must_match(self):
+        a = dict(self.make_case(), id='one', functional_unit='1 kg of declared service',
+                 functional_unit_type='catalyst_production')
+        b = dict(a, id='two', functional_unit_type='apparent_pollutant_removal')
+        result = assess({'cases': [a, b]})
+        self.assertFalse(result['ranking_permitted_by_context_check'])
+        self.assertEqual(result['issues'], [{
+            'field': 'functional_unit_type', 'status': 'mismatch',
+            'values_by_case': {'one': 'catalyst_production', 'two': 'apparent_pollutant_removal'},
+        }])
+
+        b['functional_unit_type'] = a['functional_unit_type']
+        result = assess({'cases': [a, b]})
+        self.assertTrue(result['ranking_permitted_by_context_check'])
+        self.assertIn('functional_unit_type', result['checked_fields'])
+
+    def test_partially_declared_functional_unit_types_block_ranking(self):
+        a = dict(self.make_case(), id='one', functional_unit_type='catalyst_production')
+        b = dict(self.make_case(), id='two')
+        result = assess({'cases': [a, b]})
+        self.assertFalse(result['ranking_permitted_by_context_check'])
+        self.assertEqual(result['issues'], [
+            {'case': 'two', 'field': 'functional_unit_type', 'status': 'missing_or_placeholder'},
+        ])
+
     def test_boundary_method_and_fu_mismatch_block_ranking(self):
         a=self.make_case();b=copy.deepcopy(a);a['id']='one';b.update(id='two',functional_unit='different',system_boundary='different',lcia_method_uuid='22222222-2222-4222-8222-222222222222')
         r=assess({'cases':[a,b]});self.assertFalse(r['ranking_permitted_by_context_check'])

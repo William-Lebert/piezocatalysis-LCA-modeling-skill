@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clarify the four Agent task routes and human review gates. Block comparative rankings when declared functional-unit types conflict or are incomplete, and preserve missing LCIA as a gap in delivery-only requests.
 - Add a local source archive builder that checks committed paths, scans credentials and writes a detached SHA-256 manifest.
 - Check openLCA disposal acknowledgements against the requested result ID and preserve both cleanup errors when settling and disposal cannot be confirmed.
 - Restrict structural model validation to the published schema and reject non-finite JSON numbers, boolean calculator inputs and evidence conversions that round a nonzero source to zero.

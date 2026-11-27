@@ -1,4 +1,4 @@
 interface:
   display_name: "Piezocatalysis LCA Modeling"
-  short_description: "Research-grade OpenLCA and SimaPro workflows"
-  default_prompt: "Use $piezocatalysis-lca-modeling to build and audit a piezocatalysis LCA model from experimental data."
+  short_description: "Audit, model, calculate, or package LCA results"
+  default_prompt: "Use $piezocatalysis-lca-modeling for my request. If I have not specified a task, ask what I want to audit, model, calculate, or deliver."

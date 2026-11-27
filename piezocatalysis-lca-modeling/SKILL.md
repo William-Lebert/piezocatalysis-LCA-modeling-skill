@@ -27,9 +27,11 @@ Help the agent carry out the requested part of a transparent, reproducible piezo
 | Request | Route |
 | --- | --- |
 | Check available experiment data or LCA readiness | Quick Audit: use only applicable evidence, inventory, domain and uncertainty checks; report unexamined inputs as `NOT_EVALUATED`. |
-| Build or calculate an LCA, or compare PZC/PC/PPC | Guided LCA: define service and boundaries, validate inputs and mapping, then use an authorized software path; check comparability before interpreting results. |
-| Organize existing results and methods | Research Delivery: assemble existing artifacts; do not rerun openLCA unless expressly requested. |
-| One specific calculation or ambiguous request | Use the relevant existing tool or the smallest non-destructive check, and state missing prerequisites. |
+| Build or calculate an LCA, or compare PZC/PC/PPC | Guided LCA: confirm service, boundaries, mapping and other prerequisites before dependent calculations. Resolve comparability and human review before ranking results. |
+| Organize existing results and methods | Research Delivery: assemble existing artifacts, report gaps and leave new LCIA calculation outside this route. |
+| Run one specified calculation or check | Single Tool: use the relevant existing tool with just the inputs it needs. |
+
+If the requested operation is unclear, clarify its scope before starting dependent work. Ask only for inputs needed by that operation.
 
 For stage inputs, output gates, human review and optional dependency-aware records, read `references/task-routing.md`. Its `PASS` covers only the specified automatic check; scientific approval is separate.
 

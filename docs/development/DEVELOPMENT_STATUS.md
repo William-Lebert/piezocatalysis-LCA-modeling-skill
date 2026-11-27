@@ -168,4 +168,28 @@ T-805 的执行记录见下节。
 
 自动检查覆盖已提交源码、常见凭证和路径以及已知依赖公告。公开案例若变更，仍须逐项核对来源和许可。跨工具链的 ZIP 字节一致性不在本轮实测范围。候选包和验收记录位于本地诊断目录 `20261127_Phase0_T-805`。建议继续采用 **v1.8.1 PATCH**，本轮状态 **NOT_PUBLISHED**。
 
-下一项建议 **T-806 · Agent 路由与使用体验修复**（TODO），先验证现有四条任务路径和人工门槛，再只修正已证实的问题。
+T-806 的执行记录见下节。
+
+## T-806 · Agent 路由与使用体验修复
+
+状态 **DONE（本地候选）**。Phase 0 基线是干净的 T-805 提交 `43358acf68876cb18b378012d4b2263f73170dc5`，共 257 个跟踪文件。远端 `main` 与 `v1.8.0` 同指 `42b58c5`。macOS 27.2.1 arm64、CPython 3.11.15、matplotlib 3.9.4 下已有 371 项通过，0 跳过。已安装 openLCA 2.7.0，基线无测试 IPC。
+
+默认提示改为按用户指定任务工作。Skill、路由参考和手册明确快速审查、引导建模、科研交付、单工具调用各自所需的输入和人工门槛。修正交付示例中要求补跑计算的指引。组包缺必要文件则停止并请求已有文件，缺可选 LCIA 则保留缺口。保留原有离线复核和哈希完整性检查。
+
+功能单位核对的文字相同时，旧实现仍可能放过不同的已声明类型。现在任一案例声明 `functional_unit_type`，各案例都需给出一致类型。冲突和部分缺失沿用退出码 2。所有案例均无类型时沿用原检查。CLI 参数、Schema、有效历史输入、科研公式和 LCIA 数值均沿用既有实现。文本声明匹配、文件完整性和独立科学审查分别记录。
+
+### 本轮验证
+
+| 命令或证据 | 状态 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 修复前 `python -m unittest discover -s tests -p test_scenario_comparability.py -v` | FAIL（预期） | 1 | 8 项中 2 项重现已声明类型冲突及部分缺失被放行 |
+| `python -m unittest discover -s tests -p 'test_<模块>.py' -v` | PASS | 0 | `experimental_quality`、`scenario_comparability`、`research_delivery`、`workflow_state`、`calculations` 合计 56 项 |
+| `python replay_routes.py REPO FIXTURES OUTPUT` | PASS | 0 | 基线和候选各 17 次 CLI 调用。不同或部分缺失的功能单位类型从退出 0 改为 2。有效历史声明、研究交付输入摘要及批次用电 0.16 kWh 一致 |
+| `python -m unittest discover -s tests -v` | PASS | 0 | macOS CPython 3.11.15，375 项，0 跳过 |
+| `git diff --check` 与 `git diff --cached --check` | PASS | 0 | 空白检查通过 |
+| 真实 Agent 执行、GitHub CI、openLCA IPC 联调 | NOT_RUN | — | 本轮为路由规则和本机离线工具验收 |
+| 独立科学审查 | NOT_EVALUATED | — | 使用公开合成案例。状态记录的文件完整性 `PASS` 和组包的 `hashes_match` 只覆盖各自的文件检查 |
+
+组包、校验和重组期间没有调用网络连接或启动子进程。已有 LCIA 样本保留原值，缺少 LCIA 的样本无结果表。原始前景、清单及 manifest 的摘要一致。基线、命令、四条路由输出及验收见本地诊断目录 `20261127_Phase0_T-806`。
+
+建议 **v1.8.1 PATCH**。候选分支 `codex/t-806-agent-routing`，开发条目为 `Unreleased`，状态 **NOT_PUBLISHED**。Phase 1 本地维护任务已收尾，T-802 的 GitHub runner 及 T-804 未实测平台的 IPC 验收仍按各节原有范围记录。下一项仅推荐 **T-901 · 真实案例准入与交付协议**，可先用合成数据验证来源定位、手算锚点、缺失及删失负例和研究者审查表。真实验证依赖获授权原始资料。

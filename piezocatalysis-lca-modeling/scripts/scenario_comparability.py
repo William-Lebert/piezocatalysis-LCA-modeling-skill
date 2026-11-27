@@ -15,8 +15,14 @@ def assess(data):
     if not isinstance(data, dict) or not isinstance(data.get('cases'), list) or len(data['cases']) < 2:
         raise ValueError('at least two case declarations are required')
     cases = data['cases']
+    functional_unit_type_declared = any(isinstance(case, dict) and 'functional_unit_type' in case
+                                        for case in cases)
     product_basis_needed = any(isinstance(case, dict) and ('product_basis' in case or case.get('functional_unit_type') == 'h2o2_product') for case in cases)
-    checked_fields = FIELDS + (('product_basis',) if product_basis_needed else ())
+    checked_fields = FIELDS
+    if functional_unit_type_declared:
+        checked_fields += ('functional_unit_type',)
+    if product_basis_needed:
+        checked_fields += ('product_basis',)
     identifiers = set()
     issues = []
     for case in cases:

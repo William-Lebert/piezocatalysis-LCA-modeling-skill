@@ -13,9 +13,28 @@ class DeliveryTests(unittest.TestCase):
   self.spec={'schema_version':'piezolca.research-delivery/1','title':'Synthetic test','license_note':'fictional only','artifacts':{'foreground':str(self.fg),'inventory':str(self.inv),'inventory_manifest':str(self.man)},'evidence_sources':{}}
  def tearDown(self):self.tmp.cleanup()
  def test_partial_delivery_explicit_gaps_and_replay(self):
-  out=self.dir/'bundle';r=assemble(self.spec,self.dir,out);self.assertEqual(r['status'],'review_required');self.assertTrue(any('not supplied' in x for x in r['warnings']));self.assertEqual(verify(out)['status'],'hashes_match')
-  replay=json.loads((out/'replay-spec.json').read_text());r2=assemble(replay,out,self.dir/'replayed');self.assertEqual(r2['warnings'],r['warnings'])
+  out = self.dir / 'bundle'
+  with patch('socket.socket.connect', side_effect=AssertionError('delivery must run offline')) as connect, \
+       patch('subprocess.Popen', side_effect=AssertionError('delivery must not launch a calculation')) as spawn:
+   r = assemble(self.spec, self.dir, out)
+   self.assertEqual(r['status'], 'review_required')
+   self.assertTrue(any('not supplied' in warning for warning in r['warnings']))
+   self.assertFalse((out / 'lcia-results.csv').exists())
+   self.assertEqual(verify(out)['status'], 'hashes_match')
+   replay = json.loads((out / 'replay-spec.json').read_text())
+   r2 = assemble(replay, out, self.dir / 'replayed')
+   self.assertEqual(r2['warnings'], r['warnings'])
+   connect.assert_not_called()
+   spawn.assert_not_called()
   self.assertIn('不会重新运行 openLCA',(out/'README.md').read_text());self.assertIn('100 mg 水相表观污染物去除',(out/'methods.md').read_text())
+
+ def test_delivery_with_missing_required_artifact_stays_blocked(self):
+  del self.spec['artifacts']['inventory_manifest']
+  out = self.dir / 'missing-required'
+  with self.assertRaisesRegex(ValueError, 'required artifact missing: inventory_manifest'):
+   assemble(self.spec, self.dir, out)
+  self.assertFalse(out.exists())
+
  def test_assembly_validates_the_packaged_input_bytes(self):
   out = self.dir / 'bundle'
   def change_source_after_read(*args, **kwargs):
@@ -212,7 +231,15 @@ class DeliveryTests(unittest.TestCase):
   category={'@id':'c','name':'=fictional','refUnit':'kg'};impact={'category':category,'amount':2,'contributions':[]}
   calc={'setup':{'amount':1,'target':{'@id':'sys'},'impactMethod':{'@id':'method'}},'target':{'@id':'sys'},'impact_method':{'@id':'method'},'functional_unit_user_asserted':'synthetic service','impacts':[impact],'warnings':[]}
   coverage={'schema_version':'piezolca.result-coverage/1','calculation':calc,'selected_category':category,'hotspots':contribution_summary(impact)};(self.dir/'calc.json').write_text(json.dumps(calc));(self.dir/'coverage.json').write_text(json.dumps(coverage))
-  self.spec['artifacts'].update(calculation=str(self.dir/'calc.json'),coverage=str(self.dir/'coverage.json'));out=self.dir/'bundle';r=assemble(self.spec,self.dir,out)
+  self.spec['artifacts'].update(calculation=str(self.dir/'calc.json'),coverage=str(self.dir/'coverage.json'))
+  out = self.dir / 'bundle'
+  with patch('socket.socket.connect', side_effect=AssertionError('delivery must run offline')) as connect, \
+       patch('subprocess.Popen', side_effect=AssertionError('delivery must not launch a calculation')) as spawn:
+   r = assemble(self.spec, self.dir, out)
+   self.assertEqual(verify(out)['status'], 'hashes_match')
+   connect.assert_not_called()
+   spawn.assert_not_called()
   with (out/'lcia-results.csv').open(encoding='utf-8-sig',newline='') as f:row=next(csv.DictReader(f))
+  self.assertEqual(float(row['amount']), calc['impacts'][0]['amount'])
   self.assertEqual(row['category_name'],"'=fictional");self.assertEqual(row['functional_unit_user_asserted'],'synthetic service');self.assertTrue(any('not been independently checked' in x for x in r['warnings']))
 if __name__=='__main__':unittest.main()

@@ -6,6 +6,8 @@ Choose the smallest route matching the request. Preserve raw inputs and choose n
 
 For an experiment CSV, a parameter JSON, an LCI or model specification, inspect what is actually supplied. Use `validate_inventory.py` for a compatible inventory, `validate_model_spec.py` for its structural subset, `evidence_chain.py` for explicitly linked normalized CSV and cycle foreground, `experimental_quality.py` for cycle observations, and `piezocatalysis_checks.py` or `domain_review.py` for relevant declarations. Use `uncertainty_readiness.py` when an uncertainty inventory exists. Report units, sources and evidence, FU and boundary, energy and materials, catalyst losses, uncertainty gaps and blocking items; label anything without inputs as `NOT_EVALUATED`. Do not infer an LCIA result.
 
+Preserve missing quantities and censoring qualifiers. Flag misclassified or inconsistent evidence with its source locator so a researcher can resolve the original record. Do not silently relabel a value as a measurement.
+
 ## Guided LCA / 引导建模
 
 Use the stages that the question needs. Reuse a prior artifact only after its relevant inputs, declared stage records and scientific assumptions have been checked. The status examples below are workflow-level summaries, not changes to existing script JSON schemas.
@@ -25,9 +27,24 @@ Use the stages that the question needs. Reuse a prior artifact only after its re
 
 `PASS` means the stated automatic check passed, `WARNING` means a non-blocking issue, `REVIEW_REQUIRED` requires a human decision, `BLOCKED` means a prerequisite is missing or invalid, and `NOT_EVALUATED` means the check was not performed. These labels do not prove the truth of measurements, suitability of proxies, full method coverage, or comparability. Existing script-specific statuses must retain their documented meanings rather than being automatically promoted to `PASS`.
 
+Stop the dependent calculation if a critical input is missing or a material scope, evidence, provider or method decision is unresolved. Continue checks that can be made with the supplied materials. Before comparison, run `scenario_comparability.py` on the declared contexts. Incompatible functional units block comparative rankings and charts that present the scenarios as comparable. An individual result may still be reported on its own declared basis. Matching contexts still require human review before a scientific ranking.
+
 ## Research Delivery / 科研交付
 
-For organizing existing records use `research_delivery.py assemble` and `verify`; see `assets/examples/synthetic-delivery/README.md`. It does not calculate or connect to openLCA. It can include supported cyclic, stage, bound-scenario and additive-sensitivity figures when the full source groups are supplied. Preserve absent materials as gaps. Replay reassembles the saved inputs; it does not reproduce a new LCIA calculation.
+For organizing existing records use `research_delivery.py assemble` and `verify`; see `assets/examples/synthetic-delivery/README.md`. Assembly requires the existing foreground, inventory and inventory manifest. If one is missing, report the assembly as blocked and request the existing file. Preserve missing optional materials as gaps, including missing LCIA. Assembly and replay may rebuild offline checks from saved inputs. Do not start an LCA engine or generate replacement results during delivery. Hash verification covers file integrity. Keep pending scientific review visible.
+
+## Single Tool / 单工具调用
+
+For a named operation, use its existing script and ask only for its required inputs. For example, batch energy needs power and duration in the supported units. Additional stages require a separate request.
+
+## Routing examples / 路由示例
+
+| Representative request | Tool and input | Expected gate |
+|---|---|---|
+| “Check these cycle observations for missing measurements and incorrect evidence labels.” | `experimental_quality.py` with the supplied campaign JSON. | Keep missing yield and below-LOQ observations visible. Ask the researcher to check suspect classifications against the original source. Mark absent LCIA as `NOT_EVALUATED`. |
+| “Help compare catalyst production with pollutant removal. The functional-unit captions are identical and provider selection is pending.” | `scenario_comparability.py` with both declared contexts, including the unit types. Use the relevant foreground or mapping checks for supplied inputs. | Different functions block ranking. A pending provider decision blocks dependent calculation. Text matches and preflight checks do not approve the study. |
+| “Package the existing inventory and results. Do not recalculate.” | `research_delivery.py assemble` and `verify` with the existing artifacts. | An absent required artifact blocks assembly. An absent optional LCIA result stays a gap. Preserve pending review and do not launch an engine. |
+| “Calculate batch electricity at 0.08 kW for 2 h.” | `piezocatalysis_calculations.py energy --power-kw 0.08 --time-h 2`. | Report 0.16 kWh for the stated inputs. No model, database, mapping or follow-on calculation is needed. |
 
 ## Optional stage state / 可选阶段状态
 

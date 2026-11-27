@@ -16,6 +16,18 @@ class QualityTests(unittest.TestCase):
  def test_missing_detection_limit_is_reported(self):
   x=record();x['cycles'][1]['effluent_concentration'].update(value=None,qualifier='below_loq')
   r=audit({'campaigns':[case('c',x)]});self.assertTrue(any(x['status']=='detection_limit_missing_or_invalid' for x in r['issues']))
+ def test_unknown_evidence_label_is_flagged_without_claiming_a_measurement(self):
+  data = record()
+  data['dry_yield']['evidence_class'] = 'verified_measurement'
+  result = audit({'campaigns': [case('fictional', data)]})
+  self.assertEqual(result['status'], 'evidence_gaps')
+  self.assertTrue(any(issue['campaign'] == 'fictional'
+                      and issue['status'] == 'invalid_or_incomplete'
+                      and 'dry_yield:' in issue['detail']
+                      and 'evidence_class' in issue['detail'] for issue in result['issues']))
+  dry_yield = next(item for item in result['variables'] if item['field'] == 'dry_yield')
+  self.assertEqual(dry_yield['measured_count'], 0)
+  self.assertEqual(dry_yield['observations'][0]['evidence_class'], 'verified_measurement')
  def test_paired_correlation_and_evidence_label(self):
   cases=[]
   for i,(p,t) in enumerate([(100,60),(125,50),(150,40)]):
