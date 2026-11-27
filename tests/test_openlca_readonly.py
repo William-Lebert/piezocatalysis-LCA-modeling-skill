@@ -29,6 +29,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         req=json.loads(self.rfile.read(int(self.headers['Content-Length']))); self.server.calls.append(req)
         method=req['method']; params=req.get('params', {}); result=None
+        if self.server.fail == 'disconnect-' + method:
+            self.close_connection = True
+            return
         if self.server.fail == method:
             response={'jsonrpc':'2.0','id':req['id'],'error':{'code':-32000,'message':'synthetic error'}}
         elif method == 'data/get' and self.server.fail == 'missing-entity':
@@ -67,7 +70,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.fail == 'queued-result':
                     self.server.disposed_before_ready = self.server.states < 2
                 self.server.disposed.set()
-                result = 'ok'
+                result = self.server.dispose_ack
             else: raise AssertionError(method)
             response={'jsonrpc':'2.0','id':True if self.server.fail == 'boolean-id' else req['id'],'result':result}
         raw = json.dumps(response).encode()
@@ -94,6 +97,7 @@ class ReadOnlyTests(unittest.TestCase):
         self.server.disposed = threading.Event()
         self.server.state_disposal_observed = threading.Event()
         self.server.disposed_before_ready = None
+        self.server.dispose_ack = {'@id': 'result-synthetic'}
     def invoke(self, *args):
         return subprocess.run([sys.executable, str(SCRIPT), '--port', str(self.server.server_port), *args],text=True,capture_output=True)
     def calc(self, *extra):
@@ -162,6 +166,34 @@ class ReadOnlyTests(unittest.TestCase):
         self.assertEqual(self.server.calls[-1]['method'],'result/dispose')
     def test_cleanup_failure_is_error(self):
         self.server.fail='result/dispose';r=self.calc();self.assertNotEqual(r.returncode,0);self.assertEqual(r.stdout,'')
+
+    def test_cleanup_requires_acknowledgement_for_the_requested_result(self):
+        for ack in (None, {'@id': 'another-result'}, {'@id': 'result-synthetic', 'error': 'not released'}):
+            with self.subTest(ack=ack):
+                self.server.dispose_ack = ack
+                result = self.calc()
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, '')
+                self.assertIn('failed to dispose result result-synthetic', result.stderr)
+                self.assertIn('result/dispose:', result.stderr)
+
+    def test_connection_loss_does_not_retry_allocation_and_releases_known_result(self):
+        for method, expected_disposals in (('result/calculate', 0), ('result/total-impacts', 1)):
+            with self.subTest(method=method):
+                self.server.calls.clear()
+                self.server.fail = 'disconnect-' + method
+                result = self.calc()
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, '')
+                self.assertIn(method + ': connection or JSON error', result.stderr)
+                methods = [entry['method'] for entry in self.server.calls]
+                self.assertEqual(methods.count('result/calculate'), 1)
+                self.assertEqual(methods.count('result/dispose'), expected_disposals)
+        self.server.fail = ''
+        result = self.calc()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['impacts'][0]['amount'], 3.2)
+
     def test_empty_impacts_and_failed_calculation_stop_and_dispose(self):
         for failure in ('empty-impacts', 'state-error'):
             with self.subTest(failure=failure):
@@ -224,6 +256,20 @@ class ReadOnlyTests(unittest.TestCase):
                 module.calculate(module.Client(self.server.server_port), args)
         self.assertEqual(self.server.calls[-1]['method'], 'result/dispose')
         self.assertGreaterEqual(self.server.states, 1)
+
+    def test_cleanup_reports_both_unsettled_result_and_failed_disposal(self):
+        spec = importlib.util.spec_from_file_location('olca_readonly', SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.server.fail = 'stuck-queued'
+        self.server.dispose_ack = {'@id': 'another-result'}
+        args = SimpleNamespace(system_id=SYSTEM, method_id=METHOD, unit_id=UNIT,
+                               flow_property_id=PROPERTY, amount=1, wait_seconds=0.000001)
+        with patch.object(module, 'RESULT_CLEANUP_WAIT_SECONDS', 0.05):
+            with self.assertRaisesRegex(module.IPCError,
+                                        'timed out.*could not confirm calculation settled.*result/dispose:'):
+                module.calculate(module.Client(self.server.server_port), args)
+        self.assertEqual(self.server.calls[-1]['method'], 'result/dispose')
 
     def test_invalid_wait_budget_is_rejected_before_ipc(self):
         spec = importlib.util.spec_from_file_location('olca_readonly', SCRIPT)

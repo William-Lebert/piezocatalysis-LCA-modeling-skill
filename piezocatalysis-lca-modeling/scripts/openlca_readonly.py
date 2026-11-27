@@ -204,6 +204,7 @@ def _result_state(client: Client, result_id: str, deadline: float) -> dict:
 
 
 def _dispose_result(client: Client, result_id: str, state: dict) -> None:
+    settling_error = None
     try:
         # openLCA can publish a result after an early disposal of a scheduled calculation.
         if state.get('isScheduled') is True:
@@ -213,9 +214,18 @@ def _dispose_result(client: Client, result_id: str, state: dict) -> None:
                 if state.get('isScheduled') is True:
                     time.sleep(min(0.2, max(0, deadline - time.monotonic())))
     except (IPCError, ValueError) as exc:
-        raise IPCError(f'could not confirm calculation settled before disposal: {exc}') from exc
+        settling_error = f'could not confirm calculation settled before disposal: {exc}'
+        raise IPCError(settling_error) from exc
     finally:
-        client.call('result/dispose', {'@id': result_id})
+        try:
+            acknowledgement = client.call('result/dispose', {'@id': result_id})
+            if (not isinstance(acknowledgement, dict) or acknowledgement.get('@id') != result_id
+                    or acknowledgement.get('error') is not None):
+                raise IPCError('result/dispose: invalid or mismatched result acknowledgement')
+        except (IPCError, ValueError) as exc:
+            if settling_error is not None:
+                raise IPCError(f'{settling_error}; disposal also unconfirmed: {exc}') from exc
+            raise
 
 
 def calculate(client: Client, args) -> dict:

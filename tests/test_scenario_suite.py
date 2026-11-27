@@ -68,6 +68,31 @@ class ScenarioSuiteTests(unittest.TestCase):
             run(client, config, [spec], reuse_clone_entities=True)
             self.assertIsInstance(capture.call_args.args[0], _CloneEntityReads)
 
+    def test_cache_scope_does_not_share_entities_or_reuse_live_setup_requests(self):
+        def client(ref_unit):
+            rpc = Mock()
+            rpc.call.side_effect = lambda method, params: {**params, 'referenceUnit': ref_unit}
+            return rpc
+
+        original, replacement = client('kg'), client('g')
+        first, second = _CloneEntityReads(original), _CloneEntityReads(replacement)
+        entity = {'@type': 'ImpactMethod', '@id': 'same-method-id'}
+        self.assertEqual(first.call('data/get', entity)['referenceUnit'], 'kg')
+        self.assertEqual(second.call('data/get', entity)['referenceUnit'], 'g')
+        self.assertEqual(first.call('data/get', entity)['referenceUnit'], 'kg')
+        self.assertEqual(original.call.call_count, 1)
+        self.assertEqual(replacement.call.call_count, 1)
+
+        target = {'@type': 'ProductSystem', '@id': 'system'}
+        for unit, method, value in (('kg', 'method-a', 2), ('g', 'method-b', 3), ('kg', 'method-a', 2)):
+            first.call('data/get/parameters', target)
+            setup = {'target': target, 'unit': {'@id': unit}, 'impactMethod': {'@id': method},
+                     'parameters': [{'name': 'power', 'value': value}]}
+            first.call('result/calculate', setup)
+        calls = original.call.call_args_list[1:]
+        self.assertEqual([call.args[0] for call in calls],
+                         ['data/get/parameters', 'result/calculate'] * 3)
+
     def test_energy_change_must_match_declared_scope(self):
         source = {'power': {'value': 10}, 'duration': 60}
         alt = {'power': {'value': 12}, 'duration': 60}

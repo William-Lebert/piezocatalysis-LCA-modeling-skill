@@ -64,7 +64,10 @@ def verify_impact_factor_queries(temp):
     if result.returncode:
         raise RuntimeError('impact factor fixture failed: ' + result.stderr[-1500:])
     assert 'FALLBACK selected rows and duplicate fallback verified' in result.stdout
+    assert 'CACHE method returns, parameter reset and kg/g calculation verified' in result.stdout
+    assert 'CACHE same IDs in different databases used fresh factor rows' in result.stdout
     print('PASS: regional defaults, recalculated formula factors and duplicate fallback')
+    print('PASS: factor cache isolated across methods and databases, parameters and units recalculated')
 
 
 def main():
