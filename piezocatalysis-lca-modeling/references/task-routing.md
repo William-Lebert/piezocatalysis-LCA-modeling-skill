@@ -20,14 +20,24 @@ Use the stages that the question needs. Reuse a prior artifact only after its re
 | Foreground LCI (`foreground`) | Batch or per-cycle observations; `experimental_foreground.py` or `cyclic_foreground.py` | Inventory and applicable manifest; check mass loss, treatment performance and cycle assumptions. |
 | Background mapping (`mapping`) | Inventory and manifest, available database; `inventory_handoff.py`, `mapping_review.py` | Candidates and pending decisions; review provider, geography, unit and proxy rationale. |
 | Model validation (`validation`) | Mapping and accessible existing system; `cycle_model_plan.py`, `mapping_coverage.py` | Preflight and selected links/factors; independently confirm unresolved connections and model scope. |
-| Software execution (`execution`) | Verified context, method and existing system; `openlca_readonly.py` | Absolute calculated results; connection alone does not imply model completeness. Writes require separate authorization. |
+| Software execution (`execution`) | Defined calculation context, method and runnable system; `openlca_readonly.py` | Absolute results with declared evidence and coverage limits. Record any conditional scope. Writes require separate authorization. |
 | LCIA QA (`lcia_qa`) | Calculation plus applicable links/factors; `result_coverage.py`, `lcia_coverage_matrix.py` | Review contributions, reconcile totals and audit selected flow–category factor pairs against the calculated LCIA method. |
 | Sensitivity (`sensitivity`) | Explicit parameters, assumptions and uncertainty evidence; `parameter_sensitivity.py`, `scenario_suite.py`, `sensitivity_report.py`, `uncertainty_readiness.py` | Clearly distinguish recalculation, scenario and additive approximation; review correlations and absent distributions. |
 | Reporting (`reporting`) | Existing checked outputs; `research_delivery.py` and plotting tools | Delivery and method draft; scientific conclusions require independent human review. |
 
 `PASS` means the stated automatic check passed, `WARNING` means a non-blocking issue, `REVIEW_REQUIRED` requires a human decision, `BLOCKED` means a prerequisite is missing or invalid, and `NOT_EVALUATED` means the check was not performed. These labels do not prove the truth of measurements, suitability of proxies, full method coverage, or comparability. Existing script-specific statuses must retain their documented meanings rather than being automatically promoted to `PASS`.
 
-Stop the dependent calculation if a critical input is missing or a material scope, evidence, provider or method decision is unresolved. Continue checks that can be made with the supplied materials. Before comparison, run `scenario_comparability.py` on the declared contexts. Incompatible functional units block comparative rankings and charts that present the scenarios as comparable. An individual result may still be reported on its own declared basis. Matching contexts still require human review before a scientific ranking.
+Finish the analysis through the reporting stage when evidence is incomplete. Use these outcomes for the affected calculation or claim:
+
+| Available evidence | Action and report |
+|---|---|
+| Defined functional unit, boundary, authorized runnable model and valid calculation inputs. Primary records, links or factors are incomplete. | Run the available model as a conditional result within its recorded coverage. Store the model version, input sources, proxies, omitted flows and unresolved coverage. Preserve warnings and qualify every affected category or claim. |
+| A missing value has a documented proxy, a physical bound or supportable alternatives. | Record the source, unit, role, applicability and possible bias. Use an explicit assumption, bound or separately named scenario. Keep unknown quantities and observed values separate. |
+| A required quantity or setting is undefined and has no defensible representation. | Mark that dependent result `BLOCKED`. Continue the available evidence, foreground, sensitivity, or delivery steps. Include the reason and affected scope in the final report. |
+
+Report statistical confidence intervals only when the data and inference justify their interpretation. For other numerical ranges, label the basis as a measurement bound, a detection-limit bound, a simulation percentile conditional on declared distributions, or a sensitivity range from named scenarios. Keep unquantified uncertainty visible when evidence cannot support a range. Give an evidence-based confidence judgment for each principal claim, stating the main gaps and whether tested assumptions change it. Numerical reproducibility checks apply to the specified model and setup. Scientific review covers its applicability to the claimed outcome.
+
+Before comparing systems, run `scenario_comparability.py` on the declared contexts. Incompatible functional units block rankings and charts that present the scenarios as comparable. Report individual results on their declared bases. Matching contexts still require human review before a scientific ranking.
 
 ## Research Delivery / 科研交付
 

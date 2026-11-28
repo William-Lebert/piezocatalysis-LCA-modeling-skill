@@ -4,9 +4,11 @@ No real experimental dataset is supplied in this repository. The synthetic examp
 
 ## Intake and foreground acceptance
 
-Use the [intake template](../piezocatalysis-lca-modeling/assets/templates/real_case_intake.template.json), the [Chinese intake guide](real-case-intake_zh.md) and the [researcher review record](../piezocatalysis-lca-modeling/assets/templates/qa_checklist.template.md#real-case-review-record). Until original records and data-use permission are available, use the [synthetic intake exercise](../piezocatalysis-lca-modeling/assets/examples/synthetic-intake/README.md) and record real-case validation as blocked.
+Use the [intake template](../piezocatalysis-lca-modeling/assets/templates/real_case_intake.template.json), the [Chinese intake guide](real-case-intake_zh.md) and the [researcher review record](../piezocatalysis-lca-modeling/assets/templates/qa_checklist.template.md#real-case-review-record). Work within the permitted files and models. Before permission is available, use the [synthetic intake exercise](../piezocatalysis-lca-modeling/assets/examples/synthetic-intake/README.md).
 
 Keep a trace from source file and record locator through the selected observation, converted quantity or limit, foreground pointer, per-functional-unit inventory row and its manifest. Independently inspect the cited source cell or page. The example checks dry catalyst continuity, pollutant mass and the functional-unit factor, and both direct meter energy and power–time energy. Review missing data and detection limits before accepting a point estimate. Record the tolerances and units before making each numerical comparison.
+
+Partial evidence is sufficient for a conditional calculation when the functional unit, boundary, model identity, calculation inputs and method are defined. For example, an archived model with declared rated equipment power can be reproduced even when its meter log is unavailable. Record rated power as an estimate and test evidence-backed alternatives when available. Assign uncertainty to the affected claims. If no justified range is available, report that uncertainty as unquantified. Record unavailable outcomes and continue to delivery with the traceable results and limitations. See the [reporting rules for incomplete evidence](../piezocatalysis-lca-modeling/references/task-routing.md#guided-lca--引导建模).
 
 ## Protocol for an authorized real case
 

@@ -32,5 +32,7 @@
 1. 在本地准入副本记录材料授权和边界。每条从独立原件抄录的观测应填 `original_id` 与具体的 `original_locator`，例如工作表、单元格及原始列。给进水和出水各自关联取样事件，配对其浓度与处理水体积。保留复测及入选理由。功能单位的方案文字须和 `/treatment_target` 的导入数值、单位及服务定义一致。
 2. 用 `evidence_chain.py` 同时复验 `evidence.json`、`foreground.json`、`inventory.csv` 和对应的 manifest。按 `evidence-report.json` 的 `links` 从原件定位对照 `observations.csv` 中的原单位和选用值，再核对前景的换算后单位、数值或限值。用 `inventory_traces` 检查活动输入、功能单位缩放及制备分摊。原件哈希核对文件版本，原始单元格与测量方法由人复核。
 3. 对照独立手算和负例。精确零填 `exact` 和 `0`，未测填 `missing` 并留空数值。本逐循环入口仅为出水浓度支持 `below_lod` 和 `below_loq`，应留空测量值并填写适用的正限值和单位。比较实际回收与负载，以及前一循环回收加本循环补加与当前负载。未知回收或水相去除区间保留为未知量或范围。独立核对用的 [合成锚点与负例](../piezocatalysis-lca-modeling/assets/examples/synthetic-intake/README.md#synthetic-hand-checks) 可用于演练。
-4. 填写 [研究者审查表](../piezocatalysis-lca-modeling/assets/templates/qa_checklist.template.md#real-case-review-record)，登记证据、角色、处置理由和待补材料。决定权归审查者。缺授权、关键样品或关键计量记录时，标明受阻的步骤。
+4. 填写 [研究者审查表](../piezocatalysis-lca-modeling/assets/templates/qa_checklist.template.md#real-case-review-record)，登记证据、角色、处置理由和待补材料。缺测时，已明确功能单位、边界及计算设置的现有模型可按其声明条件复算。把估算、代理、遗漏和表征缺口写进结果和结论。缺少可辩护的关键输入时，保留对应未知量，继续完成其余分析与交付。授权决定可使用的材料和模型。
 5. 仅整理现有材料时，用 `research_delivery.py` 和已有交付模板。可成对附 `evidence_spec`、`evidence_report`，并在获得相应授权时用 `evidence_sources.normalized` 绑定 `observations.csv`。原件和签审信息保存在受控位置，交付包引用允许共享的证据。供交付使用的源路径、文件名及其内容都要事先查验权限。组包和文件核验可在没有 LCIA 的情况下完成，缺项写入记录。
+
+每条主要结论注明证据来源和可信度。说明能量化的是检测限边界、情景范围、模拟分位数还是有统计依据的置信区间。给出所用数据和假设，并登记尚无法量化的不确定性。

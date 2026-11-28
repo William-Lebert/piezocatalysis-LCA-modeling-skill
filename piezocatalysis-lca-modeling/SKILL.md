@@ -27,7 +27,7 @@ Help the agent carry out the requested part of a transparent, reproducible piezo
 | Request | Route |
 | --- | --- |
 | Check available experiment data or LCA readiness | Quick Audit: use only applicable evidence, inventory, domain and uncertainty checks; report unexamined inputs as `NOT_EVALUATED`. |
-| Build or calculate an LCA, or compare PZC/PC/PPC | Guided LCA: confirm service, boundaries, mapping and other prerequisites before dependent calculations. Resolve comparability and human review before ranking results. |
+| Build or calculate an LCA, or compare PZC/PC/PPC | Guided LCA: establish a calculable scope with traceable inputs or explicit assumptions. Carry gaps through to the report and resolve comparability and human review before ranking results. |
 | Organize existing results and methods | Research Delivery: assemble existing artifacts, report gaps and leave new LCIA calculation outside this route. |
 | Run one specified calculation or check | Single Tool: use the relevant existing tool with just the inputs it needs. |
 
@@ -41,6 +41,7 @@ For stage inputs, output gates, human review and optional dependency-aware recor
 
 Choose the relevant stages for the user’s request; do not require a complete LCA for a narrower task.
 
+- When evidence is incomplete, use the largest defensible scope the available inputs support. A frozen model with valid calculation inputs can be run and checked under its declared assumptions. Where a required input cannot be justified, leave that quantity open and complete the remaining checks and delivery. See `references/task-routing.md` for reporting uncertainty and evidence strength.
 - Collect experimental recipes, yields, washing and separation steps, equipment power, run time, catalyst dose, pollutant concentration and volume, kinetic constants, reuse data, and end-of-life assumptions.
 - Create an assumptions log and dataset-mapping table from `assets/templates/`.
 - Run `scripts/validate_inventory.py` before software import.

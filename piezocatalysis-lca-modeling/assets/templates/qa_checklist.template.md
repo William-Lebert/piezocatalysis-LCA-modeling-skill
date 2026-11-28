@@ -49,3 +49,7 @@ For each item, give the evidence ID and location, reviewer, disposition and foll
 | Computational reproducibility / 计算可复现性 | |
 | Scientific model review / 科研模型审查 | |
 | Scientific conclusion / 科研结论 | |
+
+| Main finding / 主要结论 | Evidence and conditional scope / 证据与适用范围 | Missing, proxy or excluded inputs / 缺失、代理或遗漏项 | Uncertainty type, range and basis / 不确定性类型、范围及依据 | Confidence, sensitivity and limitation / 可信度、敏感因素与限度 |
+| --- | --- | --- | --- | --- |
+| | | | | |
