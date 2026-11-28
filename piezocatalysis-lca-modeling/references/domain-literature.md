@@ -8,3 +8,5 @@ The following references informed project design; their numerical results, data,
 4. Lv et al., *Integrated Resource Recovery from Sludge for Synergizing Quorum Sensing and Interspecies Electron Transfer in Anaerobic Treatment*, Environmental Science & Technology, [doi:10.1021/acs.est.5c16045](https://doi.org/10.1021/acs.est.5c16045). This adjacent sludge resource-recovery study combines distinct sludge and wastewater functions and uses impact and sensitivity comparisons. Project implication: show each function, co-product treatment and comparison boundary explicitly; do not collapse unlike services or impact categories into an unexplained score.
 
 The private literature files and publisher figures are not redistributed in this repository. Use the original works for full methods, context and citations.
+
+For validation and use of machine learning in literature extraction, measurement selection and LCIA scenario screening, see [ML-assisted LCA](ml-assisted-lca.md).

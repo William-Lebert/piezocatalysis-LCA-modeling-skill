@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add guidance for validating ML-assisted literature extraction, measurement prioritization and LCIA scenario screening against existing evidence and engine results.
 - Continue calculable LCA stages with partial evidence. Record conditional model scope, claim-level confidence and the basis for each uncertainty range through delivery.
 - Document real-case intake and reviewer sign-off, with independent mass and energy anchors and synthetic regressions for missing observations, censoring and catalyst mass balance.
 - Clarify the four Agent task routes and human review gates. Block comparative rankings when declared functional-unit types conflict or are incomplete, and preserve missing LCIA as a gap in delivery-only requests.

@@ -39,6 +39,8 @@ Report statistical confidence intervals only when the data and inference justify
 
 Before comparing systems, run `scenario_comparability.py` on the declared contexts. Incompatible functional units block rankings and charts that present the scenarios as comparable. Report individual results on their declared bases. Matching contexts still require human review before a scientific ranking.
 
+For optional help extracting literature, prioritizing measurements or screening a large set of scenarios, follow [ML-assisted LCA](ml-assisted-lca.md). Record whether the method reduces time or uncertainty against an appropriate baseline before using its output in a conclusion.
+
 ## Research Delivery / 科研交付
 
 For organizing existing records use `research_delivery.py assemble` and `verify`; see `assets/examples/synthetic-delivery/README.md`. Assembly requires the existing foreground, inventory and inventory manifest. If one is missing, report the assembly as blocked and request the existing file. Preserve missing optional materials as gaps, including missing LCIA. Assembly and replay may rebuild offline checks from saved inputs. Do not start an LCA engine or generate replacement results during delivery. Hash verification covers file integrity. Keep pending scientific review visible.
