@@ -6,7 +6,11 @@ import math
 from pathlib import Path
 import sys
 
+from evidence_chain import read_json
+from parameter_register import SCHEMA, assess as assess_register
+
 EVIDENCE = {'measured', 'reported', 'calculated', 'proxy', 'scenario'}
+REGISTER_PREFIX = SCHEMA.rsplit('/',1)[0]+'/'
 KINDS = {'unknown', 'fixed', 'uniform', 'normal', 'lognormal', 'triangular', 'empirical_joint'}
 
 
@@ -14,7 +18,7 @@ def text(value):
     return isinstance(value, str) and bool(value.strip()) and 'replace-me' not in value.lower()
 
 
-def assess(data):
+def assess_legacy(data):
     if not isinstance(data, dict) or not isinstance(data.get('parameters'), list) or not data['parameters']:
         raise ValueError('parameters must be a nonempty list')
     issues, warnings, names, entries = [], [], set(), []
@@ -81,13 +85,40 @@ def assess(data):
             'note':'This checks declarations only, not the adequacy or numerical validity of a probability distribution. Fixed parameters are excluded from uncertainty propagation. A model interval is not an experimental confidence interval.'}
 
 
-def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('input',type=Path);a=p.parse_args()
-    try:
-        result=assess(json.loads(a.input.read_text(encoding='utf-8')))
-        print(json.dumps(result,ensure_ascii=False,indent=2,allow_nan=False))
-        return 0 if not result['issues'] else 2
-    except (ValueError,TypeError,OSError) as exc:
-        print('ERROR: '+str(exc),file=sys.stderr);return 1
+def assess(data, model=None, scenarios=None):
+    version = data.get('schema_version') if isinstance(data, dict) else None
+    if isinstance(version, str) and version.startswith(REGISTER_PREFIX):
+        if version != SCHEMA:
+            raise ValueError(f'unsupported parameter register schema: {version}')
+        if model is None:
+            raise ValueError('--model is required for a parameter register')
+        return assess_register(data, model, scenarios)
+    if model is not None or scenarios is not None:
+        raise ValueError('--model and --scenarios require a versioned parameter register')
+    return assess_legacy(data)
 
-if __name__=='__main__':sys.exit(main())
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('input', type=Path)
+    parser.add_argument('--model', type=Path, help='Existing JSON model with bound quantities (parameter register)')
+    parser.add_argument('--scenarios', type=Path, help='Optional existing parameter scenario settings (parameter register)')
+    args = parser.parse_args()
+    try:
+        data, register_hash = read_json(args.input)
+        model, model_hash = read_json(args.model) if args.model else (None, None)
+        scenarios, scenario_hash = read_json(args.scenarios) if args.scenarios else (None, None)
+        if (args.model and not isinstance(model, dict)) or (args.scenarios and not isinstance(scenarios, dict)):
+            raise ValueError('--model and --scenarios JSON documents must be objects')
+        result = assess(data, model, scenarios)
+        if result.get('schema_version') == SCHEMA:
+            result['input_sha256'] = {'register': register_hash, 'model': model_hash, 'scenarios': scenario_hash}
+        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+        return 0 if not result['issues'] else 2
+    except (ValueError, TypeError, OSError) as exc:
+        print('ERROR: ' + str(exc), file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

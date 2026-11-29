@@ -1,0 +1,46 @@
+{
+  "schema_version": "piezolca.parameter-register/1",
+  "applicability": "Synthetic catalyst dose per illustrative treatment run. The scope is foreground only.",
+  "parameters": [
+    {
+      "parameter_id": "catalyst_dose",
+      "bindings": [
+        "/catalyst_dose_g"
+      ],
+      "unit": "g",
+      "source": "Synthetic treatment model and explicit alternative settings",
+      "evidence_class": "scenario",
+      "uncertainty_kind": "structural_scenario",
+      "applicability": "Dry catalyst dose per synthetic treatment run",
+      "sample_count": null,
+      "censoring": "missing",
+      "support": {
+        "minimum": 0.5,
+        "maximum": 1.5
+      },
+      "distribution": {
+        "type": "scenario",
+        "basis": "Illustrative settings chosen for a deterministic sensitivity example"
+      }
+    }
+  ],
+  "dependencies_reviewed": true,
+  "dependencies": [],
+  "correlation_groups": [],
+  "coverage": {
+    "system_boundary_complete": true,
+    "background_uncertainty_reviewed": false,
+    "background_uncertainty_represented": false,
+    "impact_method_reviewed": false
+  },
+  "unrepresented_uncertainty": [
+    {
+      "kind": "measurement_error",
+      "reason": "Fictional case, no measurement or calibration was taken."
+    },
+    {
+      "kind": "database_uncertainty",
+      "reason": "This foreground-only example has no background dataset."
+    }
+  ]
+}

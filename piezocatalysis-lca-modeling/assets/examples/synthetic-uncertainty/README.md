@@ -1,5 +1,7 @@
 # 不确定性准备检查与合成联合抽样
 
+T-1001 的[参数登记和分布校验](../../../references/parameter-register.md)可绑定现有模型量，检查有依据的分布和相关性，并保留缺测场景为确定性设置。本目录的 register-demo.json 和 settings-demo.json 使用相邻 synthetic-treatment 示例的前景量。
+
 ```sh
 python3 piezocatalysis-lca-modeling/scripts/uncertainty_readiness.py \
   piezocatalysis-lca-modeling/assets/examples/synthetic-uncertainty/readiness-demo.json
@@ -7,7 +9,7 @@ python3 piezocatalysis-lca-modeling/scripts/synthetic_joint_uncertainty.py \
   piezocatalysis-lca-modeling/assets/examples/synthetic-uncertainty/joint-demo.json
 ```
 
-第一个命令整理参数单位、证据、来源、地域、时间、重复数、检测限、分布及变量关系声明；缺项返回退出码 2。模板在 `assets/templates/uncertainty_readiness.template.json`。`background_uncertainty_reviewed` 表示已检查，`background_uncertainty_represented` 表示所定义的分析范围内背景不确定性已被模型表示，不能互相代替。边界或方法未检查应保留为 false。固定参数要有依据，报告会标识其未参与不确定性传播。检查通过只代表声明字段齐全供方法复核，程序不评判分布参数是否有效、不自动识别所有相关变量，也不证明数据充分。
+第一个命令使用原版无版本清单整理参数单位、证据、来源、地域、时间、重复数、检测限、分布及变量关系声明；缺项返回退出码 2。模板在 `assets/templates/uncertainty_readiness.template.json`。`background_uncertainty_reviewed` 表示已检查，`background_uncertainty_represented` 表示所定义的分析范围内背景不确定性已被模型表示，不能互相代替。边界或方法未检查应保留为 false。固定参数要有依据，报告会标识其未参与不确定性传播。检查通过只代表声明字段齐全供方法复核，程序不评判分布参数是否有效、不自动识别所有相关变量，也不证明数据充分。
 
 第二个命令仅接受 `purpose: synthetic_validation_only`，以明确列出的有限联合状态做演示，整组抽取参数及其预先给定响应。示例的两个虚构状态是 `(power, duration) = (1, 2)` 与 `(2, 1)`，各占 0.5；响应 `power * duration + power` 分别为 3 和 4，因此总体解析均值 3.5、总体标准差 0.5。种子 37、10,000 次抽样，结果记录样本均值、样本标准差、状态次数、分位数、前半段均值、输入哈希和 Python 版本。前半段与全部结果相近只是诊断，不是收敛证明。分位数是所假定模型输出分布的分位数，不是实验置信区间。
 

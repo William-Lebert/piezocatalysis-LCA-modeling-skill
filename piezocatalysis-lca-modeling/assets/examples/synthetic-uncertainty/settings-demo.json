@@ -1,0 +1,13 @@
+{
+  "scenarios": [
+    {
+      "id": "higher-dose",
+      "name": "catalyst_dose",
+      "context_id": null,
+      "value": 1250,
+      "unit": "mg",
+      "source": "Illustrative deterministic catalyst dose",
+      "evidence_class": "scenario"
+    }
+  ]
+}
