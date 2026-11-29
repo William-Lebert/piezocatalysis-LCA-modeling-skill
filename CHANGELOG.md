@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Run paired empirical draws through the existing foreground builders with shared variables, reproducible seeds, and explicit failures.
 - Add versioned registration for model-bound uncertainty parameters, validated distributions and dependencies, and traceable deterministic settings for missing data.
 - Add guidance for validating ML-assisted literature extraction, measurement prioritization and LCIA scenario screening against existing evidence and engine results.
 - Continue calculable LCA stages with partial evidence. Record conditional model scope, claim-level confidence and the basis for each uncertainty range through delivery.

@@ -1,5 +1,7 @@
 # 不确定性准备检查与合成联合抽样
 
+T-1002 的 [前景抽样示例](../../../references/foreground-sampling.md) 复用相邻逐循环案例。三条虚构配对记录可逐项手算，其中一条故意触发质量检查。
+
 T-1001 的[参数登记和分布校验](../../../references/parameter-register.md)可绑定现有模型量，检查有依据的分布和相关性，并保留缺测场景为确定性设置。本目录的 register-demo.json 和 settings-demo.json 使用相邻 synthetic-treatment 示例的前景量。
 
 ```sh

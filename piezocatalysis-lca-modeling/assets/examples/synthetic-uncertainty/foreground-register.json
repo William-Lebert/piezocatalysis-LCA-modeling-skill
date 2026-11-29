@@ -1,0 +1,156 @@
+{
+  "schema_version": "piezolca.parameter-register/1",
+  "applicability": "Fictional two-cycle foreground for a 100 mg apparent pollutant-removal service.",
+  "parameters": [
+    {
+      "parameter_id": "fresh_charge",
+      "bindings": [
+        "/initial_catalyst",
+        "/cycles/0/catalyst_loaded",
+        "/cycles/0/catalyst_recovered",
+        "/cycles/1/catalyst_loaded"
+      ],
+      "unit": "g",
+      "source": "Fictional paired observations in the T-1002 worked example",
+      "applicability": "Dry basis and the same synthetic two-cycle campaign",
+      "evidence_class": "reported",
+      "uncertainty_kind": "variability",
+      "sample_count": 3,
+      "censoring": "none",
+      "support": {
+        "minimum": 1,
+        "maximum": 2
+      },
+      "distribution": {
+        "type": "empirical",
+        "basis": "Equal frequency for each explicitly paired fictional row",
+        "samples": [
+          1,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "parameter_id": "terminal_recovery",
+      "bindings": [
+        "/cycles/1/catalyst_recovered"
+      ],
+      "unit": "g",
+      "source": "Fictional paired observations in the T-1002 worked example",
+      "applicability": "Dry basis and the same synthetic two-cycle campaign",
+      "evidence_class": "reported",
+      "uncertainty_kind": "variability",
+      "sample_count": 3,
+      "censoring": "none",
+      "support": {
+        "minimum": 0.75,
+        "maximum": 2.5
+      },
+      "distribution": {
+        "type": "empirical",
+        "basis": "Equal frequency for each explicitly paired fictional row",
+        "samples": [
+          0.75,
+          1.5,
+          2.5
+        ]
+      }
+    },
+    {
+      "parameter_id": "water_volume",
+      "bindings": [
+        "/cycles/0/influent_volume",
+        "/cycles/0/effluent_volume",
+        "/cycles/1/influent_volume",
+        "/cycles/1/effluent_volume"
+      ],
+      "unit": "L",
+      "source": "Fictional paired observations in the T-1002 worked example",
+      "applicability": "Dry basis and the same synthetic two-cycle campaign",
+      "evidence_class": "reported",
+      "uncertainty_kind": "variability",
+      "sample_count": 3,
+      "censoring": "none",
+      "support": {
+        "minimum": 1,
+        "maximum": 1.25
+      },
+      "distribution": {
+        "type": "empirical",
+        "basis": "Equal frequency for each explicitly paired fictional row",
+        "samples": [
+          1,
+          1.25,
+          1
+        ]
+      }
+    },
+    {
+      "parameter_id": "second_cycle_duration",
+      "bindings": [
+        "/cycles/1/activities/0/duration"
+      ],
+      "unit": "h",
+      "source": "Assume the same sixty-minute treatment as the synthetic first cycle",
+      "applicability": "Fixed second cycle duration for the worked example",
+      "evidence_class": "scenario",
+      "uncertainty_kind": "structural_scenario",
+      "sample_count": null,
+      "censoring": "missing",
+      "support": {
+        "minimum": 1,
+        "maximum": 1
+      },
+      "distribution": {
+        "type": "fixed",
+        "value": 1,
+        "basis": "Synthetic scenario assumption recorded to complete the foreground"
+      }
+    }
+  ],
+  "dependencies_reviewed": true,
+  "dependencies": [
+    {
+      "parameters": [
+        "fresh_charge",
+        "terminal_recovery"
+      ],
+      "relation": "joint",
+      "basis": "Paired observations use the same row index for a synthetic campaign."
+    },
+    {
+      "parameters": [
+        "fresh_charge",
+        "water_volume"
+      ],
+      "relation": "joint",
+      "basis": "Paired observations use the same row index for a synthetic campaign."
+    },
+    {
+      "parameters": [
+        "terminal_recovery",
+        "water_volume"
+      ],
+      "relation": "joint",
+      "basis": "Paired observations use the same row index for a synthetic campaign."
+    }
+  ],
+  "correlation_groups": [],
+  "coverage": {
+    "system_boundary_complete": true,
+    "background_uncertainty_reviewed": false,
+    "background_uncertainty_represented": false,
+    "impact_method_reviewed": false
+  },
+  "unrepresented_uncertainty": [
+    {
+      "kind": "measurement_error",
+      "reason": "Duration is an explicitly fixed scenario assumption."
+    },
+    {
+      "kind": "database_uncertainty",
+      "reason": "The sampled model contains foreground quantities only."
+    }
+  ]
+}

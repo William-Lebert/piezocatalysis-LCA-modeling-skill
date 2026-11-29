@@ -1,0 +1,14 @@
+{
+  "schema_version": "piezolca.foreground-sampling/1",
+  "seed": 37,
+  "iterations": 120,
+  "paired_observations": {
+    "parameters": [
+      "fresh_charge",
+      "terminal_recovery",
+      "water_volume"
+    ],
+    "source": "Three fictional campaign rows in the worked example",
+    "basis": "Read all empirical columns from the same row. Each row occurs once."
+  }
+}
