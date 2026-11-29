@@ -109,6 +109,7 @@ Choose the relevant stages for the user’s request; do not require a complete L
 - Calculate absolute midpoint results and energy-demand results first.
 - Verify reference flows, target units, provider links, signs, scaling factors, mass balance, energy balance, and contribution totals.
 - Compare at least one manually calculated anchor against the software result.
+- For validated joint foreground samples, use the [per-sample openLCA LCIA workflow](references/foreground-lcia.md) within its single-process scope. Report failures and the scope of represented uncertainty.
 - Run sensitivity cases for dominant equipment energy, catalyst lifetime, yield, electricity mix, solvent recovery, proxy choice, and scale-up assumptions.
 - For cycle scenarios and engineering assumptions, use `scripts/engineering_scenarios.py` and `assets/examples/synthetic-engineering/README.md`; retain sources, measurement ranges and missing impact results. Do not infer engineering performance or ranking from declarations.
 - For a documented additive approximation based on existing absolute impact results, use `scripts/sensitivity_report.py`; follow its scope checks and require complete, non-overlapping contributions. Use separate LCA recalculation when scaling assumptions are not justified.
