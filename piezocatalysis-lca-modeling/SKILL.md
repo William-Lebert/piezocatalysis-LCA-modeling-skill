@@ -120,6 +120,7 @@ Choose the relevant stages for the user’s request; do not require a complete L
 - For catalyst stopping points with recorded or declared cycle data, use [cycle lifetime analysis](references/cycle-lifetime.md). Review catalyst recovery, regeneration, terminal fate and the observation window.
 - For fixed-cycle yield or electricity targets, use [environmental design targets](references/design-targets.md). Keep the physical domain and category trade-offs explicit.
 - For pilot or engineering scenarios, use [explicit scale-up bindings](references/engineering-scale.md). Keep declared capacity, actual working volume, evidence limits and verified inventories traceable.
+- For comparable absolute impacts with explicit objective directions, use [unweighted Pareto screening](references/pareto-decision.md). Keep cost and prospective assumptions sourced and separate.
 - Read `references/calculation-and-qa.md` for formulas and stop conditions.
 
 ### 7. Interpret and report

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Screen comparable engineering LCIA with unweighted Pareto comparisons, separate sourced cost and prospective views, and explicit missing metrics.
 - Bind explicit engineering quantities and power density to cyclic foregrounds, preserving measurement range and optional fixed-model openLCA results.
 - Derive category-specific minimum dry yield and maximum preparation electricity from verified single-parameter openLCA runs and explicit physical domains.
 - Evaluate catalyst stopping points through cyclic foreground and openLCA, keeping dry-mass balance, terminal fate, censored observations and category optima traceable.
