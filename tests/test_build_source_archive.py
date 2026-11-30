@@ -81,6 +81,8 @@ class SourceArchiveTests(unittest.TestCase):
         self.assertFalse(output.exists())
 
     def test_export_ignore_cannot_silently_remove_a_tracked_file(self):
+        self.git("config", "core.autocrlf", "true")
+        self.git("config", "core.eol", "crlf")
         self.write(".gitattributes", b"NOTICE.md export-ignore\n")
         self.commit()
         output = self.root / "result"

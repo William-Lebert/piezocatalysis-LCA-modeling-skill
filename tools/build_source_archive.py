@@ -160,7 +160,9 @@ def build(repo, ref, output):
     with tempfile.TemporaryDirectory(prefix="piezolca-source-", dir=output.parent) as directory:
         stage = Path(directory)
         archive = stage / ZIP_NAME
-        git(repo, "archive", "--format=zip", "-6", f"--prefix={PREFIX}", f"--output={archive}", commit)
+        # Archive text bytes consistently even when the local Git setup prefers CRLF.
+        git(repo, "-c", "core.autocrlf=false", "-c", "core.eol=lf",
+            "archive", "--format=zip", "-6", f"--prefix={PREFIX}", f"--output={archive}", commit)
         checksums = check_archive(archive, tree, git_format, stage / "source")
         scan_secrets(stage / "source", stage)
         manifest = {
@@ -186,7 +188,7 @@ def main():
     try:
         manifest = build(ROOT, args.ref, args.output.absolute())
     except subprocess.CalledProcessError as exc:
-        print(f"ERROR: git {exc.cmd[3]} failed (exit {exc.returncode})", file=sys.stderr)
+        print(f"ERROR: Git failed while preparing the source archive (exit {exc.returncode})", file=sys.stderr)
         return 1
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

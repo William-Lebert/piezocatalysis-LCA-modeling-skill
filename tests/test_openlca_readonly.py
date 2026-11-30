@@ -80,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.end_headers()
             self.wfile.write(raw)
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
             if method != 'result/state':
                 raise
 
@@ -235,14 +235,29 @@ class ReadOnlyTests(unittest.TestCase):
         self.assertTrue(self.server.state_disposal_observed.wait(1))
 
     def test_timeout_waits_for_a_scheduled_result_before_disposal(self):
+        spec = importlib.util.spec_from_file_location('olca_readonly', SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
         self.server.fail = 'queued-result'
-        result = self.calc('--wait-seconds', '0.000001')
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('calculation timed out', result.stderr)
-        self.assertEqual(result.stdout, '')
+        wait_seconds = 0.5
+        args = SimpleNamespace(system_id=SYSTEM, method_id=METHOD, unit_id=UNIT,
+                               flow_property_id=PROPERTY, amount=1, wait_seconds=wait_seconds)
+        elapsed = 0.0
+
+        def sleep(seconds):
+            nonlocal elapsed
+            # Simulate a scheduler reaching the deadline before the first poll.
+            elapsed += wait_seconds if elapsed == 0.0 else seconds
+
+        clock = SimpleNamespace(monotonic=lambda: elapsed, sleep=sleep)
+        with patch.object(module, 'time', clock):
+            with self.assertRaisesRegex(module.IPCError, 'calculation timed out'):
+                module.calculate(module.Client(self.server.server_port), args)
         self.assertIs(self.server.disposed_before_ready, False)
-        self.assertEqual([call['method'] for call in self.server.calls[-3:]],
-                         ['result/state', 'result/state', 'result/dispose'])
+        self.assertEqual([call['method'] for call in self.server.calls], [
+            'data/get/descriptors', 'data/get/descriptors', 'result/calculate',
+            'result/state', 'result/state', 'result/dispose',
+        ])
 
     def test_unsettled_result_still_gets_bounded_best_effort_disposal(self):
         spec = importlib.util.spec_from_file_location('olca_readonly', SCRIPT)

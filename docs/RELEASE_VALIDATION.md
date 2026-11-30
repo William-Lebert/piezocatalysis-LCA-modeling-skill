@@ -2,7 +2,7 @@
 
 ## 本地候选
 
-T-2004 冻结从 `v1.8.0` 直接升级的累积 `v1.9.0-rc.1`，以本地分支 `codex/v1.9.0-rc.1` 和源码包外 `source-manifest.sha256.json` 所载完整提交标识为准。本轮只更新发布验收文档。候选包括证据与交付、前景不确定性、环境决策支持和可选 openLCA 后端。范围及既有验收见[开发状态](development/DEVELOPMENT_STATUS.md)与[升级及回退](development/V1_8_0_COMPATIBILITY.md)。
+T-2004 冻结从 `v1.8.0` 直接升级的累积 `v1.9.0-rc.2`，以本地分支 `codex/v1.9.0-rc.2` 和源码包外 `source-manifest.sha256.json` 所载完整提交标识为准。首次维护分支 CI 发现 Windows 上的归档换行与超时测试问题。第二候选只修这两处和相关说明，开放的科研计算路径沿用第一候选。候选包括证据与交付、前景不确定性、环境决策支持和可选 openLCA 后端。范围及既有验收见[开发状态](development/DEVELOPMENT_STATUS.md)与[升级及回退](development/V1_8_0_COMPATIBILITY.md)。
 
 状态为 **NOT_PUBLISHED**。正式软件引用仍指向已核实的 v1.8.0 归档。这次候选准备面向 GitHub 仓库更新，正式 GitHub Release 和 Zenodo 归档另行授权。路线图上的 M3 和 v2.0.0 仍须完成综合科研验收。
 
@@ -12,7 +12,7 @@ T-2004 冻结从 `v1.8.0` 直接升级的累积 `v1.9.0-rc.1`，以本地分支 
 | --- | --- | --- |
 | 固定提交、边界和唯一快照 | PASS | v1.8.0 是候选的祖先。冻结清单记录提交、ZIP 和逐文件哈希。 |
 | 适用单元、合成测试及跳过说明 | PASS（本机） | 按原测试入口重跑冻结解包。有绘图依赖与纯标准库环境的结果分别记录。 |
-| 声明的各平台及 Python 版本 | NOT_RUN（远端） | 候选 GitHub Actions 的 Windows、macOS 和 Ubuntu 尚未运行。已有 macOS 实机验收。 |
+| 声明的各平台及 Python 版本 | NOT_RUN（远端） | 第一候选的 macOS 和 Ubuntu 通过，Windows 暴露跨平台问题。第二候选的维护分支及主分支 CI 另记实测结果。已有 macOS 实机验收。 |
 | openLCA IPC、集成及回归 | PASS（macOS） | 2.7.0 合成库核对原生与契约 LCIA、清单、快照及超时释放。Windows 新入口真机仍待验。 |
 | 同口径性能及数值 | PASS（所测本机范围） | T-2002 相同库、方法与归档的 200 项 LCIA、1,416 项贡献和 17,456 行清单逐项一致。BiOCl 初批变慢未在独立复跑重现。可选守护模式的全库摘要开销单独记录。 |
 | 数据、CLI 与 Schema、迁移和回退 | PASS | 30 条历史命令和 72 份输出对比，差异限经核验的源码摘要。演示两份 v1.8.0 交付在独立目录升级和旧版回退。 |
