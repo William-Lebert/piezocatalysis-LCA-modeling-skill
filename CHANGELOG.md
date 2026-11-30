@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bind explicit engineering quantities and power density to cyclic foregrounds, preserving measurement range and optional fixed-model openLCA results.
 - Derive category-specific minimum dry yield and maximum preparation electricity from verified single-parameter openLCA runs and explicit physical domains.
 - Evaluate catalyst stopping points through cyclic foreground and openLCA, keeping dry-mass balance, terminal fate, censored observations and category optima traceable.
 - Analyze single-parameter break-even points within checked piecewise-affine or complete integer domains, with absolute LCIA and traceable openLCA verification.

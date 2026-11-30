@@ -7,10 +7,15 @@ import math
 import sys
 from pathlib import Path
 from cyclic_foreground import build
+from engineering_scale import apply_scale_up, prepare_recalculation, recalculate
+from foreground_lcia import database_digest
+from openlca_local_launch import launch
+from openlca_readonly import Client, IPCError
 
 SCHEMA='piezolca.engineering-scenarios/1'
 CATEGORIES={'catalyst_lifetime','ultrasound_power','treatment_time','water_exchange',
-            'cleaning_regeneration','oxidant','electricity_grid','engineering_scale','other'}
+            'cleaning_regeneration','oxidant','electricity_grid','engineering_scale',
+            'power_density','heat_transfer','mass_transfer','other'}
 
 def digest(raw): return hashlib.sha256(raw).hexdigest()
 def read(path):
@@ -30,7 +35,7 @@ def pointer(obj,path):
         obj=obj[int(segment)] if isinstance(obj,list) else obj[segment]
     return obj
 
-def validate_parameters(params,source):
+def validate_parameters(params,source, *, warn_unbound=True):
     if not isinstance(params,list): raise ValueError('parameters must be a list')
     seen=set(); out=[]; warnings=[]
     for p in params:
@@ -54,7 +59,7 @@ def validate_parameters(params,source):
                 actual=len(target)
             else: raise ValueError(name+': pointer must address a quantity or cycles list')
             if number(actual,name+' input')!=value: raise ValueError(name+': value differs from input')
-        else:
+        elif warn_unbound:
             warnings.append(name+': design declaration not bound to a foreground input; no automatic effect on inventory')
         interval=p.get('measured_range')
         outside=None
@@ -107,10 +112,11 @@ def validate_grid(grid):
         text(grid.get(key),'background_electricity '+key)
     return grid
 
-def build_report(spec,root):
+def build_report(spec,root,models=None):
     if spec.get('schema_version')!=SCHEMA:raise ValueError('unsupported scenario schema')
     baseline_path=(root/Path(text(spec.get('baseline_input'),'baseline_input'))).resolve()
     baseline,base_hash=read(baseline_path);base=build(baseline)
+    if models is not None: models.append(baseline)
     grid=validate_grid(spec.get('background_electricity'))
     cases=spec.get('scenarios')
     if not isinstance(cases,list) or not cases:raise ValueError('at least one scenario required')
@@ -119,8 +125,23 @@ def build_report(spec,root):
         sid=text(case.get('id'),'scenario id')
         if sid in ids:raise ValueError('duplicate scenario id: '+sid)
         ids.add(sid);path=(root/Path(text(case.get('input'),'input'))).resolve()
-        source,source_hash=read(path);result=build(source)
-        params,warnings=validate_parameters(case.get('parameters'),source)
+        source,source_hash=read(path)
+        scale = None
+        params,warnings=validate_parameters(case.get('parameters'),source,warn_unbound='scale_up' not in case)
+        if 'scale_up' in case:
+            template_hash = source_hash
+            source, scale = apply_scale_up(source, case['scale_up'], params)
+            if scale['bindings']:
+                source_hash = digest(json.dumps(source, ensure_ascii=False, sort_keys=True, separators=(',',':'),
+                                                allow_nan=False).encode('utf-8'))
+            scale.update(template_input_sha256=template_hash, effective_foreground=source)
+            for parameter in params:
+                if not parameter['bound_to_input']:
+                    warnings.append(parameter['name']+': design declaration not bound to a foreground input; no automatic effect on inventory')
+                if parameter['outside_measured_range']:
+                    warnings.append(parameter['name']+': values outside the declared observations are scenario assumptions.')
+        result=build(source)
+        if models is not None: models.append(source)
         scenario_grid=validate_grid(case.get('background_electricity',grid))
         grid_changed=any(grid[k]!=scenario_grid[k] for k in ('database','dataset_id','geography','reference_unit'))
         if grid_changed: warnings.append('Electricity dataset changed: check mapping and recalculate independently; previous background results are not reusable.')
@@ -165,6 +186,8 @@ def build_report(spec,root):
                        'parameters':params,'background_electricity':scenario_grid,'electricity_grid_changed':grid_changed,'functional_unit_and_boundary_match':compatible,
                        'campaign':result['campaign'],'input_changes':input_changes(baseline,source),'inventory_comparison':changes,'actual_openlca_comparison':actual,
                        'warnings':list(dict.fromkeys(warnings)), 'ranking_permitted':False})
+        if scale is not None:
+            output[-1]['scale_up'] = scale
     return {'schema_version':SCHEMA,'baseline':{'file':baseline_path.name,'sha256':base_hash,'functional_unit':base['functional_unit'],
             'boundary':base['boundary'],'campaign':base['campaign'],'background_electricity':grid},'scenarios':output,
             'limitations':['Scenario inputs and evidence are user declarations; inspect all differences and validate the experimental service.',
@@ -175,10 +198,16 @@ def markdown(r):
     lines=['# 压电催化情景与工程放大报告','', '基准输入 SHA-256：`'+r['baseline']['sha256']+'`', '', '功能单位：`'+json.dumps(r['baseline']['functional_unit'],ensure_ascii=False)+'`',
            '', '边界：'+r['baseline']['boundary'], '', '所有输入、参数和来源均由使用者提供；情景结果不自动证明工程性能。','']
     for c in r['scenarios']:
-        lines += ['## '+c['label']+' ('+c['id']+')','', '循环数：'+str(c['campaign']['cycle_count'])+'；每功能单位批次数：'+str(c['campaign']['campaigns_per_functional_unit']), '', '| 参数 | 值 | 单位 | 依据 | 测量范围 | 来源 |','|---|---:|---|---|---|---|']
+        lines += ['## '+c['label']+' ('+c['id']+')','', '循环数：'+str(c['campaign']['cycle_count'])+'；每功能单位批次数：'+str(c['campaign']['campaigns_per_functional_unit']), '']
+        scale = c.get('scale_up')
+        if scale:
+            lines += ['阶段与反应器：' + scale['stage'] + ' · ' + scale['reactor'],
+                      '放大条件来源：' + scale['source'], '']
+        lines += ['| 参数 | 值 | 单位 | 依据 | 测量范围 | 来源 |','|---|---:|---|---|---|---|']
         for p in c['parameters']:
             interval=p.get('measured_range');rng=(str(interval['min'])+'–'+str(interval['max'])+' '+interval['unit']+'；'+interval['source']) if interval else '未提供'
-            cells=[p['name'],str(p['value']),p['unit'],p['basis'],rng,p['source']]
+            basis=p['basis'] + (' / ' + p['evidence_class'] if 'evidence_class' in p else '')
+            cells=[p['name'],str(p['value']),p['unit'],basis,rng,p['source']]
             lines.append('| '+' | '.join(x.replace('|','\\|').replace('\n',' ') for x in cells)+' |')
         lines+=['','功能单位与边界声明一致：'+str(c['functional_unit_and_boundary_match']),
                 '实际 openLCA 比较：'+('已附（详见 JSON）' if c['actual_openlca_comparison'] else '未提供 / 不可比'),
@@ -192,17 +221,74 @@ def markdown(r):
                 name=str(row['category']['name']).replace('|','\\|').replace('\n',' ')
                 lines.append('| '+name+' | '+str(row['baseline'])+' | '+str(row['amount'])+' | '+str(row['delta'])+' | '+str(row['unit'])+' |')
             lines+=['','来源比较 SHA-256：`'+actual['report_sha256']+'`','']
+    live = r.get('openlca_recalculation')
+    if live:
+        lines.extend(['## 本机 openLCA 复算', '', '| 情景 | 类别 | 基准 | 情景值 | 差值 | 单位 |',
+                      '|---|---|---:|---:|---:|---|'])
+        for case in live['scenarios']:
+            for row in case.get('impact_differences', []):
+                cells = [case['id'], row['category_id'], row['baseline'], row['amount'], row['delta'], row['unit']]
+                lines.append('| ' + ' | '.join(str(x).replace('|','\\|').replace('\n',' ') for x in cells) + ' |')
+        for case in [live['baseline'], *live['scenarios']]:
+            if case['status'] != 'calculated':
+                lines.append('- ' + case['id'] + ' · ' + case['reason'])
+        lines.append('')
     lines+=['## 解释边界','']+['- '+x for x in r['limitations']]
     return '\n'.join(lines)+'\n'
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('spec',type=Path);p.add_argument('--output-dir',type=Path,required=True);a=p.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('spec', type=Path)
+    parser.add_argument('--output-dir', type=Path, required=True)
+    parser.add_argument('--openlca-binding', type=Path)
+    parser.add_argument('--lifetime-spec', type=Path)
+    parser.add_argument('--workspace', type=Path)
+    parser.add_argument('--database')
+    parser.add_argument('--openlca-app', type=Path, default=Path('/Applications/openLCA.app'))
+    args = parser.parse_args()
+    live_args = (args.openlca_binding, args.lifetime_spec, args.workspace, args.database)
+    if any(live_args) and not all(live_args):
+        parser.error('live recalculation requires --openlca-binding, --lifetime-spec, --workspace and --database')
     try:
-        spec,h=read(a.spec);report=build_report(spec,a.spec.resolve().parent)
-        report['spec_sha256']=h;report['code_sha256']={name:digest(Path(__file__).with_name(name).read_bytes()) for name in ('engineering_scenarios.py','cyclic_foreground.py','experimental_foreground.py')}
-        a.output_dir.mkdir(parents=True,exist_ok=False)
-        (a.output_dir/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False)+'\n',encoding='utf-8')
-        (a.output_dir/'report.md').write_text(markdown(report),encoding='utf-8')
-        print('Prepared',a.output_dir);return 0
-    except (OSError,ValueError,TypeError,KeyError,IndexError,OverflowError) as e:print('ERROR:',e,file=sys.stderr);return 1
-if __name__=='__main__':sys.exit(main())
+        spec, spec_hash = read(args.spec)
+        models = [] if args.openlca_binding else None
+        report = build_report(spec, args.spec.resolve().parent, models)
+        code_names = ['engineering_scenarios.py', 'cyclic_foreground.py', 'experimental_foreground.py']
+        if args.openlca_binding or any('scale_up' in row for row in report['scenarios']):
+            code_names.append('engineering_scale.py')
+        report['spec_sha256'] = spec_hash
+        report['code_sha256'] = {name: digest(Path(__file__).with_name(name).read_bytes()) for name in code_names}
+        exit_code = 0
+        if args.openlca_binding:
+            database = args.database
+            if not database or Path(database).name != database or database in ('.','..'):
+                raise ValueError('database must be a workspace database name')
+            binding, binding_hash = read(args.openlca_binding)
+            lifetime, lifetime_hash = read(args.lifetime_spec)
+            rows = prepare_recalculation(report, models, lifetime, binding)
+            folder = args.workspace / 'databases' / database
+            fingerprint = database_digest(folder)
+            context = {'database': database, 'database_sha256': fingerprint, 'openlca_version': '2.7.0',
+                       'input_sha256': {'binding': binding_hash, 'lifetime_spec': lifetime_hash, 'engineering_spec': spec_hash}}
+            if any(row['status'] == 'foreground_ready' for row in rows):
+                with launch(args.openlca_app, args.workspace, database) as port:
+                    result = recalculate(Client(port), rows, binding, context, 60)
+            else:
+                result = recalculate(None, rows, binding, context, 60)
+            if database_digest(folder) != fingerprint:
+                raise ValueError('source database changed during recalculation')
+            report['openlca_recalculation'] = result
+            exit_code = 2 if any(row['status'] != 'calculated' for row in rows) else 0
+        output = json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False)+'\n'
+        args.output_dir.mkdir(parents=True,exist_ok=False)
+        (args.output_dir/'report.json').write_text(output,encoding='utf-8')
+        (args.output_dir/'report.md').write_text(markdown(report),encoding='utf-8')
+        print('Prepared', args.output_dir)
+        return exit_code
+    except (IPCError, OSError, ValueError, TypeError, KeyError, IndexError, OverflowError, AttributeError) as exc:
+        print('ERROR:', exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -119,6 +119,7 @@ Choose the relevant stages for the user’s request; do not require a complete L
 - For one parameter with a declared valid range and fixed absolute LCIA reference, use [environmental break-even analysis](references/break-even.md). Verify the threshold and report evidence bounds.
 - For catalyst stopping points with recorded or declared cycle data, use [cycle lifetime analysis](references/cycle-lifetime.md). Review catalyst recovery, regeneration, terminal fate and the observation window.
 - For fixed-cycle yield or electricity targets, use [environmental design targets](references/design-targets.md). Keep the physical domain and category trade-offs explicit.
+- For pilot or engineering scenarios, use [explicit scale-up bindings](references/engineering-scale.md). Keep declared capacity, actual working volume, evidence limits and verified inventories traceable.
 - Read `references/calculation-and-qa.md` for formulas and stop conditions.
 
 ### 7. Interpret and report
