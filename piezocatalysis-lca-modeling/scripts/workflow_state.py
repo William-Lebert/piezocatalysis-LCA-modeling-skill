@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Record and recheck declared workflow files and upstream stage records; never runs LCA."""
+"""Check workflow provenance and optionally resume an offline foreground; never runs LCA."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
 import sys
+
+from workflow_plan import add_commands, run_command
 
 SCHEMA = 'piezolca.workflow-state/1'
 STAGES = ('intake', 'evidence', 'scope', 'foreground', 'mapping', 'validation',
@@ -100,8 +102,13 @@ def main():
     p.add_argument('--state', type=Path, required=True)
     p = sub.add_parser('check')
     p.add_argument('state', type=Path)
+    add_commands(sub)
     args = parser.parse_args()
     try:
+        if args.command not in ('record', 'check'):
+            result, code = run_command(args, check)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return code
         if args.command == 'record':
             record(args.stage, args.input, args.output, args.depends_on, args.state, args.require_input)
             result = check(args.state)
