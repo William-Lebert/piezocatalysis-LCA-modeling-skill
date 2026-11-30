@@ -1,5 +1,9 @@
 # Migration notes / 迁移说明
 
+For the direct upgrade from v1.8.0 to the proposed v1.9.0, see the [upgrade and rollback guide](development/V1_8_0_COMPATIBILITY.md). The notes below describe earlier formats.
+
+从 v1.8.0 直接升级到拟议的 v1.9.0，参见[升级与回退指南](development/V1_8_0_COMPATIBILITY.md)。下列内容记录更早版本的格式变化。
+
 The inventory, evidence and delivery schemas and command-line options remain unchanged. A cyclic inventory whose `evidence_class` or `source` differs from the foreground is now rejected by `evidence_chain.py` and `research_delivery.py`, even if its inventory hash was updated. Regenerate an inventory and paired manifest from the original foreground after correcting the underlying evidence, then rerun dependent audits and deliveries to new paths. If an inventory record legitimately needs different provenance, record that change in the foreground and rebuild; do not simply edit the manifest hash.
 
 `workflow_state.py` is optional and introduces independent local stage records. It does not validate old artifacts by their existence alone, alter existing reports, infer missing dependencies or replace scientific review. Its absolute paths mean records need to be recreated after moving files.

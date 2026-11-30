@@ -1,6 +1,8 @@
 # Real-case validation protocol / 真实案例验证方案
 
-No real experimental dataset is supplied in this repository. The synthetic examples and the locally licensed ecoinvent-backed integration run check software behavior, not the environmental performance of a real catalyst.
+The repository distributes synthetic data. Reproduce a real case with separately authorized experimental records and background datasets. Software checks establish computational reproducibility for the given model and settings. A scientific conclusion also requires review of the original evidence, model and interpretation.
+
+仓库提供合成数据。真实案例须另行取得实验原件与背景数据的使用权。软件复核验证给定模型和设置下的计算可重复性。科研结论还需复核原始证据、模型及结果解释。
 
 ## Intake and foreground acceptance
 
@@ -20,3 +22,20 @@ Partial evidence is sufficient for a conditional calculation when the functional
 6. A domain researcher and an independent LCA reviewer approve or reject data provenance, proxy appropriateness, model completeness and interpretation separately. Report unresolved factors and sensitivity to boundaries and lifetime. No fixed numeric acceptance criterion is claimed without an actual model and measurement context.
 
 Deliver the evidence log, model and inventory, mapping rationale, calculation context, absolute LCIA and QA, independent anchors, sensitivity and limitations. File integrity, computational reproducibility, model review and scientific conclusion are separate decisions.
+
+## Reproduction record / 复现记录
+
+Keep an on-device reproduction folder. Record the Git commit or archive version, raw and derived file hashes, the selected model and reference exchanges, software and database versions, method and categories, the command or GUI procedure, and the prespecified comparison tolerances by category.
+
+在本机建立复现目录。记录 Git 提交或归档版本、原件及派生文件哈希、所选模型及参考交换、软件与数据库版本、方法及类别、命令或 GUI 操作步骤，并预先记录逐类别的对照容差。
+
+| Step / 环节 | Record / 留档 |
+| --- | --- |
+| Prepare authorized inputs / 准备授权输入 | Use the [intake checklist](real-case-intake_zh.md). Retain source locators, conversion rules, missing/censored values and at least one hand anchor for mass or energy. / 保存原件定位、换算规则、缺测或删失，至少留一个质量或能量手算锚点。 |
+| Freeze the runnable model / 冻结可运行模型 | Record the functional unit, boundary, database system model, providers, model identifier and method identifiers. Use the [openLCA workflow](../piezocatalysis-lca-modeling/references/openlca-workflow.md) for a closed authorized copy or a confirmed local IPC session. / 记录功能单位、边界、数据库系统模型、供应商及模型和方法标识。使用已关闭的授权库副本，或确认数据身份的本机 IPC 会话。 |
+| Compare absolute impacts / 核对绝对环境影响 | Match stable category identifiers and units, then compare the full-precision values. Retain exports, differences and acceptance reasons. / 按稳定类别标识和单位对齐，再核对完整精度的数值，保留导出、差异及验收理由。 |
+| Report conditional conclusions / 报告条件性结论 | Give scenario ranges for deterministic settings. Give statistical intervals only with a justified distribution or sampling design. Record uncertainty that cannot be quantified. / 确定性设置报告情景范围。有分布或抽样依据时才报告统计区间。记录无法量化的不确定性。 |
+
+A reviewer who lacks the licensed inputs can run the [synthetic case library](../piezocatalysis-lca-modeling/references/quick-start.md) and inspect the shared method and validation scope. Any release of real-case material requires documented permission and a license review.
+
+审阅者若未获授权数据，可复跑[合成案例库](../piezocatalysis-lca-modeling/references/quick-start.md)，并查阅允许共享的方法与验收范围。发布真实案例材料前须记录资料授权并核对许可。

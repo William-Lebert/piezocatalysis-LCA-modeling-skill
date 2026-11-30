@@ -2,23 +2,19 @@
 
 ## 1. Purpose / 用途
 
-Use this Skill to design, build, audit, troubleshoot, and report LCAs for piezocatalytic materials and pollutant-treatment systems. It is intentionally limited to PZC, PC, and PPC research rather than general industrial LCA.
+Use this Skill to plan, audit and reproduce life-cycle assessments (LCAs) of piezocatalytic, photocatalytic and piezo-photocatalytic materials and treatment systems (PZC, PC and PPC).
 
-本 Skill 用于设计、构建、审查、排错和报告压电催化材料及污染物处理体系的 LCA。它有意限定在 PZC、PC 和 PPC 研究，不作为通用工业 LCA 百科。
+本 Skill 用于规划、审查和复现压电催化、光催化及压电光催化材料与处理体系的生命周期评价（LCA）。
 
 ## 2. Installation / 安装
 
-Copy the folder `piezocatalysis-lca-modeling` into the local Codex skills directory, typically:
+Load the `piezocatalysis-lca-modeling/` directory in a host that supports Agent Skills. Follow the host's configuration and permissions. Invoke `$piezocatalysis-lca-modeling` if the host accepts that syntax. For direct CLI use, extract the package and follow the [quick start](piezocatalysis-lca-modeling/references/quick-start.md) with Python 3.11.
 
-将 `piezocatalysis-lca-modeling` 文件夹复制到 Codex 本地技能目录，通常为：
+将 `piezocatalysis-lca-modeling/` 目录加载到支持 Agent Skills 的环境，按该环境的设置管理路径和权限。支持技能名调用的环境可使用 `$piezocatalysis-lca-modeling`。若直接使用 CLI，解包后用 Python 3.11 运行[最小示例](piezocatalysis-lca-modeling/references/quick-start.md)。
 
-```text
-%USERPROFILE%\.codex\skills\piezocatalysis-lca-modeling
-```
+The minimal example uses the standard library. Install optional rendering or engine dependencies only for the workflow that requires them. See the [platform and CI guide](platforms/README.md) and [backend capabilities](piezocatalysis-lca-modeling/references/backend-contract.md).
 
-Restart or refresh Codex, then invoke it explicitly with `$piezocatalysis-lca-modeling`.
-
-重启或刷新 Codex，然后使用 `$piezocatalysis-lca-modeling` 显式调用。
+最小示例只需要标准库。绘图或计算引擎依赖按工作流单独安装。参阅[平台与 CI 指南](platforms/README.md)及[后端能力说明](piezocatalysis-lca-modeling/references/backend-contract.md)。
 
 ## 3. Recommended input package / 推荐输入资料
 
@@ -62,9 +58,9 @@ Choose whether the question is catalyst preparation, pollutant-treatment service
 
 ### Step 2: Evidence / 步骤 2：证据
 
-Classify each value as measured, reported, calculated, proxy, or scenario. Put missing and uncertain values in the assumptions log.
+Classify each value as measured, reported, calculated, proxy, or scenario. Record missing values and detection limits distinctly. Continue under documented assumptions where the functional unit and calculation inputs support a conditional result.
 
-将每个数值标记为实测、文献报告、计算、代理或情景值。缺失和不确定参数写入假设登记表。
+将每个数值标记为实测、文献报告、计算、代理或情景值。分别记录缺测和检出限。功能单位和计算输入足以支撑条件性结果时，可在留档的假设下继续。
 
 ### Step 3: Foreground inventory / 步骤 3：前景清单
 
@@ -94,29 +90,21 @@ Reconcile totals, verify one hand calculation, retain absolute LCIA, run sensiti
 
 ## 6. openLCA quick start / openLCA 快速开始
 
-1. Open the licensed database and verify the LCIA methods.
-2. Start the IPC server only when scripted work is required.
-3. Use a software-neutral model specification and stable UUID manifest.
-4. Export process backups before changes.
-5. Calculate absolute impacts and contribution results.
-6. Re-read modified processes and archive the manifest.
+1. Confirm the licensed database, system model, method, category units and product-system reference flow.
+2. Use the [direct read-only CLI](piezocatalysis-lca-modeling/references/openlca-workflow.md) to inspect or calculate an existing model through local IPC. Keep the model snapshot, absolute results, and any contributed or total-flow exports needed for review.
+3. Use the optional [backend contract](piezocatalysis-lca-modeling/references/backend-contract.md) when a software-neutral plan and an explicit binding are useful. Review functional-unit equivalence and characterization coverage before interpreting results.
 
-For read-only IPC listing and calculation of existing systems, see `piezocatalysis-lca-modeling/references/openlca-workflow.md` and the mock example in `assets/examples/synthetic-openlca/`. The adapter connects only to localhost, does not create or edit entities, and cannot verify the active database or user-supplied unit labels.
+1. 确认授权数据库、系统模型、方法、影响类别单位及产品系统参考流。
+2. 通过本机 IPC 使用[直接只读 CLI](piezocatalysis-lca-modeling/references/openlca-workflow.md)检查或计算已有模型。保留模型快照、绝对结果，以及审查需要的贡献和总清单导出。
+3. 需要中立模型规划和显式绑定时，可使用[后端契约](piezocatalysis-lca-modeling/references/backend-contract.md)。解释结果前先审核功能单位等量关系和表征覆盖。
 
-On the verified macOS openLCA 2.7.0 distribution, `--start-local --workspace PATH --database NAME` starts a temporary guarded server using an APFS clone and stops it after the command. Close the original database first. Review the limitations and local security boundary in `references/openlca-workflow.md`.
+For manual IPC, confirm the active database in openLCA and use the explicitly selected localhost port. Guarded startup with `--start-local --workspace PATH --database NAME` requires the verified macOS openLCA 2.7.0 distribution, APFS and an existing closed database. It starts a temporary server on a clone and closes it when the command ends.
 
-1. 打开授权数据库并确认 LCIA 方法。
-2. 仅在需要脚本自动化时启动 IPC。
-3. 使用软件中立模型规格与稳定 UUID 清单。
-4. 修改前导出过程备份。
-5. 计算绝对影响与贡献结果。
-6. 回读修改后的过程并归档 manifest。
-
-通过 IPC 只读列出数据并计算现有产品系统的方法见 `piezocatalysis-lca-modeling/references/openlca-workflow.md` 及 `assets/examples/synthetic-openlca/` 中的模拟示例。适配器仅连接本机，不创建或修改数据库实体，也不能自动核实活动数据库和用户填写的单位标签。
-
-在已验证的 macOS openLCA 2.7.0 发行版上，使用 `--start-local --workspace 路径 --database 库名` 可在 APFS 临时副本上启动受限服务，命令结束后自动停止。请先关闭原数据库，并阅读 `references/openlca-workflow.md` 中的限制和本机安全边界。
+手动 IPC 需要在 openLCA 中确认活动数据库，并显式提供本机端口。使用 `--start-local --workspace PATH --database NAME` 受控启动前，确认已验证的 macOS openLCA 2.7.0 发行版、APFS 文件系统及已关闭的现有库。该模式在副本上启动临时服务，命令结束后关闭服务。
 
 ## 7. SimaPro quick start / SimaPro 快速开始
+
+This is a manual connection guide. Record the verification scope for your edition and authorized workflow. / 本节是手动接入指南。请按软件版本和已获授权的流程记录验证范围。
 
 1. Confirm version, project, database, and user permissions.
 2. Treat COM authorization as separate from installation edition.
@@ -134,19 +122,9 @@ On the verified macOS openLCA 2.7.0 distribution, `--start-local --workspace PAT
 
 ## 8. Included tools / 内置工具
 
-```powershell
-python scripts/validate_model_spec.py assets/templates/model_spec.template.json
-python scripts/validate_inventory.py assets/templates/inventory.template.csv
-python scripts/piezocatalysis_calculations.py eeo --power-kw 0.1 --volume-l 0.1 --kobs-min-1 0.01
-```
+The [tool index](piezocatalysis-lca-modeling/references/tool-index.md) lists the CLI entry points and guides for foreground inventory, backend calculation, uncertainty, environmental decisions and delivery. The [model specification](piezocatalysis-lca-modeling/references/model-spec-schema.md) explains the current structural checks and scientific review requirements.
 
-The templates contain illustrative placeholders. Replace them before scientific use.
-
-模板包含示例占位值，科研使用前必须替换。
-
-The model-spec validator checks only part of the structure. It warns about recognized placeholders; add `--reject-placeholders` to reject them. Passing either mode does not certify scientific completeness, comparability, dataset mappings, or software results. Inventory entries must include a source, stage, and input/output direction, even when migrating older model files. Calculation commands reject non-finite inputs and results; units must match the command arguments.
-
-模型规格校验器只检查部分结构。它会提示已识别的占位值；添加 `--reject-placeholders` 可将这些占位值作为错误。任何模式通过均不代表科研内容完整、方案可比、数据集映射正确或软件结果可靠。前景清单条目必须包含来源、阶段和输入／输出方向，旧模型文件也须补齐。计算命令拒绝非有限输入和结果，单位须与命令参数一致。
+[工具索引](piezocatalysis-lca-modeling/references/tool-index.md)按前景清单、后端计算、不确定性、环境决策和交付列出 CLI 与操作说明。[模型规格](piezocatalysis-lca-modeling/references/model-spec-schema.md)列出结构校验与科学审查要求。
 
 For an end-to-end inventory audit and functional-unit scaling example, see `assets/examples/synthetic-treatment/README.md`. The script expects preparation flows per synthesis batch and treatment flows per run. Dataset mappings use a unique `mapping_id`; older mapping tables need the new ID and rationale columns. Inspect all warnings: pending or absent mappings mean the report is not a complete, verified inventory.
 
@@ -162,15 +140,15 @@ Sensitivity component totals use a relative tolerance of `1e-9` and no fixed abs
 
 ## 9. Definition of done / 完成标准
 
-A model is complete only when the functional unit, boundary, evidence classes, providers, software versions, absolute results, sensitivity cases, exclusions, and reproducibility files are all present.
+For each delivered claim, record the functional unit, boundary, evidence, providers, software versions, absolute results and known exclusions that apply. A conditional delivery can proceed with documented gaps when the calculation is supported. Label scenario ranges, statistical intervals and unquantified uncertainty according to their evidence. Use the [real-case protocol](docs/real-case-validation-protocol.md) for data access and independent review.
 
-只有在功能单位、系统边界、证据等级、背景提供者、软件版本、绝对结果、敏感性情景、排除项和复现文件全部齐全时，模型才算完成。
+按交付结论记录对应的功能单位、边界、证据、供应商、软件版本、绝对结果和已知排除项。现有输入足以支撑计算时，可记录缺口并交付条件性结果。根据证据分别标注情景范围、统计区间及无法量化的不确定性。真实资料授权与独立复核参见[真实案例验证方案](docs/real-case-validation-protocol.md)。
 
 ## 10. Public release / 公开发布
 
-Do not publish commercial databases, private experimental records, license keys, connector binaries, or copyrighted papers. Publish templates, original scripts, methodological instructions, and synthetic examples only.
+The standard distributable contains the MIT software, documentation, templates and synthetic cases. Release real-case material only within explicit data permissions and relevant database or method licenses. Cite the [formal archive listed in the README](README.md#正式归档引用--archived-software-citation).
 
-不得发布商业数据库、私人实验记录、许可证密钥、连接器二进制文件或受版权保护的论文。仅发布模板、原创脚本、方法说明和合成示例。
+标准分发包包含 MIT 许可的软件、文档、模板和合成案例。真实资料仅在明确授权且符合数据库和方法许可时发布。软件引用参见 [README 中的正式归档](README.md#正式归档引用--archived-software-citation)。
 
 ## Optional advanced-engine evaluation / 可选高级引擎评估
 
@@ -197,3 +175,7 @@ Replacement sensitivity contributions must state their own `replacement_source` 
 For stage inputs and optional dependency records, see `piezocatalysis-lca-modeling/references/task-routing.md`. `workflow_state.py` checks only explicitly listed files, not undeclared dependencies or scientific validity; use new filenames when rerunning.
 
 各阶段的输入及可选依赖记录见 `piezocatalysis-lca-modeling/references/task-routing.md`。`workflow_state.py` 只检查明确登记的文件，不证明未登记依赖完整或科学结论有效；重跑时使用新的输出路径。
+
+Use the [upgrade and rollback guide](docs/development/V1_8_0_COMPATIBILITY.md) to replay a historical package into a new directory while preserving its original inventory, manifest and evidence.
+
+历史交付可按[升级与回退指南](docs/development/V1_8_0_COMPATIBILITY.md)在新目录重组，并保留原清单、manifest 和证据。

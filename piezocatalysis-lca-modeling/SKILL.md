@@ -167,7 +167,8 @@ For a complete LCA, produce the applicable artifacts below. For a narrower reque
 - Manuscript and figure output: `references/reporting-and-figures.md`
 - Lessons from completed BiOX work: `references/project-lessons.md`
 - Machine-readable specification: `references/model-spec-schema.md`
-- Templates and a synthetic example: `assets/`
+- Quick start and synthetic case library: [references/quick-start.md](references/quick-start.md)
+- CLI and evidence outputs: [references/tool-index.md](references/tool-index.md)
 
 ## Completion gate
 

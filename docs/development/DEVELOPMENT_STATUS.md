@@ -318,3 +318,11 @@ BiOCl 水热用电和干基产量本机案例保留两项缺测及六个有效�
 旧入口以相同合成与 BiOCl 情景各执行四轮交替配对，精确匹配 200 项 LCIA、1,416 项贡献、17,456 个原生清单行及快照。合成平均由 15.967 s 降至 15.120 s。BiOCl 第一批平均慢 3.21%，独立复跑平均快 0.47%，八对各四轮快慢，未观察到可重复的性能退化。新后端自动守护接入的大库摘要另测，11.89 GB 两次扫描合计 7.82 s。T-902 冻结的 1 mg 四环素表观去除模型在两版 IPC 上 ReCiPe/CED 30 类及总流一致，确认结果释放和原库不变，GUI 沿用已有记录。真实缺测和独立科学审核状态沿用。
 
 本轮只改兼容说明、CHANGELOG 和开发状态。依赖一致性、工作流静态检查、源包边界与解包用例已核验。Windows/macOS 候选远端 CI 未执行。状态 **NOT_PUBLISHED**，建议累积为 v1.9.0。下一项 T-2003 双语文档、案例库和发布材料。
+
+## T-2003 · 双语文档、案例库、论文准备与可持续维护
+
+状态 **DONE（本地候选）**。干净 Phase 0 `3a70fc2`，macOS arm64、CPython 3.11.15，469 项通过。更新 [README](../../README.md)、[双语手册](../../USER_MANUAL_BILINGUAL.md)、Skill 入口和[模型规格](../../piezocatalysis-lca-modeling/references/model-spec-schema.md)。新增[最小示例与案例库](../../piezocatalysis-lca-modeling/references/quick-start.md)、[工具索引](../../piezocatalysis-lca-modeling/references/tool-index.md)和[软件论文工作提纲](SOFTWARE_PAPER_NOTES.md)。明确[授权真实案例复现](../real-case-validation-protocol.md)所需的版本、参数、对照容差和复核依据，以及 [v1.8.0 → v1.9.0 升级及回退](V1_8_0_COMPATIBILITY.md)。
+
+从干净解包核对相对链接及 33 个 CLI 帮助。两条快速开始命令的输出达到合成锚点，制备 1 kg 需 200 批，处理功能单位需 10 次运行和 1 kWh 超声电力。合成接入和证据复核给出 32.5 mg／组及 2 组/FU。用指南中的命令验证两份旧交付的升级和回退，原始证据与清单保持原始字节。实际 openLCA 合成联调使用可独立重建的数据库。论文材料区分软件计算证据、真实数据可用性和科学审查，尚未提交期刊。
+
+本轮只改文档。CLI、Schema 实现、公式、建模输入和正式引用元数据沿用基线。公开案例为合成输入，真实资料按授权单独管理，BiOCl 缺测仍按确定性情景。状态 **NOT_PUBLISHED**。下一项 T-2004 候选冻结和门槛审查。建议先冻结从 v1.8.0 直接升级的 v1.9.0 累积范围，Windows/macOS CI 待授权；v2.0.0 正式归档仍按 M3 门槛。

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a bilingual quick start, synthetic case library and tool index. Document authorized reproduction, the direct upgrade and rollback, and the evidence available for a software paper.
 - Document the direct upgrade and rollback from v1.8.0, with legacy delivery, inventory and openLCA regression evidence.
 - Add an optional model and backend capability contract with offline planning, explicit openLCA binding and read-only absolute LCIA. Document the standalone Brightway example and manual SimaPro scope.
 - Screen comparable engineering LCIA with unweighted Pareto comparisons, separate sourced cost and prospective views, and explicit missing metrics.

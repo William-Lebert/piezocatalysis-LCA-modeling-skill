@@ -1,0 +1,32 @@
+# Quick start and case library / 快速开始与案例库
+
+## Quick start / 快速开始
+
+Run these commands from the `piezocatalysis-lca-modeling/` directory with Python 3.11. They use the standard library and a fictional input. Choose a fresh CSV filename for each run.
+
+进入 `piezocatalysis-lca-modeling/` 目录，使用 Python 3.11 执行以下两条命令。示例只需要标准库和合成输入。每次运行使用新的 CSV 文件名。
+
+```sh
+python scripts/experimental_foreground.py assets/examples/synthetic-foreground/case-a.json --inventory-csv piezo-demo-inventory.csv
+python scripts/validate_inventory.py piezo-demo-inventory.csv
+```
+
+The first command prints a JSON report and writes the inventory by synthesis batch and treatment run. The second checks its CSV structure. To check the scaling, a dry yield of 5 g per batch gives 200 batches per kg of dry catalyst. Apparent aqueous removal is 10 mg per run, so the separate service of 100 mg apparent removal takes 10 runs and uses 1 kWh of ultrasound electricity. The example stops at the foreground inventory. Absolute impact results require reviewed background links and a calculation method.
+
+第一条命令输出 JSON 报告，并按制备批次和处理次数写出清单。第二条校验 CSV 结构。手算时，每批产出 5 g 干催化剂，因此制备 1 kg 需要 200 批。每次处理表观去除 10 mg，因此单独核算表观去除 100 mg 的服务时，需处理 10 次、消耗超声电力 1 kWh。本例到前景清单为止。计算绝对环境影响还需审查背景连接并确认影响评价方法。
+
+## Case library / 案例库
+
+| Goal / 目的 | Case / 案例 |
+| --- | --- |
+| Check dry yield, explicit units and synthesis/treatment scaling / 核对干基产率、量纲与制备及处理缩放 | [Experimental foregrounds / 实验前景](../assets/examples/synthetic-foreground/README.md), [treatment inventory / 处理清单](../assets/examples/synthetic-treatment/README.md) |
+| Trace observations and preserve missing values or detection limits / 追溯观测，保留缺测与检出限 | [Evidence intake / 证据接入](../assets/examples/synthetic-intake/README.md), [evidence audit / 证据审查](../assets/examples/synthetic-evidence/README.md) |
+| Check catalyst continuity, censoring and service basis / 核对催化剂连续性、删失与服务基准 | [Cyclic foreground / 逐循环前景](../assets/examples/synthetic-cycles/README.md), [cycle service / 循环服务](../assets/examples/synthetic-cycle-service/README.md) |
+| Model reported or net hydrogen peroxide production / 建模文献报告或净 H₂O₂ 产量 | [H₂O₂ foreground / H₂O₂ 前景](../assets/examples/synthetic-h2o2/README.md) |
+| Review mappings and absolute LCIA / 审查背景映射和绝对 LCIA | [Mapping review / 映射审查](../assets/examples/synthetic-mapping-review/README.md), [openLCA mock IPC / openLCA 模拟 IPC](../assets/examples/synthetic-openlca/README.md), [IPC and engine scope / IPC 与引擎范围](backend-contract.md) |
+| Define fixed scenarios, sample justified uncertainty or screen trade-offs / 定义确定性情景、抽样有依据的不确定性或筛查权衡 | [Uncertainty / 不确定性](../assets/examples/synthetic-uncertainty/README.md), [engineering scenarios / 工程情景](../assets/examples/synthetic-engineering/README.md), [Pareto screening / Pareto 筛查](pareto-decision.md) |
+| Verify and reassemble existing results / 校验并重新整理已有结果 | [Research delivery / 科研交付](../assets/examples/synthetic-delivery/README.md) |
+
+Use [the tool index](tool-index.md) for inputs and output boundaries. These examples use fictional sources. For a real case, obtain permission for the raw records, software and background data, keep the files local, and use the [intake template](../assets/templates/real_case_intake.template.json).
+
+各入口的输入和输出边界见[工具索引](tool-index.md)。案例数据和来源均为虚构。执行真实案例前，先确认原始记录、软件和背景数据的使用授权，在本机保存资料并填写[准入模板](../assets/templates/real_case_intake.template.json)。
