@@ -98,6 +98,7 @@ Choose the relevant stages for the user’s request; do not require a complete L
 
 ### 5. Execute in the selected software
 
+- For software-neutral planning and the supported deterministic openLCA binding, see [model and backend capabilities](references/backend-contract.md). Brightway has a standalone fictional example and SimaPro has manual guidance.
 - For openLCA, read `references/openlca-workflow.md` and use the UI or IPC only after confirming the active database and LCIA methods.
 - For local read-only discovery or calculation of existing product systems, use `scripts/openlca_readonly.py` only after confirming database, UUIDs, functional unit and software context. It does not verify user-supplied database or unit labels; review warnings and verify result metadata independently.
 - For the verified macOS openLCA 2.7.0 distribution, the adapter can start a guarded temporary localhost server on an APFS clone of an existing closed database with `--start-local --workspace PATH --database NAME`; check the launcher constraints and local-access risks in `references/openlca-workflow.md`. Discovery of an already running server does not authenticate it, and automatic startup on other versions or platforms is unsupported.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add an optional model and backend capability contract with offline planning, explicit openLCA binding and read-only absolute LCIA. Document the standalone Brightway example and manual SimaPro scope.
 - Screen comparable engineering LCIA with unweighted Pareto comparisons, separate sourced cost and prospective views, and explicit missing metrics.
 - Bind explicit engineering quantities and power density to cyclic foregrounds, preserving measurement range and optional fixed-model openLCA results.
 - Derive category-specific minimum dry yield and maximum preparation electricity from verified single-parameter openLCA runs and explicit physical domains.
