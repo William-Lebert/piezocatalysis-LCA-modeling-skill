@@ -19,6 +19,7 @@ from uncertainty_readiness import assess
 
 PLAN_SCHEMA = 'piezolca.foreground-sampling/1'
 REPORT_SCHEMA = 'piezolca.foreground-uncertainty/1'
+RANDOM_ALGORITHM = 'Python random.Random (MT19937) with randrange over ordered empirical rows'
 
 
 def paired_rows(plan, readiness, empirical):
@@ -137,7 +138,7 @@ def run(register, model, plan):
         for (activity, unit), values in sorted(totals.items())
     ]
     return {'schema_version': REPORT_SCHEMA, 'analysis_mode': 'paired_empirical' if rows else 'deterministic',
-            'seed': seed, 'random_algorithm': 'Python random.Random (MT19937) with randrange over ordered empirical rows',
+            'seed': seed, 'random_algorithm': RANDOM_ALGORITHM,
             'python': {'implementation': platform.python_implementation(), 'version': platform.python_version()},
             'paired_observations': pairing, 'sample_statistics_basis': 'conditional_on_valid_foreground_only',
             'scope': readiness['applicability'], 'parameters': readiness['parameters'],

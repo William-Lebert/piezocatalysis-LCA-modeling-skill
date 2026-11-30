@@ -11,8 +11,7 @@ import statistics
 import sys
 
 from evidence_chain import read_json
-from foreground_lcia import REPORT as LCIA_SCHEMA
-from foreground_uncertainty import REPORT_SCHEMA as FOREGROUND_SCHEMA
+from foreground_lcia import match_sample_ledger
 from sensitivity_report import num, obj, text
 
 
@@ -183,13 +182,7 @@ def finite_design(data):
 
 def lcia_samples(data, ledger, ledger_hash, condition_on_valid):
     context = obj(data['context'], 'LCIA context')
-    if (data['schema_version'] != LCIA_SCHEMA or ledger.get('schema_version') != FOREGROUND_SCHEMA
-            or ledger.get('analysis_mode') != 'paired_empirical'
-            or ledger.get('random_algorithm') != 'Python random.Random (MT19937) with randrange over ordered empirical rows'):
-        raise ValueError('expected T-1003 LCIA and T-1002 paired empirical random draws')
-    if (context['samples_sha256'] != ledger_hash or data['seed'] != ledger['seed']
-            or data['source_inputs_sha256'] != ledger['input_sha256']):
-        raise ValueError('LCIA and foreground sampling provenance differs')
+    matches = match_sample_ledger(data, ledger, ledger_hash)
     if data['engine_or_binding_failures'] != 0:
         raise ValueError('resolve LCIA calculation failures before estimating sensitivity')
     for key in ('database', 'database_sha256', 'system_id', 'method_id', 'unit_id'):
@@ -201,17 +194,9 @@ def lcia_samples(data, ledger, ledger_hash, condition_on_valid):
     if not categories or any(not isinstance(unit, str) or not unit.strip() for unit in categories.values()):
         raise ValueError('expected nonempty impact categories and units')
     rows, excluded = [], []
-    samples, originals = data['samples'], ledger['samples']
-    if (not isinstance(samples, list) or not isinstance(originals, list)
-            or len(samples) != len(originals) or len(samples) != data['attempted_samples']
-            or len(samples) != ledger['attempted_samples']):
-        raise ValueError('sample ledger count differs')
     names = None
-    for i, (record, original) in enumerate(zip(samples, originals), start=1):
-        if (type(record['sample_id']) is not int or record['sample_id'] != i
-                or type(original['sample_id']) is not int or original['sample_id'] != i
-                or any(record[key] != original[key] for key in ('paired_row', 'parameter_values'))):
-            raise ValueError(f'sample {i} does not match the original joint draw')
+    for record, original in matches:
+        i = record['sample_id']
         if original['status'] == 'invalid' and record['status'] == 'invalid_foreground':
             if 'impacts' in record or text(record.get('reason'), 'invalid sample reason') != original['reason']:
                 raise ValueError(f'sample {i}: invalid foreground result or reason changed')
@@ -242,7 +227,7 @@ def lcia_samples(data, ledger, ledger_hash, condition_on_valid):
             'context': context, 'sampling_seed': ledger['seed'], 'paired_observations': ledger['paired_observations'],
             'effect_interpretation': 'variance attribution under the joint law; effects may reflect input dependence',
             'unrepresented_uncertainty': ledger['unrepresented_uncertainty'],
-            'background_uncertainty_represented': False, 'attempted_samples': len(samples),
+            'background_uncertainty_represented': False, 'attempted_samples': len(matches),
             'calculated_samples': len(rows), 'invalid_foreground': len(excluded), 'excluded_foreground': excluded,
             'bootstrap': {'unit': 'complete paired draw', 'seed': BOOTSTRAP_SEED, 'repeats': BOOTSTRAP_REPEATS,
                           'minimum_valid_repeats': MIN_VALID_REPEATS, 'coverage': 0.95,

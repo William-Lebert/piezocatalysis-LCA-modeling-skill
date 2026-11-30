@@ -11,7 +11,7 @@ import sys
 from types import SimpleNamespace
 
 from evidence_chain import read_json
-from foreground_uncertainty import REPORT_SCHEMA
+from foreground_uncertainty import RANDOM_ALGORITHM, REPORT_SCHEMA
 from mapping_coverage import factor_status, ident, read_entity
 from openlca_local_launch import digest, launch
 from openlca_readonly import Client, IPCError, calculate, numeric, positive, valid_uuid
@@ -21,6 +21,29 @@ from scenario_binding import check_parameter_overrides, check_system_reference
 BINDING = 'piezolca.foreground-lcia-binding/1'
 REPORT = 'piezolca.foreground-lcia/1'
 UUID_FIELDS = ('system_id', 'process_id', 'method_id', 'unit_id', 'flow_property_id')
+
+
+def match_sample_ledger(report, ledger, ledger_hash):
+    """Check the linkage between an LCIA result ledger and its empirical draws."""
+    if (report.get('schema_version') != REPORT or ledger.get('schema_version') != REPORT_SCHEMA
+            or ledger.get('analysis_mode') != 'paired_empirical'
+            or ledger.get('random_algorithm') != RANDOM_ALGORITHM):
+        raise ValueError('expected T-1003 LCIA and T-1002 paired empirical random draws')
+    if (report['context']['samples_sha256'] != ledger_hash or report['seed'] != ledger['seed']
+            or report['source_inputs_sha256'] != ledger['input_sha256']):
+        raise ValueError('LCIA and foreground sampling provenance differs')
+    samples, originals = report['samples'], ledger['samples']
+    if (not isinstance(samples, list) or not isinstance(originals, list) or not samples
+            or len(samples) != len(originals) or len(samples) != report['attempted_samples']
+            or len(samples) != ledger['attempted_samples']):
+        raise ValueError('sample ledger count differs')
+    matches = list(zip(samples, originals))
+    for i, (record, original) in enumerate(matches, start=1):
+        if (type(record['sample_id']) is not int or record['sample_id'] != i
+                or type(original['sample_id']) is not int or original['sample_id'] != i
+                or any(record[key] != original[key] for key in ('paired_row', 'parameter_values'))):
+            raise ValueError(f'sample {i} does not match the original joint draw')
+    return matches
 
 
 def prepare(client, binding):
