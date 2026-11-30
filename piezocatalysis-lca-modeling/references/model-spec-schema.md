@@ -4,6 +4,10 @@ Use [the JSON model template](../assets/templates/model_spec.template.json) for 
 
 使用 [JSON 模型模板](../assets/templates/model_spec.template.json) 保存软件中立的研究模型。现有校验器支持 Schema `"1.0"`。使用可选[后端契约](backend-contract.md)时，另建请求和后端绑定文件，保留模型和原始证据。
 
+A [portable workflow plan](workflow-portability.md) records file dependencies and requested approvals alongside the model. Keep the model's `schema_version` at `"1.0"` when migrating a workflow record.
+
+[可迁移工作流](workflow-portability.md)另行记录关联文件、依赖和审批。迁移工作流记录时，已有模型的 `schema_version` 沿用 `"1.0"`。
+
 ## Automated structural checks and limitations
 
 Run `python scripts/validate_model_spec.py path/to/model.json`. The validator checks only a structural subset: required top-level fields and object types; functional-unit name, unit, service definition and finite positive amount; nonempty systems with unique names, mode and foreground inventory; and each inventory item's flow name, stage, direction, finite non-negative numeric value, unit, evidence class and source. The supplied draft template is structurally valid but contains placeholders and is not a complete study.

@@ -1,14 +1,24 @@
 # Migration notes / 迁移说明
 
-For the direct upgrade from v1.8.0 to the archived v1.9.0, see the [upgrade and rollback guide](development/V1_8_0_COMPATIBILITY.md). The notes below describe earlier formats.
+For the direct upgrade from v1.8.0 to the archived v1.9.0, see the [upgrade and rollback guide](development/V1_8_0_COMPATIBILITY.md). The steps below also cover upgrades from v1.9.0 to a local development candidate.
 
-从 v1.8.0 直接升级到已归档的 v1.9.0，参见[升级与回退指南](development/V1_8_0_COMPATIBILITY.md)。下列内容记录更早版本的格式变化。
+从 v1.8.0 直接升级到已归档的 v1.9.0，参见[升级与回退指南](development/V1_8_0_COMPATIBILITY.md)。下列步骤也适用于从 v1.9.0 升级到本地开发候选。
 
 ## v1.9.0 to the development candidate / 从 v1.9.0 升级到开发候选
 
 Use the existing CLI with valid model Schema 1.0, saved inventories, manifests and replay specifications. Verify a saved delivery in place and write any new assembly to a fresh output path. Keep the archived v1.9.0 tool and the original replay inputs for rollback. On a failed upgrade, assemble the original replay specification in another fresh directory with the archived tool.
 
 已有的有效 Schema 1.0 模型、清单、manifest 和重组规格继续由原入口读取。交付原件可原位校验，重组与回退均写入新目录。保存归档版工具及重组规格所引用的原始输入。
+
+Set `ARCHIVED` and `CANDIDATE` to the respective unpacked source folders, and `SAVED` to the original delivery. Set `UPGRADE` and `ROLLBACK` to two unused output paths.
+
+将 `ARCHIVED` 和 `CANDIDATE` 分别设为归档版、候选版的解包目录，`SAVED` 指向原交付。将 `UPGRADE` 与 `ROLLBACK` 设为两个尚未使用的输出路径。
+
+```sh
+python "$CANDIDATE/piezocatalysis-lca-modeling/scripts/research_delivery.py" verify "$SAVED"
+python "$CANDIDATE/piezocatalysis-lca-modeling/scripts/research_delivery.py" assemble "$SAVED/replay-spec.json" --output-dir "$UPGRADE"
+python "$ARCHIVED/piezocatalysis-lca-modeling/scripts/research_delivery.py" assemble "$SAVED/replay-spec.json" --output-dir "$ROLLBACK"
+```
 
 The optional [portable workflow guide](../piezocatalysis-lca-modeling/references/workflow-portability.md) covers migration of v1 stage records while the original absolute references still resolve. Migrate predecessors first, verify the new project, and retain the original records. After relocating the project, run `piezolca.py plan` to check dependencies. An offline foreground retry uses a fresh output directory and a current approval when the plan requires one.
 

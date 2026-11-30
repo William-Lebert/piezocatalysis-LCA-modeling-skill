@@ -10,12 +10,12 @@ An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and p
 
 1. 将 `piezocatalysis-lca-modeling/` 加载到支持 Agent Skills 的环境。 / Load the Skill folder in an Agent Skills host.
 2. 运行[最小合成示例 / Minimal synthetic example](piezocatalysis-lca-modeling/references/quick-start.md)，或按[双语手册 / Bilingual manual](USER_MANUAL_BILINGUAL.md)准备自己的研究资料。
-3. 联调前核对[后端能力与接入范围 / Backend capabilities and access](piezocatalysis-lca-modeling/references/backend-contract.md)。
+3. 联调前核对[平台与引擎验证范围 / Platform and engine evidence](platforms/README.md)。
 
 ## 文档 / Documentation
 
 - **研究流程 / Research workflow** · [审查、建模和交付的任务入口](piezocatalysis-lca-modeling/references/task-routing.md) · [真实案例复现流程](docs/real-case-validation-protocol.md) · [工具索引](piezocatalysis-lca-modeling/references/tool-index.md)
-- **开发与验证 / Development and validation** · [Windows](platforms/windows/README.md) · [macOS](platforms/macos/README.md) · [Linux](platforms/README.md#linux) · [复算基准与回归检查](docs/openlca-regression-benchmark.md) · [开发状态](docs/development/DEVELOPMENT_STATUS.md)
+- **开发与验证 / Development and validation** · [升级与回退 / Upgrade and rollback](docs/migration-notes.md) · [复算基准与回归检查](docs/openlca-regression-benchmark.md) · [开发状态](docs/development/DEVELOPMENT_STATUS.md)
 - **版本与许可 / Changes and licensing** · [更新记录](CHANGELOG.md) · [源码归档](docs/source-archive.md) · [许可证](LICENSE) · [第三方数据与许可说明](NOTICE.md)
 
 ## 正式归档引用 / Archived software citation

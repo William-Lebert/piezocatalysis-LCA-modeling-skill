@@ -16,16 +16,30 @@ Piezocatalysis LCAs need a trace from experimental records to functional-unit in
 
 ## Evidence for manuscript claims / 稿件声明的证据
 
-| Claim scope / 声明范围 | Evidence / 验证依据 |
+Use the [T-2002 evidence](DEVELOPMENT_STATUS.md#t-2002--v190-至-m3-候选的本机回归与回退) as the starting point for the M3 manuscript. Bind each claim to the eventual frozen commit and its own verification scope. / 以 [T-2002 验收](DEVELOPMENT_STATUS.md#t-2002--v190-至-m3-候选的本机回归与回退)为起点。逐项记录对应的冻结提交和验证范围。
+
+| Claim scope / 声明范围 | Evidence and limits / 证据与界限 |
 | --- | --- |
-| Unit and inventory traceability / 单位与清单追溯 | [Fictional batch and evidence anchors / 合成批次和证据锚点](../../piezocatalysis-lca-modeling/references/quick-start.md) |
-| Existing-system calculation and lifecycle / 现有系统计算与结果生命周期 | [Backend capabilities / 后端能力](../../piezocatalysis-lca-modeling/references/backend-contract.md) and [current development evidence / 当前开发证据](DEVELOPMENT_STATUS.md) |
-| Compatibility and numerical regression / 兼容性与数值回归 | [v1.8.0 upgrade and rollback / v1.8.0 升级回退](V1_8_0_COMPATIBILITY.md) and [recalculation benchmark / 复算基准](../openlca-regression-benchmark.md) |
-| Real-case reproducibility / 真实案例复现 | [Protocol / 验证方案](../real-case-validation-protocol.md). Publish any real-case assertion only with authorized data, specified boundaries and independent review. / 有数据授权、适用边界及独立审查后再公开真实案例声明。 |
+| Traceable foregrounds / 可追溯前景 | Public cases link synthetic evidence to the functional unit and inventory. The PZC, PC and PPC example checks 3.00, 3.25 and 2.25 kWh/FU for 100 mg apparent aqueous removal. LCIA is outside that example. / 公开案例追溯合成证据到功能单位与清单。三模式示例核对相同表观去除量的前景用电，范围止于清单。 [Offline reproduction / 离线复现](../../piezocatalysis-lca-modeling/references/quick-start.md) |
+| Portable records / 可迁移记录 | T-2002 checks v1 stage migration, unchanged saved artifacts, relative-path reuse and rerun approval. Current scope is declared file dependencies and one offline foreground stage per resume. / T-2002 核对旧阶段记录迁移、产物保留、相对路径复用和重跑审批，当前覆盖已声明依赖，每次恢复运行一个离线前景阶段。 [Workflow example / 工作流示例](../../piezocatalysis-lca-modeling/references/workflow-portability.md) |
+| Existing-system LCIA / 已有系统 LCIA | In a fictional single-process macOS openLCA 2.7.0 fixture, direct IPC and the bound backend produced 3.2 and 6.4 synthetic impact units for 1 and 2 kg of service. Source digest, snapshots and temporary result cleanup were checked. Use the supported scope per entry point. / 同一合成库的两种功能单位通过手算、直接 IPC 和绑定接口核对，原库摘要、快照及结果释放均核对。 [Platform and engine evidence / 平台与引擎验证](../../platforms/README.md) |
+| Foreground uncertainty and decisions / 前景不确定性与决策 | The paired draws and actual LCIA propagation cover the documented foreground model and sample assumptions. Record failed samples, outcome denominators, method and conditional intervals. A design threshold depends on the stated category and domain. / 配对抽样和逐样本实算限于已声明前景、样本和方法，保留失败、分母及区间依据。设计阈值注明类别及适用域。 [LCIA propagation / 传播](../../piezocatalysis-lca-modeling/references/foreground-lcia.md) · [Design targets / 设计目标](../../piezocatalysis-lca-modeling/references/design-targets.md) |
+| Compatibility and numerical regression / 兼容与数值回归 | T-2002 observed 30 matching CLI exits and 72 byte-identical artifacts between v1.9.0 and the candidate. v1.8.0 retained 65 exact matches with 7 documented source-digest updates. Scope timing to the tested setup. / 对所测命令、产物、历代差异和回退提供证据。计时按实际平台与案例报告。 [Upgrade and rollback / 升级与回退](../migration-notes.md) |
+| Authorized real-case reproduction / 授权真实案例复现 | BiOCl software checks reproduced a frozen model's 30 impact categories. The co-batch measurement evidence and independent scientific sign-off are pending. Independent third-party execution of the public three-mode case is also pending. / 冻结模型的软件复现已核对，真实同批原始计量及独立科研签审待补。公开三模式案例也待第三方独立复验。 [Protocol / 验证方案](../real-case-validation-protocol.md) |
 
-Use the [formal software citation](../../CITATION.cff) and attach the exact software commit or archive, test environment, example commands and checksums used for the manuscript. Report method coverage, data gaps, restricted background data and represented uncertainties. Validate the supported OS and engine claims against the candidate's actual test records before submission.
+## Reproduction material / 复现材料
 
-按[正式软件引用](../../CITATION.cff)引用，并记录稿件实际使用的提交或归档、测试环境、示例命令及校验和。讨论方法覆盖、数据缺口、受限背景数据和实际纳入的不确定性。投稿前以候选版的实际测试记录核对所声明的平台及引擎范围。
+Record the source commit, input SHA-256 values, commands, Python and engine versions, method identifiers, functional-unit basis, tolerances and actual test outcomes. The following optional repository-root command builds and computes an isolated fictional openLCA cycle fixture on the verified macOS setup. With the constant cycle input it reports 35.2 synthetic impact units and an absolute increase of 1.6 when ultrasound electricity doubles. See the [openLCA workflow](../../piezocatalysis-lca-modeling/references/openlca-workflow.md) for the guarded runtime prerequisites.
+
+记录源码提交、输入 SHA-256、命令、Python 和引擎版本、方法标识、功能单位、容差和实际验收结果。下列命令从仓库根目录运行，在已验证的 macOS 环境构建并计算隔离的合成循环算例。恒定案例的基准为 35.2 合成影响单位，超声用电翻倍后增加 1.6。守护运行条件见 [openLCA 工作流](../../piezocatalysis-lca-modeling/references/openlca-workflow.md)。
+
+```sh
+python tests/integration_synthetic_cycle_workflow.py --case constant
+```
+
+Use the [formal software citation](../../CITATION.cff) for the published version and identify the actual candidate commit separately. For restricted cases, share only licensed artifacts, public procedures and authorized summaries. Document the frozen functional unit, the evidence for scenario assumptions and who reviewed each scientific claim.
+
+使用[正式软件引用](../../CITATION.cff)，若稿件使用开发候选，另列实际提交。受限案例只共享获准产物、公开程序及许可范围内的摘要。记录冻结功能单位、情景设定依据及审核人。
 
 ## Maintenance / 维护
 

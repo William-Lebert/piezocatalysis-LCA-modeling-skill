@@ -23,6 +23,10 @@ Partial evidence is sufficient for a conditional calculation when the functional
 
 Deliver the evidence log, model and inventory, mapping rationale, calculation context, absolute LCIA and QA, independent anchors, sensitivity and limitations. File integrity, computational reproducibility, model review and scientific conclusion are separate decisions.
 
+For each conditional claim, record the evidence that supports it, the missing record that could change it, and the analysis that can still be reproduced from authorized inputs. Label saved-result verification and fresh engine calculation separately. A reviewer can use the [archived-model workflow](migration-notes.md) to replay an existing delivery and the instructions below for a new engine run.
+
+逐条记录条件性结论的证据依据、可能改变它的缺项，以及仍能用授权资料复现的分析。区分保存结果校验与重新调用引擎。[归档模型迁移说明](migration-notes.md)适用于已有交付重组，下文用于真实引擎复算留档。
+
 ## Reproduction record / 复现记录
 
 Keep an on-device reproduction folder. Record the Git commit or archive version, raw and derived file hashes, the selected model and reference exchanges, software and database versions, method and categories, the command or GUI procedure, and the prespecified comparison tolerances by category.

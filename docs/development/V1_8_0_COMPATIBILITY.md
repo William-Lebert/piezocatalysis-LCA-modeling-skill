@@ -1,8 +1,8 @@
 # From v1.8.0 to v1.9.0 / v1.8.0 至 v1.9.0 升级与回退
 
-本文以本地累计 v1.9.0 候选为目标。以 Git 标签 `v1.8.0` 为升级起点。T-2002 使用该快照中的合成输入、旧版生成的清单和交付目录，以及此前保存且已授权本机复算的模型情景。既有模型规格仍使用 Schema `1.0`。有效旧模型、清单、manifest 和交付目录可从原入口直接读取。执行前复制外部资料，并另选输出目录。
+本文记录已归档 v1.9.0 的兼容验证。以 Git 标签 `v1.8.0` 为升级起点。T-2002 使用该快照中的合成输入、旧版生成的清单和交付目录，以及此前保存且已授权本机复算的模型情景。既有模型规格仍使用 Schema `1.0`。有效旧模型、清单、manifest 和交付目录可从原入口直接读取。执行前复制外部资料，并另选输出目录。
 
-This guide covers the proposed cumulative v1.9.0 candidate. Use Git tag `v1.8.0` as the starting point. Valid model specifications using schema `1.0`, inventories, manifests and delivery directories continue to work with the original entry points. Preserve the originals and write any new outputs to a separate directory.
+This guide records the compatibility checks for the archived v1.9.0 release. Use Git tag `v1.8.0` as the starting point. Valid model specifications using schema `1.0`, inventories, manifests and delivery directories continue to work with the original entry points. Preserve the originals and write any new outputs to a separate directory.
 
 ## Read and verify old inputs / 核对旧模型、清单和交付
 

@@ -12,9 +12,9 @@ Load the `piezocatalysis-lca-modeling/` directory in a host that supports Agent 
 
 将 `piezocatalysis-lca-modeling/` 目录加载到支持 Agent Skills 的环境，按该环境的设置管理路径和权限。支持技能名调用的环境可使用 `$piezocatalysis-lca-modeling`。若直接使用 CLI，解包后用 Python 3.11 运行[最小示例](piezocatalysis-lca-modeling/references/quick-start.md)。
 
-The minimal example uses the standard library. Install optional rendering or engine dependencies only for the workflow that requires them. See the [platform and CI guide](platforms/README.md) and [backend capabilities](piezocatalysis-lca-modeling/references/backend-contract.md).
+The minimal example uses the standard library. Install optional rendering or engine dependencies only for the workflow that requires them. Use [read-only diagnostics](piezocatalysis-lca-modeling/references/tool-index.md#read-only-entry-point--只读统一入口) for the local runtime, and check the [platform and engine evidence](platforms/README.md) before using IPC.
 
-最小示例只需要标准库。绘图或计算引擎依赖按工作流单独安装。参阅[平台与 CI 指南](platforms/README.md)及[后端能力说明](piezocatalysis-lca-modeling/references/backend-contract.md)。
+最小示例只需要标准库。绘图或计算引擎依赖按工作流单独安装。使用[只读诊断](piezocatalysis-lca-modeling/references/tool-index.md#read-only-entry-point--只读统一入口)检查本机环境，接入 IPC 前核对[平台与引擎验证范围](platforms/README.md)。
 
 ## 3. Recommended input package / 推荐输入资料
 
@@ -172,10 +172,6 @@ Replacement sensitivity contributions must state their own `replacement_source` 
 - **科研交付**：用 `research_delivery.py` 整理已有记录；重建只重新整理文件，不重跑 openLCA，哈希不能证明科研结论正确。
 - **单工具调用**：只执行指定操作，仅补充该操作需要的输入。
 
-For stage inputs and optional dependency records, see `piezocatalysis-lca-modeling/references/task-routing.md`. `workflow_state.py` checks only explicitly listed files, not undeclared dependencies or scientific validity; use new filenames when rerunning.
+For saved projects, follow the [portable workflow guide](piezocatalysis-lca-modeling/references/workflow-portability.md). Use the read-only plan to identify stale stages and pending approvals. The offline foreground retry writes to a fresh directory. Use the [upgrade and rollback steps](docs/migration-notes.md) to verify or reassemble a saved delivery with its original inventory, manifest and evidence.
 
-各阶段的输入及可选依赖记录见 `piezocatalysis-lca-modeling/references/task-routing.md`。`workflow_state.py` 只检查明确登记的文件，不证明未登记依赖完整或科学结论有效；重跑时使用新的输出路径。
-
-Use the [upgrade and rollback guide](docs/development/V1_8_0_COMPATIBILITY.md) to replay a historical package into a new directory while preserving its original inventory, manifest and evidence.
-
-历史交付可按[升级与回退指南](docs/development/V1_8_0_COMPATIBILITY.md)在新目录重组，并保留原清单、manifest 和证据。
+已有项目可按[可迁移工作流](piezocatalysis-lca-modeling/references/workflow-portability.md)查看失效阶段和待审批项。离线前景恢复写入新目录。按[升级与回退步骤](docs/migration-notes.md)核对或重组交付，保留原清单、manifest 和证据。

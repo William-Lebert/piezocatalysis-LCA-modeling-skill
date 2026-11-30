@@ -1,18 +1,32 @@
-# 平台开发与测试
+# Platform and engine verification / 平台与引擎验证
 
-各平台使用同一套 Skill 源码和合成案例。[Windows 开发与手动 IPC](windows/README.md) · [macOS 开发与受控 IPC](macos/README.md)
+Use the same Skill source and public synthetic cases across platforms. 各平台共用 Skill 源码与公开合成案例。 [Windows 指南](windows/README.md) · [macOS 指南](macos/README.md)
 
-## GitHub Actions 覆盖
+## Automated checks / 自动测试
 
-| Runner | Python | 配置的测试 |
+| Runner | Python | Checks / 检查范围 |
 | --- | --- | --- |
-| Windows | 3.11 | 单元及合成测试，安装 matplotlib 后包含绘图和图表交付 |
-| macOS | 3.11 | 单元及合成测试，安装 matplotlib 后包含绘图和图表交付 |
-| Linux（Ubuntu） | 3.11、3.12 | 在干净虚拟环境中运行标准库单元及合成测试，3.12 为试验配置 |
+| Windows | 3.11 | Unit and synthetic tests with optional plotting / 单元、合成和绘图交付测试 |
+| macOS | 3.11 | Unit and synthetic tests with optional plotting / 单元、合成和绘图交付测试 |
+| Linux (Ubuntu) | 3.11, 3.12 | Standard-library unit and synthetic tests / 标准库单元及合成测试 |
 
-测试入口为 `python -m unittest discover -s tests -v`。依赖 matplotlib 的测试在未安装时由现有测试标记跳过，日志显示原因。平台若禁止创建文件符号链接，相应用例也会给出跳过原因。具体提交的执行结果见[开发状态](../docs/development/DEVELOPMENT_STATUS.md)。
+All four jobs passed on the archived v1.9.0 commit `6b6cf89`. For M3, the T-2002 candidate was tested locally on macOS arm64 with Python 3.11 and 3.12. Remote CI for the M3 candidate is currently `NOT_RUN`. [v1.9.0 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/46453714795) · [Development status / 开发状态](../docs/development/DEVELOPMENT_STATUS.md)
 
-Brightway 有独立的[合成示例和依赖环境](../piezocatalysis-lca-modeling/assets/examples/synthetic-brightway/README.md)。真实 openLCA IPC 使用单独的 `tests/integration_*.py` 入口，需要相应平台的安装和授权数据库。SimaPro 的接入条件见[双语手册](../USER_MANUAL_BILINGUAL.md#7-simapro-quick-start--simapro-快速开始)。这些联调在默认 CI 之外运行。
+正式 v1.9.0 提交 `6b6cf89` 的四项 CI 均通过。M3 的 T-2002 候选在本机 macOS arm64 上用 Python 3.11 和 3.12 运行。M3 候选远端 CI 当前为 `NOT_RUN`。
+
+Run `python -m unittest discover -s tests -v` from the repository root. Missing matplotlib or unavailable symlink creation causes the corresponding tests to report a skip. Actual engine and database checks use separate integration commands. / 从仓库根目录运行该命令。缺少 matplotlib 或系统限制创建链接时，相应用例会标记跳过。实际引擎和数据库用单独入口验收。
+
+## Engine evidence / 实际引擎验证
+
+| Engine and platform / 引擎与平台 | Evidence and scope / 证据与范围 |
+| --- | --- |
+| openLCA 2.7.0 · macOS arm64 | T-2002 compared the direct local IPC and optional backend contract on the same synthetic system using the verified guarded runtime. The evidence covers absolute LCIA, native totals, snapshots and timeout cleanup. / T-2002 已用受控运行环境核对同一合成系统的直接 IPC 和后端契约，涵盖绝对 LCIA、原生总流、快照和超时释放。 [openLCA workflow / 工作流](../piezocatalysis-lca-modeling/references/openlca-workflow.md) |
+| openLCA 2.7.0 · Windows 11 ARM64 | The v1.8.0 archive covers a synthetic database through manually started IPC in a VM. M3 candidate validation of this path and the optional backend contract is pending. / v1.8.0 曾在虚拟机手动启动 IPC 验证合成库，M3 候选的该路径与可选后端契约待验。 [Historical evidence / 历史记录](../docs/RELEASE_v1.8.0_zh.md) · [Manual IPC / 手动 IPC](windows/README.md#手动-ipc-真机验收) |
+| openLCA · Linux | Actual engine and IPC verification for M3 is pending. / M3 的实际引擎和 IPC 待验。 |
+| Brightway | Validated as a standalone one-process synthetic example in an isolated project. / 已在隔离项目中验证独立的单过程合成算例。 [Example and versions / 算例与版本](../piezocatalysis-lca-modeling/assets/examples/synthetic-brightway/README.md) |
+| SimaPro | Manual import and Excel guidance. COM automation and LCIA equivalence require separate authorized verification. / 提供手动导入与 Excel 指引。COM 自动化及 LCIA 等价性需单独授权验收。 [Manual guide / 手动接入](../piezocatalysis-lca-modeling/references/simapro-workflow.md) |
+
+The [backend capability contract](../piezocatalysis-lca-modeling/references/backend-contract.md) lists inputs, outputs and verification boundaries by entry point. / [后端能力说明](../piezocatalysis-lca-modeling/references/backend-contract.md)列出各入口的输入、输出与验证边界。
 
 ## Linux
 

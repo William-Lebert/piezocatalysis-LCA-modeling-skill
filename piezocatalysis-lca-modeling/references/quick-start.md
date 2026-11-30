@@ -15,6 +15,21 @@ The first command prints a JSON report and writes the inventory by synthesis bat
 
 第一条命令输出 JSON 报告，并按制备批次和处理次数写出清单。第二条校验 CSV 结构。手算时，每批产出 5 g 干催化剂，因此制备 1 kg 需要 200 批。每次处理表观去除 10 mg，因此单独核算表观去除 100 mg 的服务时，需处理 10 次、消耗超声电力 1 kWh。本例到前景清单为止。计算绝对环境影响还需审查背景连接并确认影响评价方法。
 
+## Offline reproduction / 离线复现
+
+Run the following commands from the Skill directory with Python 3.11. The diagnostic reports the local runtime and backend capabilities. The fictional comparison reports three foregrounds on the same 100 mg apparent aqueous removal basis.
+
+在 Skill 目录用 Python 3.11 运行以下命令。诊断报告本机运行环境及后端能力。合成对照以 100 mg 水相表观去除为共同功能单位。
+
+```sh
+python scripts/piezolca.py doctor
+python assets/examples/synthetic-mode-comparison/run_case.py
+```
+
+With default arguments, `doctor` reports the guarded openLCA check as `NOT_EVALUATED`. The example gives 3.00, 3.25 and 2.25 kWh/FU for PZC, PC and PPC respectively, with LCIA `NOT_RUN`. See the [case assumptions](../assets/examples/synthetic-mode-comparison/README.md). To check project relocation and offline recovery, use the [portable workflow example](workflow-portability.md).
+
+`doctor` 默认将 openLCA 守护预检标为 `NOT_EVALUATED`。PZC、PC、PPC 的合成前景分别用电 3.00、3.25、2.25 kWh/FU，LCIA 状态为 `NOT_RUN`。[案例说明](../assets/examples/synthetic-mode-comparison/README.md)列明假设及手算依据。需要复现项目搬移和离线恢复时，运行[可迁移工作流示例](workflow-portability.md)。
+
 ## Case library / 案例库
 
 | Goal / 目的 | Case / 案例 |

@@ -30,10 +30,12 @@ Create an empty study directory. Copy the repository's `assets/examples/syntheti
 In these commands, substitute the real study and script paths. The first command reports `PENDING` (exit 2). The next two report `PASS` for the declared files.
 
 ```sh
-python3 /path/to/workflow_state.py plan /path/to/study/workflow.json
+python3 /path/to/piezolca.py plan /path/to/study/workflow.json
 python3 /path/to/workflow_state.py resume /path/to/study/workflow.json foreground
 python3 /path/to/workflow_state.py status /path/to/study/workflow.json
 ```
+
+修改合成输入 `case.json` 后可用 `plan` 检查失效。需要重跑时在 `run` 中另选目录，原有产物继续保留。
 
 Edit `case.json`, then use `plan` to see the stale stage. To rerun, select a fresh value such as `runs/foreground-2` in `run`. The older run directory is preserved. If other stages explicitly reference the prior artifact, update those references to the new relative paths and retain the upstream edge.
 

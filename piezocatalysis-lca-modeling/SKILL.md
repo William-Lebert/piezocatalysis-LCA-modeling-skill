@@ -168,6 +168,7 @@ For a complete LCA, produce the applicable artifacts below. For a narrower reque
 - Lessons from completed BiOX work: `references/project-lessons.md`
 - Machine-readable specification: `references/model-spec-schema.md`
 - Quick start and synthetic case library: [references/quick-start.md](references/quick-start.md)
+- Plan, diagnose or resume a saved project within its recorded approvals: [portable workflow](references/workflow-portability.md) and [read-only commands](references/tool-index.md#read-only-entry-point--只读统一入口).
 - CLI and evidence outputs: [references/tool-index.md](references/tool-index.md)
 
 ## Completion gate

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Document the M3 reproduction commands, platform and engine evidence, and the limits of software-paper claims.
 - Document upgrades and rollback from v1.9.0 for saved deliveries and portable workflow state.
 - Add a fictional PZC, PC and PPC comparison with shared context, hand checks and a runnable foreground example.
 - Add a read-only CLI for environment diagnostics and existing portable workflow plans.
