@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Document the direct upgrade and rollback from v1.8.0, with legacy delivery, inventory and openLCA regression evidence.
 - Add an optional model and backend capability contract with offline planning, explicit openLCA binding and read-only absolute LCIA. Document the standalone Brightway example and manual SimaPro scope.
 - Screen comparable engineering LCIA with unweighted Pareto comparisons, separate sourced cost and prospective views, and explicit missing metrics.
 - Bind explicit engineering quantities and power density to cyclic foregrounds, preserving measurement range and optional fixed-model openLCA results.
