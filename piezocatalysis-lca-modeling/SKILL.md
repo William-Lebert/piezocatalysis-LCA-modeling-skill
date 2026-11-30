@@ -114,6 +114,7 @@ Choose the relevant stages for the user’s request; do not require a complete L
 - For cycle scenarios and engineering assumptions, use `scripts/engineering_scenarios.py` and `assets/examples/synthetic-engineering/README.md`; retain sources, measurement ranges and missing impact results. Do not infer engineering performance or ranking from declarations.
 - For a documented additive approximation based on existing absolute impact results, use `scripts/sensitivity_report.py`; follow its scope checks and require complete, non-overlapping contributions. Use separate LCA recalculation when scaling assumptions are not justified.
 - For actual one-at-a-time parameter recalculation of an existing openLCA product system, use `scripts/parameter_sensitivity.py` and check `assets/examples/synthetic-parametric/README.md`; keep its results distinct from additive approximations.
+- For finite input laws and linked paired absolute LCIA, use [global sensitivity analysis](references/global-sensitivity.md). Report input dependence, exclusions and the interval scope.
 - Read `references/calculation-and-qa.md` for formulas and stop conditions.
 
 ### 7. Interpret and report
