@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Analyze single-parameter break-even points within checked piecewise-affine or complete integer domains, with absolute LCIA and traceable openLCA verification.
 - Report per-category advantage probabilities and observed rank reversal from comparable paired absolute LCIA, with explicit ties, missing outcomes and conditional score intervals.
 - Add global variance-based sensitivity for finite independent inputs and linked paired LCIA, with explicit assumptions, exclusions and conditional intervals.
 - Propagate validated joint foreground samples through actual openLCA calculations for the supported single-process model, preserving absolute impacts, input provenance and per-sample failure reasons.
