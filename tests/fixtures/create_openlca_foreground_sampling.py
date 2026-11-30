@@ -22,6 +22,10 @@ ROWS = [
     ('final-recovered-catalyst', 'g', 'output', 1, 0.5),
 ]
 
+if len(sys.argv) == 5:
+    with open(sys.argv[4]) as rows_file:
+        ROWS = json.load(rows_file)
+
 root = File(sys.argv[1])
 if root.exists():
     raise ValueError('fixture already exists')
@@ -72,7 +76,7 @@ try:
               'categories': expected, 'activities': bindings}
     bad = dict(config, method_id=incomplete.refId,
                categories={missing_category.refId: 'synthetic incomplete'})
-    for path, binding in zip(sys.argv[2:], (config, bad)):
+    for path, binding in zip(sys.argv[2:4], (config, bad)):
         with open(path, 'w') as f:
             json.dump(binding, f, sort_keys=True, indent=2)
             f.write('\n')

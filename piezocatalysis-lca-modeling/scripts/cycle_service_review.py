@@ -15,6 +15,16 @@ def present(value):
     return isinstance(value,str) and bool(value.strip()) and 'replace-me' not in value.lower()
 
 
+def removal_criterion(interval, threshold):
+    if interval is None:
+        return 'not_evaluated', 'apparent removal unavailable'
+    if interval[0] >= threshold:
+        return 'meets_declared_criterion', 'removal lower bound meets criterion'
+    if interval[1] < threshold:
+        return 'does_not_meet_declared_criterion', 'removal upper bound below criterion'
+    return 'not_evaluated', 'censored removal interval crosses criterion'
+
+
 def review(spec,foreground,foreground_hash,evidence=None):
     if not isinstance(spec,dict) or spec.get('schema_version')!='piezolca.cycle-service-review/1':raise ValueError('unsupported service review schema')
     if spec.get('foreground_sha256')!=foreground_hash:raise ValueError('service review foreground hash differs')
@@ -64,11 +74,7 @@ def review(spec,foreground,foreground_hash,evidence=None):
         outcome='not_evaluated';reason='criterion not supplied'
         if threshold is not None:
             if kind=='apparent_pollutant_removal':
-                interval=result['apparent_removal_interval_mg']
-                if interval is None:reason='apparent removal unavailable'
-                elif interval[0]>=threshold:outcome='meets_declared_criterion';reason='removal lower bound meets criterion'
-                elif interval[1]<threshold:outcome='does_not_meet_declared_criterion';reason='removal upper bound below criterion'
-                else:reason='censored removal interval crosses criterion'
+                outcome,reason=removal_criterion(result['apparent_removal_interval_mg'],threshold)
             else:
                 q=cycle['effluent_concentration'];qual=q.get('qualifier','exact' if q.get('value') is not None else 'missing')
                 if qual=='exact' and q.get('value') is not None:

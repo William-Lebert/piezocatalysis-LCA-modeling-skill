@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Evaluate catalyst stopping points through cyclic foreground and openLCA, keeping dry-mass balance, terminal fate, censored observations and category optima traceable.
 - Analyze single-parameter break-even points within checked piecewise-affine or complete integer domains, with absolute LCIA and traceable openLCA verification.
 - Report per-category advantage probabilities and observed rank reversal from comparable paired absolute LCIA, with explicit ties, missing outcomes and conditional score intervals.
 - Add global variance-based sensitivity for finite independent inputs and linked paired LCIA, with explicit assumptions, exclusions and conditional intervals.

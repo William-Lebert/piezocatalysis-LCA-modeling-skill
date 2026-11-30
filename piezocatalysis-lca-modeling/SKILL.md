@@ -117,6 +117,7 @@ Choose the relevant stages for the user’s request; do not require a complete L
 - For finite input laws and linked paired absolute LCIA, use [global sensitivity analysis](references/global-sensitivity.md). Report input dependence, exclusions and the interval scope.
 - For two comparable routes with linked common random draws, use [paired absolute LCIA and ranking](references/paired-lcia.md). Confirm each category direction and disclose exclusions and intervals.
 - For one parameter with a declared valid range and fixed absolute LCIA reference, use [environmental break-even analysis](references/break-even.md). Verify the threshold and report evidence bounds.
+- For catalyst stopping points with recorded or declared cycle data, use [cycle lifetime analysis](references/cycle-lifetime.md). Review catalyst recovery, regeneration, terminal fate and the observation window.
 - Read `references/calculation-and-qa.md` for formulas and stop conditions.
 
 ### 7. Interpret and report
