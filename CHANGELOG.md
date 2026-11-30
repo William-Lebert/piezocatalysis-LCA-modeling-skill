@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a read-only CLI for environment diagnostics and existing portable workflow plans.
 - Add portable workflow state with explicit dependencies, read-only invalidation reports, verified legacy migration and optional offline foreground resume with a human approval gate.
 
 ## 1.9.0 — 2026-11-30

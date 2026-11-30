@@ -4,6 +4,24 @@ From the Skill directory, run `python scripts/NAME.py --help` to see the argumen
 
 从 Skill 目录运行 `python scripts/NAME.py --help`，查看当前参数。使用本机文件，另选新输出路径并保留原始资料。各指南列出需要的输入、软件及授权条件。
 
+## Read-only entry point / 只读统一入口
+
+Run these commands from the Skill directory. Paths containing spaces need quotes.
+
+```sh
+python scripts/piezolca.py doctor
+python scripts/piezolca.py doctor --openlca-app "/Applications/openLCA.app" --workspace "/path/to/workspace" --database "existing database"
+python scripts/piezolca.py plan "/path/to/study/workflow.json"
+```
+
+`doctor` reports the current runtime and declared backend capabilities. With all three openLCA arguments, it checks the nominated macOS app and existing closed Derby database using the launcher's static checks. If the installed bundle fails signature verification, it reports that result directly. See the [openLCA guide](openlca-workflow.md) for the launcher's validated temporary-copy procedure. For manually started IPC, review backend requirements separately before running the calculation script.
+
+`plan` gives exactly the same JSON and exit code as `workflow_state.py plan`. It reports stale or missing files, dependencies and any required review. See the [portable workflow guide](workflow-portability.md) for inputs and recovery.
+
+两条命令均为只读入口，输出 JSON。`doctor` 默认报告当前 Python、平台和后端声明能力。三项 openLCA 参数都指定时，核对原 app 签名和已有关闭的 Derby 数据库。`plan` 查看相对路径、依赖和人工审批，产出与旧入口一致。既有运行和恢复命令仍可直接使用。
+
+Exit codes are 0 for the completed check or valid plan, 2 for blocked prerequisites, pending work or CLI syntax errors, and 1 for invalid input files or an incomplete configuration. A passing diagnosis covers static checks. The CLI does not connect to IPC, clone a database, run LCIA or give scientific approval.
+
 | Workflow / 工作阶段 | Main CLI / 主要入口 | Evidence and outputs / 输入与产出 |
 | --- | --- | --- |
 | Evidence intake and review / 证据接入与审查 | `real_case_intake.py`, `evidence_chain.py`, `domain_review.py` | Source locators, documented choices, inventory linkage and review records / 记录来源定位、取值依据、清单关联及审查。 [Intake example / 接入示例](../assets/examples/synthetic-intake/README.md) |

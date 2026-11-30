@@ -401,22 +401,27 @@ def add_commands(sub):
             parser.add_argument('--failure', help='record a separate manual run as failed with this reason')
 
 
-def run_command(args, legacy_check):
-    workflow = WorkflowPlan(args.manifest)
-    if args.command in ('plan', 'status'):
-        rows, _, _ = workflow.inspect()
-        if args.command == 'plan':
-            for name, row in rows.items():
-                if row['status'] != 'PASS':
-                    row['action'] = {
-                        'foreground': 'resume in a fresh run directory once dependencies and review are ready',
-                        'manual': 'produce the declared outputs separately and capture them',
-                        'engine': 'obtain engine authorization separately and capture existing outputs',
-                    }[workflow.stages[name]['mode']]
-        result = {'stages': rows, 'scientific_review': 'NOT_EVALUATED',
-                  'scope': 'Declared file contents and identities only'}
-        return result, 0 if all(row['status'] == 'PASS' for row in rows.values()) else 2
+def plan_report(manifest, *, include_actions=True):
+    workflow = WorkflowPlan(manifest)
+    rows, _, _ = workflow.inspect()
+    if include_actions:
+        for name, row in rows.items():
+            if row['status'] != 'PASS':
+                row['action'] = {
+                    'foreground': 'resume in a fresh run directory once dependencies and review are ready',
+                    'manual': 'produce the declared outputs separately and capture them',
+                    'engine': 'obtain engine authorization separately and capture existing outputs',
+                }[workflow.stages[name]['mode']]
+    result = {'stages': rows, 'scientific_review': 'NOT_EVALUATED',
+              'scope': 'Declared file contents and identities only'}
+    return result, 0 if all(row['status'] == 'PASS' for row in rows.values()) else 2
 
+
+def run_command(args, legacy_check):
+    if args.command in ('plan', 'status'):
+        return plan_report(args.manifest, include_actions=args.command == 'plan')
+
+    workflow = WorkflowPlan(args.manifest)
     name = args.stage
     dependencies, approval, verified = workflow.prepare(name, args.approval)
     if args.command == 'resume':
