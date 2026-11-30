@@ -21,6 +21,7 @@ The first command prints a JSON report and writes the inventory by synthesis bat
 | --- | --- |
 | Check dry yield, explicit units and synthesis/treatment scaling / 核对干基产率、量纲与制备及处理缩放 | [Experimental foregrounds / 实验前景](../assets/examples/synthetic-foreground/README.md), [treatment inventory / 处理清单](../assets/examples/synthetic-treatment/README.md) |
 | Trace observations and preserve missing values or detection limits / 追溯观测，保留缺测与检出限 | [Evidence intake / 证据接入](../assets/examples/synthetic-intake/README.md), [evidence audit / 证据审查](../assets/examples/synthetic-evidence/README.md) |
+| Compare PZC, PC and PPC on one fictional removal service / 在同一合成去除服务下对照 PZC、PC 和 PPC | [Three-mode foregrounds / 三种模式前景对照](../assets/examples/synthetic-mode-comparison/README.md) |
 | Check catalyst continuity, censoring and service basis / 核对催化剂连续性、删失与服务基准 | [Cyclic foreground / 逐循环前景](../assets/examples/synthetic-cycles/README.md), [cycle service / 循环服务](../assets/examples/synthetic-cycle-service/README.md) |
 | Model reported or net hydrogen peroxide production / 建模文献报告或净 H₂O₂ 产量 | [H₂O₂ foreground / H₂O₂ 前景](../assets/examples/synthetic-h2o2/README.md) |
 | Review mappings and absolute LCIA / 审查背景映射和绝对 LCIA | [Mapping review / 映射审查](../assets/examples/synthetic-mapping-review/README.md), [openLCA mock IPC / openLCA 模拟 IPC](../assets/examples/synthetic-openlca/README.md), [IPC and engine scope / IPC 与引擎范围](backend-contract.md) |
