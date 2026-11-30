@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.9.0 — 2026-11-30
 
 - Keep Git source archives byte-stable under Windows line-ending preferences and make the scheduled-result cleanup regression independent of clock resolution.
 - Add a bilingual quick start, synthetic case library and tool index. Document authorized reproduction, the direct upgrade and rollback, and the evidence available for a software paper.

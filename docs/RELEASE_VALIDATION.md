@@ -1,6 +1,13 @@
 # 发布验收记录
 
-## 本地候选
+## v1.9.0 科研软件归档
+
+经项目方批准，此版归档覆盖压电催化 LCA 科研软件、公开文档与已验证的合成案例。软件验证包括旧版兼容、前景不确定性和环境决策的合成用例，以及 macOS openLCA 2.7.0 的指定计算对照。BiOCl 冻结模型的软件复现已有单独记录，同批实验原始计量与独立科研签审待补。
+
+发布基线为已通过 Windows、macOS 与两项 Linux CI 的仓库快照 [abe9df4](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/46418565023)。归档提交的差异限于版本说明、引用及相应测试。可分发 ZIP 和包外 SHA-256 清单随版本提供。版本 DOI [10.5281/zenodo.24689036](https://doi.org/10.5281/zenodo.24689036) 属于既有概念 DOI [10.5281/zenodo.23813629](https://doi.org/10.5281/zenodo.23813629)。
+
+
+## 历史候选验收
 
 T-2004 冻结从 `v1.8.0` 直接升级的累积 `v1.9.0-rc.2`，以本地分支 `codex/v1.9.0-rc.2` 和源码包外 `source-manifest.sha256.json` 所载完整提交标识为准。首次维护分支 CI 发现 Windows 上的归档换行与超时测试问题。第二候选只修这两处和相关说明，开放的科研计算路径沿用第一候选。候选包括证据与交付、前景不确定性、环境决策支持和可选 openLCA 后端。范围及既有验收见[开发状态](development/DEVELOPMENT_STATUS.md)与[升级及回退](development/V1_8_0_COMPATIBILITY.md)。
 

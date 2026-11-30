@@ -20,6 +20,6 @@ An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and p
 
 ## 正式归档引用 / Archived software citation
 
-Pu, X. (2026). *Piezocatalysis LCA Modeling Skill (v1.8.0)* [Computer software]. Zenodo. [版本 DOI / Version DOI](https://doi.org/10.5281/zenodo.24579934)
+Pu, X. (2026). *Piezocatalysis LCA Modeling Skill (v1.9.0)* [Computer software]. Zenodo. [版本 DOI / Version DOI](https://doi.org/10.5281/zenodo.24689036)
 
 [历次归档（概念 DOI） / Archived versions (concept DOI)](https://doi.org/10.5281/zenodo.23813629) · [机器可读引用 / Citation metadata](CITATION.cff)
