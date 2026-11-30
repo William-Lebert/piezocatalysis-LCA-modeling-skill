@@ -202,7 +202,7 @@ def conditional_optima(cases, rules):
     return results
 
 
-def evaluate(client, cases, spec, binding, context, wait_seconds):
+def calculate_cases(client, cases, binding, context, wait_seconds):
     ready = [case for case in cases if case['status'] == 'foreground_ready']
     setup = SimpleNamespace(**{key: binding[key] for key in ('system_id', 'method_id', 'unit_id', 'flow_property_id')},
                             amount=1, wait_seconds=wait_seconds, include_total_flows=True,
@@ -228,6 +228,10 @@ def evaluate(client, cases, spec, binding, context, wait_seconds):
                         engine_inventory=result['inventory'], status='calculated')
         except (IPCError, KeyError, TypeError, ValueError, OverflowError) as exc:
             case.update(status='unavailable', stage='calculation', reason=str(exc))
+
+
+def evaluate(client, cases, spec, binding, context, wait_seconds):
+    calculate_cases(client, cases, binding, context, wait_seconds)
     return {'schema_version': REPORT, 'context': {**context, 'amount': 1,
             **{key: binding[key] for key in ('system_id', 'process_id', 'method_id', 'unit_id', 'flow_property_id',
                                             'functional_unit', 'categories', 'service')}},

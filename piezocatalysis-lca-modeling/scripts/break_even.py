@@ -217,17 +217,9 @@ def coverage(interval, evidence):
     return 'within_evidence_range' if evidence[0] <= interval[0] <= interval[1] <= evidence[1] else 'extrapolation'
 
 
-def solve(spec, oat=None):
-    domain, evidence, tolerance, x_tol, knots = validate(spec)
-    if oat is None:
-        source = text(spec.get('result_source'), 'declared absolute results source')
-        ref = {'amount': num(spec.get('reference_amount'), 'reference absolute impact'), 'source': source}
-        raw = spec['evaluations']
-        backend = 'declared_absolute_results'
-    else:
-        ref, raw = openlca_points(spec, oat)
-        backend = 'openlca_one_parameter_recalculation'
-    rows = point_records(raw, ref['amount'], domain, knots, tolerance, spec['category']['direction'])
+def search_domain(raw, reference, domain, evidence, tolerance, x_tol, knots, direction):
+    """Use validated domain geometry to check observations and find equality points."""
+    rows = point_records(raw, reference, domain, knots, tolerance, direction)
     issues = [{'value': x, 'reason': row['reason']} for x, row in rows.items() if row['status'] == 'failed']
     checks = []
     if not issues:
@@ -263,14 +255,28 @@ def solve(spec, oat=None):
             status = 'no_root_discrete_order_change'
         else:
             status = next(iter(rows.values()))['order'] + '_throughout'
-    return {'schema_version': REPORT, 'backend': backend, 'status': status, 'parameter': spec['parameter'],
-            'category': spec['category'], 'analysis': spec['analysis'], 'study_contexts': spec['cases'],
-            'domain_evidence_status': coverage(domain, evidence),
-            'domain_claim_basis': 'declared_checked_piecewise_affine' if knots is not None else 'complete_discrete_grid',
-            'reference': ref, 'evaluations': list(rows.values()), 'affine_checks': checks, 'issues': issues,
+    return {'status': status, 'evaluations': list(rows.values()), 'affine_checks': checks, 'issues': issues,
             'roots': roots, 'equality_intervals': [{'range': pair, 'evidence_status': coverage(pair, evidence)}
                                                    for pair in equality],
             'discrete_order_changes': transitions}
+
+
+def solve(spec, oat=None):
+    domain, evidence, tolerance, x_tol, knots = validate(spec)
+    if oat is None:
+        source = text(spec.get('result_source'), 'declared absolute results source')
+        ref = {'amount': num(spec.get('reference_amount'), 'reference absolute impact'), 'source': source}
+        raw = spec['evaluations']
+        backend = 'declared_absolute_results'
+    else:
+        ref, raw = openlca_points(spec, oat)
+        backend = 'openlca_one_parameter_recalculation'
+    search = search_domain(raw, ref['amount'], domain, evidence, tolerance, x_tol, knots, spec['category']['direction'])
+    return {'schema_version': REPORT, 'backend': backend, 'status': search.pop('status'), 'parameter': spec['parameter'],
+            'category': spec['category'], 'analysis': spec['analysis'], 'study_contexts': spec['cases'],
+            'domain_evidence_status': coverage(domain, evidence),
+            'domain_claim_basis': 'declared_checked_piecewise_affine' if knots is not None else 'complete_discrete_grid',
+            'reference': ref, **search}
 
 
 def main():
