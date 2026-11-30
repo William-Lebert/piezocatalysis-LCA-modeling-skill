@@ -1,8 +1,20 @@
 # Migration notes / 迁移说明
 
-For the direct upgrade from v1.8.0 to the proposed v1.9.0, see the [upgrade and rollback guide](development/V1_8_0_COMPATIBILITY.md). The notes below describe earlier formats.
+For the direct upgrade from v1.8.0 to the archived v1.9.0, see the [upgrade and rollback guide](development/V1_8_0_COMPATIBILITY.md). The notes below describe earlier formats.
 
-从 v1.8.0 直接升级到拟议的 v1.9.0，参见[升级与回退指南](development/V1_8_0_COMPATIBILITY.md)。下列内容记录更早版本的格式变化。
+从 v1.8.0 直接升级到已归档的 v1.9.0，参见[升级与回退指南](development/V1_8_0_COMPATIBILITY.md)。下列内容记录更早版本的格式变化。
+
+## v1.9.0 to the development candidate / 从 v1.9.0 升级到开发候选
+
+Use the existing CLI with valid model Schema 1.0, saved inventories, manifests and replay specifications. Verify a saved delivery in place and write any new assembly to a fresh output path. Keep the archived v1.9.0 tool and the original replay inputs for rollback. On a failed upgrade, assemble the original replay specification in another fresh directory with the archived tool.
+
+已有的有效 Schema 1.0 模型、清单、manifest 和重组规格继续由原入口读取。交付原件可原位校验，重组与回退均写入新目录。保存归档版工具及重组规格所引用的原始输入。
+
+The optional [portable workflow guide](../piezocatalysis-lca-modeling/references/workflow-portability.md) covers migration of v1 stage records while the original absolute references still resolve. Migrate predecessors first, verify the new project, and retain the original records. After relocating the project, run `piezolca.py plan` to check dependencies. An offline foreground retry uses a fresh output directory and a current approval when the plan requires one.
+
+可选的项目迁移应在阶段记录中的原绝对路径仍可读时进行，按依赖顺序迁移并保留旧证据。搬移后使用 `piezolca.py plan` 核对失效和审批。离线恢复写入新目录，声明了审批的阶段须用当前批准。
+
+## Earlier compatibility notes / 较早版本的兼容说明
 
 The inventory, evidence and delivery schemas and command-line options remain unchanged. A cyclic inventory whose `evidence_class` or `source` differs from the foreground is now rejected by `evidence_chain.py` and `research_delivery.py`, even if its inventory hash was updated. Regenerate an inventory and paired manifest from the original foreground after correcting the underlying evidence, then rerun dependent audits and deliveries to new paths. If an inventory record legitimately needs different provenance, record that change in the foreground and rebuild; do not simply edit the manifest hash.
 
