@@ -14,7 +14,7 @@ from evidence_chain import read_json
 from foreground_uncertainty import RANDOM_ALGORITHM, REPORT_SCHEMA
 from mapping_coverage import factor_status, ident, read_entity
 from openlca_local_launch import digest, launch
-from openlca_readonly import Client, IPCError, calculate, numeric, positive, valid_uuid
+from openlca_readonly import Client, IPCError, calculate, known_ref, numeric, positive, valid_uuid
 from scenario_binding import check_parameter_overrides, check_system_reference
 
 
@@ -227,6 +227,7 @@ def run(client, samples, binding, context, wait_seconds):
         database_label=context['database'], database_version=context['database_sha256'], system_model='bound single process',
         functional_unit=binding['functional_unit'], unit_label='one model functional unit',
     )
+    references = None
     results = []
     for sample in records:
         item = {key: sample[key] for key in ('sample_id', 'paired_row', 'parameter_values')}
@@ -241,7 +242,10 @@ def run(client, samples, binding, context, wait_seconds):
                 setup.parameters = [{**over, 'value': amounts[activity]}
                                     for activity, over in zip(binding['activities'], overrides)]
                 stage = 'calculation'
-                calculated = calculate(client, setup)
+                if references is None:
+                    references = (known_ref(client, 'ProductSystem', setup.system_id),
+                                  known_ref(client, 'ImpactMethod', setup.method_id))
+                calculated = calculate(client, setup, references=references, include_contributions=False)
                 stage = 'result_check'
                 item.update(verify_result(calculated, amounts, binding), status='calculated')
             except (IPCError, ValueError, KeyError, TypeError, OverflowError) as exc:

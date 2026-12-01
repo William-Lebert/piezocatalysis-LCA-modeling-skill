@@ -26,8 +26,10 @@ class RecordingClient(Client):
     def __init__(self, port):
         super().__init__(port)
         self.calculations = []
+        self.request_methods = []
 
     def call(self, method, params):
+        self.request_methods.append(method)
         response = super().call(method, params)
         if method == 'result/calculate':
             self.calculations.append({'setup':params,'result_id':response['@id']})
@@ -85,6 +87,8 @@ def main():
         assert report['calculated_samples']==71 and report['invalid_foreground']==49
         assert report['engine_or_binding_failures']==0
         assert len(client.calculations)==71
+        assert client.request_methods.count('data/get/descriptors')==2
+        assert 'result/impact-contributions-of' not in client.request_methods
         main_calls=list(client.calculations)
         assert len({r['result_id'] for r in main_calls})==71
         for call in main_calls:

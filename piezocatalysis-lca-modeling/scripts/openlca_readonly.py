@@ -148,7 +148,7 @@ def numeric(value, label: str) -> float:
     return amount
 
 
-def get_impacts(client: Client, result_id: str) -> tuple[list, list]:
+def get_impacts(client: Client, result_id: str, *, include_contributions: bool = True) -> tuple[list, list]:
     raw = client.call('result/total-impacts', {'@id': result_id})
     if not isinstance(raw, list) or not raw:
         raise IPCError('result/total-impacts: no impact results returned; inspect method and model')
@@ -164,26 +164,29 @@ def get_impacts(client: Client, result_id: str) -> tuple[list, list]:
             raise IPCError('result/total-impacts: duplicate impact category: ' + category['@id'])
         category_ids.add(category['@id'])
         amount = numeric(row.get('amount'), 'impact')
-        contributions = client.call('result/impact-contributions-of', {'@id': result_id, 'impactCategory': category})
-        if not isinstance(contributions, list):
-            raise IPCError('invalid contribution list')
-        for item in contributions:
-            if not isinstance(item, dict) or not isinstance(item.get('techFlow'), dict):
-                raise IPCError('invalid contribution entry')
-            numeric(item.get('amount'), 'contribution')
-        reconciliation = {'sum': None, 'difference': None, 'within_tolerance': None,
-                          'relative_tolerance': 1e-6, 'absolute_tolerance': 0.0}
-        if contributions:
-            total = numeric(math.fsum(numeric(item['amount'], 'contribution') for item in contributions), 'contribution sum')
-            reconciliation.update({'sum': total, 'difference': total - amount,
-                                   'within_tolerance': math.isclose(total, amount, rel_tol=1e-6, abs_tol=0.0)})
-            if not reconciliation['within_tolerance']:
-                warnings.append(f'contributions do not reconcile for category {category["@id"]}')
-        else:
-            warnings.append(f'no contributions returned for category {category["@id"]}; reconciliation unavailable')
+        impact = {'category': category, 'amount': amount}
+        if include_contributions:
+            contributions = client.call('result/impact-contributions-of', {'@id': result_id, 'impactCategory': category})
+            if not isinstance(contributions, list):
+                raise IPCError('invalid contribution list')
+            for item in contributions:
+                if not isinstance(item, dict) or not isinstance(item.get('techFlow'), dict):
+                    raise IPCError('invalid contribution entry')
+                numeric(item.get('amount'), 'contribution')
+            reconciliation = {'sum': None, 'difference': None, 'within_tolerance': None,
+                              'relative_tolerance': 1e-6, 'absolute_tolerance': 0.0}
+            if contributions:
+                total = numeric(math.fsum(numeric(item['amount'], 'contribution') for item in contributions), 'contribution sum')
+                reconciliation.update({'sum': total, 'difference': total - amount,
+                                       'within_tolerance': math.isclose(total, amount, rel_tol=1e-6, abs_tol=0.0)})
+                if not reconciliation['within_tolerance']:
+                    warnings.append(f'contributions do not reconcile for category {category["@id"]}')
+            else:
+                warnings.append(f'no contributions returned for category {category["@id"]}; reconciliation unavailable')
+            impact.update(contributions=contributions, reconciliation=reconciliation)
         if not category.get('refUnit'):
             warnings.append(f'category {category["@id"]} has no refUnit in response; verify unit')
-        impacts.append({'category': category, 'amount': amount, 'contributions': contributions, 'reconciliation': reconciliation})
+        impacts.append(impact)
     return impacts, warnings
 
 
@@ -228,12 +231,16 @@ def _dispose_result(client: Client, result_id: str, state: dict) -> None:
             raise
 
 
-def calculate(client: Client, args) -> dict:
+def calculate(client: Client, args, *, references: tuple[dict, dict] | None = None,
+              include_contributions: bool = True) -> dict:
+    """Calculate a result, optionally reusing verified system and method refs from this client."""
     wait_seconds = numeric(args.wait_seconds, 'wait_seconds')
     if wait_seconds <= 0:
         raise IPCError('wait_seconds must be greater than zero')
-    system = known_ref(client, 'ProductSystem', args.system_id)
-    method = known_ref(client, 'ImpactMethod', args.method_id)
+    if references is None:
+        references = (known_ref(client, 'ProductSystem', args.system_id),
+                      known_ref(client, 'ImpactMethod', args.method_id))
+    system, method = references
     setup = {'target': {'@type': 'ProductSystem', '@id': args.system_id},
              'impactMethod': {'@type': 'ImpactMethod', '@id': args.method_id},
              'amount': args.amount, 'unit': {'@type': 'Unit', '@id': args.unit_id},
@@ -258,7 +265,7 @@ def calculate(client: Client, args) -> dict:
             delay = 0.2
         if state.get('error'):
             raise IPCError(f'calculation failed: {state["error"]}')
-        impacts, warnings = get_impacts(client, result_id)
+        impacts, warnings = get_impacts(client, result_id, include_contributions=include_contributions)
         total_flows = None
         if getattr(args, 'include_total_flows', False):
             total_flows = client.call('result/total-flows', {'@id': result_id})
