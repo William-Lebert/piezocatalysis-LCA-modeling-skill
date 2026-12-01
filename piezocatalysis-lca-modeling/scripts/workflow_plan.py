@@ -68,7 +68,7 @@ class WorkflowPlan:
                 raise ValueError(f'invalid stage name: {name}')
             self.validate_stage(name, stage)
         self.order = self.topological_order()
-        portable_runs = {name: PureWindowsPath(stage['run']) for name, stage in stages.items()}
+        portable_runs = {name: PureWindowsPath(path) for name, path in self.runs.items()}
         for name, directory in self.runs.items():
             if self.path.is_relative_to(directory):
                 raise ValueError(f'{name}: run directory contains the plan')
@@ -82,8 +82,8 @@ class WorkflowPlan:
             for value in stage['context'].values():
                 refs += value['files']
             for ref in refs:
-                target = self.input_path(ref).resolve()
-                for owner, run in self.runs.items():
+                target = PureWindowsPath(self.input_path(ref).resolve())
+                for owner, run in portable_runs.items():
                     if target.is_relative_to(run):
                         if owner not in stage['upstream'] or target not in {
                             run / filename for filename in stages[owner]['outputs']
@@ -207,7 +207,8 @@ class WorkflowPlan:
 
     def approval(self, ref, name, request):
         path = self.project_path(ref)
-        if any(path.is_relative_to(run) for run in self.runs.values()):
+        portable_path = PureWindowsPath(path)
+        if any(portable_path.is_relative_to(PureWindowsPath(run)) for run in self.runs.values()):
             raise ValueError('store approvals outside stage run directories')
         raw = path.read_bytes()
         approval = load_json(path, raw)

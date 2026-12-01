@@ -247,6 +247,28 @@ class PortableWorkflowTests(unittest.TestCase):
         self.assertIn('overlapping run', self.command('plan', code=1))
         self.assertFalse((self.root / 'runs').exists())
 
+    def test_run_path_alias_still_requires_a_declared_upstream(self):
+        self.stages['scope']['inputs'] = ['runs/FOREGROUND-1/INVENTORY.CSV']
+        self.save()
+        self.assertIn('declared upstream artifact', self.command('plan', code=1))
+        self.assertFalse((self.root / 'runs').exists())
+        self.stages['scope']['upstream'] = ['foreground']
+        self.save()
+        self.assertEqual(self.states(code=2)['scope']['reasons'], ['upstream unavailable: foreground'])
+
+    def test_approval_path_alias_is_rejected_inside_a_run(self):
+        self.stages['scope']['review_required'] = True
+        self.save()
+        request = self.states(code=2)['scope']['approval_request']
+        directory = self.root / self.stages['scope']['run']
+        directory.mkdir(parents=True)
+        (directory / 'scope.json').write_text('synthetic scope', encoding='utf-8')
+        approval = {'stage': 'scope', 'request': request, 'reviewer': 'fixture reviewer'}
+        (directory / 'approval.json').write_text(json.dumps(approval), encoding='utf-8')
+        error = self.command('capture', 'scope', '--approval', 'runs/SCOPE-1/approval.json', code=1)
+        self.assertIn('store approvals outside stage run directories', error)
+        self.assertFalse((directory / 'workflow-state.json').exists())
+
     def test_engine_is_never_resumed_and_context_requires_file_evidence(self):
         self.save()
         self.command('resume', 'foreground')
