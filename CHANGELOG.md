@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Preserve Unicode paths when openLCA's Jython fixtures create synthetic databases for integration checks.
+
 ## 2.0.0 — 2026-12-01
 
 - Reuse openLCA model descriptors within each foreground uncertainty batch and request only the impact totals and inventory required by its report.

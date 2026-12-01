@@ -1,9 +1,10 @@
 # Jython fixture: entirely fictional parameters, processes and LCIA factor.
 import sys
 from java.io import File
+from org.python.core import Py
 from org.openlca.core.database import Derby, UnitGroupDao, FlowPropertyDao, FlowDao, ProcessDao, ProductSystemDao, ImpactCategoryDao, ImpactMethodDao
 from org.openlca.core.model import UnitGroup, FlowProperty, Flow, Process, ProductSystem, ImpactCategory, ImpactMethod, Parameter
-root=File(sys.argv[1])
+root = File(Py.fileSystemDecode(sys.argv[1]))
 if root.exists(): raise Exception('fixture exists; preserving it')
 root.getParentFile().mkdirs()
 db=Derby(root)

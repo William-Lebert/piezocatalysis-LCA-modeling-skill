@@ -1,9 +1,10 @@
 # Jython: fully fictional database for result coverage and cancellation.
 import sys
 from java.io import File
+from org.python.core import Py
 from org.openlca.core.database import Derby, UnitGroupDao, FlowPropertyDao, FlowDao, ProcessDao, ProductSystemDao, ImpactCategoryDao, ImpactMethodDao
 from org.openlca.core.model import UnitGroup, FlowProperty, Flow, Process, ProductSystem, ImpactCategory, ImpactMethod
-root=File(sys.argv[1])
+root = File(Py.fileSystemDecode(sys.argv[1]))
 if root.exists():raise Exception('fixture path already exists')
 root.getParentFile().mkdirs();db=Derby(root)
 try:

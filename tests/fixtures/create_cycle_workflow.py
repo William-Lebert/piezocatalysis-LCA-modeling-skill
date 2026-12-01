@@ -1,9 +1,11 @@
 # Jython fixture: build a fictional one-service model from a functional-unit CSV.
 import csv,json,sys
 from java.io import File
+from org.python.core import Py
 from org.openlca.core.database import Derby,UnitGroupDao,FlowPropertyDao,FlowDao,ProcessDao,ProductSystemDao,ImpactCategoryDao,ImpactMethodDao
 from org.openlca.core.model import UnitGroup,FlowProperty,Flow,Process,ProductSystem,ImpactCategory,ImpactMethod,Parameter
-root=File(sys.argv[1]);inventory=sys.argv[2]
+root = File(Py.fileSystemDecode(sys.argv[1]))
+inventory = sys.argv[2]
 if root.exists():raise Exception('fixture already exists')
 root.getParentFile().mkdirs()
 rows=[]

@@ -3,6 +3,7 @@ import json
 import shutil
 import sys
 from java.io import File
+from org.python.core import Py
 from java.lang import Class, Object
 from java.util import Collections
 from jarray import array
@@ -22,7 +23,7 @@ def total_impact(database, setup):
     finally:
         result.dispose()
 
-root = File(sys.argv[1])
+root = File(Py.fileSystemDecode(sys.argv[1]))
 assert not root.exists()
 db = Derby(root)
 try:

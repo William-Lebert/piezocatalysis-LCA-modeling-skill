@@ -3,6 +3,7 @@ import json
 import sys
 
 from java.io import File
+from org.python.core import Py
 from org.openlca.core.database import (Derby, FlowDao, FlowPropertyDao, ImpactCategoryDao,
                                       ImpactMethodDao, ProcessDao, ProductSystemDao, UnitGroupDao)
 from org.openlca.core.model import (Flow, FlowProperty, ImpactCategory, ImpactMethod,
@@ -26,7 +27,7 @@ if len(sys.argv) == 5:
     with open(sys.argv[4]) as rows_file:
         ROWS = json.load(rows_file)
 
-root = File(sys.argv[1])
+root = File(Py.fileSystemDecode(sys.argv[1]))
 if root.exists():
     raise ValueError('fixture already exists')
 root.getParentFile().mkdirs()

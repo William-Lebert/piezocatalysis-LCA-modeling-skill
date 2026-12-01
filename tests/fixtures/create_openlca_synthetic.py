@@ -1,12 +1,13 @@
 """Build the fictional guard fixture, with optional distinct linked suppliers."""
 import sys
 from java.io import File
+from org.python.core import Py
 from org.openlca.core.database import (Derby, FlowDao, FlowPropertyDao, ImpactCategoryDao,
                                       ImpactMethodDao, ProcessDao, ProductSystemDao, UnitGroupDao)
 from org.openlca.core.model import (Flow, FlowProperty, ImpactCategory, ImpactMethod,
                                    Process, ProductSystem, UnitGroup)
 
-root = File(sys.argv[1])
+root = File(Py.fileSystemDecode(sys.argv[1]))
 if root.exists():
     raise ValueError('fixture path already exists; preserving it')
 provider_count = int(sys.argv[2]) if len(sys.argv) > 2 else 0
