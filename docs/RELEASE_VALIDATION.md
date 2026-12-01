@@ -1,6 +1,18 @@
 # 发布验收记录
 
-## v2.0.0 候选 · rc.3 实测
+## v2.0.0 · 科研软件与合成案例
+
+公开归档涵盖科研软件源码、双语文档和已验证的合成案例。运行基线为 `230aca681d52e7d5f2b86168ad8c25da36be675a`。发布标签、完整提交及逐文件校验以 Release 和随包 `source-manifest.sha256.json` 为准。 [公开发布](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/releases/tag/v2.0.0) · [归档引用](../CITATION.cff)
+
+| 项目 | 验收范围 |
+| --- | --- |
+| 自动回归 | 运行基线的 Windows、macOS 和两项 Linux CI 通过。干净解包 Python 3.11 的 493 项本机测试通过。 [基线 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/46638254786) |
+| 实际 openLCA 2.7.0 | macOS、Windows ARM64 来宾的 x64 发行版和原生 Debian x86_64 分别复算合成批量，核对 71 个有效样本、142 个绝对 LCIA 和 639 个清单值。49 条无效样本保留原因。单次及批量异常结果释放均有实测。 [平台范围](../platforms/README.md) |
+| 兼容与回退 | v1.9.0 的 30 条旧 CLI 和 72 份产物一致。抽查 v1.8.0，核对历史交付及 Unicode 路径工作流的迁移和回退。 [迁移说明](migration-notes.md) |
+| 科学范围 | 公开合成模型覆盖前景不确定性和手算设计阈值。真实案例的独立计量核对与签审按 T-902 另行验收。 [真实案例协议](real-case-validation-protocol.md) |
+| 分发 | 源码包与包外清单绑定最终提交。两处公开归档采用同一源码 ZIP 和清单。 [源码归档](source-archive.md) |
+
+## 历史候选 · v2.0.0-rc.3 实测
 
 工程证据绑定冻结提交 `6815e4fab4264ec9cd5f72bfeaeabc57707842b7`。本地文档候选根据实测补录支持范围，候选提交、源码包与逐文件摘要以随包的 `source-manifest.sha256.json` 为准。状态 **NOT_PUBLISHED**。
 

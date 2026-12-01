@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 — 2026-12-01
 
 - Reuse openLCA model descriptors within each foreground uncertainty batch and request only the impact totals and inventory required by its report.
-- Document the M3 reproduction commands, the four rc.3 CI jobs, actual openLCA IPC coverage, and the QEMU default-startup limitation.
+- Document reproduction commands, platform CI and actual openLCA IPC coverage, and the QEMU default-startup limitation.
 - Enforce workflow dependency and approval boundaries when paths differ only in case or Unicode representation.
 - Document upgrades and rollback from v1.9.0 for saved deliveries and portable workflow state.
 - Add a fictional PZC, PC and PPC comparison with shared context, hand checks and a runnable foreground example.

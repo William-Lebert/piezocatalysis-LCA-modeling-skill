@@ -10,9 +10,9 @@ Use the same Skill source and public synthetic cases across platforms. 各平台
 | macOS | 3.11 | Unit and synthetic tests with optional plotting / 单元、合成和绘图交付测试 |
 | Linux (Ubuntu) | 3.11, 3.12 | Standard-library unit and synthetic tests / 标准库单元及合成测试 |
 
-All four CI jobs passed on the frozen v2.0.0-rc.3 commit `6815e4fab4264ec9cd5f72bfeaeabc57707842b7`. Windows and macOS each recorded 491 passes and two Gitleaks-related skips. The two Ubuntu jobs each recorded 484 passes and nine skips, including seven optional plotting tests. The source archive was scanned with Gitleaks locally. [rc.3 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/46558166218)
+All four CI jobs passed on the v2.0.0 runtime baseline `230aca681d52e7d5f2b86168ad8c25da36be675a`. Windows and macOS each recorded 491 passes and two Gitleaks-related skips. The two Ubuntu jobs each recorded 484 passes and nine skips, including seven optional plotting tests. The source archive was scanned with Gitleaks locally. [Runtime baseline CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/46638254786)
 
-v2.0.0-rc.3 冻结提交的四项 CI 均通过。Windows 和 macOS 各通过 491 项，跳过 2 项 Gitleaks 相关测试。Ubuntu 两个作业各通过 484 项，共有 9 项跳过，含 7 项可选绘图测试。源码包在本机通过 Gitleaks 扫描。
+v2.0.0 运行基线的四项 CI 均通过。Windows 和 macOS 各通过 491 项，跳过 2 项 Gitleaks 相关测试。Ubuntu 两个作业各通过 484 项，共有 9 项跳过，含 7 项可选绘图测试。源码包在本机通过 Gitleaks 扫描。
 
 Run `python -m unittest discover -s tests -v` from the repository root. The jobs above exercise the listed unit and synthetic tests. The following section records separate runs against the installed engine. / 从仓库根目录运行该命令。上表记录单元与合成测试，实际引擎联调见下一节。
 
@@ -20,9 +20,9 @@ Run `python -m unittest discover -s tests -v` from the repository root. The jobs
 
 | Engine and platform / 引擎与平台 | Evidence and scope / 证据与范围 |
 | --- | --- |
-| openLCA 2.7.0 · macOS arm64 | T-2002 verified direct IPC and the optional backend contract, including absolute LCIA, inventory totals, snapshots and timeout cleanup. rc.3 uses the same calculation and IPC implementation. / T-2002 已在 macOS 核对直接 IPC 和后端契约，覆盖绝对 LCIA、总清单流、快照和超时释放。rc.3 延用同一计算和 IPC 实现。 [openLCA workflow / 工作流](../piezocatalysis-lca-modeling/references/openlca-workflow.md) |
-| openLCA 2.7.0 x64 · Windows 11 ARM64 VM | rc.3 passed three rounds of actual read-only IPC with the synthetic database through the manual IPC path. Absolute LCIA, snapshots and timeout recovery matched the reference. / rc.3 在 Windows 11 ARM64 虚拟机运行 x64 发行包，用合成库完成 3 轮实际只读 IPC，绝对 LCIA、快照和超时恢复与基准一致。 [Manual IPC / 手动 IPC](windows/README.md#手动-ipc-真机验收) |
-| openLCA 2.7.0 x64 · native Debian 12 x86_64 | On one physical host, the default JVM passed six of six fresh starts. Absolute LCIA and snapshots matched in all 18 synthetic IPC rounds. All 18 timed-out result IDs remained absent after recovery and in 54 follow-up queries. / 一台原生 Debian 12 x86_64 主机上，默认 JVM 的 6 次新目录冷启动全部通过，18 轮合成 IPC 的绝对 LCIA 与快照一致。恢复后 18 个原超时 ID 均查不到，54 次追加查询结果一致。 |
+| openLCA 2.7.0 · macOS arm64 | T-2002 verified direct IPC and the optional backend contract. v2.0.0 repeated the foreground batch and the synthetic design thresholds, including absolute LCIA, inventory and timeout cleanup. / T-2002 核对直接 IPC 和后端契约。v2.0.0 复验批量前景和合成设计阈值，覆盖绝对 LCIA、清单和超时释放。 [openLCA workflow / 工作流](../piezocatalysis-lca-modeling/references/openlca-workflow.md) |
+| openLCA 2.7.0 x64 · Windows 11 ARM64 VM | The v2.0.0 runtime passed the actual foreground batch and three rounds of the single-calculation synthetic suite. Absolute LCIA, inventory, snapshots and timeout recovery matched the reference. / v2.0.0 在 Windows 11 ARM64 来宾运行 x64 发行包，批量前景和单次计算的三轮合成复验通过。绝对 LCIA、清单、快照及超时恢复与基准一致。 [Manual IPC / 手动 IPC](windows/README.md#手动-ipc-真机验收) |
+| openLCA 2.7.0 x64 · native Debian 12 x86_64 | The v2.0.0 runtime passed the same batch and single-calculation suites on one physical host. The earlier rc.3 default JVM startup check passed six of six starts on that host. / v2.0.0 在一台原生 Debian 12 x86_64 主机上通过同一批量和单次计算复验。较早的 rc.3 在该主机的默认 JVM 冷启动 6/6 通过。 |
 | Brightway | Validated as a standalone one-process synthetic example in an isolated project. / 已在隔离项目中验证独立的单过程合成算例。 [Example and versions / 算例与版本](../piezocatalysis-lca-modeling/assets/examples/synthetic-brightway/README.md) |
 | SimaPro | Manual import and Excel guidance. COM automation and LCIA equivalence require separate authorized verification. / 提供手动导入与 Excel 指引。COM 自动化及 LCIA 等价性需单独授权验收。 [Manual guide / 手动接入](../piezocatalysis-lca-modeling/references/simapro-workflow.md) |
 

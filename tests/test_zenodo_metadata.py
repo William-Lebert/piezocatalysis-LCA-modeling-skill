@@ -5,9 +5,9 @@ from pathlib import Path
 
 
 # Pin the DOI assigned to this archive, even when the changelog has newer work.
-ARCHIVED_VERSION = "1.9.0"
-ARCHIVED_DATE = "2026-11-30"
-VERSION_DOI = "10.5281/zenodo.24689036"
+ARCHIVED_VERSION = "2.0.0"
+ARCHIVED_DATE = "2026-12-01"
+VERSION_DOI = "10.5281/zenodo.24717568"
 CONCEPT_DOI = "10.5281/zenodo.23813629"
 
 
@@ -100,7 +100,7 @@ class ZenodoMetadataTests(unittest.TestCase):
 
     def test_development_entries_can_precede_archive(self):
         historical = self.changelog.removeprefix("# Changelog\n\n")
-        for newer in ("## Unreleased", "## 1.9.1 — 2026-12-01"):
+        for newer in ("## Unreleased", "## 2.0.1 — 2026-12-02"):
             with self.subTest(heading=newer):
                 changelog = f"# Changelog\n\n{newer}\n\n- Development entry.\n\n{historical}"
                 self.assert_archived_citation(self.citation, self.metadata, self.readme, changelog)
@@ -112,7 +112,7 @@ class ZenodoMetadataTests(unittest.TestCase):
             (self.citation.replace(VERSION_DOI, CONCEPT_DOI), self.readme, self.changelog, "version DOI"),
             (self.citation.replace(f"doi: {VERSION_DOI}\n", ""), self.readme, self.changelog, "field doi"),
             (self.citation + "doi:\n", self.readme, self.changelog, "field doi"),
-            (self.citation.replace(f"version: {ARCHIVED_VERSION}", "version: 1.9.1"),
+            (self.citation.replace(f"version: {ARCHIVED_VERSION}", "version: 2.0.1"),
              self.readme, self.changelog, "archive version"),
             (self.citation, self.readme.replace(f"(v{ARCHIVED_VERSION})", "(v1.9.1)"),
              self.changelog, "README archive version"),
