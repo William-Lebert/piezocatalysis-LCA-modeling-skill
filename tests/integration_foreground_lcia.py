@@ -16,6 +16,7 @@ from foreground_uncertainty import REPORT_SCHEMA
 from openlca_local_launch import launch
 from openlca_readonly import Client
 from integration_openlca_manual_ipc import require_released
+from openlca_fixture_launch import fixture_command
 
 
 EXPECTED = {1: {'synthetic A': 12.25, 'synthetic B': 16.375},
@@ -56,12 +57,13 @@ def main():
     database = 'synthetic_joint'
     db = workspace/'databases'/database
     engine = args.openlca_app/'Contents/Eclipse'
-    build = subprocess.run([
-        str(engine/'jre/Contents/Home/bin/java'), '-Xmx1024M', '-Dderby.stream.error.file='+str(out/'derby.log'),
-        '-cp',str(engine/'plugins/olca-app_2.7.0/libs/*'),'org.python.util.jython',
-        str(ROOT/'tests/fixtures/create_openlca_foreground_sampling.py'),str(db),
-        str(out/'binding.json'),str(out/'missing-binding.json'),
-    ],capture_output=True, timeout=90)
+    command = fixture_command(
+        engine/'jre/Contents/Home/bin/java', engine/'plugins/olca-app_2.7.0/libs',
+        ROOT/'tests/fixtures/create_openlca_foreground_sampling.py', db,
+        out/'binding.json', out/'missing-binding.json',
+        jvm_options=('-Xmx1024M', '-Dderby.stream.error.file='+str(out/'derby.log')),
+    )
+    build = subprocess.run(command, capture_output=True, timeout=90)
     (out/'fixture.log').write_bytes(build.stdout+build.stderr)
     build.check_returncode()
     binding, binding_hash = read_json(out/'binding.json')

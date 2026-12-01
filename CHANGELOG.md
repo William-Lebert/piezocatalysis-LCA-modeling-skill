@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Preserve Unicode paths when openLCA's Jython fixtures create synthetic databases for integration checks.
+- Preserve Unicode paths for synthetic openLCA databases through Jython decoding and Windows Java argument conversion.
 
 ## 2.0.0 — 2026-12-01
 

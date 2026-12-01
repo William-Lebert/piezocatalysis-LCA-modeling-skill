@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from integration_openlca_guard import APP, ROOT, fingerprint
 from openlca_local_launch import launch, snapshot_agent_argument
+from openlca_fixture_launch import fixture_command
 from openlca_readonly import Client, calculate
 from scenario_binding import digest
 
@@ -82,9 +83,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix='piezolca-descriptor-fallback-') as tmp:
         root = Path(tmp)
         database = root / 'workspace/databases/descriptor_fallback'
-        created = subprocess.run([str(java), '-Xmx1024M', '-cp', str(libs / '*'), 'org.python.util.jython',
-                                  str(ROOT / 'tests/fixtures/create_openlca_synthetic.py'), str(database), '33'],
-                                 cwd=root, capture_output=True, text=True, timeout=90)
+        command = fixture_command(java, libs, ROOT / 'tests/fixtures/create_openlca_synthetic.py', database, '33',
+                                  jvm_options=('-Xmx1024M',))
+        created = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=90)
         if created.returncode:
             raise RuntimeError('synthetic fixture creation failed: ' + created.stderr[-1500:])
         ids = dict(line.split('=', 1) for line in created.stdout.splitlines()

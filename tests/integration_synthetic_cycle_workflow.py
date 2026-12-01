@@ -19,6 +19,7 @@ from integration_openlca_guard import fingerprint
 from mapping_coverage import audit
 from openlca_local_launch import launch
 from openlca_readonly import Client
+from openlca_fixture_launch import fixture_command
 from parameter_sensitivity import run
 from scenario_comparability import assess as assess_comparability, FIELDS
 from synthetic_joint_uncertainty import run as sample_joint
@@ -43,7 +44,9 @@ def main():
             raise AssertionError('already scaled inventory was accepted for a second scaling')
         except ValueError as exc:
             assert 'already scaled per functional unit' in str(exc)
-        p=subprocess.run([str(java),'-Xmx1024M','-cp',str(libs/'*'),'org.python.util.jython',str(ROOT/'tests/fixtures/create_cycle_workflow.py'),str(db),str(inventory)],capture_output=True,text=True,timeout=90)
+        command = fixture_command(java, libs, ROOT/'tests/fixtures/create_cycle_workflow.py', db, inventory,
+                                  jvm_options=('-Xmx1024M',))
+        p = subprocess.run(command, capture_output=True, text=True, timeout=90)
         if p.returncode:raise RuntimeError('fixture creation failed: '+p.stderr[-1500:])
         ids=json.loads(next(x[len('RESULT_JSON='):] for x in p.stdout.splitlines() if x.startswith('RESULT_JSON=')))
         before=fingerprint(db)

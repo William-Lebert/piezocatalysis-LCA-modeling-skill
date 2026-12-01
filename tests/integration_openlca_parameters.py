@@ -13,6 +13,7 @@ SCRIPTS=ROOT/'piezocatalysis-lca-modeling/scripts'
 sys.path.insert(0,str(SCRIPTS))
 from openlca_local_launch import launch, copy_runtime_bundle, LaunchError
 from openlca_readonly import Client
+from openlca_fixture_launch import fixture_command
 from parameter_sensitivity import run, redacted_summary
 from sensitivity_report import build as additive_report
 from integration_openlca_guard import fingerprint, rpc
@@ -26,8 +27,9 @@ def main():
     libs=app/'Contents/Eclipse/plugins/olca-app_2.7.0/libs'
     with tempfile.TemporaryDirectory(prefix='piezolca-param-integration-') as temp:
         workspace=Path(temp)/'workspace'; db=workspace/'databases/synthetic_params'
-        p=subprocess.run([str(java),'-Xmx1024M','-cp',str(libs/'*'),'org.python.util.jython',
-                          str(ROOT/'tests/fixtures/create_openlca_parameterized.py'),str(db)],capture_output=True,text=True,timeout=90)
+        command = fixture_command(java, libs, ROOT/'tests/fixtures/create_openlca_parameterized.py', db,
+                                  jvm_options=('-Xmx1024M',))
+        p = subprocess.run(command, capture_output=True, text=True, timeout=90)
         if p.returncode: raise RuntimeError('fixture failed: '+p.stderr[-1000:])
         ids=dict(line.split('=',1) for line in p.stdout.splitlines() if line.startswith(('SYSTEM=','PROCESS=','METHOD=','UNIT=','PROPERTY=')))
         before=fingerprint(db)

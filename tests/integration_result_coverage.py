@@ -5,12 +5,14 @@ from types import SimpleNamespace
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'piezocatalysis-lca-modeling/scripts'))
 from openlca_local_launch import launch
 from openlca_readonly import Client,calculate
+from openlca_fixture_launch import fixture_command
 from mapping_coverage import ident,read_entity
 from result_coverage import analyze
 APP=Path('/Applications/openLCA.app');LIBS=APP/'Contents/Eclipse/plugins/olca-app_2.7.0/libs';JAVA=APP/'Contents/Eclipse/jre/Contents/Home/bin/java'
 with tempfile.TemporaryDirectory(prefix='piezolca-coverage-') as tmp:
  workspace=Path(tmp);database=workspace/'databases'/'synthetic'
- p=subprocess.run([str(JAVA),'-cp',str(LIBS/'*'),'org.python.util.jython',str(ROOT/'tests/fixtures/create_result_coverage_synthetic.py'),str(database)],capture_output=True,text=True,timeout=90)
+ command = fixture_command(JAVA, LIBS, ROOT/'tests/fixtures/create_result_coverage_synthetic.py', database)
+ p = subprocess.run(command, capture_output=True, text=True, timeout=90)
  if p.returncode:raise RuntimeError(p.stderr[-2000:])
  keys={'SYSTEM','METHOD','UNIT','PROPERTY','CANCEL','ZERO','EMISSION','MISSING'}
  ids=dict(line.split('=',1) for line in p.stdout.splitlines() if line.split('=',1)[0] in keys)

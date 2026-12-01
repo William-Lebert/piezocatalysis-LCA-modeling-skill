@@ -18,6 +18,7 @@ SCRIPTS = ROOT / 'piezocatalysis-lca-modeling/scripts'
 sys.path.insert(0, str(SCRIPTS))
 from openlca_local_launch import launch, snapshot_agent_argument
 from openlca_readonly import Client, calculate, discover_local
+from openlca_fixture_launch import fixture_command
 
 APP = Path('/Applications/openLCA.app')
 JAVA = APP / 'Contents/Eclipse/jre/Contents/Home/bin/java'
@@ -51,9 +52,8 @@ def verify_impact_factor_queries(temp):
         return
     guard = SCRIPTS / 'openlca_guard' / 'localhost-agent.jar'
     fixture = ROOT / 'tests' / 'fixtures' / 'verify_openlca_impact_factors.py'
-    command = [str(JAVA), '-Xmx1400M', '-javaagent:' + str(guard) + agent_option,
-               '-cp', str(LIBS / '*'), 'org.python.util.jython', str(fixture),
-               str(temp / 'impact_factor_cases')]
+    command = fixture_command(JAVA, LIBS, fixture, temp / 'impact_factor_cases',
+                              jvm_options=('-Xmx1400M', '-javaagent:' + str(guard) + agent_option))
     # The guard keeps the child alive while the parent's end of stdin is open.
     reader, writer = os.pipe()
     try:
@@ -80,9 +80,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix='piezolca-real-integration-') as temp:
         workspace = Path(temp) / 'workspace'
         database = workspace / 'databases' / 'synthetic_case'
-        p = subprocess.run([str(JAVA), '-Xmx1024M', '-cp', str(LIBS / '*'), 'org.python.util.jython',
-                            str(ROOT / 'tests/fixtures/create_openlca_synthetic.py'), str(database)],
-                           capture_output=True, text=True, timeout=90)
+        command = fixture_command(JAVA, LIBS, ROOT / 'tests/fixtures/create_openlca_synthetic.py', database,
+                                  jvm_options=('-Xmx1024M',))
+        p = subprocess.run(command, capture_output=True, text=True, timeout=90)
         if p.returncode:
             raise RuntimeError('synthetic fixture creation failed: ' + p.stderr[-500:])
         ids = dict(line.split('=', 1) for line in p.stdout.splitlines() if line.startswith(('SYSTEM=', 'METHOD=', 'UNIT=', 'PROPERTY=')))
