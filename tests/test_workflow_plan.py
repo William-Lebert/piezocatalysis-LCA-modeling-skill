@@ -269,6 +269,46 @@ class PortableWorkflowTests(unittest.TestCase):
         self.assertIn('store approvals outside stage run directories', error)
         self.assertFalse((directory / 'workflow-state.json').exists())
 
+    def test_unicode_alias_of_upstream_output_requires_the_dependency(self):
+        self.stages['scope']['run'] = 'runs/café'
+        self.stages['scope']['outputs'] = ['résumé.json']
+        execution = self.stages['execution']
+        execution['inputs'] = ['runs/cafe\u0301/re\u0301sume\u0301.json']
+        self.save()
+        self.assertIn('declared upstream artifact', self.command('plan', code=1))
+        self.assertFalse((self.root / 'runs').exists())
+
+        execution['upstream'] = ['scope']
+        self.save()
+        self.assertEqual(self.states(code=2)['execution']['reasons'], ['upstream unavailable: scope'])
+
+    def test_unicode_alias_of_run_directory_cannot_contain_approval(self):
+        scope = self.stages['scope']
+        scope.update(run='runs/café', review_required=True)
+        self.save()
+        request = self.states(code=2)['scope']['approval_request']
+        directory = self.root / scope['run']
+        directory.mkdir(parents=True)
+        (directory / 'scope.json').write_text('synthetic scope', encoding='utf-8')
+        (directory / 'approval.json').write_text(
+            json.dumps({'stage': 'scope', 'request': request, 'reviewer': 'fixture reviewer'}),
+            encoding='utf-8',
+        )
+        error = self.command('capture', 'scope', '--approval', 'runs/cafe\u0301/approval.json', code=1)
+        self.assertIn('store approvals outside stage run directories', error)
+        self.assertFalse((directory / 'workflow-state.json').exists())
+
+    def test_unicode_equivalent_run_directories_overlap(self):
+        self.stages['scope']['run'] = 'runs/café'
+        self.stages['foreground']['run'] = 'runs/cafe\u0301/nested'
+        self.save()
+        self.assertIn('overlapping run directories', self.command('plan', code=1))
+
+    def test_unicode_equivalent_output_names_are_duplicates(self):
+        self.stages['scope']['outputs'] = ['résumé.json', 're\u0301sume\u0301.json']
+        self.save()
+        self.assertIn('outputs must be distinct', self.command('plan', code=1))
+
     def test_engine_is_never_resumed_and_context_requires_file_evidence(self):
         self.save()
         self.command('resume', 'foreground')

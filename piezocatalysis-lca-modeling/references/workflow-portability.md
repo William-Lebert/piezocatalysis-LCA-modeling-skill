@@ -47,6 +47,10 @@ Edit `case.json`, then use `plan` to see the stale stage. To rerun, select a fre
 - An `engine` stage requires `context.software`, `context.database` and `context.method`. Each contains an `id` and a nonempty `files` list. Declare the available fingerprints or attributable exports that are relevant to the run. An unchanged descriptor or label alone cannot verify unexported database contents, software changes or scientific validity.
 - For `manual` and `engine`, run the authorized work separately and place its declared outputs in the selected run directory. Use `capture MANIFEST STAGE` to register those files. Record an unsuccessful manual run with `capture MANIFEST STAGE --failure "reason"`. Missing outputs and failed attempts block downstream reuse. To try again, select a new run directory and keep the earlier evidence.
 
+Run ownership, output name conflicts and approval location checks compare canonically equivalent Unicode spellings together. File access and evidence records use the declared paths.
+
+运行目录归属、输出重名和审批位置检查统一比较 Unicode 规范等价的路径。文件读写与证据记录沿用原声明路径。
+
 `resume MANIFEST STAGE` runs one offline foreground stage. It never starts openLCA, computes LCIA or writes to a database. `PASS` checks only the declared evidence. The CLI reports scientific review as `NOT_EVALUATED`, including for stages that carry a human workflow approval.
 
 ## Human approval / 人工审批

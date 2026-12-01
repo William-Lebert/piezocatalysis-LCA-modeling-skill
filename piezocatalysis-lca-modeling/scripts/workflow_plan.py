@@ -9,6 +9,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from unicodedata import normalize
 
 PLAN = 'piezolca.workflow-plan/1'
 STATE = 'piezolca.workflow-state/2'
@@ -52,6 +53,11 @@ def label(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def portable_path(path):
+    """Compare canonically equivalent path names without rewriting file references."""
+    return PureWindowsPath(normalize('NFC', str(path)))
+
+
 class WorkflowPlan:
     def __init__(self, path):
         self.path = Path(path).resolve(strict=True)
@@ -68,12 +74,13 @@ class WorkflowPlan:
                 raise ValueError(f'invalid stage name: {name}')
             self.validate_stage(name, stage)
         self.order = self.topological_order()
-        portable_runs = {name: PureWindowsPath(path) for name, path in self.runs.items()}
-        for name, directory in self.runs.items():
-            if self.path.is_relative_to(directory):
+        portable_runs = {name: portable_path(path) for name, path in self.runs.items()}
+        plan_path = portable_path(self.path)
+        for name, directory in portable_runs.items():
+            if plan_path.is_relative_to(directory):
                 raise ValueError(f'{name}: run directory contains the plan')
             for other, other_dir in portable_runs.items():
-                if name != other and portable_runs[name].is_relative_to(other_dir):
+                if name != other and directory.is_relative_to(other_dir):
                     raise ValueError(f'{name}: overlapping run directories')
             stage = stages[name]
             refs = stage['inputs'] + stage['configuration']
@@ -82,11 +89,11 @@ class WorkflowPlan:
             for value in stage['context'].values():
                 refs += value['files']
             for ref in refs:
-                target = PureWindowsPath(self.input_path(ref).resolve())
+                target = portable_path(self.input_path(ref).resolve())
                 for owner, run in portable_runs.items():
                     if target.is_relative_to(run):
                         if owner not in stage['upstream'] or target not in {
-                            run / filename for filename in stages[owner]['outputs']
+                            run / portable_path(filename) for filename in stages[owner]['outputs']
                         }:
                             raise ValueError(f'{name}: {ref} requires a declared upstream artifact')
 
@@ -133,9 +140,10 @@ class WorkflowPlan:
             if (not isinstance(items, list) or not all(label(item) for item in items)
                     or len(set(items)) != len(items)):
                 raise ValueError(f'{name}: expected a list of distinct {key}')
-        if not stage['outputs'] or len({item.casefold() for item in stage['outputs']}) != len(stage['outputs']):
+        outputs = stage['outputs']
+        if not outputs or len({portable_path(item).name.casefold() for item in outputs}) != len(outputs):
             raise ValueError(f'{name}: outputs must be distinct and nonempty')
-        for output in stage['outputs']:
+        for output in outputs:
             if output.casefold() == STATE_FILE or '/' in output:
                 raise ValueError(f'{name}: invalid output name {output}')
             self.project_path(f'{stage["run"]}/{output}')
@@ -207,8 +215,8 @@ class WorkflowPlan:
 
     def approval(self, ref, name, request):
         path = self.project_path(ref)
-        portable_path = PureWindowsPath(path)
-        if any(portable_path.is_relative_to(PureWindowsPath(run)) for run in self.runs.values()):
+        approval_path = portable_path(path)
+        if any(approval_path.is_relative_to(portable_path(run)) for run in self.runs.values()):
             raise ValueError('store approvals outside stage run directories')
         raw = path.read_bytes()
         approval = load_json(path, raw)
