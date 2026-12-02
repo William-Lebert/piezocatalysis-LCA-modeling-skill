@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Publish the checked source ZIP and manifest together so a failed build can be retried at the same path.
+
+## 2.0.1 — 2026-12-02
+
 - Preserve Unicode paths for synthetic openLCA databases through Jython decoding and Windows Java argument conversion.
 
 ## 2.0.0 — 2026-12-01

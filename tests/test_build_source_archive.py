@@ -1,4 +1,5 @@
 """Exercise archive boundaries using local, fictional Git snapshots."""
+import errno
 import hashlib
 from io import BytesIO
 import json
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 
@@ -79,6 +81,35 @@ class SourceArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside the public source layout"):
             builder.build(self.repo, "HEAD", output)
         self.assertFalse(output.exists())
+
+    def test_incomplete_manifest_leaves_the_output_path_reusable(self):
+        output = self.root / "result"
+
+        def fail_after_manifest_starts(_manifest, stream, **_options):
+            stream.write("{")
+            raise OSError(errno.ENOSPC, "simulated manifest write failure")
+
+        with patch.object(builder, "scan_secrets"):
+            with patch.object(builder.json, "dump", side_effect=fail_after_manifest_starts):
+                with self.assertRaisesRegex(OSError, "simulated manifest write failure"):
+                    builder.build(self.repo, "HEAD", output)
+            self.assertEqual(set(self.root.iterdir()), {self.repo})
+            manifest = builder.build(self.repo, "HEAD", output)
+        self.assertEqual(json.loads((output / builder.MANIFEST_NAME).read_bytes()), manifest)
+        self.assertEqual({p.name for p in output.iterdir()}, {builder.ZIP_NAME, builder.MANIFEST_NAME})
+
+    def test_existing_empty_output_created_during_staging_is_preserved(self):
+        output = self.root / "result"
+        dump = builder.json.dump
+
+        def create_output_while_staging(manifest, stream, **options):
+            output.mkdir(exist_ok=True)
+            dump(manifest, stream, **options)
+
+        with patch.object(builder, "scan_secrets"), patch.object(builder.json, "dump", side_effect=create_output_while_staging):
+            with self.assertRaisesRegex(FileExistsError, "output directory already exists"):
+                builder.build(self.repo, "HEAD", output)
+        self.assertEqual(list(output.iterdir()), [])
 
     def test_export_ignore_cannot_silently_remove_a_tracked_file(self):
         self.git("config", "core.autocrlf", "true")

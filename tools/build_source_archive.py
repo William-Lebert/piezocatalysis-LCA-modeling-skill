@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -155,11 +154,13 @@ def build(repo, ref, output):
     commit = git(repo, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode("ascii").strip()
     tree = source_tree(repo, commit)
     git_format = git(repo, "rev-parse", "--show-object-format").decode("ascii").strip()
-    if output.exists() or output.is_symlink():
+    if os.path.lexists(output):
         raise FileExistsError("output directory already exists")
     with tempfile.TemporaryDirectory(prefix="piezolca-source-", dir=output.parent) as directory:
         stage = Path(directory)
-        archive = stage / ZIP_NAME
+        package = stage / "package"
+        package.mkdir()
+        archive = package / ZIP_NAME
         # Archive text bytes consistently even when the local Git setup prefers CRLF.
         git(repo, "-c", "core.autocrlf=false", "-c", "core.eol=lf",
             "archive", "--format=zip", "-6", f"--prefix={PREFIX}", f"--output={archive}", commit)
@@ -171,12 +172,12 @@ def build(repo, ref, output):
             "archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
             "files": checksums,
         }
-        output.mkdir()
-        with archive.open("rb") as source, (output / ZIP_NAME).open("xb") as destination:
-            shutil.copyfileobj(source, destination)
-        with (output / MANIFEST_NAME).open("x", encoding="utf-8", newline="\n") as stream:
+        with (package / MANIFEST_NAME).open("x", encoding="utf-8", newline="\n") as stream:
             json.dump(manifest, stream, ensure_ascii=False, indent=2, sort_keys=True)
             stream.write("\n")
+        if os.path.lexists(output):
+            raise FileExistsError("output directory already exists")
+        package.rename(output)
     return manifest
 
 
