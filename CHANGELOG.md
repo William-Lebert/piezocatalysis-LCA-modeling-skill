@@ -2,7 +2,10 @@
 
 ## Unreleased
 
+## 2.1.0 — 2026-12-02
+
 - Screen comparable engineering scenarios against sourced absolute LCIA targets, with per-category results and explicit unresolved cases.
+- Add a reproduction record for the public synthetic piezocatalysis, photocatalysis and piezo-photocatalysis comparison.
 
 ## 2.0.4 — 2026-12-02
 

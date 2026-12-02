@@ -1,5 +1,16 @@
 # 发布验收记录
 
+## v2.1.0 · 科研软件与合成案例
+
+公开归档范围为科研软件源码、双语文档与已验证的合成案例。运行基线为 `4b9cb36bd18ea976120648a14994ee52f6bea6ac`。正式标签与随包清单绑定最终提交。 [运行基线 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/46863468642) · [源码归档](source-archive.md)
+
+| 项目 | 验收范围 |
+| --- | --- |
+| 工程 | 运行基线的 Windows、macOS 与两项 Linux CI 均通过。四个作业均检出同一基线并执行两个新增目标筛查回归。 |
+| 合成科学证据 | 复用固定功能单位、边界、数据库与方法下已验收的绝对 LCIA，逐项核对阈值、等号、单位、结果 ID 与缺项原因。三模式合成前景在 macOS 和隔离 Linux 上复验。 |
+| 兼容性 | 复核旧 CLI、历史合成交付、Unicode 路径迁移和回退。旧规格的 Pareto 输出逐字一致。 [迁移说明](migration-notes.md) |
+| 真实案例与独立复现 | BiOCl 缺测继续按确定性情景。T-902 的同批原件和独立签审、T-905 的第三方复验按实际证据另行登记。 [真实案例协议](real-case-validation-protocol.md) |
+
 ## v2.0.0 · 科研软件与合成案例
 
 公开归档涵盖科研软件源码、双语文档和已验证的合成案例。运行基线为 `230aca681d52e7d5f2b86168ad8c25da36be675a`。发布标签、完整提交及逐文件校验以 Release 和随包 `source-manifest.sha256.json` 为准。 [公开发布](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/releases/tag/v2.0.0) · [归档引用](../CITATION.cff)

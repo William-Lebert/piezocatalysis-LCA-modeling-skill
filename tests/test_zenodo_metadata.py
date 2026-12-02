@@ -5,9 +5,9 @@ from pathlib import Path
 
 
 # Pin the DOI assigned to this archive, even when the changelog has newer work.
-ARCHIVED_VERSION = "2.0.0"
-ARCHIVED_DATE = "2026-12-01"
-VERSION_DOI = "10.5281/zenodo.24717568"
+ARCHIVED_VERSION = "2.1.0"
+ARCHIVED_DATE = "2026-12-02"
+VERSION_DOI = "10.5281/zenodo.24747548"
 CONCEPT_DOI = "10.5281/zenodo.23813629"
 
 
