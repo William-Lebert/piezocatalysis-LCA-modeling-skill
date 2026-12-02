@@ -46,6 +46,10 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.fail in ('queued-result', 'stuck-queued'):
                     result['isScheduled'] = True
             elif method == 'result/state':
+                if self.server.disconnect_next_state:
+                    self.server.disconnect_next_state = False
+                    self.close_connection = True
+                    return
                 self.server.states += 1
                 if self.server.fail == 'slow-state':
                     disposed = self.server.disposed
@@ -94,6 +98,7 @@ class ReadOnlyTests(unittest.TestCase):
         self.server.calls = []
         self.server.fail = ''
         self.server.states = 0
+        self.server.disconnect_next_state = False
         self.server.disposed = threading.Event()
         self.server.state_disposal_observed = threading.Event()
         self.server.disposed_before_ready = None
@@ -250,14 +255,22 @@ class ReadOnlyTests(unittest.TestCase):
             elapsed += wait_seconds if elapsed == 0.0 else seconds
 
         clock = SimpleNamespace(monotonic=lambda: elapsed, sleep=sleep)
-        with patch.object(module, 'time', clock):
-            with self.assertRaisesRegex(module.IPCError, 'calculation timed out'):
-                module.calculate(module.Client(self.server.server_port), args)
-        self.assertIs(self.server.disposed_before_ready, False)
-        self.assertEqual([call['method'] for call in self.server.calls], [
-            'data/get/descriptors', 'data/get/descriptors', 'result/calculate',
-            'result/state', 'result/state', 'result/dispose',
-        ])
+        for disconnect in (False, True):
+            with self.subTest(disconnect_before_settling=disconnect):
+                elapsed = 0.0
+                self.server.calls.clear()
+                self.server.states = 0
+                self.server.disconnect_next_state = disconnect
+                self.server.disposed_before_ready = None
+                with patch.object(module, 'time', clock):
+                    with self.assertRaises(module.IPCError) as failure:
+                        module.calculate(module.Client(self.server.server_port), args)
+                self.assertIs(self.server.disposed_before_ready, False)
+                self.assertEqual(str(failure.exception), module.RESULT_WAIT_TIMEOUT)
+                self.assertEqual([call['method'] for call in self.server.calls], [
+                    'data/get/descriptors', 'data/get/descriptors', 'result/calculate',
+                    *(['result/state'] * (2 + int(disconnect))), 'result/dispose',
+                ])
 
     def test_unsettled_result_still_gets_bounded_best_effort_disposal(self):
         spec = importlib.util.spec_from_file_location('olca_readonly', SCRIPT)

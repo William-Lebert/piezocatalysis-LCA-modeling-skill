@@ -212,8 +212,15 @@ def _dispose_result(client: Client, result_id: str, state: dict) -> None:
         # openLCA can publish a result after an early disposal of a scheduled calculation.
         if state.get('isScheduled') is True:
             deadline = time.monotonic() + RESULT_CLEANUP_WAIT_SECONDS
+            retried_state = False
             while state.get('isScheduled') is True:
-                state = _result_state(client, result_id, deadline)
+                try:
+                    state = _result_state(client, result_id, deadline)
+                except IPCError:
+                    # Allow a transient state query failure without disposing a queued result early.
+                    if retried_state or time.monotonic() >= deadline:
+                        raise
+                    retried_state = True
                 if state.get('isScheduled') is True:
                     time.sleep(min(0.2, max(0, deadline - time.monotonic())))
     except (IPCError, ValueError) as exc:

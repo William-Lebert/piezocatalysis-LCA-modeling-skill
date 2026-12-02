@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retry one failed openLCA status query within the existing cleanup deadline before disposing a scheduled result.
+
 ## 2.1.0 — 2026-12-02
 
 - Screen comparable engineering scenarios against sourced absolute LCIA targets, with per-category results and explicit unresolved cases.
