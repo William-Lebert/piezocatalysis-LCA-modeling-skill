@@ -26,8 +26,10 @@ def design(kind):
     return spec, model, cycle_spec, binding
 
 
-def prepared(kind):
+def prepared(kind, *, delta_tolerance=None):
     spec, model, cycle_spec, binding = design(kind)
+    if delta_tolerance is not None:
+        spec['delta_tolerance'] = delta_tolerance
     axis = design_axis(spec, model, cycle_spec, binding)
     cases = make_cases(spec, model, cycle_spec, binding, axis)
     for i, case in enumerate(cases):
@@ -39,6 +41,35 @@ def prepared(kind):
 
 
 class DesignTargetsTests(unittest.TestCase):
+    def test_contradictory_checkpoints_leave_the_design_target_unresolved(self):
+        tolerance = 0.125
+        for left, right, point, observed in (
+            (0.0625, 0.0625, 2, 0.15625),
+            (0.15625, 0.15625, 2, 0.0625),
+            (-0.15625, 0.09375, 3, 0.140625),
+        ):
+            with self.subTest(left=left, right=right, point=point, observed=observed):
+                cases, spec, cycles, binding, context, axis = prepared(
+                    'preparation_electricity', delta_tolerance=tolerance
+                )
+                spec['targets']['a']['amount'] = 16
+                for case in cases:
+                    value = case['parameter_value']
+                    delta = observed if value == point else left + (right - left) * value / 4
+                    impact = next(row for row in case['impacts'] if row['category_id'] == 'a')
+                    impact['amount'] = 16 + delta
+
+                result = assess_targets(cases, spec, cycles, binding, context, axis)
+                category = result['categories']['a']
+                self.assertEqual(category['status'], 'unresolved')
+                self.assertIsNone(category['acceptable_interval'])
+                self.assertIsNone(category['maximum_acceptable_electricity'])
+                self.assertEqual(category['solver']['status'], 'model_not_computable')
+                issue, = category['solver']['issues']
+                self.assertEqual(issue['value'], point)
+                self.assertIn('contradicts the affine endpoints', issue['reason'])
+                self.assertEqual(result['same_parameter_tradeoff']['status'], 'unresolved')
+
     def test_yield_reciprocal_threshold_and_exact_probes(self):
         result = assess_targets(*prepared('dry_yield'))
         self.assertEqual(result['solver_coordinate'], 'reciprocal_batch_yield')

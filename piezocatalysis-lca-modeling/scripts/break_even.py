@@ -173,6 +173,10 @@ def affine_checks(rows, knots, tolerance):
             issues.append({'segment': [lo, hi], 'reason': 'missing endpoints or distinct midpoint'})
             continue
         left, right = rows[lo]['delta'], rows[hi]['delta']
+        # A validated affine segment cannot leave the order range of its endpoints.
+        allowed_orders = {rows[lo]['order'], rows[hi]['order']}
+        if len(allowed_orders) > 1:
+            allowed_orders.add('tie')
         for x, row in rows.items():
             if lo < x < hi:
                 weight = (x - lo) / width
@@ -182,6 +186,9 @@ def affine_checks(rows, knots, tolerance):
                                'observed_delta': row['delta'], 'residual': residual})
                 if abs(residual) > tolerance:
                     issues.append({'value': x, 'segment': [lo, hi], 'reason': 'affine response check failed'})
+                elif row['order'] not in allowed_orders:
+                    issues.append({'value': x, 'segment': [lo, hi],
+                                   'reason': 'observed LCIA order contradicts the affine endpoints'})
     return checks, issues
 
 
