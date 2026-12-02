@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Publish the checked source ZIP and manifest together so a failed build can be retried at the same path.
+- Publish the checked source ZIP and manifest together without replacing a concurrently reserved path, so a failed build can be retried at the same path.
 
 ## 2.0.1 — 2026-12-02
 

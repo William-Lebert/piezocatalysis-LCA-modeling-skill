@@ -2,6 +2,8 @@
 """Build and audit a local source ZIP from a committed Git snapshot."""
 
 import argparse
+import ctypes
+import errno
 import hashlib
 from io import BytesIO
 import json
@@ -150,6 +152,31 @@ def scan_secrets(unpacked, isolated):
         raise ValueError(f"Gitleaks failed or reported a potential credential (exit {result.returncode})")
 
 
+def publish_package(package, output):
+    """Move a completed directory into place without replacing an existing path."""
+    if os.name == "nt":
+        package.rename(output)
+        return
+
+    # POSIX rename can replace an empty destination directory.
+    source, destination = os.fsencode(package), os.fsencode(output)
+    libc = ctypes.CDLL(None, use_errno=True)
+    try:
+        if sys.platform == "darwin":
+            rename_excl = ctypes.c_uint(0x00000004)
+            result = libc.renamex_np(source, destination, rename_excl)
+        elif sys.platform == "linux":
+            at_fdcwd, rename_noreplace = -100, ctypes.c_uint(1)
+            result = libc.renameat2(at_fdcwd, source, at_fdcwd, destination, rename_noreplace)
+        else:
+            raise OSError(errno.ENOTSUP, "exclusive directory rename unavailable", output)
+    except AttributeError as exc:
+        raise OSError(errno.ENOTSUP, "exclusive directory rename unavailable", output) from exc
+    if result != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), output)
+
+
 def build(repo, ref, output):
     commit = git(repo, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode("ascii").strip()
     tree = source_tree(repo, commit)
@@ -175,9 +202,10 @@ def build(repo, ref, output):
         with (package / MANIFEST_NAME).open("x", encoding="utf-8", newline="\n") as stream:
             json.dump(manifest, stream, ensure_ascii=False, indent=2, sort_keys=True)
             stream.write("\n")
-        if os.path.lexists(output):
-            raise FileExistsError("output directory already exists")
-        package.rename(output)
+        try:
+            publish_package(package, output)
+        except FileExistsError as exc:
+            raise FileExistsError("output directory already exists") from exc
     return manifest
 
 

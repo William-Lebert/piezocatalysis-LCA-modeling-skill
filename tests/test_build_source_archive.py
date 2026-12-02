@@ -98,15 +98,17 @@ class SourceArchiveTests(unittest.TestCase):
         self.assertEqual(json.loads((output / builder.MANIFEST_NAME).read_bytes()), manifest)
         self.assertEqual({p.name for p in output.iterdir()}, {builder.ZIP_NAME, builder.MANIFEST_NAME})
 
-    def test_existing_empty_output_created_during_staging_is_preserved(self):
+    def test_empty_output_created_immediately_before_publication_is_preserved(self):
         output = self.root / "result"
-        dump = builder.json.dump
+        publish = builder.publish_package
 
-        def create_output_while_staging(manifest, stream, **options):
-            output.mkdir(exist_ok=True)
-            dump(manifest, stream, **options)
+        def reserve_output_before_rename(staged, target):
+            target.mkdir()
+            publish(staged, target)
 
-        with patch.object(builder, "scan_secrets"), patch.object(builder.json, "dump", side_effect=create_output_while_staging):
+        with patch.object(builder, "scan_secrets"), patch.object(
+            builder, "publish_package", side_effect=reserve_output_before_rename
+        ):
             with self.assertRaisesRegex(FileExistsError, "output directory already exists"):
                 builder.build(self.repo, "HEAD", output)
         self.assertEqual(list(output.iterdir()), [])
