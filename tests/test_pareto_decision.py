@@ -148,6 +148,51 @@ class ParetoTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'repeated result ID'):
             analyze(spec, report, 'fixture-digest')
 
+    def test_lcia_targets_use_inclusive_limits_and_keep_pareto_results(self):
+        spec, report = example()
+        spec['objectives'][1]['direction'] = 'maximize'
+        legacy = analyze(spec, report, 'fixture-digest')
+        spec['lcia_targets'] = {
+            'impact-a': {'amount': 16.9, 'unit': 'A units', 'source': 'Synthetic upper limit'},
+            'impact-b': {'amount': 20.325, 'unit': 'B units', 'source': 'Synthetic lower limit'},
+        }
+        screened = analyze(spec, report, 'fixture-digest')
+        screen = screened.pop('lcia_target_screen')
+        self.assertEqual(screened, legacy)
+        self.assertEqual(screen['counts'], {'meets_targets': 1, 'outside_targets': 2, 'unresolved': 0})
+        self.assertEqual(screen['targets']['impact-a']['relation'], '<=')
+        self.assertEqual(screen['targets']['impact-b']['relation'], '>=')
+        base, bound, control = screen['cases']
+        self.assertEqual([row['status'] for row in (base, bound, control)],
+                         ['outside_targets', 'meets_targets', 'outside_targets'])
+        self.assertEqual(base['checks']['impact-a'],
+                         {'status': 'meets_target', 'amount': 16.9, 'result_id': 'engine-baseline'})
+        self.assertEqual(bound['checks']['impact-b']['status'], 'meets_target')
+
+        report['openlca_recalculation']['baseline']['impacts'][0]['amount'] = None
+        report['openlca_recalculation']['scenarios'][1]['impacts'][1]['amount'] = None
+        screen = analyze(spec, report, 'fixture-digest')['lcia_target_screen']
+        self.assertEqual(screen['counts'], {'meets_targets': 1, 'outside_targets': 1, 'unresolved': 1})
+        self.assertEqual(screen['cases'][0]['status'], 'outside_targets')
+        self.assertEqual(screen['cases'][2]['checks']['impact-b'],
+                         {'status': 'unresolved', 'reason': 'category absolute result absent'})
+
+    def test_lcia_targets_require_a_known_lcia_objective_unit_finite_limit_and_source(self):
+        entry = {'amount': 1, 'unit': 'A units', 'source': 'Synthetic threshold'}
+        for definitions, error in [
+            ({}, 'at least one LCIA target'),
+            ({'unknown': entry}, 'target requires a declared LCIA objective'),
+            ({'cost': entry}, 'target requires a declared LCIA objective'),
+            ({'impact-a': {**entry, 'unit': 'other'}}, 'unit differs'),
+            ({'impact-a': {**entry, 'amount': float('inf')}}, 'finite'),
+            ({'impact-a': {**entry, 'amount': True}}, 'finite JSON number'),
+            ({'impact-a': {**entry, 'source': ''}}, 'target source'),
+        ]:
+            spec, report = example()
+            spec['lcia_targets'] = definitions
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                analyze(spec, report, 'fixture-digest')
+
 
 if __name__ == '__main__':
     unittest.main()

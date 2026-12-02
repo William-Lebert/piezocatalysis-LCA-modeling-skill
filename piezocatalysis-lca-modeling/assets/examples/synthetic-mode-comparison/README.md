@@ -38,3 +38,17 @@ Zero device power explicitly marks that device as inactive. Each active device s
 For PPC, (20 − 4) mg/L × 1 L gives 16 mg per round. A 100 mg functional unit takes 6.25 rounds. Catalyst demand is 6.25 g divided over two effective uses, or 0.625 synthesis batches at 5 g/batch. Preparation uses 1.25 kWh. Ultrasound and lighting use 0.625 and 0.375 kWh. These values are per functional unit.
 
 An independent reviewer can record the source commit, Python version, both input digests, the context gate and the hand checks above. A saved JSON can be inspected offline. Rebuilding it recalculates foreground flows only. LCIA would require a reviewed database, mapped flows and a method before running an actual engine. Any conclusion about catalyst performance or superiority requires a real, aligned experimental comparison.
+
+## Reproduction record / 复验记录
+
+Use a clean unpacking of the source release. Save the normal and incompatible-context runs separately, including stdout, stderr and exit status. Copy the scenario table before applying the incompatible functional-unit declaration described above.
+
+从干净的源码解包目录执行。正常和功能单位类型不兼容的两次运行分别留存标准输出、错误输出和退出码。负例在情景表副本上改动。
+
+| Record / 记录项 | Expected evidence / 应附证据 |
+| --- | --- |
+| Source and environment / 来源与环境 | Commit or source archive SHA-256, operating system, Python version and exact commands / 提交或源码包 SHA-256、操作系统、Python 版本及命令 |
+| Input identity / 输入标识 | Both digests from `input_sha256` for each run / 两次运行各自的两项输入摘要 |
+| Hand check / 手算对照 | Removal, treatment rounds, preparation batches and electricity by activity and total for all three cases / 三模式去除量、处理轮次、制备批次、分项及合计用电 |
+| Context and deviations / 可比性与差异 | Exit 0 for the common context, exit 2 and empty `cases` for the mismatch, plus any unexplained differences / 同口径退出 0，不兼容退出 2 且 `cases` 为空，另列未解释差异 |
+| Independent review / 独立复验 | Reviewer, date and conclusion based on their own run / 独立复验者、日期及其本人运行所得结论 |

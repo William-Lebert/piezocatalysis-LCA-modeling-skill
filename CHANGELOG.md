@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Screen comparable engineering scenarios against sourced absolute LCIA targets, with per-category results and explicit unresolved cases.
+
+## 2.0.4 — 2026-12-02
+
 - Reject reused openLCA result IDs across successful sample rows before paired LCIA or global sensitivity analysis.
 
 ## 2.0.3 — 2026-12-02

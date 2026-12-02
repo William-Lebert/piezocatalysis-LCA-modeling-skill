@@ -120,6 +120,53 @@ def pareto(cases, definitions, selected):
             'dominance': dominance, 'ties': ties, 'tradeoffs': tradeoffs}
 
 
+def lcia_targets(value, definitions):
+    declared = obj(value, 'LCIA targets')
+    if not declared:
+        raise ValueError('at least one LCIA target is required')
+    targets = {}
+    for key, target in declared.items():
+        definition = definitions.get(key)
+        if not definition or definition['kind'] != 'lcia':
+            raise ValueError(f'{key}: target requires a declared LCIA objective')
+        entry = obj(target, f'{key} target')
+        if entry.get('unit') != definition['unit']:
+            raise ValueError(f'{key}: target unit differs from the objective')
+        targets[key] = {
+            'amount': num(entry.get('amount'), f'{key} target amount'),
+            'unit': definition['unit'],
+            'source': text(entry.get('source'), f'{key} target source'),
+            'relation': '<=' if definition['direction'] == 'minimize' else '>=',
+        }
+    return targets
+
+
+def screen_lcia_targets(cases, targets):
+    counts = dict.fromkeys(('meets_targets', 'outside_targets', 'unresolved'), 0)
+    screened = []
+    for case in cases:
+        checks = {}
+        for key, target in targets.items():
+            value = case['objectives'][key]
+            if value['status'] != 'available':
+                checks[key] = {'status': 'unresolved', 'reason': value['reason']}
+                continue
+            amount = value['amount']
+            meets = amount <= target['amount'] if target['relation'] == '<=' else amount >= target['amount']
+            checks[key] = {'status': 'meets_target' if meets else 'outside_target',
+                           'amount': amount, 'result_id': value['result_id']}
+        outcomes = {check['status'] for check in checks.values()}
+        if 'outside_target' in outcomes:
+            status = 'outside_targets'
+        elif 'unresolved' in outcomes:
+            status = 'unresolved'
+        else:
+            status = 'meets_targets'
+        counts[status] += 1
+        screened.append({'id': case['id'], 'status': status, 'checks': checks})
+    return {'targets': targets, 'counts': counts, 'cases': screened}
+
+
 def analyze(spec, report, report_hash):
     if spec.get('schema_version') != SPEC or report.get('schema_version') != ENGINEERING_SCHEMA:
         raise ValueError('expected Pareto specification and engineering scenario report')
@@ -142,6 +189,7 @@ def analyze(spec, report, report_hash):
     if live.get('background_uncertainty_represented') is not False:
         raise ValueError('expected fixed-background T-1104 context')
     definitions = objectives(spec, context)
+    targets = lcia_targets(spec['lcia_targets'], definitions) if 'lcia_targets' in spec else {}
     supplemental = {key: row for key, row in definitions.items() if row['kind'] != 'lcia'}
     basis_issues = {}
     for key, definition in supplemental.items():
@@ -224,10 +272,13 @@ def analyze(spec, report, report_hash):
         views['including_sourced_costs'] = pareto(cases, definitions, lcia + costs)
     if prospective:
         views['including_prospective_scenario'] = pareto(cases, definitions, lcia + costs + prospective)
-    return {'schema_version': REPORT, 'source_report_sha256': report_hash,
-            'scope': {**scope, 'openlca': context}, 'definitions': definitions,
-            'comparisons': views, 'cases': cases, 'supplemental_scenario_assumptions': assumptions,
-            'comparison_basis': 'exact submitted numeric precision, per view complete cases, no weights'}
+    result = {'schema_version': REPORT, 'source_report_sha256': report_hash,
+              'scope': {**scope, 'openlca': context}, 'definitions': definitions,
+              'comparisons': views, 'cases': cases, 'supplemental_scenario_assumptions': assumptions,
+              'comparison_basis': 'exact submitted numeric precision, per view complete cases, no weights'}
+    if targets:
+        result['lcia_target_screen'] = screen_lcia_targets(cases, targets)
+    return result
 
 
 def main():
