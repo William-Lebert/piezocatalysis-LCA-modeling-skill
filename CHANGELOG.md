@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reject reused openLCA result IDs across successful sample rows before paired LCIA or global sensitivity analysis.
+
+## 2.0.3 — 2026-12-02
+
 - Keep design targets unresolved when an evaluated checkpoint contradicts the decision implied by an affine segment's endpoints.
 
 ## 2.0.2 — 2026-12-02

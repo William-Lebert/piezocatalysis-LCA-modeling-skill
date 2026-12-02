@@ -38,11 +38,21 @@ def match_sample_ledger(report, ledger, ledger_hash):
             or len(samples) != ledger['attempted_samples']):
         raise ValueError('sample ledger count differs')
     matches = list(zip(samples, originals))
+    result_samples = {}
     for i, (record, original) in enumerate(matches, start=1):
         if (type(record['sample_id']) is not int or record['sample_id'] != i
                 or type(original['sample_id']) is not int or original['sample_id'] != i
                 or any(record[key] != original[key] for key in ('paired_row', 'parameter_values'))):
             raise ValueError(f'sample {i} does not match the original joint draw')
+        if record.get('status') == 'calculated' and 'result_id' in record:
+            result_id = record['result_id']
+            if not isinstance(result_id, str) or not result_id.strip():
+                raise ValueError(f'sample {i}: invalid LCIA result ID')
+            result_id = result_id.strip()
+            if result_id in result_samples:
+                first = result_samples[result_id]
+                raise ValueError(f'sample {i}: repeated LCIA result ID already used by sample {first}')
+            result_samples[result_id] = i
     return matches
 
 

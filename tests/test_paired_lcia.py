@@ -157,6 +157,23 @@ class PairedLciaTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'same sampling plan'):
             compare(*args)
 
+    def test_supplied_result_ids_must_be_unique_within_each_report(self):
+        args = case()
+        legacy = compare(*args)
+        for report in (args[0], args[3]):
+            for sample in report['samples']:
+                sample['result_id'] = f"result-{sample['sample_id']}"
+        self.assertEqual(compare(*args), legacy)
+
+        samples = args[3]['samples']
+        for value, message in [('result-1', 'sample 2: repeated LCIA result ID.*sample 1'),
+                               ('  ', 'sample 2: invalid LCIA result ID'),
+                               (None, 'sample 2: invalid LCIA result ID')]:
+            with self.subTest(value=value):
+                samples[1]['result_id'] = value
+                with self.assertRaisesRegex(ValueError, message):
+                    compare(*args)
+
 
 if __name__ == '__main__':
     unittest.main()
