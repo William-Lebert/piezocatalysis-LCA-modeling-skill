@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 2.1.2 — 2026-12-03
 
 - Retry interrupted openLCA status connections within the existing cleanup deadline and report disposal acknowledgements separately from unconfirmed settlement.
+
+## 2.1.1 — 2026-12-03
+
+- Retry one failed openLCA status query within the existing cleanup deadline before disposing a scheduled result.
 
 ## 2.1.0 — 2026-12-02
 

@@ -2,14 +2,15 @@
 
 ## v2.1.0 · 科研软件与合成案例
 
-公开归档范围为科研软件源码、双语文档与已验证的合成案例。运行基线为 `4b9cb36bd18ea976120648a14994ee52f6bea6ac`。正式标签与随包清单绑定最终提交。 [运行基线 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/46863468642) · [源码归档](source-archive.md)
+公开归档范围为科研软件源码、双语文档与已验证的合成案例。运行基线为 `4b9cb36bd18ea976120648a14994ee52f6bea6ac`。正式标签、源码 ZIP 与随包清单绑定最终提交 `0e46eb71907ac9f970cf43684f5fd9ff5e9b6958`。[运行基线 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/46863468642) · [GitHub Release](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/releases/tag/v2.1.0) · [正式归档 DOI](https://doi.org/10.5281/zenodo.24747548)
 
 | 项目 | 验收范围 |
 | --- | --- |
-| 工程 | 运行基线的 Windows、macOS 与两项 Linux CI 均通过。四个作业均检出同一基线并执行两个新增目标筛查回归。 |
+| 工程 | 运行基线与正式提交的 Windows、macOS 和两项 Linux CI 分别全部通过。正式提交的四个作业均执行两项目标筛查回归和七项引用元数据测试。[正式提交 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/46871168421) |
+| 分发 | GitHub Release 与 Zenodo 的 315 文件源码 ZIP 和包外清单逐字节一致。[源码归档校验说明](source-archive.md) |
 | 合成科学证据 | 复用固定功能单位、边界、数据库与方法下已验收的绝对 LCIA，逐项核对阈值、等号、单位、结果 ID 与缺项原因。三模式合成前景在 macOS 和隔离 Linux 上复验。 |
 | 兼容性 | 复核旧 CLI、历史合成交付、Unicode 路径迁移和回退。旧规格的 Pareto 输出逐字一致。 [迁移说明](migration-notes.md) |
-| 真实案例与独立复现 | BiOCl 缺测继续按确定性情景。T-902 的同批原件和独立签审、T-905 的第三方复验按实际证据另行登记。 [真实案例协议](real-case-validation-protocol.md) |
+| 真实案例与独立复现 | BiOCl 缺测继续按确定性情景。T-902 的同批原件和两项签审待补。T-905 第三方独立复验待原始输出与签审。[真实案例协议](real-case-validation-protocol.md) |
 
 ## v2.0.0 · 科研软件与合成案例
 
