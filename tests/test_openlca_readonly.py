@@ -46,8 +46,8 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.fail in ('queued-result', 'stuck-queued'):
                     result['isScheduled'] = True
             elif method == 'result/state':
-                if self.server.disconnect_next_state:
-                    self.server.disconnect_next_state = False
+                if self.server.disconnected_states_remaining:
+                    self.server.disconnected_states_remaining -= 1
                     self.close_connection = True
                     return
                 self.server.states += 1
@@ -98,7 +98,7 @@ class ReadOnlyTests(unittest.TestCase):
         self.server.calls = []
         self.server.fail = ''
         self.server.states = 0
-        self.server.disconnect_next_state = False
+        self.server.disconnected_states_remaining = 0
         self.server.disposed = threading.Event()
         self.server.state_disposal_observed = threading.Event()
         self.server.disposed_before_ready = None
@@ -255,12 +255,12 @@ class ReadOnlyTests(unittest.TestCase):
             elapsed += wait_seconds if elapsed == 0.0 else seconds
 
         clock = SimpleNamespace(monotonic=lambda: elapsed, sleep=sleep)
-        for disconnect in (False, True):
-            with self.subTest(disconnect_before_settling=disconnect):
+        for disconnects in range(3):
+            with self.subTest(disconnects_before_settling=disconnects):
                 elapsed = 0.0
                 self.server.calls.clear()
                 self.server.states = 0
-                self.server.disconnect_next_state = disconnect
+                self.server.disconnected_states_remaining = disconnects
                 self.server.disposed_before_ready = None
                 with patch.object(module, 'time', clock):
                     with self.assertRaises(module.IPCError) as failure:
@@ -269,8 +269,34 @@ class ReadOnlyTests(unittest.TestCase):
                 self.assertEqual(str(failure.exception), module.RESULT_WAIT_TIMEOUT)
                 self.assertEqual([call['method'] for call in self.server.calls], [
                     'data/get/descriptors', 'data/get/descriptors', 'result/calculate',
-                    *(['result/state'] * (2 + int(disconnect))), 'result/dispose',
+                    *(['result/state'] * (2 + disconnects)), 'result/dispose',
                 ])
+
+    def test_cleanup_deadline_retains_connection_failure_and_disposal_acknowledgement(self):
+        spec = importlib.util.spec_from_file_location('olca_readonly', SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.server.fail = 'queued-result'
+        self.server.disconnected_states_remaining = 5
+        wait_seconds, elapsed = 0.5, 0.0
+        args = SimpleNamespace(system_id=SYSTEM, method_id=METHOD, unit_id=UNIT,
+                               flow_property_id=PROPERTY, amount=1, wait_seconds=wait_seconds)
+
+        def sleep(seconds):
+            nonlocal elapsed
+            elapsed += wait_seconds if elapsed == 0.0 else seconds
+
+        clock = SimpleNamespace(monotonic=lambda: elapsed, sleep=sleep)
+        with patch.object(module, 'time', clock), patch.object(module, 'RESULT_CLEANUP_WAIT_SECONDS', 0.45):
+            with self.assertRaises(module.IPCError) as failure:
+                module.calculate(module.Client(self.server.server_port), args)
+        self.assertEqual([call['method'] for call in self.server.calls[2:]], [
+            'result/calculate', 'result/state', 'result/state', 'result/state', 'result/dispose',
+        ])
+        self.assertAlmostEqual(elapsed, 0.95)
+        self.assertRegex(str(failure.exception),
+                         'calculation timed out.*cleanup status deadline exceeded.*'
+                         'Remote end closed connection without response.*disposal acknowledged')
 
     def test_unsettled_result_still_gets_bounded_best_effort_disposal(self):
         spec = importlib.util.spec_from_file_location('olca_readonly', SCRIPT)
@@ -280,7 +306,8 @@ class ReadOnlyTests(unittest.TestCase):
         args = SimpleNamespace(system_id=SYSTEM, method_id=METHOD, unit_id=UNIT,
                                flow_property_id=PROPERTY, amount=1, wait_seconds=0.000001)
         with patch.object(module, 'RESULT_CLEANUP_WAIT_SECONDS', 0.05):
-            with self.assertRaisesRegex(module.IPCError, 'timed out.*could not confirm calculation settled'):
+            with self.assertRaisesRegex(module.IPCError,
+                                        'timed out.*cleanup status deadline exceeded.*disposal acknowledged'):
                 module.calculate(module.Client(self.server.server_port), args)
         self.assertEqual(self.server.calls[-1]['method'], 'result/dispose')
         self.assertGreaterEqual(self.server.states, 1)

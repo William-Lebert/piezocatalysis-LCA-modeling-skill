@@ -34,6 +34,14 @@ class IPCError(Exception):
     pass
 
 
+class _IPCTransportError(IPCError):
+    """The HTTP request could not complete."""
+
+
+class _UnconfirmedResultState(IPCError):
+    """Settlement could not be confirmed, but disposal was acknowledged."""
+
+
 class EntityNotFound(IPCError):
     """openLCA reported that this explicitly requested entity does not exist."""
 
@@ -78,7 +86,8 @@ class Client:
         except (OSError, http.client.HTTPException, ValueError, UnicodeError) as exc:
             if timeout < self.timeout and isinstance(exc, (TimeoutError, socket.timeout)):
                 raise IPCError(RESULT_WAIT_TIMEOUT) from exc
-            raise IPCError(f'{method}: connection or JSON error: {exc}') from exc
+            error_type = _IPCTransportError if isinstance(exc, (OSError, http.client.HTTPException)) else IPCError
+            raise error_type(f'{method}: connection or JSON error: {exc}') from exc
         finally:
             connection.close()
         if (not isinstance(payload, dict) or type(payload.get('id')) is not int
@@ -213,19 +222,30 @@ def _dispose_result(client: Client, result_id: str, state: dict) -> None:
         if state.get('isScheduled') is True:
             deadline = time.monotonic() + RESULT_CLEANUP_WAIT_SECONDS
             retried_state = False
+            last_transport_error = None
             while state.get('isScheduled') is True:
                 try:
                     state = _result_state(client, result_id, deadline)
-                except IPCError:
-                    # Allow a transient state query failure without disposing a queued result early.
-                    if retried_state or time.monotonic() >= deadline:
+                except IPCError as exc:
+                    transport_failed = isinstance(exc, _IPCTransportError)
+                    if transport_failed:
+                        last_transport_error = str(exc)
+                    if time.monotonic() >= deadline:
+                        detail = 'cleanup status deadline exceeded'
+                        if last_transport_error is not None:
+                            detail += f'; last transport error: {last_transport_error}'
+                        raise IPCError(detail) from exc
+                    # Only transport failures may be retried throughout the cleanup budget.
+                    if retried_state and not transport_failed:
                         raise
                     retried_state = True
+                else:
+                    last_transport_error = None
                 if state.get('isScheduled') is True:
                     time.sleep(min(0.2, max(0, deadline - time.monotonic())))
     except (IPCError, ValueError) as exc:
         settling_error = f'could not confirm calculation settled before disposal: {exc}'
-        raise IPCError(settling_error) from exc
+        raise _UnconfirmedResultState(settling_error) from exc
     finally:
         try:
             acknowledgement = client.call('result/dispose', {'@id': result_id})
@@ -304,7 +324,10 @@ def calculate(client: Client, args, *, references: tuple[dict, dict] | None = No
         try:
             _dispose_result(client, result_id, state)
         except (IPCError, ValueError) as exc:
-            message = f'failed to dispose result {result_id}: {exc}'
+            if isinstance(exc, _UnconfirmedResultState):
+                message = f'result {result_id}: {exc}; disposal acknowledged'
+            else:
+                message = f'failed to dispose result {result_id}: {exc}'
             if failure is None:
                 raise IPCError(message) from exc
             if isinstance(failure, (IPCError, ValueError, OverflowError)):
