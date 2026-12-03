@@ -203,13 +203,13 @@ class DeliveryTests(unittest.TestCase):
   self.assertFalse(candidate_conversion_matches_plan(reviewed, {'conversion_factor': '0.01'}))
   self.assertFalse(candidate_conversion_matches_plan(reviewed, {'conversion_type': 'density', 'conversion_factor': '0.001'}))
 
- def test_selected_density_and_provenance_must_match_the_delivered_plan(self):
+ def _reviewed_delivery_mapping(self, dataset_unit):
   activity_id = 'clean-water-1'
   process_id = '11111111-1111-4111-8111-111111111111'
   location_id = '22222222-2222-4222-8222-222222222222'
   reference = {'isQuantitativeReference': True, 'isInput': False,
                'flow': {'@id': process_id, 'name': 'cleaning liquid'},
-               'flowProperty': {'@id': process_id}, 'unit': {'@id': process_id, 'name': 'kg'}}
+               'flowProperty': {'@id': process_id}, 'unit': {'@id': process_id, 'name': dataset_unit}}
   entities = {
       process_id: {'@type': 'Process', '@id': process_id, 'name': 'synthetic supply',
                    'version': '1', 'processType': 'LCI_RESULT', 'location': {'@id': location_id},
@@ -224,15 +224,17 @@ class DeliveryTests(unittest.TestCase):
    return entities[params['@id']]
 
   client = SimpleNamespace(call=call)
-  context = {'database': 'Fictional', 'database_version': '1', 'system_model': 'synthetic'}
+  context = {'database': ' Fictional ', 'database_version': ' 1 ', 'system_model': ' synthetic '}
   bare = load_handoff(self.inv, self.man)
   review = collect(bare, {'queries': [{'activity_id': activity_id, 'process_uuids': [process_id]}]}, client, context)
   decisions = list(decision_rows(review))
   decisions[0].update(decision='selected', match_type='proxy', rationale='fictional proxy',
                       expected_bias='unknown', geography_rationale='fictional CN',
                       technology_rationale='fictional supplier', reviewer='synthetic reviewer',
-                      review_date='2026-01-01', conversion_type='density', density_kg_per_l='1.25',
-                      density_source='fictional source A', density_evidence_class='scenario')
+                      review_date='2026-01-01')
+  if dataset_unit == 'kg':
+   decisions[0].update(conversion_type='density', density_kg_per_l='1.25',
+                       density_source='fictional source A', density_evidence_class='scenario')
   review_path = self.dir / 'review.json'
   review_path.write_text(json.dumps(review), encoding='utf-8')
   decisions_path = self.dir / 'decisions.csv'
@@ -244,8 +246,24 @@ class DeliveryTests(unittest.TestCase):
   assignments_path = self.dir / 'assignments.csv'
   write_csv(assignments_path, ['activity_id', 'mapping_id'], assignments)
   self.spec['artifacts'].update(candidate_review=str(review_path), candidate_decisions=str(decisions_path),
-                                candidate_record=str(record_path), assignments=str(assignments_path))
+                                candidate_record=str(record_path))
+  return client, mappings[0], assignments_path
 
+ def _delivery_plan(self, case, client, mapping, assignments_path):
+  mapping_path = self.dir / (case + '.csv')
+  write_csv(mapping_path, MAPPING_FIELDS, [{**mapping, 'review_status': 'reviewed'}])
+  handoff = load_handoff(self.inv, self.man, mapping_path, assignments_path)
+  plan = preflight(handoff, client, mapping['database'].strip())
+  plan_path = self.dir / (case + '-plan.json')
+  plan_path.write_text(json.dumps(plan), encoding='utf-8')
+  self.spec['artifacts'].update(mapping=str(mapping_path), assignments=str(assignments_path),
+                                model_plan=str(plan_path))
+  selected, = (row for row in plan['rows'] if row['activity_id'] == 'clean-water-1')
+  self.assertEqual(selected['status'], 'preflight_matches_review_still_required')
+  return selected
+
+ def test_selected_density_and_provenance_must_match_the_delivered_plan(self):
+  client, mapping, assignments_path = self._reviewed_delivery_mapping('kg')
   for case, changes in (
       ('same', {'conversion_factor': '1.2500', 'density_kg_per_l': '1.250'}),
       ('different-density', {'conversion_factor': '2.5', 'density_kg_per_l': '2.5'}),
@@ -253,17 +271,9 @@ class DeliveryTests(unittest.TestCase):
       ('different-evidence', {'density_evidence_class': 'reported'}),
   ):
    with self.subTest(case=case):
-    mapping_path = self.dir / (case + '.csv')
-    write_csv(mapping_path, MAPPING_FIELDS, [{**mappings[0], 'review_status': 'reviewed', **changes}])
-    handoff = load_handoff(self.inv, self.man, mapping_path, assignments_path)
-    plan = preflight(handoff, client, context['database'])
-    mapped, = (row for row in plan['rows'] if row['activity_id'] == activity_id)
-    self.assertEqual(mapped['status'], 'preflight_matches_review_still_required')
+    mapped = self._delivery_plan(case, client, {**mapping, **changes}, assignments_path)
     self.assertEqual(mapped['amount_per_functional_unit'], 1)
     self.assertEqual(mapped['dataset_amount_per_functional_unit'], 2.5 if case == 'different-density' else 1.25)
-    plan_path = self.dir / (case + '-plan.json')
-    plan_path.write_text(json.dumps(plan), encoding='utf-8')
-    self.spec['artifacts'].update(mapping=str(mapping_path), model_plan=str(plan_path))
     output = self.dir / (case + '-delivery')
     if case == 'same':
      assemble(self.spec, self.dir, output)
@@ -272,6 +282,41 @@ class DeliveryTests(unittest.TestCase):
      with self.assertRaisesRegex(ValueError, 'candidate conversion differs from model plan: clean-water-1'):
       assemble(self.spec, self.dir, output)
      self.assertFalse(output.exists())
+
+ def test_candidate_database_context_must_match_the_delivered_plan(self):
+  client, mapping, assignments_path = self._reviewed_delivery_mapping('L')
+  for case, changes in (
+      ('same', {}),
+      ('different-database', {'database': 'Other fictional database'}),
+      ('different-version', {'database_version': '2'}),
+      ('different-system-model', {'system_model': 'other allocation'}),
+  ):
+   with self.subTest(case=case):
+    selected = self._delivery_plan(case, client, {**mapping, **changes}, assignments_path)
+    self.assertEqual(selected['dataset_amount_per_functional_unit'], 1)
+    output = self.dir / (case + '-delivery')
+    if case == 'same':
+     assemble(self.spec, self.dir, output)
+     self.assertEqual(verify(output)['status'], 'hashes_match')
+    else:
+     with self.assertRaisesRegex(ValueError, 'candidate database context differs from model plan: clean-water-1'):
+      assemble(self.spec, self.dir, output)
+     self.assertFalse(output.exists())
+
+ def test_candidate_record_database_context_must_match_the_review(self):
+  self._reviewed_delivery_mapping('L')
+  output = self.dir / 'matched-review-without-plan'
+  assemble(self.spec, self.dir, output)
+  self.assertEqual(verify(output)['status'], 'hashes_match')
+
+  record_path = Path(self.spec['artifacts']['candidate_record'])
+  record = json.loads(record_path.read_bytes())
+  record['database_user_asserted']['database_version'] = 'unrelated version'
+  record_path.write_text(json.dumps(record), encoding='utf-8')
+  output = self.dir / 'unmatched-review-without-plan'
+  with self.assertRaisesRegex(ValueError, 'candidate record differs from reviewed inputs: database_user_asserted'):
+   assemble(self.spec, self.dir, output)
+  self.assertFalse(output.exists())
 
  def test_model_plan_cannot_change_mapping_without_changing_inputs(self):
   h=load_handoff(self.inv,self.man);rows=[]

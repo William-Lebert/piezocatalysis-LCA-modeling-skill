@@ -285,7 +285,8 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
   if set(reader.fieldnames or [])!=set(DECISION_FIELDS) or len(reader.fieldnames)!=len(set(reader.fieldnames)):raise ValueError('invalid candidate decisions columns')
   decisions=list(reader);bare=load_handoff(paths['inventory'],paths['inventory_manifest'])
   rebuilt,mappings,assignments=finalize(rev,decisions,bare,sha(raw),hashes['candidate_review'])
-  for key in ('schema_version','review_sha256','decisions_sha256','inventory_sha256','manifest_sha256','records','selected_count','activities_without_selection'):
+  for key in ('schema_version','review_sha256','decisions_sha256','inventory_sha256','manifest_sha256',
+              'database_user_asserted','records','selected_count','activities_without_selection'):
    if rebuilt[key]!=record.get(key):raise ValueError('candidate record differs from reviewed inputs: '+key)
   if plan:
    reviewed_by_id = {mapping['mapping_id']: mapping for mapping in mappings}
@@ -300,7 +301,11 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
                     for c in row['candidates'] if c['actual_reference']['process_uuid'] == reviewed['process_uuid'])
     if not candidate_matches_plan(observed, actual):
      raise ValueError('candidate reference details differ from model plan: ' + activity_id)
-    if not candidate_conversion_matches_plan(reviewed, p['mapping_user_asserted']):
+    planned = p['mapping_user_asserted']
+    if any(not isinstance(reviewed.get(key), str) or reviewed[key].strip() != planned.get(key)
+           for key in ('database', 'database_version', 'system_model')):
+     raise ValueError('candidate database context differs from model plan: ' + activity_id)
+    if not candidate_conversion_matches_plan(reviewed, planned):
      raise ValueError('candidate conversion differs from model plan: ' + activity_id)
   warnings.append('Candidate selections are pending independent review; selection is not scientific approval.')
   if rebuilt['activities_without_selection']:warnings.append('Candidate review does not select every included activity: '+', '.join(rebuilt['activities_without_selection']))

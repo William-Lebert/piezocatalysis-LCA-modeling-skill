@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.6 — 2026-12-04
+
+- Check that the background database, version and system model declared for a selected candidate agree with the decision record and delivered model plan.
+
 ## 2.1.5 — 2026-12-03
 
 - Check that the research delivery uses the reviewed conversion, density and source evidence when it includes both candidate decisions and a model plan.
