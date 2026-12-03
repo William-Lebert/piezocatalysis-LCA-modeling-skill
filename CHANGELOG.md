@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.4 — 2026-12-03
+
+- Apply the same sourced density conversion check during candidate discovery and inventory handoff. Keep the mapped amount unresolved when a density source is missing or still a placeholder.
+
 ## 2.1.3 — 2026-12-03
 
 - Reject malformed quoted CSV fields before foreground validation or scaling can silently omit inventory rows.

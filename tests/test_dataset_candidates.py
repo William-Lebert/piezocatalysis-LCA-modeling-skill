@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'piezocatalysis-lca-modeling/scripts'))
-from dataset_candidates import find_candidates
+from dataset_candidates import find_candidates, report
 
 
 class DatasetCandidateTests(unittest.TestCase):
@@ -50,10 +50,30 @@ class DatasetCandidateTests(unittest.TestCase):
         self.assertIsNone(result['selected_process_uuid'])
 
     def test_invalid_inclusion_flag_does_not_silently_drop_flow(self):
-        from dataset_candidates import report
         row = {'_row': '2', 'included': 'perhaps'}
         with self.assertRaisesRegex(ValueError, 'included'):
             report([row], [], [], {})
+
+    def test_candidate_matching_checks_sourced_volume_to_mass_conversion(self):
+        context = {'database': 'Synthetic DB', 'database_version': '1.0', 'system_model': 'synthetic'}
+        inventory = {'_row': '2', 'included': 'true', 'system': 'Synthetic-A',
+                     'stage': 'treatment', 'flow_name': 'cleaning water', 'unit': 'mL',
+                     'dataset_mapping': 'map-water'}
+        mapping = {**context, 'mapping_id': 'map-water', 'foreground_flow': 'cleaning water',
+                   'foreground_unit': 'mL', 'dataset_name': 'water supply', 'dataset_unit': 'g',
+                   'geography': 'CN', 'conversion_factor': '1.25', 'conversion_type': 'density',
+                   'density_kg_per_l': '1.25', 'density_source': 'fictional density scenario',
+                   'density_evidence_class': 'scenario'}
+        processes = [{'@id': '00000000-0000-4000-8000-000000000001',
+                      'name': 'water supply', 'location': 'CN'}]
+        for changes, expected in (({}, 'needs_review'), ({'density_source': 'REPLACE-ME'}, 'unit_mismatch'),
+                                  ({'conversion_factor': '1'}, 'unit_mismatch'),
+                                  ({'conversion_type': ''}, 'unit_mismatch')):
+            with self.subTest(changes=changes):
+                row, = report([inventory], [{**mapping, **changes}], processes, context)['rows']
+                self.assertEqual(row['status'], expected)
+                self.assertEqual(row['candidate_count'], 1 if expected == 'needs_review' else 0)
+                self.assertIsNone(row['selected_process_uuid'])
 
     def test_cli_flags_database_and_unit_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:

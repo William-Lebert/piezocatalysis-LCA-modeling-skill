@@ -86,6 +86,22 @@ def unit_factor(source: str, target: str) -> float:
     return UNITS[source][1] / UNITS[target][1]
 
 
+def mapping_conversion_factor(foreground_unit: str, mapping: dict[str, str]) -> float:
+    """Calculate the declared unit or sourced volume-to-mass conversion."""
+    dataset_unit = mapping['dataset_unit']
+    conversion = mapping.get('conversion_type', '')
+    if conversion in ('', 'unit'):
+        return unit_factor(foreground_unit, dataset_unit)
+    if conversion != 'density':
+        raise ValueError('unsupported conversion type')
+    require(mapping, {'density_source'}, 'density conversion')
+    if 'replace-me' in mapping['density_source'].lower() or mapping.get('density_evidence_class') not in EVIDENCE:
+        raise ValueError('density needs a source and valid evidence class')
+    density = number(mapping.get('density_kg_per_l'), 'density', positive=True)
+    kg_per_foreground_unit = scaled_product(unit_factor(foreground_unit, 'L'), density, 'density conversion')
+    return scaled_product(kg_per_foreground_unit, unit_factor('kg', dataset_unit), 'density conversion')
+
+
 def load_parameters(path: Path) -> dict:
     def invalid_constant(v: str) -> None:
         raise ValueError(f'non-standard JSON constant: {v}')

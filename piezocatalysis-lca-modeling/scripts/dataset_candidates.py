@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 import uuid
 
-from audit_and_scale_inventory import MAPPING_FIELDS, csv_rows, number, unit_factor
+from audit_and_scale_inventory import MAPPING_FIELDS, csv_rows, mapping_conversion_factor, number
 from openlca_readonly import Client, IPCError, descriptors
 from validate_inventory import BOOLEAN, REQUIRED
 
@@ -66,7 +66,7 @@ def report(inventory, mappings, processes, context):
                 status = 'foreground_mismatch'
             else:
                 try:
-                    expected = unit_factor(mapping['foreground_unit'], mapping['dataset_unit'])
+                    expected = mapping_conversion_factor(row['unit'], mapping)
                     factor = number(mapping['conversion_factor'], 'conversion_factor', positive=True)
                     if not math.isclose(factor, expected, rel_tol=1e-9, abs_tol=0):
                         status = 'unit_mismatch'

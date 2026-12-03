@@ -9,7 +9,9 @@ from pathlib import Path
 import sys
 import uuid
 
-from audit_and_scale_inventory import MAPPING_FIELDS, BOOLEAN, FALSE, TRUE, UNITS, csv_rows, number, scaled_product, unit_factor
+from audit_and_scale_inventory import (
+    MAPPING_FIELDS, BOOLEAN, FALSE, TRUE, UNITS, csv_rows, mapping_conversion_factor, number, scaled_product,
+)
 from validate_inventory import REQUIRED, EVIDENCE
 from cyclic_foreground import TERMINAL_CATALYST_ACTIVITY
 
@@ -104,15 +106,7 @@ def load_handoff(inventory_path, manifest_path, mapping_path=None, assignments_p
                 flags.append('proxy_rationale_or_bias_missing')
             try:
                 factor = number(mapping['conversion_factor'], f'{activity} conversion factor', positive=True)
-                if mapping.get('conversion_type', '') == 'density':
-                    density = number(mapping.get('density_kg_per_l'), f'{activity} density', positive=True)
-                    if not mapping.get('density_source') or mapping.get('density_evidence_class') not in EVIDENCE:
-                        raise ValueError('density needs source and evidence class')
-                    expected = unit_factor(row['unit'], 'L') * density * unit_factor('kg', mapping['dataset_unit'])
-                elif mapping.get('conversion_type', '') in ('', 'unit'):
-                    expected = unit_factor(row['unit'], mapping['dataset_unit'])
-                else:
-                    raise ValueError('unsupported conversion type')
+                expected = mapping_conversion_factor(row['unit'], mapping)
                 if not math.isclose(factor, expected, rel_tol=1e-9, abs_tol=0): flags.append('conversion_factor_mismatch')
                 elif amount is not None and 'foreground_flow_or_unit_mismatch' not in flags:
                     mapped_amount = scaled_product(amount, factor, f'{activity} mapped amount')

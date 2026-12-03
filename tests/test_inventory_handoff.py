@@ -118,8 +118,11 @@ class HandoffTests(unittest.TestCase):
         assign=self.path/'density.csv';assign.write_text('activity_id,mapping_id\nclean-water-1,map-water\n')
         row=next(x for x in self.report(path,assign)['rows'] if x['activity_id']=='clean-water-1')
         self.assertEqual(row['dataset_amount_per_functional_unit'],1)
-        self.change_mapping('map-water','density_source','')
-        row=next(x for x in self.report(path,assign)['rows'] if x['activity_id']=='clean-water-1')
-        self.assertIn('unit_conversion_unverified',row['issues']);self.assertIsNone(row['dataset_amount_per_functional_unit'])
+        for source in ('', '  ', 'REPLACE-ME: cite the density'):
+            with self.subTest(source=source):
+                self.change_mapping('map-water', 'density_source', source)
+                row = next(x for x in self.report(path, assign)['rows'] if x['activity_id'] == 'clean-water-1')
+                self.assertIn('unit_conversion_unverified', row['issues'])
+                self.assertIsNone(row['dataset_amount_per_functional_unit'])
 
 if __name__=='__main__':unittest.main()
