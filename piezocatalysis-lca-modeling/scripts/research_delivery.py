@@ -305,6 +305,8 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
     if any(not isinstance(reviewed.get(key), str) or reviewed[key].strip() != planned.get(key)
            for key in ('database', 'database_version', 'system_model')):
      raise ValueError('candidate database context differs from model plan: ' + activity_id)
+    if reviewed['match_type'] != planned['match_type']:
+     raise ValueError('candidate mapping type differs from model plan: ' + activity_id)
     if not candidate_conversion_matches_plan(reviewed, planned):
      raise ValueError('candidate conversion differs from model plan: ' + activity_id)
   warnings.append('Candidate selections are pending independent review; selection is not scientific approval.')

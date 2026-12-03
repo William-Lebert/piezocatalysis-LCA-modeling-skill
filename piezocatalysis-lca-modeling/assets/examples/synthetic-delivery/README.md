@@ -24,7 +24,7 @@ python3 piezocatalysis-lca-modeling/scripts/research_delivery.py assemble \
 
 - `evidence_spec`、`evidence_report` 必须成对；`evidence_sources` 将来源 ID 显式映射到要复制的本地标准化 CSV。全部标准化 CSV 已提供且没有额外原件时会重跑证据核对；遗漏的来源标为缺口。Excel/PDF 原件及数据库不会自动复制。
 - `domain_protocol`、`domain_input`、`domain_report` 与证据报告一起提供，检查输入哈希并重跑所指定循环的领域边界检查。
-- `mapping` 和 `assignments` 成对，`model_plan` 中的清单和映射摘要必须一致。`candidate_review`、`candidate_decisions`、`candidate_record` 必须同时提供。组包会重放审查并核对决策记录声明的数据库名称、版本和系统模型。与模型计划一同交付时，所选过程、背景库声明、换算方式和因子也须一致。使用密度换算还需核对密度值、出处及证据类别。候选选择继续接受独立审核。
+- `mapping` 和 `assignments` 成对，`model_plan` 中的清单和映射摘要必须一致。`candidate_review`、`candidate_decisions`、`candidate_record` 必须同时提供。组包会重放审查并核对决策记录声明的数据库名称、版本和系统模型。与模型计划一同交付时，所选过程、背景库声明、映射分类、换算方式和因子也须一致。使用密度换算还需核对密度值、出处及证据类别。候选选择继续接受独立审核。
 - `calculation` 和 `coverage` 成对；coverage 必须包含同一计算，计算量为一个声明的功能单位。没有完整绑定时，报告不会声称计算系统交换已与清单独立核对。
 - 要纳入阶段图，提供 `binding`、`plot_data`、`plot_dir`、`model_plan`、`calculation` 和 `coverage`。阶段数据由现有分配函数重新计算，校验来源哈希、绑定及图表清单，再复制 CSV、SVG、PNG。逐循环图可额外提供 `cycle_plot_data` 和 `cycle_plot_dir`，会从前景重算数据并校验来源及文件。情景图和敏感性图可按下述完整来源组交付。
 

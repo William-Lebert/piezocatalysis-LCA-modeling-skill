@@ -318,6 +318,23 @@ class DeliveryTests(unittest.TestCase):
    assemble(self.spec, self.dir, output)
   self.assertFalse(output.exists())
 
+ def test_candidate_mapping_type_must_match_the_delivered_plan(self):
+  client, mapping, assignments_path = self._reviewed_delivery_mapping('L')
+  for planned_type in ('proxy', 'exact', 'constructed'):
+   with self.subTest(planned_type=planned_type):
+    planned = self._delivery_plan(planned_type, client, {**mapping, 'match_type': planned_type}, assignments_path)
+    self.assertEqual(planned['mapping_type'], planned_type)
+    self.assertEqual(planned['dataset_amount_per_functional_unit'], 1)
+    output = self.dir / (planned_type + '-delivery')
+    if planned_type == 'proxy':
+     manifest = assemble(self.spec, self.dir, output)
+     self.assertIn('Proxy or constructed mapping: clean-water-1', manifest['warnings'])
+     self.assertEqual(verify(output)['status'], 'hashes_match')
+    else:
+     with self.assertRaisesRegex(ValueError, 'candidate mapping type differs from model plan: clean-water-1'):
+      assemble(self.spec, self.dir, output)
+     self.assertFalse(output.exists())
+
  def test_model_plan_cannot_change_mapping_without_changing_inputs(self):
   h=load_handoff(self.inv,self.man);rows=[]
   for x in h['rows']:

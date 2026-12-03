@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.7 — 2026-12-04
+
+- Require the model plan to preserve the reviewed exact, proxy or constructed mapping classification when assembling a research delivery.
+
 ## 2.1.6 — 2026-12-04
 
 - Check that the background database, version and system model declared for a selected candidate agree with the decision record and delivered model plan.
