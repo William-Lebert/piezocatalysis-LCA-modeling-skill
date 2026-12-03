@@ -30,7 +30,7 @@ FALSE = {'false', '0', 'no'}
 
 def csv_rows(path: Path, required: set[str]) -> list[dict[str, str]]:
     with path.open(encoding='utf-8-sig', newline='') as f:
-        reader = csv.DictReader(f)
+        reader = csv.DictReader(f, strict=True)
         fields = reader.fieldnames or []
         if len(fields) != len(set(fields)):
             raise ValueError(f'{path.name}: duplicate column names')

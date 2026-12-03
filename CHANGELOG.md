@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.3 — 2026-12-03
+
+- Reject malformed quoted CSV fields before foreground validation or scaling can silently omit inventory rows.
+
 ## 2.1.2 — 2026-12-03
 
 - Retry interrupted openLCA status connections within the existing cleanup deadline and report disposal acknowledgements separately from unconfirmed settlement.

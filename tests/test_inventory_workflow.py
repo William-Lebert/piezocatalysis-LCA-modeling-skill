@@ -84,6 +84,35 @@ class WorkflowTests(unittest.TestCase):
     def test_truncated_csv_reports_error_without_traceback(self):
         with (self.case/'inventory.csv').open('a') as f: f.write('short,row\n')
         result = self.run_case(); self.assertNotEqual(result.returncode, 0); self.assertNotIn('Traceback', result.stderr)
+    def test_unclosed_note_does_not_absorb_following_inventory_rows(self):
+        path = self.case / 'inventory.csv'
+        raw = path.read_bytes()
+        damaged = raw.replace(b',treatment electricity', b',"treatment electricity', 1)
+        self.assertNotEqual(damaged, raw)
+        path.write_bytes(damaged)
+        validator = SKILL / 'scripts/validate_inventory.py'
+        validation = subprocess.run([sys.executable, str(validator), str(path)], capture_output=True, text=True)
+        for entry, result in [('validation', validation), ('scaling', self.run_case())]:
+            with self.subTest(entry=entry):
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(result.stdout, '')
+                self.assertIn('unexpected end of data', result.stderr)
+                self.assertNotIn('Traceback', result.stderr)
+        self.assertEqual(path.read_bytes(), damaged)
+    def test_valid_multiline_note_is_preserved_by_both_entry_points(self):
+        note = 'Treatment notes, line 1\nLine 2: "recorded"'
+        self.change_csv('inventory.csv', 3, 'note', note)
+        path = self.case / 'inventory.csv'
+        validator = SKILL / 'scripts/validate_inventory.py'
+        validation = subprocess.run([sys.executable, str(validator), str(path)], capture_output=True, text=True)
+        self.assertEqual(validation.returncode, 0, validation.stdout + validation.stderr)
+        result = self.run_case()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        flows = json.loads(result.stdout)['flows']
+        treatment = [flow for flow in flows if flow['stage'] == 'treatment']
+        self.assertEqual([(flow['flow_name'], flow['amount_per_fu']) for flow in treatment],
+                         [('electricity', 1), ('wastewater', 10)])
+        self.assertEqual(treatment[0]['note'], note)
     def test_excluded_flows_are_documented_without_scaling(self):
         self.change_csv('inventory.csv', 0, 'included', 'false')
         result = self.run_case(); self.assertEqual(result.returncode, 0, result.stderr)

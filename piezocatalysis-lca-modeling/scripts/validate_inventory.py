@@ -32,7 +32,7 @@ def validate(path: Path) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream)
+        reader = csv.DictReader(stream, strict=True)
         fields = set(reader.fieldnames or [])
         if len(reader.fieldnames or []) != len(fields):
             return ["duplicate column names"], []
