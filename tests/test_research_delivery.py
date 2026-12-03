@@ -1,11 +1,14 @@
 import copy,csv,hashlib,importlib.util,json,subprocess,sys,tempfile,unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1];SCRIPTS=ROOT/'piezocatalysis-lca-modeling/scripts';sys.path.insert(0,str(SCRIPTS))
 import research_delivery
-from research_delivery import assemble,verify,candidate_matches_plan
+from research_delivery import assemble, verify, candidate_matches_plan, candidate_conversion_matches_plan
 from result_coverage import contribution_summary
 from inventory_handoff import load_handoff
+from cycle_model_plan import preflight
+from mapping_review import DECISION_FIELDS, MAPPING_FIELDS, collect, decision_rows, finalize, write_csv
 class DeliveryTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.dir=Path(self.tmp.name);self.fg=ROOT/'piezocatalysis-lca-modeling/assets/examples/synthetic-evidence/foreground.json';self.inv=self.dir/'inventory.csv';self.man=Path(str(self.inv)+'.manifest.json')
@@ -193,6 +196,83 @@ class DeliveryTests(unittest.TestCase):
   candidate={'process_uuid':'p','name':'process','process_version':'1','process_type':'LCI_RESULT','geography':'CN','reference_flow_uuid':'f','reference_product':'product','flow_property_uuid':'prop','unit_uuid':'u','reference_is_input':False,'dataset_unit':'kg'}
   plan={k:v for k,v in candidate.items() if k!='dataset_unit'};plan['unit_name']='kg'
   self.assertTrue(candidate_matches_plan(candidate,plan));plan['geography']='GLO';self.assertFalse(candidate_matches_plan(candidate,plan));plan['geography']='CN';plan['unit_name']='g';self.assertFalse(candidate_matches_plan(candidate,plan))
+
+ def test_direct_unit_conversion_matches_legacy_mapping(self):
+  reviewed = {'conversion_type': 'unit', 'conversion_factor': 0.001}
+  self.assertTrue(candidate_conversion_matches_plan(reviewed, {'conversion_factor': '0.001000'}))
+  self.assertFalse(candidate_conversion_matches_plan(reviewed, {'conversion_factor': '0.01'}))
+  self.assertFalse(candidate_conversion_matches_plan(reviewed, {'conversion_type': 'density', 'conversion_factor': '0.001'}))
+
+ def test_selected_density_and_provenance_must_match_the_delivered_plan(self):
+  activity_id = 'clean-water-1'
+  process_id = '11111111-1111-4111-8111-111111111111'
+  location_id = '22222222-2222-4222-8222-222222222222'
+  reference = {'isQuantitativeReference': True, 'isInput': False,
+               'flow': {'@id': process_id, 'name': 'cleaning liquid'},
+               'flowProperty': {'@id': process_id}, 'unit': {'@id': process_id, 'name': 'kg'}}
+  entities = {
+      process_id: {'@type': 'Process', '@id': process_id, 'name': 'synthetic supply',
+                   'version': '1', 'processType': 'LCI_RESULT', 'location': {'@id': location_id},
+                   'exchanges': [reference]},
+      location_id: {'@type': 'Location', '@id': location_id, 'code': 'CN'},
+  }
+
+  def call(method, params):
+   if method == 'data/get/descriptors':
+    return [{'@id': process_id, 'name': 'synthetic supply', 'location': 'CN'}]
+   self.assertEqual(method, 'data/get')
+   return entities[params['@id']]
+
+  client = SimpleNamespace(call=call)
+  context = {'database': 'Fictional', 'database_version': '1', 'system_model': 'synthetic'}
+  bare = load_handoff(self.inv, self.man)
+  review = collect(bare, {'queries': [{'activity_id': activity_id, 'process_uuids': [process_id]}]}, client, context)
+  decisions = list(decision_rows(review))
+  decisions[0].update(decision='selected', match_type='proxy', rationale='fictional proxy',
+                      expected_bias='unknown', geography_rationale='fictional CN',
+                      technology_rationale='fictional supplier', reviewer='synthetic reviewer',
+                      review_date='2026-01-01', conversion_type='density', density_kg_per_l='1.25',
+                      density_source='fictional source A', density_evidence_class='scenario')
+  review_path = self.dir / 'review.json'
+  review_path.write_text(json.dumps(review), encoding='utf-8')
+  decisions_path = self.dir / 'decisions.csv'
+  write_csv(decisions_path, DECISION_FIELDS, decisions)
+  record, mappings, assignments = finalize(review, decisions, bare,
+       hashlib.sha256(decisions_path.read_bytes()).hexdigest(), hashlib.sha256(review_path.read_bytes()).hexdigest())
+  record_path = self.dir / 'record.json'
+  record_path.write_text(json.dumps(record), encoding='utf-8')
+  assignments_path = self.dir / 'assignments.csv'
+  write_csv(assignments_path, ['activity_id', 'mapping_id'], assignments)
+  self.spec['artifacts'].update(candidate_review=str(review_path), candidate_decisions=str(decisions_path),
+                                candidate_record=str(record_path), assignments=str(assignments_path))
+
+  for case, changes in (
+      ('same', {'conversion_factor': '1.2500', 'density_kg_per_l': '1.250'}),
+      ('different-density', {'conversion_factor': '2.5', 'density_kg_per_l': '2.5'}),
+      ('different-source', {'density_source': 'fictional source B'}),
+      ('different-evidence', {'density_evidence_class': 'reported'}),
+  ):
+   with self.subTest(case=case):
+    mapping_path = self.dir / (case + '.csv')
+    write_csv(mapping_path, MAPPING_FIELDS, [{**mappings[0], 'review_status': 'reviewed', **changes}])
+    handoff = load_handoff(self.inv, self.man, mapping_path, assignments_path)
+    plan = preflight(handoff, client, context['database'])
+    mapped, = (row for row in plan['rows'] if row['activity_id'] == activity_id)
+    self.assertEqual(mapped['status'], 'preflight_matches_review_still_required')
+    self.assertEqual(mapped['amount_per_functional_unit'], 1)
+    self.assertEqual(mapped['dataset_amount_per_functional_unit'], 2.5 if case == 'different-density' else 1.25)
+    plan_path = self.dir / (case + '-plan.json')
+    plan_path.write_text(json.dumps(plan), encoding='utf-8')
+    self.spec['artifacts'].update(mapping=str(mapping_path), model_plan=str(plan_path))
+    output = self.dir / (case + '-delivery')
+    if case == 'same':
+     assemble(self.spec, self.dir, output)
+     self.assertEqual(verify(output)['status'], 'hashes_match')
+    else:
+     with self.assertRaisesRegex(ValueError, 'candidate conversion differs from model plan: clean-water-1'):
+      assemble(self.spec, self.dir, output)
+     self.assertFalse(output.exists())
+
  def test_model_plan_cannot_change_mapping_without_changing_inputs(self):
   h=load_handoff(self.inv,self.man);rows=[]
   for x in h['rows']:

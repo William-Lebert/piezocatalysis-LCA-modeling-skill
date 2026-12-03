@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.5 — 2026-12-03
+
+- Check that the research delivery uses the reviewed conversion, density and source evidence when it includes both candidate decisions and a model plan.
+
 ## 2.1.4 — 2026-12-03
 
 - Apply the same sourced density conversion check during candidate discovery and inventory handoff. Keep the mapped amount unresolved when a density source is missing or still a placeholder.

@@ -115,6 +115,18 @@ def candidate_matches_plan(candidate,actual):
  fields=('process_uuid','name','process_version','process_type','geography','reference_flow_uuid','reference_product','flow_property_uuid','unit_uuid','reference_is_input')
  return all(candidate.get(k)==actual.get(k) for k in fields) and candidate.get('dataset_unit')==actual.get('unit_name')
 
+def candidate_conversion_matches_plan(reviewed, planned):
+    conversion = reviewed['conversion_type']
+    if conversion != (planned.get('conversion_type') or 'unit'):
+        return False
+    if not math.isclose(reviewed['conversion_factor'], float(planned['conversion_factor']), rel_tol=1e-9):
+        return False
+    if conversion == 'unit':
+        return True
+    same_density = math.isclose(reviewed['density_kg_per_l'], float(planned['density_kg_per_l']), rel_tol=1e-9)
+    return same_density and all(reviewed[key].strip() == planned[key]
+                                for key in ('density_source', 'density_evidence_class'))
+
 def assemble(spec, root, outdir, spec_raw=None):
     if not isinstance(spec, dict) or spec.get('schema_version') != SCHEMA:
         raise ValueError('unsupported delivery schema')
@@ -272,17 +284,24 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
   rev=data['candidate_review'];record=data['candidate_record'];raw=paths['candidate_decisions'].read_bytes();reader=csv.DictReader(io.StringIO(raw.decode('utf-8-sig'),newline=''))
   if set(reader.fieldnames or [])!=set(DECISION_FIELDS) or len(reader.fieldnames)!=len(set(reader.fieldnames)):raise ValueError('invalid candidate decisions columns')
   decisions=list(reader);bare=load_handoff(paths['inventory'],paths['inventory_manifest'])
-  rebuilt,_,_=finalize(rev,decisions,bare,sha(raw),hashes['candidate_review'])
+  rebuilt,mappings,assignments=finalize(rev,decisions,bare,sha(raw),hashes['candidate_review'])
   for key in ('schema_version','review_sha256','decisions_sha256','inventory_sha256','manifest_sha256','records','selected_count','activities_without_selection'):
    if rebuilt[key]!=record.get(key):raise ValueError('candidate record differs from reviewed inputs: '+key)
   if plan:
-   for item in rebuilt['records']:
-    if item['decision']=='selected':
-     p=planrows.get(item['activity_id']) or {};actual=p.get('actual_reference') or {}
-     if p.get('status')!='preflight_matches_review_still_required' or actual.get('process_uuid')!=item['process_uuid']:
-      raise ValueError('candidate selection does not match verified model plan: '+item['activity_id'])
-     observed=next(c['actual_reference'] for row in rev['rows'] if row['activity_id']==item['activity_id'] for c in row['candidates'] if c['actual_reference']['process_uuid']==item['process_uuid'])
-     if not candidate_matches_plan(observed,actual):raise ValueError('candidate reference details differ from model plan: '+item['activity_id'])
+   reviewed_by_id = {mapping['mapping_id']: mapping for mapping in mappings}
+   for assignment in assignments:
+    activity_id = assignment['activity_id']
+    reviewed = reviewed_by_id[assignment['mapping_id']]
+    p = planrows[activity_id]
+    actual = p.get('actual_reference') or {}
+    if p.get('status') != 'preflight_matches_review_still_required' or actual.get('process_uuid') != reviewed['process_uuid']:
+     raise ValueError('candidate selection does not match verified model plan: ' + activity_id)
+    observed = next(c['actual_reference'] for row in rev['rows'] if row['activity_id'] == activity_id
+                    for c in row['candidates'] if c['actual_reference']['process_uuid'] == reviewed['process_uuid'])
+    if not candidate_matches_plan(observed, actual):
+     raise ValueError('candidate reference details differ from model plan: ' + activity_id)
+    if not candidate_conversion_matches_plan(reviewed, p['mapping_user_asserted']):
+     raise ValueError('candidate conversion differs from model plan: ' + activity_id)
   warnings.append('Candidate selections are pending independent review; selection is not scientific approval.')
   if rebuilt['activities_without_selection']:warnings.append('Candidate review does not select every included activity: '+', '.join(rebuilt['activities_without_selection']))
   checks.append('Candidate decisions replayed against the original inventory and collected references.')
