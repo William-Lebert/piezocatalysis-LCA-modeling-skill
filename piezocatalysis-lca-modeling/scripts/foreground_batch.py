@@ -12,9 +12,10 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from cyclic_foreground import finite_sum
+from cyclic_foreground import build as build_cyclic_foreground, finite_sum
 from research_delivery import (
-    SCHEMA as DELIVERY_SCHEMA, artifact_location, assemble, file_sha256, packaged_file, valid_text, verify,
+    SCHEMA as DELIVERY_SCHEMA, artifact_location, assemble, decode_json, file_sha256, json_bytes,
+    packaged_file, valid_text, verify,
 )
 from scenario_comparability import assess
 from workflow_plan import fields, load_json
@@ -60,7 +61,7 @@ def read_cases(manifest, raw):
 
 
 def verify_batch(output):
-    """Check a saved batch and its declared deliveries without writing or rerunning it."""
+    """Check saved case files and their deliveries without rewriting the batch."""
     output = output.resolve()
     summary = load_json(output / 'summary.json')
     if not isinstance(summary, dict) or summary.get('schema_version') != RESULT_SCHEMA:
@@ -111,8 +112,39 @@ def verify_case_delivery(output, case, result):
         foreground = artifact_location('foreground', case['input'])
         if file_sha256(packaged_file(delivery, foreground)) != case['sha256']:
             raise ValueError('delivery foreground SHA-256 differs from batch-input.json')
-    except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
+        verify_case_files(delivery.parent, delivery, case)
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, OverflowError) as exc:
         raise ValueError(f'{identifier}: {exc}') from exc
+
+
+def verify_case_files(directory, delivery, case):
+    def case_file(relative):
+        try:
+            return packaged_file(directory, relative)
+        except ValueError as exc:
+            raise ValueError(f'batch case file missing or changed: {relative}') from exc
+
+    snapshot = f"input/{Path(case['input']).name}"
+    raw = case_file(snapshot).read_bytes()
+    if sha256(raw).hexdigest() != case['sha256']:
+        raise ValueError(f'{snapshot} SHA-256 differs from batch-input.json')
+
+    manifest = load_json(packaged_file(delivery, 'delivery-manifest.json'))
+    hashes = {entry['role']: entry['sha256'] for entry in manifest['files']}
+    for relative, role in (('inventory.csv', 'inventory'),
+                           ('inventory.csv.manifest.json', 'inventory_manifest')):
+        if file_sha256(case_file(relative)) != hashes[role]:
+            raise ValueError(f'{relative} SHA-256 differs from the verified delivery copy')
+
+    # Derive the expected report from the verified input to retain the existing batch format.
+    relative = 'foreground-report.json'
+    report_path = case_file(relative)
+    try:
+        report = json_bytes(load_json(report_path))
+    except ValueError as exc:
+        raise ValueError(f'{relative}: {exc}') from exc
+    if report != json_bytes(build_cyclic_foreground(decode_json(raw))):
+        raise ValueError(f'{relative} differs from the verified input snapshot')
 
 
 def check_inputs_outside_output(cases, root, output):

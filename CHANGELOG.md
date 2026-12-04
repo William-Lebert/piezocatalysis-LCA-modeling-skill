@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.7 — 2026-12-04
+
+- Check each saved batch case's foreground report, inventory CSV, inventory metadata and input snapshot alongside its research delivery. Report missing or changed case files during read-only batch verification.
+
 ## 2.2.6 — 2026-12-04
 
 - Verify saved foreground batches against the copied manifest and the retained case deliveries with the read-only `piezolca.py verify-batch` command. Report recorded case failures separately from incomplete output.

@@ -193,6 +193,37 @@ class ForegroundBatchTests(unittest.TestCase):
                 self.assertEqual(verified.stdout, b'')
                 self.assertEqual(contents(damaged), residual)
 
+    def test_verify_batch_rejects_missing_and_replaced_case_files(self):
+        output = self.root / 'finished'
+        result = self.run_cli('piezolca.py', 'batch', EXAMPLE / 'batch.json', '--output-dir', output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        artifacts = (
+            ('foreground-report.json', 'foreground-report.json'),
+            ('inventory.csv', 'inventory.csv'),
+            ('inventory.csv.manifest.json', 'inventory.csv.manifest.json'),
+            ('input/constant.json', 'input/variable-exact.json'),
+        )
+        for relative, donor in artifacts:
+            replacement = (output / 'variable-exact' / donor).read_bytes()
+            self.assertNotEqual((output / 'constant' / relative).read_bytes(), replacement)
+            for fault in ('missing', 'replaced'):
+                with self.subTest(artifact=relative, fault=fault):
+                    damaged = self.root / f'{Path(relative).name}-{fault}'
+                    shutil.copytree(output, damaged)
+                    case = damaged / 'constant'
+                    path = case / relative
+                    if fault == 'missing':
+                        path.unlink()
+                    else:
+                        path.write_bytes(replacement)
+                    delivery = self.run_cli('research_delivery.py', 'verify', case / 'delivery')
+                    self.assertEqual(delivery.returncode, 0, delivery.stderr)
+                    checked = self.run_cli('piezolca.py', 'verify-batch', damaged)
+                    self.assertEqual(checked.returncode, 1, checked.stderr)
+                    self.assertIn(b'constant:', checked.stderr)
+                    self.assertIn(relative.encode(), checked.stderr)
+                    self.assertEqual(checked.stdout, b'')
+
     def test_delivery_csv_failure_preserves_other_cases(self):
         source = EXAMPLE / 'constant.json'
         shutil.copyfile(source, self.root / 'valid.json')
