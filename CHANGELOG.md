@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.4 — 2026-12-04
+
+- Report the original batch write error or interruption alongside cleanup errors and affected paths. Interrupted batches exit with status 130.
+
 ## 2.2.3 — 2026-12-04
 
 - Roll back newly created batch artifacts when writing the batch manifest copy or summary fails, so the original manifest can be retried in a fresh directory.

@@ -62,7 +62,11 @@ def main():
             result, code = plan_report(args.manifest)
         else:
             from foreground_batch import run_batch
-            result, code = run_batch(args.manifest, args.output_dir)
+            try:
+                result, code = run_batch(args.manifest, args.output_dir)
+            except KeyboardInterrupt as exc:
+                print(f'ERROR: {str(exc) or "batch interrupted"}', file=sys.stderr)
+                return 130
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return code
     except (OSError, ValueError, TypeError, KeyError) as exc:

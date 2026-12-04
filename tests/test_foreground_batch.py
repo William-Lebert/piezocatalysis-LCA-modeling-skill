@@ -1,8 +1,9 @@
 """Exercise the batch command through the installed script entry points."""
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import csv
 import errno
 from hashlib import sha256
+from io import StringIO
 import json
 from pathlib import Path
 import shutil
@@ -17,6 +18,28 @@ from unittest.mock import patch
 SKILL = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling'
 SCRIPTS = SKILL / 'scripts'
 EXAMPLE = SKILL / 'assets/examples/synthetic-cycles'
+
+
+@contextmanager
+def partial_write_failure(target, failure):
+    open_file = Path.open
+
+    def interrupted_open(path, mode='r', *args, **kwargs):
+        if path != target or mode[0] not in 'wx':
+            return open_file(path, mode, *args, **kwargs)
+
+        @contextmanager
+        def stream():
+            with open_file(path, mode, *args, **kwargs) as actual:
+                def partial_write(data):
+                    actual.write(data[:1])
+                    actual.flush()
+                    raise failure
+                yield SimpleNamespace(write=partial_write)
+        return stream()
+
+    with patch.object(Path, 'open', interrupted_open):
+        yield
 
 
 class ForegroundBatchTests(unittest.TestCase):
@@ -204,26 +227,12 @@ class ForegroundBatchTests(unittest.TestCase):
         self.assertEqual(code, 0)
         expected_files = {path.relative_to(control): path.read_bytes()
                           for path in control.rglob('*') if path.is_file()}
-        open_file = Path.open
-
-        def interrupted_open(path, mode='r', *args, **kwargs):
-            if path.name != filename or mode[0] not in 'wx':
-                return open_file(path, mode, *args, **kwargs)
-
-            @contextmanager
-            def stream():
-                with open_file(path, mode, *args, **kwargs) as actual:
-                    def partial_write(data):
-                        actual.write(data[:1])
-                        actual.flush()
-                        raise OSError(errno.ENOSPC, 'simulated batch write failure')
-                    yield SimpleNamespace(write=partial_write)
-            return stream()
 
         for filename in ('batch-input.json', 'summary.json'):
             with self.subTest(filename=filename):
                 failed = self.root / f'failed-{filename}'
-                with patch.object(Path, 'open', interrupted_open):
+                failure = OSError(errno.ENOSPC, 'simulated batch write failure')
+                with partial_write_failure(failed / filename, failure):
                     with self.assertRaisesRegex(OSError, 'simulated batch write failure') as error:
                         run_batch(manifest, failed)
                 self.assertEqual(error.exception.errno, errno.ENOSPC)
@@ -236,6 +245,67 @@ class ForegroundBatchTests(unittest.TestCase):
                 self.assertEqual(manifest.read_bytes(), original)
                 self.assertEqual({path.relative_to(recovered): path.read_bytes()
                                   for path in recovered.rglob('*') if path.is_file()}, expected_files)
+
+    def test_cleanup_denial_retains_the_primary_failure_and_protects_output(self):
+        manifest = EXAMPLE / 'batch.json'
+        raw = manifest.read_bytes()
+        normal = self.root / 'normal'
+        control = self.run_cli('piezolca.py', 'batch', manifest, '--output-dir', normal)
+        self.assertEqual(control.returncode, 0, control.stderr)
+        expected = {path.relative_to(normal): path.read_bytes()
+                    for path in normal.rglob('*') if path.is_file()}
+        imports = patch.object(sys, 'path', [str(SCRIPTS), *sys.path])
+        imports.start()
+        self.addCleanup(imports.stop)
+        from piezolca import main
+
+        write_reason = 'simulated batch write failure'
+        cases = (
+            ('write-denied', OSError(errno.ENOSPC, write_reason), True, 1, write_reason),
+            ('interrupt', KeyboardInterrupt(), False, 130, 'batch interrupted'),
+            ('interrupt-denied', KeyboardInterrupt(), True, 130, 'batch interrupted'),
+        )
+        unlink_file = Path.unlink
+        for label, failure, deny_cleanup, code, reason in cases:
+            with self.subTest(scenario=label):
+                failed = self.root / label
+                summary = failed / 'summary.json'
+
+                def unlink(path, *args, **kwargs):
+                    if deny_cleanup and path == summary:
+                        raise PermissionError(errno.EACCES, 'simulated summary cleanup denial', str(path))
+                    return unlink_file(path, *args, **kwargs)
+
+                stdout, stderr = StringIO(), StringIO()
+                args = ['piezolca.py', 'batch', str(manifest), '--output-dir', str(failed)]
+                with patch.object(sys, 'argv', args), patch.object(Path, 'unlink', unlink):
+                    with partial_write_failure(summary, failure), redirect_stdout(stdout), redirect_stderr(stderr):
+                        try:
+                            actual_code = main()
+                        except KeyboardInterrupt:
+                            actual_code = None
+                self.assertEqual(actual_code, code, stderr.getvalue())
+                self.assertEqual(stdout.getvalue(), '')
+                self.assertIn(reason, stderr.getvalue())
+                if deny_cleanup:
+                    self.assertIn('batch cleanup incomplete', stderr.getvalue())
+                    self.assertIn('simulated summary cleanup denial', stderr.getvalue())
+                    self.assertIn(str(summary), stderr.getvalue())
+                    self.assertEqual(list(failed.iterdir()), [summary])
+                    self.assertEqual(summary.read_bytes(), b'{')
+                    refused = self.run_cli('piezolca.py', 'batch', manifest, '--output-dir', failed)
+                    self.assertEqual(refused.returncode, 1, refused.stderr)
+                    self.assertEqual(list(failed.iterdir()), [summary])
+                    self.assertEqual(summary.read_bytes(), b'{')
+                else:
+                    self.assertFalse(failed.exists())
+
+                recovered = self.root / f'recovered-{label}'
+                retry = self.run_cli('piezolca.py', 'batch', manifest, '--output-dir', recovered)
+                self.assertEqual(retry.returncode, 0, retry.stderr)
+                self.assertEqual(manifest.read_bytes(), raw)
+                self.assertEqual({path.relative_to(recovered): path.read_bytes()
+                                  for path in recovered.rglob('*') if path.is_file()}, expected)
 
 
 if __name__ == '__main__':

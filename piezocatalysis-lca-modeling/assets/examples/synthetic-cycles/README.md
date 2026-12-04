@@ -43,6 +43,8 @@ The summary records each outcome and the comparability check. Exit 0 means every
 
 批次清单副本或结果摘要写出失败时，程序清理此次创建的产物并退出 1。单例失败时，批次仍保留其余结果和逐例记录。/ A write failure in the batch manifest copy or summary rolls back the new batch artifacts and exits with status 1. Case-level failures retain the remaining results and the per-case records.
 
+Ctrl-C 中断退出 130。清理失败时，标准错误会同时记录原错误和未能清理的路径，残留目录视为未完成批次。/ Ctrl-C exits with status 130. If rollback fails, standard error includes the original reason and the paths that could not be removed. Treat the remaining directory as an incomplete batch.
+
 The inventory `evidence_class` describes the underlying activity input, not an assertion that the per-functional-unit amount was measured directly. The exported amount is calculated using the functional-unit allocation and can depend on other recorded inputs. / 清单中的 `evidence_class` 描述原活动输入的证据类别，并不表示每功能单位数量为直接实测；导出数量经过功能单位分配计算，还依赖其他记录的输入。
 
 ### Recording the final catalyst destination

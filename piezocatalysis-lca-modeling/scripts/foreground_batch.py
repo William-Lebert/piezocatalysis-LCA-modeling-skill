@@ -127,27 +127,46 @@ def run_case(case, input_name, raw, output):
     return result
 
 
+def remove_batch_artifact(path, remove, cleanup_errors):
+    try:
+        remove(path)
+    except OSError as exc:
+        cleanup_errors.append(f'{path}: {exc}')
+
+
 def run_batch(manifest, output):
     manifest_bytes = manifest.read_bytes()
     cases = read_cases(manifest, manifest_bytes)
-    with ExitStack() as rollback:
-        output.mkdir(mode=0o700)
-        rollback.callback(output.rmdir)
-        check_inputs_outside_output(cases, manifest.parent, output)
-        result = write_batch(cases, manifest.parent, manifest_bytes, output, rollback)
-        # Completed batches also keep any recorded case-level failures.
-        rollback.pop_all()
-    return result
+    cleanup_errors = []
+    try:
+        with ExitStack() as rollback:
+            def on_rollback(path, remove):
+                rollback.callback(remove_batch_artifact, path, remove, cleanup_errors)
+
+            output.mkdir(mode=0o700)
+            on_rollback(output, Path.rmdir)
+            check_inputs_outside_output(cases, manifest.parent, output)
+            result = write_batch(cases, manifest.parent, manifest_bytes, output, on_rollback)
+            # Completed batches also keep any recorded case-level failures.
+            rollback.pop_all()
+        return result
+    except (OSError, ValueError, TypeError, KeyError, KeyboardInterrupt) as exc:
+        if not cleanup_errors:
+            raise
+        details = f'batch cleanup incomplete for {output}\n' + '\n'.join(cleanup_errors)
+        if isinstance(exc, KeyboardInterrupt):
+            raise KeyboardInterrupt(f'{str(exc) or "batch interrupted"}\n{details}') from exc
+        raise OSError(f'{exc}\n{details}') from exc
 
 
-def write_batch_file(path, data, rollback):
+def write_batch_file(path, data, on_rollback):
     with path.open('xb') as stream:
-        rollback.callback(path.unlink)
+        on_rollback(path, Path.unlink)
         stream.write(data)
 
 
-def write_batch(cases, root, manifest_bytes, output, rollback):
-    write_batch_file(output / 'batch-input.json', manifest_bytes, rollback)
+def write_batch(cases, root, manifest_bytes, output, on_rollback):
+    write_batch_file(output / 'batch-input.json', manifest_bytes, on_rollback)
     results, contexts = [], []
     for case in cases:
         source = root / case['input']
@@ -166,7 +185,7 @@ def write_batch(cases, root, manifest_bytes, output, rollback):
             results.append(failure)
             continue
 
-        rollback.callback(rmtree, output / case['id'])
+        on_rollback(output / case['id'], rmtree)
         results.append(result)
         unit = result['functional_unit']
         context = {
@@ -195,5 +214,5 @@ def write_batch(cases, root, manifest_bytes, output, rollback):
         'comparability': comparison,
     }
     summary_bytes = (json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
-    write_batch_file(output / 'summary.json', summary_bytes, rollback)
+    write_batch_file(output / 'summary.json', summary_bytes, on_rollback)
     return summary, 2 if failures else 0
