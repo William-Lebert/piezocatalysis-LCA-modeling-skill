@@ -260,6 +260,34 @@ class ForegroundBatchTests(unittest.TestCase):
                 self.assertEqual(checked.stdout, b'')
                 self.assertEqual(summary_path.read_bytes(), raw)
 
+    def test_verify_batch_rejects_changed_foreground_summary_fields(self):
+        output = self.root / 'finished'
+        result = self.run_cli('piezolca.py', 'batch', EXAMPLE / 'batch.json', '--output-dir', output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        original = (output / 'summary.json').read_bytes()
+        changes = (
+            ('constant', 'boundary', 'a different synthetic system boundary'),
+            ('constant', 'inventory_rows', 0),
+            ('variable-censored', 'unknown_included_amounts', 0),
+            ('variable-censored', 'warnings', []),
+        )
+        for identifier, field, value in changes:
+            with self.subTest(field=field):
+                damaged = self.root / field
+                shutil.copytree(output, damaged)
+                summary = json.loads(original)
+                case = next(row for row in summary['cases'] if row['id'] == identifier)
+                self.assertNotEqual(case[field], value)
+                case[field] = value
+                summary_path = damaged / 'summary.json'
+                raw = json.dumps(summary).encode('utf-8')
+                summary_path.write_bytes(raw)
+                checked = self.run_cli('piezolca.py', 'verify-batch', damaged)
+                self.assertEqual(checked.returncode, 1, checked.stderr)
+                self.assertIn(f'{identifier}: summary {field}'.encode(), checked.stderr)
+                self.assertEqual(checked.stdout, b'')
+                self.assertEqual(summary_path.read_bytes(), raw)
+
     def test_delivery_csv_failure_preserves_other_cases(self):
         source = EXAMPLE / 'constant.json'
         shutil.copyfile(source, self.root / 'valid.json')

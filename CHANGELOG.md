@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.9 — 2026-12-05
+
+- Verify saved batch summaries against the foreground report's system boundary, inventory row count, unknown amount count and warnings.
+
 ## 2.2.8 — 2026-12-04
 
 - Check saved batch summary functional units, electricity totals and comparability against the verified case data. Preserve unknown electricity totals as `null`.

@@ -51,7 +51,7 @@ Ctrl-C 中断退出 130。清理失败时，标准错误会同时记录原错误
 python3 piezocatalysis-lca-modeling/scripts/piezolca.py verify-batch /path/to/batch-output
 ```
 
-摘要中的功能单位、用电汇总和可比性结论以已校验的前景报告与批次清单为依据重新核对。未知用电保留为 `null`。/ Summary functional units, electricity totals and the comparability assessment are checked against the verified foreground reports and batch manifest. Unknown electricity remains `null`.
+摘要中的功能单位、系统边界、清单行数、用电汇总、计入清单的未知量计数、警告和可比性结论以已校验的前景报告与批次清单为依据重新核对。未知用电保留为 `null`。/ Summary functional units, system boundaries, inventory row counts, electricity totals, counts of included rows with unknown amounts, warnings and the comparability assessment are checked against the verified foreground reports and batch manifest. Unknown electricity remains `null`.
 
 退出 0 表示批次完整。退出 2 表示批次记录完整且有已登记的失败案例。退出 1 表示无法确认完整性，报错会指出异常。强制终止可能留下暂存文件和已完成的单例。/ Exit 0 indicates a complete batch. Exit 2 indicates a complete record with reported case failures. Exit 1 reports an integrity check failure. Forced termination can leave staged files and completed individual cases.
 

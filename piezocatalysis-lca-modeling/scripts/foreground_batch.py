@@ -122,8 +122,8 @@ def verify_case_delivery(output, case, result):
         if file_sha256(packaged_file(delivery, foreground)) != case['sha256']:
             raise ValueError('delivery foreground SHA-256 differs from batch-input.json')
         foreground_summary = summarize_foreground(verify_case_files(delivery.parent, delivery, case))
-        for key in ('functional_unit', 'inventory_energy_kwh_per_fu'):
-            verify_summary_field(result, key, foreground_summary[key])
+        for key, expected in foreground_summary.items():
+            verify_summary_field(result, key, expected)
         return foreground_summary
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, OverflowError) as exc:
         raise ValueError(f'{identifier}: {exc}') from exc
