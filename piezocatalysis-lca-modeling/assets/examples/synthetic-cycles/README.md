@@ -51,6 +51,8 @@ Ctrl-C 中断退出 130。清理失败时，标准错误会同时记录原错误
 python3 piezocatalysis-lca-modeling/scripts/piezolca.py verify-batch /path/to/batch-output
 ```
 
+摘要中的功能单位、用电汇总和可比性结论以已校验的前景报告与批次清单为依据重新核对。未知用电保留为 `null`。/ Summary functional units, electricity totals and the comparability assessment are checked against the verified foreground reports and batch manifest. Unknown electricity remains `null`.
+
 退出 0 表示批次完整。退出 2 表示批次记录完整且有已登记的失败案例。退出 1 表示无法确认完整性，报错会指出异常。强制终止可能留下暂存文件和已完成的单例。/ Exit 0 indicates a complete batch. Exit 2 indicates a complete record with reported case failures. Exit 1 reports an integrity check failure. Forced termination can leave staged files and completed individual cases.
 
 The inventory `evidence_class` describes the underlying activity input, not an assertion that the per-functional-unit amount was measured directly. The exported amount is calculated using the functional-unit allocation and can depend on other recorded inputs. / 清单中的 `evidence_class` 描述原活动输入的证据类别，并不表示每功能单位数量为直接实测；导出数量经过功能单位分配计算，还依赖其他记录的输入。

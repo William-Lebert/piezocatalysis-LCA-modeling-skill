@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.8 — 2026-12-04
+
+- Check saved batch summary functional units, electricity totals and comparability against the verified case data. Preserve unknown electricity totals as `null`.
+
 ## 2.2.7 — 2026-12-04
 
 - Check each saved batch case's foreground report, inventory CSV, inventory metadata and input snapshot alongside its research delivery. Report missing or changed case files during read-only batch verification.

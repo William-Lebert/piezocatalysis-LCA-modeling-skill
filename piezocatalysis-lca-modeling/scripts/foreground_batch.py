@@ -61,7 +61,7 @@ def read_cases(manifest, raw):
 
 
 def verify_batch(output):
-    """Check saved case files and their deliveries without rewriting the batch."""
+    """Check the saved summary, case files and deliveries without rewriting the batch."""
     output = output.resolve()
     summary = load_json(output / 'summary.json')
     if not isinstance(summary, dict) or summary.get('schema_version') != RESULT_SCHEMA:
@@ -78,25 +78,34 @@ def verify_batch(output):
             != [case['id'] for case in cases]):
         raise ValueError('summary case IDs differ from batch-input.json')
 
-    failures = 0
+    successful = []
     for case, result in zip(cases, results, strict=True):
         if result.get('status') == 'pass':
-            verify_case_delivery(output, case, result)
-        elif (result.get('status') == 'failed' and result.get('expected_input_sha256') == case['sha256']
-              and isinstance(result.get('reason'), str)):
-            failures += 1
-        else:
+            successful.append((case, verify_case_delivery(output, case, result)))
+        elif (result.get('status') != 'failed' or result.get('expected_input_sha256') != case['sha256']
+              or not isinstance(result.get('reason'), str)):
             raise ValueError(f"{case['id']}: invalid case status or failure record in summary.json")
 
+    failures = len(cases) - len(successful)
     reported_failures = summary.get('failure_count')
     if type(reported_failures) is not int or reported_failures != failures:
         raise ValueError('summary failure_count differs from case results')
+    verify_summary_field(summary, 'comparability', summarize_comparability(successful))
     return {
         'status': 'complete_with_failures' if failures else 'complete',
         'manifest_sha256': digest,
         'case_count': len(cases),
         'failure_count': failures,
     }, 2 if failures else 0
+
+
+def verify_summary_field(summary, key, expected):
+    try:
+        actual = json_bytes(summary[key])
+    except (KeyError, ValueError) as exc:
+        raise ValueError(f'invalid or missing summary {key}') from exc
+    if actual != json_bytes(expected):
+        raise ValueError(f'summary {key} differs from verified case data')
 
 
 def verify_case_delivery(output, case, result):
@@ -112,7 +121,10 @@ def verify_case_delivery(output, case, result):
         foreground = artifact_location('foreground', case['input'])
         if file_sha256(packaged_file(delivery, foreground)) != case['sha256']:
             raise ValueError('delivery foreground SHA-256 differs from batch-input.json')
-        verify_case_files(delivery.parent, delivery, case)
+        foreground_summary = summarize_foreground(verify_case_files(delivery.parent, delivery, case))
+        for key in ('functional_unit', 'inventory_energy_kwh_per_fu'):
+            verify_summary_field(result, key, foreground_summary[key])
+        return foreground_summary
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, OverflowError) as exc:
         raise ValueError(f'{identifier}: {exc}') from exc
 
@@ -143,8 +155,10 @@ def verify_case_files(directory, delivery, case):
         report = json_bytes(load_json(report_path))
     except ValueError as exc:
         raise ValueError(f'{relative}: {exc}') from exc
-    if report != json_bytes(build_cyclic_foreground(decode_json(raw))):
+    expected = build_cyclic_foreground(decode_json(raw))
+    if report != json_bytes(expected):
         raise ValueError(f'{relative} differs from the verified input snapshot')
+    return expected
 
 
 def check_inputs_outside_output(cases, root, output):
@@ -161,6 +175,19 @@ def check_inputs_outside_output(cases, root, output):
             continue
         if overlaps:
             raise ValueError(f'{case["id"]}: batch output would contain its declared input {case["input"]!r}')
+
+
+def summarize_foreground(report):
+    included = [row for row in report['functional_unit_flows'] if row['included']]
+    energy = [row['amount'] for row in included if row['kind'] == 'energy']
+    return {
+        'functional_unit': report['functional_unit'],
+        'boundary': report['boundary'],
+        'inventory_rows': len(report['functional_unit_flows']),
+        'inventory_energy_kwh_per_fu': finite_sum(energy, 'inventory electricity') if energy else None,
+        'unknown_included_amounts': sum(row['amount'] is None for row in included),
+        'warnings': report['warnings'],
+    }
 
 
 def run_case(case, input_name, raw, output):
@@ -194,18 +221,11 @@ def run_case(case, input_name, raw, output):
         delivery = stage / 'delivery'
         assembled = assemble(spec, stage, delivery)
         verification = verify(delivery)
-        included = [row for row in report['functional_unit_flows'] if row['included']]
-        energy = [row['amount'] for row in included if row['kind'] == 'energy']
         result = {
             'id': case['id'],
             'status': 'pass',
             'input_sha256': case['sha256'],
-            'functional_unit': report['functional_unit'],
-            'boundary': report['boundary'],
-            'inventory_rows': len(report['functional_unit_flows']),
-            'inventory_energy_kwh_per_fu': finite_sum(energy, 'inventory electricity') if energy else None,
-            'unknown_included_amounts': sum(row['amount'] is None for row in included),
-            'warnings': report['warnings'],
+            **summarize_foreground(report),
             'delivery': f"{case['id']}/delivery",
             'delivery_status': assembled['status'],
             'verification': verification,
@@ -278,7 +298,7 @@ def publish_summary(pending, destination, rollback):
 
 def write_batch(cases, root, manifest_bytes, output, on_rollback):
     write_batch_file(output / 'batch-input.json', manifest_bytes, on_rollback)
-    results, contexts = [], []
+    results, successful = [], []
     for case in cases:
         source = root / case['input']
         observed_sha256 = None
@@ -298,12 +318,29 @@ def write_batch(cases, root, manifest_bytes, output, on_rollback):
 
         on_rollback(output / case['id'], rmtree)
         results.append(result)
-        unit = result['functional_unit']
+        successful.append((case, result))
+
+    failures = len(cases) - len(successful)
+    summary = {
+        'schema_version': RESULT_SCHEMA,
+        'manifest_sha256': sha256(manifest_bytes).hexdigest(),
+        'lcia_status': 'NOT_RUN',
+        'failure_count': failures,
+        'cases': results,
+        'comparability': summarize_comparability(successful),
+    }
+    return summary, 2 if failures else 0
+
+
+def summarize_comparability(successful):
+    contexts = []
+    for case, foreground in successful:
+        unit = foreground['functional_unit']
         context = {
             'id': case['id'],
             'functional_unit_type': 'apparent_pollutant_removal',
             'functional_unit': f"{float(unit['value']):.17g} {unit['unit']}",
-            'system_boundary': result['boundary'],
+            'system_boundary': foreground['boundary'],
         }
         if 'mapping_scope' in case:
             context['mapping_scope'] = case['mapping_scope']
@@ -315,13 +352,4 @@ def write_batch(cases, root, manifest_bytes, output, on_rollback):
         comparison = {'status': 'not_evaluated', 'ranking_permitted_by_context_check': False,
                       'reason': 'fewer than two completed cases'}
     comparison['case_ids'] = [context['id'] for context in contexts]
-    failures = len(cases) - len(contexts)
-    summary = {
-        'schema_version': RESULT_SCHEMA,
-        'manifest_sha256': sha256(manifest_bytes).hexdigest(),
-        'lcia_status': 'NOT_RUN',
-        'failure_count': failures,
-        'cases': results,
-        'comparability': comparison,
-    }
-    return summary, 2 if failures else 0
+    return comparison

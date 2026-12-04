@@ -224,6 +224,42 @@ class ForegroundBatchTests(unittest.TestCase):
                     self.assertIn(relative.encode(), checked.stderr)
                     self.assertEqual(checked.stdout, b'')
 
+    def test_verify_batch_rejects_changed_summary_fields(self):
+        output = self.root / 'finished'
+        result = self.run_cli('piezolca.py', 'batch', EXAMPLE / 'batch.json', '--output-dir', output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        original = (output / 'summary.json').read_bytes()
+        faults = (
+            ('functional-unit', b'constant: summary functional_unit'),
+            ('electricity', b'constant: summary inventory_energy_kwh_per_fu'),
+            ('unknown-as-zero', b'variable-censored: summary inventory_energy_kwh_per_fu'),
+            ('comparability', b'summary comparability'),
+        )
+        for fault, message in faults:
+            with self.subTest(fault=fault):
+                damaged = self.root / fault
+                shutil.copytree(output, damaged)
+                summary = json.loads(original)
+                if fault == 'functional-unit':
+                    summary['cases'][0]['functional_unit']['value'] *= 2
+                elif fault == 'electricity':
+                    summary['cases'][0]['inventory_energy_kwh_per_fu'] += 1
+                elif fault == 'unknown-as-zero':
+                    censored = summary['cases'][2]
+                    self.assertIsNone(censored['inventory_energy_kwh_per_fu'])
+                    censored['inventory_energy_kwh_per_fu'] = 0
+                else:
+                    summary['comparability'].update(status='declared_contexts_match',
+                                                     ranking_permitted_by_context_check=True, issues=[])
+                summary_path = damaged / 'summary.json'
+                raw = json.dumps(summary).encode('utf-8')
+                summary_path.write_bytes(raw)
+                checked = self.run_cli('piezolca.py', 'verify-batch', damaged)
+                self.assertEqual(checked.returncode, 1, checked.stderr)
+                self.assertIn(message, checked.stderr)
+                self.assertEqual(checked.stdout, b'')
+                self.assertEqual(summary_path.read_bytes(), raw)
+
     def test_delivery_csv_failure_preserves_other_cases(self):
         source = EXAMPLE / 'constant.json'
         shutil.copyfile(source, self.root / 'valid.json')
