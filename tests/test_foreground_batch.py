@@ -1,5 +1,7 @@
 """Exercise the batch command through the installed script entry points."""
+from contextlib import contextmanager
 import csv
+import errno
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -7,7 +9,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 
 SKILL = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling'
@@ -186,6 +190,52 @@ class ForegroundBatchTests(unittest.TestCase):
         self.assertEqual(missing['expected_input_sha256'], second['sha256'])
         self.assertNotIn('input_sha256', missing)
         self.assertFalse((self.root / 'fresh' / 'second').exists())
+
+    def test_batch_write_failure_cleans_up_and_original_manifest_can_be_retried(self):
+        imports = patch.object(sys, 'path', [str(SCRIPTS), *sys.path])
+        imports.start()
+        self.addCleanup(imports.stop)
+        from foreground_batch import run_batch
+
+        manifest = EXAMPLE / 'batch.json'
+        original = manifest.read_bytes()
+        control = self.root / 'control'
+        expected, code = run_batch(manifest, control)
+        self.assertEqual(code, 0)
+        expected_files = {path.relative_to(control): path.read_bytes()
+                          for path in control.rglob('*') if path.is_file()}
+        open_file = Path.open
+
+        def interrupted_open(path, mode='r', *args, **kwargs):
+            if path.name != filename or mode[0] not in 'wx':
+                return open_file(path, mode, *args, **kwargs)
+
+            @contextmanager
+            def stream():
+                with open_file(path, mode, *args, **kwargs) as actual:
+                    def partial_write(data):
+                        actual.write(data[:1])
+                        actual.flush()
+                        raise OSError(errno.ENOSPC, 'simulated batch write failure')
+                    yield SimpleNamespace(write=partial_write)
+            return stream()
+
+        for filename in ('batch-input.json', 'summary.json'):
+            with self.subTest(filename=filename):
+                failed = self.root / f'failed-{filename}'
+                with patch.object(Path, 'open', interrupted_open):
+                    with self.assertRaisesRegex(OSError, 'simulated batch write failure') as error:
+                        run_batch(manifest, failed)
+                self.assertEqual(error.exception.errno, errno.ENOSPC)
+                self.assertFalse(failed.exists())
+
+                recovered = self.root / f'recovered-{filename}'
+                actual, code = run_batch(manifest, recovered)
+                self.assertEqual(code, 0)
+                self.assertEqual(actual, expected)
+                self.assertEqual(manifest.read_bytes(), original)
+                self.assertEqual({path.relative_to(recovered): path.read_bytes()
+                                  for path in recovered.rglob('*') if path.is_file()}, expected_files)
 
 
 if __name__ == '__main__':

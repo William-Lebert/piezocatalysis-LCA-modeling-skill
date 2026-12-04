@@ -1,11 +1,13 @@
 """Run declared cyclic foregrounds and verify their local research deliveries."""
 
+from contextlib import ExitStack
 import csv
 from hashlib import sha256
 import json
 import os
 from pathlib import Path, PureWindowsPath
 import re
+from shutil import rmtree
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -128,17 +130,27 @@ def run_case(case, input_name, raw, output):
 def run_batch(manifest, output):
     manifest_bytes = manifest.read_bytes()
     cases = read_cases(manifest, manifest_bytes)
-    output.mkdir(mode=0o700)
-    try:
+    with ExitStack() as rollback:
+        output.mkdir(mode=0o700)
+        rollback.callback(output.rmdir)
         check_inputs_outside_output(cases, manifest.parent, output)
-    except (OSError, ValueError):
-        output.rmdir()
-        raise
-    (output / 'batch-input.json').write_bytes(manifest_bytes)
+        result = write_batch(cases, manifest.parent, manifest_bytes, output, rollback)
+        # Completed batches also keep any recorded case-level failures.
+        rollback.pop_all()
+    return result
 
+
+def write_batch_file(path, data, rollback):
+    with path.open('xb') as stream:
+        rollback.callback(path.unlink)
+        stream.write(data)
+
+
+def write_batch(cases, root, manifest_bytes, output, rollback):
+    write_batch_file(output / 'batch-input.json', manifest_bytes, rollback)
     results, contexts = [], []
     for case in cases:
-        source = manifest.parent / case['input']
+        source = root / case['input']
         observed_sha256 = None
         try:
             input_bytes = source.read_bytes()
@@ -154,6 +166,7 @@ def run_batch(manifest, output):
             results.append(failure)
             continue
 
+        rollback.callback(rmtree, output / case['id'])
         results.append(result)
         unit = result['functional_unit']
         context = {
@@ -181,8 +194,6 @@ def run_batch(manifest, output):
         'cases': results,
         'comparability': comparison,
     }
-    (output / 'summary.json').write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False) + '\n',
-        encoding='utf-8', newline='\n',
-    )
+    summary_bytes = (json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
+    write_batch_file(output / 'summary.json', summary_bytes, rollback)
     return summary, 2 if failures else 0

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.3 — 2026-12-04
+
+- Roll back newly created batch artifacts when writing the batch manifest copy or summary fails, so the original manifest can be retried in a fresh directory.
+
 ## 2.2.2 — 2026-12-04
 
 - Reject a foreground batch output directory that would contain a declared case input, so a rerun cannot silently reuse a file produced by the same batch.
