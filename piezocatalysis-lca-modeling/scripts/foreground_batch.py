@@ -55,6 +55,22 @@ def read_cases(manifest, raw):
     return data['cases']
 
 
+def check_inputs_outside_output(cases, root, output):
+    output = output.resolve()
+    depth = len(output.parts)
+    for case in cases:
+        try:
+            parts = (root / case['input']).resolve().parts
+            # The output directory is empty but already exists, so the filesystem can
+            # compare identity even when the declared path uses different casing.
+            overlaps = len(parts) >= depth and Path(*parts[:depth]).samefile(output)
+        except (OSError, RuntimeError, ValueError):
+            # Individual input read errors are reported while processing cases.
+            continue
+        if overlaps:
+            raise ValueError(f'{case["id"]}: batch output would contain its declared input {case["input"]!r}')
+
+
 def run_case(case, input_name, raw, output):
     with TemporaryDirectory(prefix='.case-', dir=output) as temp:
         stage = Path(temp)
@@ -113,6 +129,11 @@ def run_batch(manifest, output):
     manifest_bytes = manifest.read_bytes()
     cases = read_cases(manifest, manifest_bytes)
     output.mkdir(mode=0o700)
+    try:
+        check_inputs_outside_output(cases, manifest.parent, output)
+    except (OSError, ValueError):
+        output.rmdir()
+        raise
     (output / 'batch-input.json').write_bytes(manifest_bytes)
 
     results, contexts = [], []

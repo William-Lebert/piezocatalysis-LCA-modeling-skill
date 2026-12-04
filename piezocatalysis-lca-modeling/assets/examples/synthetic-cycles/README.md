@@ -39,6 +39,8 @@ The summary records each outcome and the comparability check. Exit 0 means every
 
 失败记录保留清单声明的 `expected_input_sha256`。成功读取输入时还保留实际字节的 `input_sha256`，读取失败时省略该字段。/ Failed cases retain the declared `expected_input_sha256`. The `input_sha256` field records the observed bytes when the input could be read.
 
+失败后，先按清单核对并恢复输入，再用原清单和新的输出目录复跑。输出目录若会包含清单声明的输入，批次在写出文件前退出。/ To retry, restore the inputs matching the manifest and run the original manifest with a fresh output directory. The batch exits before writing files if the output directory would contain a declared input.
+
 The inventory `evidence_class` describes the underlying activity input, not an assertion that the per-functional-unit amount was measured directly. The exported amount is calculated using the functional-unit allocation and can depend on other recorded inputs. / 清单中的 `evidence_class` 描述原活动输入的证据类别，并不表示每功能单位数量为直接实测；导出数量经过功能单位分配计算，还依赖其他记录的输入。
 
 ### Recording the final catalyst destination

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.2 — 2026-12-04
+
+- Reject a foreground batch output directory that would contain a declared case input, so a rerun cannot silently reuse a file produced by the same batch.
+
 ## 2.2.1 — 2026-12-04
 
 - Keep foreground batch cases running after a delivery CSV read error. Record both the expected and observed source SHA-256 for a failed case when its input was read.

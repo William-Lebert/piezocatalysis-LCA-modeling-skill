@@ -163,6 +163,30 @@ class ForegroundBatchTests(unittest.TestCase):
         self.assertEqual(marker.read_bytes(), b'previous result')
         self.assertEqual(list(output.iterdir()), [marker])
 
+    def test_batch_cannot_create_one_of_its_declared_inputs(self):
+        shutil.copyfile(EXAMPLE / 'constant.json', self.root / 'case.json')
+        first = self.case('first', 'case.json')
+        second = {**first, 'id': 'second', 'input': 'attempt/first/input/case.json'}
+        manifest = self.write_batch([first, second])
+        raw_manifest = manifest.read_bytes()
+
+        overlapping = self.run_cli('piezolca.py', 'batch', manifest, '--output-dir', 'attempt')
+        self.assertEqual(overlapping.returncode, 1, overlapping.stderr)
+        self.assertIn(b'batch output would contain its declared input', overlapping.stderr)
+        self.assertFalse((self.root / 'attempt').exists())
+
+        fresh = self.run_cli('piezolca.py', 'batch', manifest, '--output-dir', 'fresh')
+        self.assertEqual(fresh.returncode, 2, fresh.stderr)
+        summary = json.loads(fresh.stdout)
+        passed, missing = summary['cases']
+        self.assertEqual(summary['manifest_sha256'], sha256(raw_manifest).hexdigest())
+        self.assertEqual(manifest.read_bytes(), raw_manifest)
+        self.assertEqual(passed['status'], 'pass')
+        self.assertEqual(missing['status'], 'failed')
+        self.assertEqual(missing['expected_input_sha256'], second['sha256'])
+        self.assertNotIn('input_sha256', missing)
+        self.assertFalse((self.root / 'fresh' / 'second').exists())
+
 
 if __name__ == '__main__':
     unittest.main()
