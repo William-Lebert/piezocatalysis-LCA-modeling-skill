@@ -37,6 +37,8 @@ python -X utf8 scripts/piezolca.py batch assets/examples/synthetic-cycles/batch.
 
 The summary records each outcome and the comparability check. Exit 0 means every case completed, 2 means one or more cases failed, and 1 means the manifest or output could not be used. The 100 mg and 54 mg cases report 3.00 and 1.74 kWh per respective functional unit. The censored case retains unknown electricity as `null`. The batch records LCIA as `NOT_RUN`.
 
+失败记录保留清单声明的 `expected_input_sha256`。成功读取输入时还保留实际字节的 `input_sha256`，读取失败时省略该字段。/ Failed cases retain the declared `expected_input_sha256`. The `input_sha256` field records the observed bytes when the input could be read.
+
 The inventory `evidence_class` describes the underlying activity input, not an assertion that the per-functional-unit amount was measured directly. The exported amount is calculated using the functional-unit allocation and can depend on other recorded inputs. / 清单中的 `evidence_class` 描述原活动输入的证据类别，并不表示每功能单位数量为直接实测；导出数量经过功能单位分配计算，还依赖其他记录的输入。
 
 ### Recording the final catalyst destination

@@ -1,4 +1,5 @@
 """Exercise the batch command through the installed script entry points."""
+import csv
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -78,22 +79,69 @@ class ForegroundBatchTests(unittest.TestCase):
     def test_bad_digest_and_bad_foreground_leave_other_cases_runnable(self):
         shutil.copyfile(EXAMPLE / 'constant.json', self.root / 'valid.json')
         (self.root / 'invalid.json').write_text('{"not": "a foreground"}', encoding='utf-8')
-        bad_digest = {**self.case('wrong', 'valid.json'), 'sha256': '0' * 64}
-        entries = [bad_digest, self.case('broken', 'invalid.json'), self.case('ok', 'valid.json')]
+        valid = self.case('ok', 'valid.json')
+        malformed = self.case('broken', 'invalid.json')
+        bad_digest = {**valid, 'id': 'wrong', 'sha256': '0' * 64}
+        missing = {**valid, 'id': 'missing', 'input': 'missing.json'}
+        entries = [bad_digest, malformed, missing, valid]
         result = self.run_cli('piezolca.py', 'batch', self.write_batch(entries), '--output-dir', 'partial')
         self.assertEqual(result.returncode, 2, result.stderr)
         output = self.root / 'partial'
         self.assertTrue((output / 'summary.json').is_file(), result.stderr)
         summary = json.loads((output / 'summary.json').read_bytes())
-        wrong, broken, ok = summary['cases']
-        self.assertEqual(summary['failure_count'], 2)
+        wrong, broken, absent, ok = summary['cases']
+        self.assertEqual(summary['failure_count'], 3)
         self.assertEqual(wrong['status'], 'failed')
         self.assertIn('input SHA-256', wrong['reason'])
+        self.assertEqual(wrong['expected_input_sha256'], bad_digest['sha256'])
+        self.assertEqual(wrong['input_sha256'], valid['sha256'])
         self.assertEqual(broken['status'], 'failed')
         self.assertIn('system and boundary are required', broken['reason'])
+        self.assertEqual(broken['expected_input_sha256'], malformed['sha256'])
+        self.assertEqual(broken['input_sha256'], malformed['sha256'])
+        self.assertEqual(absent['status'], 'failed')
+        self.assertEqual(absent['expected_input_sha256'], missing['sha256'])
+        self.assertNotIn('input_sha256', absent)
         self.assertEqual(ok['status'], 'pass')
         self.assertEqual(summary['comparability']['status'], 'not_evaluated')
         self.assertEqual({p.name for p in output.iterdir()}, {'ok', 'batch-input.json', 'summary.json'})
+
+    def test_delivery_csv_failure_preserves_other_cases(self):
+        source = EXAMPLE / 'constant.json'
+        shutil.copyfile(source, self.root / 'valid.json')
+        large_note = json.loads(source.read_bytes())
+        large_note['preparation_activities'][0]['note'] = 'x' * (csv.field_size_limit() + 1)
+        (self.root / 'large-note.json').write_text(json.dumps(large_note), encoding='utf-8')
+        first = self.case('first', 'valid.json')
+        failing = self.case('long-note', 'large-note.json')
+        last = self.case('last', 'valid.json')
+        normal = self.run_cli('piezolca.py', 'batch', self.write_batch([first, last]),
+                              '--output-dir', 'normal')
+        self.assertEqual(normal.returncode, 0, normal.stderr)
+
+        mixed = self.run_cli('piezolca.py', 'batch', self.write_batch([first, failing, last]),
+                             '--output-dir', 'mixed')
+        self.assertEqual(mixed.returncode, 2, mixed.stderr)
+        output = self.root / 'mixed'
+        summary = json.loads(mixed.stdout)
+        self.assertEqual(summary, json.loads((output / 'summary.json').read_bytes()))
+        self.assertEqual(summary['failure_count'], 1)
+        before, failed, after = summary['cases']
+        self.assertEqual([before, after], json.loads(normal.stdout)['cases'])
+        self.assertEqual(failed['id'], failing['id'])
+        self.assertEqual(failed['status'], 'failed')
+        self.assertIn('field limit', failed['reason'])
+        self.assertEqual(failed['input_sha256'], failing['sha256'])
+        self.assertEqual({path.name for path in output.iterdir()},
+                         {'first', 'last', 'batch-input.json', 'summary.json'})
+        for identifier in ('first', 'last'):
+            normal_case = self.root / 'normal' / identifier
+            mixed_case = output / identifier
+            expected = {p.relative_to(normal_case): p.read_bytes()
+                        for p in normal_case.rglob('*') if p.is_file()}
+            actual = {p.relative_to(mixed_case): p.read_bytes()
+                      for p in mixed_case.rglob('*') if p.is_file()}
+            self.assertEqual(actual, expected)
 
     def test_conflicting_or_nonportable_ids_leave_no_output(self):
         shutil.copyfile(EXAMPLE / 'constant.json', self.root / 'case.json')

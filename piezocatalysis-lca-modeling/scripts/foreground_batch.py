@@ -1,5 +1,6 @@
 """Run declared cyclic foregrounds and verify their local research deliveries."""
 
+import csv
 from hashlib import sha256
 import json
 import os
@@ -54,15 +55,11 @@ def read_cases(manifest, raw):
     return data['cases']
 
 
-def run_case(case, source, output):
-    raw = source.read_bytes()
-    if sha256(raw).hexdigest() != case['sha256']:
-        raise ValueError('input SHA-256 differs from the batch manifest')
-
+def run_case(case, input_name, raw, output):
     with TemporaryDirectory(prefix='.case-', dir=output) as temp:
         stage = Path(temp)
         # Use the verified bytes and preserve the filename recorded by the inventory tool.
-        snapshot = stage / 'input' / source.name
+        snapshot = stage / 'input' / input_name
         snapshot.parent.mkdir()
         snapshot.write_bytes(raw)
         inventory = stage / 'inventory.csv'
@@ -113,18 +110,27 @@ def run_case(case, source, output):
 
 
 def run_batch(manifest, output):
-    raw = manifest.read_bytes()
-    cases = read_cases(manifest, raw)
+    manifest_bytes = manifest.read_bytes()
+    cases = read_cases(manifest, manifest_bytes)
     output.mkdir(mode=0o700)
-    (output / 'batch-input.json').write_bytes(raw)
+    (output / 'batch-input.json').write_bytes(manifest_bytes)
 
     results, contexts = [], []
     for case in cases:
+        source = manifest.parent / case['input']
+        observed_sha256 = None
         try:
-            result = run_case(case, manifest.parent / case['input'], output)
-        except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
-            results.append({'id': case['id'], 'status': 'failed', 'expected_input_sha256': case['sha256'],
-                            'reason': str(exc)})
+            input_bytes = source.read_bytes()
+            observed_sha256 = sha256(input_bytes).hexdigest()
+            if observed_sha256 != case['sha256']:
+                raise ValueError('input SHA-256 differs from the batch manifest')
+            result = run_case(case, source.name, input_bytes, output)
+        except (OSError, ValueError, TypeError, KeyError, OverflowError, csv.Error) as exc:
+            failure = {'id': case['id'], 'status': 'failed', 'expected_input_sha256': case['sha256'],
+                       'reason': str(exc)}
+            if observed_sha256 is not None:
+                failure['input_sha256'] = observed_sha256
+            results.append(failure)
             continue
 
         results.append(result)
@@ -148,7 +154,7 @@ def run_batch(manifest, output):
     failures = len(cases) - len(contexts)
     summary = {
         'schema_version': RESULT_SCHEMA,
-        'manifest_sha256': sha256(raw).hexdigest(),
+        'manifest_sha256': sha256(manifest_bytes).hexdigest(),
         'lcia_status': 'NOT_RUN',
         'failure_count': failures,
         'cases': results,

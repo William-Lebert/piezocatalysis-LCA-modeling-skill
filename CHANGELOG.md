@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1 — 2026-12-04
+
+- Keep foreground batch cases running after a delivery CSV read error. Record both the expected and observed source SHA-256 for a failed case when its input was read.
+
 ## 2.2.0 — 2026-12-04
 
 - Add `piezolca.py batch` to run and verify a digest-bound batch of cyclic foreground inventories and research deliveries. Record case failures, missing quantities and comparability checks.
