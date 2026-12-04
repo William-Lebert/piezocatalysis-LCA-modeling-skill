@@ -232,7 +232,7 @@ class DeliveryTests(unittest.TestCase):
                       expected_bias='unknown', geography_rationale='fictional CN',
                       technology_rationale='fictional supplier', reviewer='synthetic reviewer',
                       review_date='2026-01-01')
-  if dataset_unit == 'kg':
+  if dataset_unit in ('kg', 'g'):
    decisions[0].update(conversion_type='density', density_kg_per_l='1.25',
                        density_source='fictional source A', density_evidence_class='scenario')
   review_path = self.dir / 'review.json'
@@ -282,6 +282,47 @@ class DeliveryTests(unittest.TestCase):
      with self.assertRaisesRegex(ValueError, 'candidate conversion differs from model plan: clean-water-1'):
       assemble(self.spec, self.dir, output)
      self.assertFalse(output.exists())
+
+ def test_density_conversion_overflow_is_rejected_before_export_and_delivery(self):
+  client, mapping, assignments = self._reviewed_delivery_mapping('g')
+  self.assertEqual(mapping['conversion_factor'], 1250)
+  mapped = self._delivery_plan('finite-density', client, mapping, assignments)
+  self.assertEqual(mapped['dataset_amount_per_functional_unit'], 1250)
+  valid_delivery = self.dir / 'finite-delivery'
+  assemble(self.spec, self.dir, valid_delivery)
+  self.assertEqual(verify(valid_delivery)['status'], 'hashes_match')
+  for role in ('mapping', 'assignments', 'model_plan'):
+   del self.spec['artifacts'][role]
+
+  artifacts = self.spec['artifacts']
+  decisions_path = Path(artifacts['candidate_decisions'])
+  record_path = Path(artifacts['candidate_record'])
+  with decisions_path.open(encoding='utf-8', newline='') as stream:
+   choices = list(csv.DictReader(stream))
+  choices[0]['density_kg_per_l'] = '1e308'
+  with decisions_path.open('w', encoding='utf-8', newline='') as stream:
+   writer = csv.DictWriter(stream, fieldnames=DECISION_FIELDS)
+   writer.writeheader()
+   writer.writerows(choices)
+  record = json.loads(record_path.read_bytes())
+  record['decisions_sha256'] = hashlib.sha256(decisions_path.read_bytes()).hexdigest()
+  record['records'][0]['density_kg_per_l'] = '1e308'
+  record_path.write_text(json.dumps(record), encoding='utf-8')
+  spec_path = self.dir / 'delivery.json'
+  spec_path.write_text(json.dumps(self.spec), encoding='utf-8')
+
+  commands = (('finalize', [str(SCRIPTS/'mapping_review.py'), 'finalize',
+                            '--inventory', str(self.inv), '--manifest', str(self.man),
+                            '--review', artifacts['candidate_review'], '--decisions', str(decisions_path)]),
+              ('assemble', [str(SCRIPTS/'research_delivery.py'), 'assemble', str(spec_path)]))
+  for entry, command in commands:
+   with self.subTest(entry=entry):
+    output = self.dir / f'overflow-{entry}'
+    result = subprocess.run([sys.executable, *command, '--output-dir', str(output)],
+                            capture_output=True, text=True)
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    self.assertIn('clean-water-1: density conversion: non-finite result', result.stderr)
+    self.assertFalse(output.exists())
 
  def test_candidate_database_context_must_match_the_delivered_plan(self):
   client, mapping, assignments_path = self._reviewed_delivery_mapping('L')

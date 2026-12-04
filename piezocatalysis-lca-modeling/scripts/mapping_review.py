@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Collect read-only openLCA mapping alternatives and record explicit review decisions."""
-import argparse,csv,hashlib,io,json,math,sys,uuid
+import argparse,csv,hashlib,io,json,sys,uuid
 from contextlib import ExitStack
 from datetime import date
 from pathlib import Path
-from audit_and_scale_inventory import unit_factor
+from audit_and_scale_inventory import mapping_conversion_factor, unit_factor
 from inventory_handoff import load_handoff
 from mapping_coverage import read_entity
 from openlca_readonly import Client,IPCError,descriptors
-from validate_inventory import EVIDENCE
 
 SCHEMA='piezolca.mapping-review/1'
 DECISION_FIELDS=['activity_id','process_uuid','candidate_name','process_version','process_type','geography','geography_name','location_code','location_verification','reference_product','dataset_unit','reference_is_input','candidate_issues',
@@ -169,17 +168,13 @@ def finalize(report,decisions,handoff,decision_hash,review_hash):
    row=rows[key[0]];cand=next(x for x in row['candidates'] if x['actual_reference']['process_uuid']==key[1]);a=cand['actual_reference']
    issues=[i for i in cand['issues'] if i!='direct_unit_conversion_unavailable']
    if issues:raise ValueError('selected candidate reference cannot be handed off: '+', '.join(issues))
-   kind=d.get('conversion_type','').strip() or 'unit';density=None
-   if kind=='unit':
-    factor=unit_factor(row['foreground_unit'],a['dataset_unit'])
-   elif kind=='density':
-    try:density=float(d.get('density_kg_per_l',''))
-    except ValueError:raise ValueError('density must be a positive finite number') from None
-    if not math.isfinite(density) or density<=0:raise ValueError('density must be a positive finite number')
-    txt(d.get('density_source'),'density_source')
-    if d.get('density_evidence_class') not in EVIDENCE:raise ValueError('density evidence class is required')
-    factor=unit_factor(row['foreground_unit'],'L')*density*unit_factor('kg',a['dataset_unit'])
-   else:raise ValueError('unsupported conversion type')
+   kind = d.get('conversion_type', '').strip() or 'unit'
+   conversion = {**d, 'conversion_type': kind, 'dataset_unit': a['dataset_unit']}
+   try:
+    factor = mapping_conversion_factor(row['foreground_unit'], conversion)
+   except ValueError as exc:
+    raise ValueError(f'{key[0]}: {exc}') from exc
+   density = float(d['density_kg_per_l']) if kind == 'density' else None
    selected[key[0]]=(d,a,kind,density,factor)
   records.append(record)
  if seen!=set(reference):raise ValueError('decision table must retain all collected candidates')

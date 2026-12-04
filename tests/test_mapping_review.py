@@ -104,6 +104,13 @@ class MappingReviewTests(unittest.TestCase):
   _,maps,_=finalize(r,ds,h,'d','r');self.assertEqual(maps[0]['conversion_factor'],1);self.assertEqual(maps[0]['review_status'],'pending')
   ds[0]['density_source']=''
   with self.assertRaisesRegex(ValueError,'density_source'):finalize(r,ds,h,'d','r')
+  h['rows'][0]['unit'] = 'mL'
+  r = collect(h, self.q, c, context())
+  ds = decisions(r)
+  ds[0].update(conversion_type='density', density_kg_per_l='5e-324',
+               density_source='fictional', density_evidence_class='scenario')
+  with self.assertRaisesRegex(ValueError, 'power: density conversion: numeric underflow'):
+   finalize(r, ds, h, 'd', 'r')
  def test_output_is_compatible_with_existing_handoff(self):
   with tempfile.TemporaryDirectory() as tmp:
    p=Path(tmp);inv=p/'inventory.csv';fg=ROOT/'piezocatalysis-lca-modeling/assets/examples/synthetic-cycles/constant.json'

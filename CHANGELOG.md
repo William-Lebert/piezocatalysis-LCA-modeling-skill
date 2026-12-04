@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.9 — 2026-12-04
+
+- Reuse the inventory handoff conversion check when finalizing candidate mappings. Reject density conversion overflow and underflow before exporting or assembling a research delivery.
+
 ## 2.1.8 — 2026-12-04
 
 - Use the same strict decision CSV reader for candidate finalization and research delivery. Reject extra cells, missing cells and malformed quotes before writing outputs.
