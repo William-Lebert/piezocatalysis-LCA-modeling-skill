@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Assemble and verify a local, traceable research delivery from existing artifacts."""
-import argparse,copy,csv,hashlib,io,json,math,sys
+import argparse,copy,csv,hashlib,json,math,sys
 import os
 from pathlib import Path, PurePosixPath
 from shutil import copyfile
 from tempfile import TemporaryDirectory
 from inventory_handoff import load_handoff
-from mapping_review import finalize,DECISION_FIELDS
+from mapping_review import finalize, parse_decisions
 from plot_data import stage_contributions,cycles,scenarios,sensitivity
 from result_coverage import contribution_summary
 
@@ -281,9 +281,8 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
   checks.append('Model plan tied to the supplied inventory, manifest and mapping hashes.')
  else:warnings.append('Read-only mapping preflight not supplied.')
  if 'candidate_record' in data:
-  rev=data['candidate_review'];record=data['candidate_record'];raw=paths['candidate_decisions'].read_bytes();reader=csv.DictReader(io.StringIO(raw.decode('utf-8-sig'),newline=''))
-  if set(reader.fieldnames or [])!=set(DECISION_FIELDS) or len(reader.fieldnames)!=len(set(reader.fieldnames)):raise ValueError('invalid candidate decisions columns')
-  decisions=list(reader);bare=load_handoff(paths['inventory'],paths['inventory_manifest'])
+  rev=data['candidate_review'];record=data['candidate_record'];raw=paths['candidate_decisions'].read_bytes()
+  decisions=parse_decisions(raw);bare=load_handoff(paths['inventory'],paths['inventory_manifest'])
   rebuilt,mappings,assignments=finalize(rev,decisions,bare,sha(raw),hashes['candidate_review'])
   for key in ('schema_version','review_sha256','decisions_sha256','inventory_sha256','manifest_sha256',
               'database_user_asserted','records','selected_count','activities_without_selection'):

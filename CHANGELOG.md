@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.8 — 2026-12-04
+
+- Use the same strict decision CSV reader for candidate finalization and research delivery. Reject extra cells, missing cells and malformed quotes before writing outputs.
+
 ## 2.1.7 — 2026-12-04
 
 - Require the model plan to preserve the reviewed exact, proxy or constructed mapping classification when assembling a research delivery.

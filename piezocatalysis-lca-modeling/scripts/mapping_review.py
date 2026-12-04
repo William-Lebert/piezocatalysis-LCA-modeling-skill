@@ -119,6 +119,21 @@ def write_csv(path,fields,rows):
  with path.open('x',encoding='utf-8',newline='') as f:
   w=csv.DictWriter(f,fieldnames=fields,extrasaction='raise');w.writeheader();w.writerows(rows)
 
+def parse_decisions(raw: bytes) -> list[dict[str, str]]:
+ reader = csv.DictReader(io.StringIO(raw.decode('utf-8-sig'), newline=''), strict=True)
+ decisions = []
+ try:
+  fields = reader.fieldnames or []
+  if len(fields) != len(DECISION_FIELDS) or set(fields) != set(DECISION_FIELDS):
+   raise ValueError('decision CSV columns differ from template')
+  for row in reader:
+   if None in row or any(value is None for value in row.values()):
+    raise ValueError(f'malformed decision CSV at line {reader.line_num}: incorrect number of cells')
+   decisions.append(row)
+ except csv.Error as exc:
+  raise ValueError(f'malformed decision CSV near line {reader.line_num + 1}: {exc}') from exc
+ return decisions
+
 def finalize(report,decisions,handoff,decision_hash,review_hash):
  if report.get('schema_version')!=SCHEMA:raise ValueError('unsupported mapping review')
  if (report.get('inventory_sha256')!=handoff.get('inventory_sha256') or report.get('manifest_sha256')!=handoff.get('manifest_sha256') or handoff.get('amount_basis')!='per_functional_unit'):
@@ -215,10 +230,8 @@ def main():
    (a.output_dir/'review.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False)+'\n',encoding='utf-8')
    write_csv(a.output_dir/'decisions.csv',DECISION_FIELDS,decision_rows(report))
   else:
-   report,rh=read(a.review);raw=a.decisions.read_bytes();reader=csv.DictReader(io.StringIO(raw.decode('utf-8-sig'),newline=''));fields=reader.fieldnames or []
-   if len(fields)!=len(set(fields)) or set(fields)!=set(DECISION_FIELDS):raise ValueError('decision CSV columns differ from template')
-   decisions=list(reader)
-   if any(None in r or any(v is None for v in r.values()) for r in decisions):raise ValueError('malformed decision CSV')
+   report,rh=read(a.review);raw=a.decisions.read_bytes()
+   decisions=parse_decisions(raw)
    out,mapping,assignments=finalize(report,decisions,handoff,sha(raw),rh)
    out['finalizer_code_sha256']={n:sha(Path(__file__).with_name(n).read_bytes()) for n in ('mapping_review.py','inventory_handoff.py','audit_and_scale_inventory.py')}
    out['collect_code_matches_finalizer']=(report.get('code_sha256') or {}).get('mapping_review.py')==out['finalizer_code_sha256']['mapping_review.py']

@@ -335,6 +335,62 @@ class DeliveryTests(unittest.TestCase):
       assemble(self.spec, self.dir, output)
      self.assertFalse(output.exists())
 
+ def test_decision_csv_format_agrees_for_finalize_and_delivery(self):
+  self._reviewed_delivery_mapping('L')
+  review_path = self.spec['artifacts']['candidate_review']
+  decisions_path = Path(self.spec['artifacts']['candidate_decisions'])
+  record_path = Path(self.spec['artifacts']['candidate_record'])
+  original = decisions_path.read_bytes().rstrip(b'\r\n')
+  original_record = json.loads(record_path.read_bytes())
+  self.assertTrue(original.endswith(b','))
+  spec_path = self.dir / 'delivery.json'
+  spec_path.write_text(json.dumps(self.spec), encoding='utf-8')
+
+  def finalize_cli(output):
+   return subprocess.run([sys.executable, str(SCRIPTS/'mapping_review.py'), 'finalize',
+                          '--inventory', str(self.inv), '--manifest', str(self.man),
+                          '--review', review_path, '--decisions', str(decisions_path),
+                          '--output-dir', str(output)], capture_output=True, text=True)
+
+  def assemble_cli(output):
+   return subprocess.run([sys.executable, str(SCRIPTS/'research_delivery.py'), 'assemble',
+                          str(spec_path), '--output-dir', str(output)], capture_output=True, text=True)
+
+  with decisions_path.open(encoding='utf-8-sig', newline='') as stream:
+   decisions = list(csv.DictReader(stream))
+  rationale = 'First line, with comma\nSecond line, with "quoted text"'
+  decisions[0]['rationale'] = rationale
+  with decisions_path.open('w', encoding='utf-8-sig', newline='') as stream:
+   writer = csv.DictWriter(stream, fieldnames=list(reversed(DECISION_FIELDS)))
+   writer.writeheader()
+   writer.writerows(decisions)
+  finalized = self.dir / 'valid-finalized'
+  result = finalize_cli(finalized)
+  self.assertEqual(result.returncode, 0, result.stderr)
+  record_path.write_bytes((finalized/'review-record.json').read_bytes())
+  self.assertEqual(json.loads(record_path.read_bytes())['records'][0]['rationale'], rationale)
+  delivery = self.dir / 'valid-delivery'
+  result = assemble_cli(delivery)
+  self.assertEqual(result.returncode, 0, result.stderr)
+  self.assertEqual(verify(delivery)['status'], 'hashes_match')
+
+  for case, raw in (('extra-cell', original + b',unexpected\r\n'),
+                    ('missing-cell', original[:-1] + b'\r\n'),
+                    ('unclosed-quote', original + b'"')):
+   decisions_path.write_bytes(raw)
+   # A matching digest cannot make a malformed table valid.
+   record = {**original_record, 'decisions_sha256': hashlib.sha256(raw).hexdigest()}
+   record_path.write_text(json.dumps(record), encoding='utf-8')
+   for command in (finalize_cli, assemble_cli):
+    with self.subTest(case=case, command=command.__name__):
+     output = self.dir / f'{case}-{command.__name__}'
+     result = command(output)
+     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+     self.assertIn('malformed decision CSV', result.stderr)
+     self.assertIn('line 2', result.stderr)
+     self.assertNotIn('Traceback', result.stderr)
+     self.assertFalse(output.exists())
+
  def test_model_plan_cannot_change_mapping_without_changing_inputs(self):
   h=load_handoff(self.inv,self.man);rows=[]
   for x in h['rows']:
