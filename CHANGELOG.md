@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.5 — 2026-12-04
+
+- Publish the batch summary only after the complete JSON has been written to a staging file. An interrupted write can leave staging data for diagnosis.
+
 ## 2.2.4 — 2026-12-04
 
 - Report the original batch write error or interruption alongside cleanup errors and affected paths. Interrupted batches exit with status 130.

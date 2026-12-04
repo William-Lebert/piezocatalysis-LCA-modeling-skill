@@ -146,10 +146,12 @@ def run_batch(manifest, output):
             output.mkdir(mode=0o700)
             on_rollback(output, Path.rmdir)
             check_inputs_outside_output(cases, manifest.parent, output)
-            result = write_batch(cases, manifest.parent, manifest_bytes, output, on_rollback)
-            # Completed batches also keep any recorded case-level failures.
-            rollback.pop_all()
-        return result
+            result, code = write_batch(cases, manifest.parent, manifest_bytes, output, on_rollback)
+            pending = output / '.summary.json.pending'
+            summary_bytes = (json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
+            write_batch_file(pending, summary_bytes, on_rollback)
+            publish_summary(pending, output / 'summary.json', rollback)
+        return result, code
     except (OSError, ValueError, TypeError, KeyError, KeyboardInterrupt) as exc:
         if not cleanup_errors:
             raise
@@ -163,6 +165,25 @@ def write_batch_file(path, data, on_rollback):
     with path.open('xb') as stream:
         on_rollback(path, Path.unlink)
         stream.write(data)
+
+
+def publish_summary(pending, destination, rollback):
+    if os.path.lexists(destination):
+        raise FileExistsError(f'batch summary already exists: {destination}')
+    pending_stat = pending.stat()
+    try:
+        pending.rename(destination)
+        rollback.pop_all()
+    except KeyboardInterrupt:
+        try:
+            published_stat = destination.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            # An interrupt can arrive after the OS has committed the rename.
+            if os.path.samestat(pending_stat, published_stat):
+                rollback.pop_all()
+        raise
 
 
 def write_batch(cases, root, manifest_bytes, output, on_rollback):
@@ -213,6 +234,4 @@ def write_batch(cases, root, manifest_bytes, output, on_rollback):
         'cases': results,
         'comparability': comparison,
     }
-    summary_bytes = (json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
-    write_batch_file(output / 'summary.json', summary_bytes, on_rollback)
     return summary, 2 if failures else 0

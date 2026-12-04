@@ -214,6 +214,48 @@ class ForegroundBatchTests(unittest.TestCase):
         self.assertNotIn('input_sha256', missing)
         self.assertFalse((self.root / 'fresh' / 'second').exists())
 
+    def test_batch_summary_is_published_after_the_complete_write(self):
+        imports = patch.object(sys, 'path', [str(SCRIPTS), *sys.path])
+        imports.start()
+        self.addCleanup(imports.stop)
+        from foreground_batch import run_batch
+
+        manifest = EXAMPLE / 'batch.json'
+        rename_path = Path.rename
+        expected = {}
+
+        for interrupted in (False, True):
+            with self.subTest(interrupted_after_rename=interrupted):
+                output = self.root / ('interrupted' if interrupted else 'published')
+                final = output / 'summary.json'
+                published = []
+
+                def inspect_rename(path, destination):
+                    if destination != final:
+                        return rename_path(path, destination)
+                    self.assertFalse(final.exists())
+                    self.assertEqual(path.parent, output)
+                    published.append(json.loads(path.read_bytes()))
+                    renamed = rename_path(path, destination)
+                    if interrupted:
+                        raise KeyboardInterrupt
+                    return renamed
+
+                with patch.object(Path, 'rename', inspect_rename):
+                    if interrupted:
+                        with self.assertRaises(KeyboardInterrupt):
+                            run_batch(manifest, output)
+                    else:
+                        result, code = run_batch(manifest, output)
+                        self.assertEqual(code, 0)
+                        self.assertEqual(published, [result])
+                        expected = {path.relative_to(output): path.read_bytes()
+                                    for path in output.rglob('*') if path.is_file()}
+                self.assertEqual(published, [json.loads(final.read_bytes())])
+                self.assertFalse((output / '.summary.json.pending').exists())
+                self.assertEqual({path.relative_to(output): path.read_bytes()
+                                  for path in output.rglob('*') if path.is_file()}, expected)
+
     def test_batch_write_failure_cleans_up_and_original_manifest_can_be_retried(self):
         imports = patch.object(sys, 'path', [str(SCRIPTS), *sys.path])
         imports.start()
@@ -228,11 +270,12 @@ class ForegroundBatchTests(unittest.TestCase):
         expected_files = {path.relative_to(control): path.read_bytes()
                           for path in control.rglob('*') if path.is_file()}
 
-        for filename in ('batch-input.json', 'summary.json'):
+        for filename, write_name in (('batch-input.json', 'batch-input.json'),
+                                     ('summary.json', '.summary.json.pending')):
             with self.subTest(filename=filename):
                 failed = self.root / f'failed-{filename}'
                 failure = OSError(errno.ENOSPC, 'simulated batch write failure')
-                with partial_write_failure(failed / filename, failure):
+                with partial_write_failure(failed / write_name, failure):
                     with self.assertRaisesRegex(OSError, 'simulated batch write failure') as error:
                         run_batch(manifest, failed)
                 self.assertEqual(error.exception.errno, errno.ENOSPC)
@@ -269,7 +312,7 @@ class ForegroundBatchTests(unittest.TestCase):
         for label, failure, deny_cleanup, code, reason in cases:
             with self.subTest(scenario=label):
                 failed = self.root / label
-                summary = failed / 'summary.json'
+                summary = failed / '.summary.json.pending'
 
                 def unlink(path, *args, **kwargs):
                     if deny_cleanup and path == summary:
@@ -287,6 +330,7 @@ class ForegroundBatchTests(unittest.TestCase):
                 self.assertEqual(actual_code, code, stderr.getvalue())
                 self.assertEqual(stdout.getvalue(), '')
                 self.assertIn(reason, stderr.getvalue())
+                self.assertFalse((failed / 'summary.json').exists())
                 if deny_cleanup:
                     self.assertIn('batch cleanup incomplete', stderr.getvalue())
                     self.assertIn('simulated summary cleanup denial', stderr.getvalue())
