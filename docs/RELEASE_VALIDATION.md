@@ -1,5 +1,17 @@
 # 发布验收记录
 
+## v2.2.0 · 多案例前景与科研交付
+
+公开归档范围为 MIT 许可的科研软件、双语文档与已验证的合成案例。功能冻结提交 `aaab3c987ea052df72dd1e598f32870a67cacc54` 通过 Windows、macOS 和两项 Linux CI。正式提交在同一功能基线上更新引用与验收说明。正式提交和逐文件摘要以源码包随附的清单为准。[功能基线 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47259783956) · [版本 DOI](https://doi.org/10.5281/zenodo.24811947)
+
+| 项目 | 验收范围 |
+| --- | --- |
+| 合成前景 | `piezolca.py batch` 的恒定、变化精确和删失三类输入均完成前景构建、交付组装和校验。前两例用电分别与手算的 3.00 kWh/100 mg 功能单位及 1.74 kWh/54 mg 功能单位一致。第三例保留空值和删失状态；功能单位不兼容被明确记录。 |
+| 故障与追溯 | 四项批次回归和一项 CLI 回归覆盖原始摘要核对、失败原因、继续处理后续案例、避免覆盖已有输出、清单与交付的追溯。新批次入口的验收止于前景和交付校验，批次示例的 LCIA 为 `NOT_RUN`。 |
+| 历史兼容与平台 | 复核既有 CLI 和科学交付。三平台实际 openLCA 2.7.0 IPC 证据沿用已验收的 `e85c2a5` IPC 实现，本版批次 CI 覆盖离线合成流程。[平台范围](../platforms/README.md) |
+| 分发 | 先从同一提交重建源码包并比对逐文件摘要，再核对两处公开下载的 ZIP 与包外清单。[源码归档校验说明](source-archive.md) |
+| 真实案例与独立复验 | BiOCl 缺测按确定性情景。T-902 待同批原件和两项签审，T-905 待第三方原始输出和签审。[真实案例协议](real-case-validation-protocol.md) |
+
 ## v2.1.0 · 科研软件与合成案例
 
 公开归档范围为科研软件源码、双语文档与已验证的合成案例。运行基线为 `4b9cb36bd18ea976120648a14994ee52f6bea6ac`。正式标签、源码 ZIP 与随包清单绑定最终提交 `0e46eb71907ac9f970cf43684f5fd9ff5e9b6958`。[运行基线 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/46863468642) · [GitHub Release](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/releases/tag/v2.1.0) · [正式归档 DOI](https://doi.org/10.5281/zenodo.24747548)

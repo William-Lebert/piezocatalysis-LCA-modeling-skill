@@ -5,9 +5,9 @@ from pathlib import Path
 
 
 # Pin the DOI assigned to this archive, even when the changelog has newer work.
-ARCHIVED_VERSION = "2.1.0"
-ARCHIVED_DATE = "2026-12-02"
-VERSION_DOI = "10.5281/zenodo.24747548"
+ARCHIVED_VERSION = "2.2.0"
+ARCHIVED_DATE = "2026-12-04"
+VERSION_DOI = "10.5281/zenodo.24811947"
 CONCEPT_DOI = "10.5281/zenodo.23813629"
 
 
@@ -100,7 +100,7 @@ class ZenodoMetadataTests(unittest.TestCase):
 
     def test_development_entries_can_precede_archive(self):
         historical = self.changelog.removeprefix("# Changelog\n\n")
-        for newer in ("## Unreleased", "## 2.0.1 — 2026-12-02"):
+        for newer in ("## Unreleased", "## 2.2.1 — 2026-12-04"):
             with self.subTest(heading=newer):
                 changelog = f"# Changelog\n\n{newer}\n\n- Development entry.\n\n{historical}"
                 self.assert_archived_citation(self.citation, self.metadata, self.readme, changelog)
