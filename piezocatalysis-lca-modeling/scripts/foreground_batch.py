@@ -1,0 +1,161 @@
+"""Run declared cyclic foregrounds and verify their local research deliveries."""
+
+from hashlib import sha256
+import json
+import os
+from pathlib import Path, PureWindowsPath
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from cyclic_foreground import finite_sum
+from research_delivery import SCHEMA as DELIVERY_SCHEMA, assemble, valid_text, verify
+from scenario_comparability import assess
+from workflow_plan import fields, load_json
+
+
+SCHEMA = 'piezolca.foreground-batch/1'
+RESULT_SCHEMA = 'piezolca.foreground-batch-result/1'
+CASE_FIELDS = {'id', 'input', 'sha256', 'license_note'}
+FOREGROUND_TOOL = Path(__file__).with_name('cyclic_foreground.py')
+
+
+def read_cases(manifest, raw):
+    data = load_json(manifest, raw)
+    fields(data, 'schema_version cases', 'batch manifest')
+    if data['schema_version'] != SCHEMA or not isinstance(data['cases'], list) or not data['cases']:
+        raise ValueError(f'expected {SCHEMA} with a nonempty cases list')
+
+    seen = set()
+    for case in data['cases']:
+        if not isinstance(case, dict) or not CASE_FIELDS <= set(case) <= CASE_FIELDS | {'mapping_scope'}:
+            raise ValueError('case needs id, input, sha256 and license_note, with optional mapping_scope')
+        identifier = case['id']
+        if (not isinstance(identifier, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]*', identifier)
+                or PureWindowsPath(identifier).is_reserved()):
+            raise ValueError(f'invalid case ID: {identifier!r}')
+        folded = identifier.casefold()
+        if folded in seen:
+            raise ValueError(f'duplicate case ID ignoring letter case: {identifier}')
+        seen.add(folded)
+
+        source = case['input']
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError(f'{identifier}: input must be a manifest-relative file')
+        if (PureWindowsPath(source).anchor or '\\' in source
+                or any(part in ('', '.', '..') for part in source.split('/'))):
+            raise ValueError(f'{identifier}: input must be a manifest-relative file')
+        if not isinstance(case['sha256'], str) or not re.fullmatch(r'[a-f0-9]{64}', case['sha256']):
+            raise ValueError(f'{identifier}: sha256 must be 64 lowercase hexadecimal digits')
+        valid_text(case['license_note'], f'{identifier} license_note')
+        if 'mapping_scope' in case:
+            valid_text(case['mapping_scope'], f'{identifier} mapping_scope')
+    return data['cases']
+
+
+def run_case(case, source, output):
+    raw = source.read_bytes()
+    if sha256(raw).hexdigest() != case['sha256']:
+        raise ValueError('input SHA-256 differs from the batch manifest')
+
+    with TemporaryDirectory(prefix='.case-', dir=output) as temp:
+        stage = Path(temp)
+        # Use the verified bytes and preserve the filename recorded by the inventory tool.
+        snapshot = stage / 'input' / source.name
+        snapshot.parent.mkdir()
+        snapshot.write_bytes(raw)
+        inventory = stage / 'inventory.csv'
+        completed = subprocess.run(
+            [sys.executable, '-B', '-X', 'utf8', str(FOREGROUND_TOOL), str(snapshot),
+             '--inventory-csv', str(inventory)], capture_output=True, check=False,
+        )
+        if completed.returncode:
+            errors = completed.stderr.decode('utf-8', errors='replace').strip().splitlines()
+            reason = errors[-1] if errors else 'no error message returned'
+            raise ValueError(f'foreground exited {completed.returncode}: {reason}')
+        report = json.loads(completed.stdout)
+        (stage / 'foreground-report.json').write_bytes(completed.stdout)
+        spec = {
+            'schema_version': DELIVERY_SCHEMA,
+            'title': case['id'],
+            'license_note': case['license_note'],
+            'artifacts': {
+                'foreground': snapshot.relative_to(stage).as_posix(),
+                'inventory': inventory.name,
+                'inventory_manifest': inventory.name + '.manifest.json',
+            },
+        }
+        delivery = stage / 'delivery'
+        assembled = assemble(spec, stage, delivery)
+        verification = verify(delivery)
+        included = [row for row in report['functional_unit_flows'] if row['included']]
+        energy = [row['amount'] for row in included if row['kind'] == 'energy']
+        result = {
+            'id': case['id'],
+            'status': 'pass',
+            'input_sha256': case['sha256'],
+            'functional_unit': report['functional_unit'],
+            'boundary': report['boundary'],
+            'inventory_rows': len(report['functional_unit_flows']),
+            'inventory_energy_kwh_per_fu': finite_sum(energy, 'inventory electricity') if energy else None,
+            'unknown_included_amounts': sum(row['amount'] is None for row in included),
+            'warnings': report['warnings'],
+            'delivery': f"{case['id']}/delivery",
+            'delivery_status': assembled['status'],
+            'verification': verification,
+        }
+        destination = output / case['id']
+        if os.path.lexists(destination):
+            raise FileExistsError(f'case directory already exists: {case["id"]}')
+        stage.rename(destination)
+    return result
+
+
+def run_batch(manifest, output):
+    raw = manifest.read_bytes()
+    cases = read_cases(manifest, raw)
+    output.mkdir(mode=0o700)
+    (output / 'batch-input.json').write_bytes(raw)
+
+    results, contexts = [], []
+    for case in cases:
+        try:
+            result = run_case(case, manifest.parent / case['input'], output)
+        except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
+            results.append({'id': case['id'], 'status': 'failed', 'expected_input_sha256': case['sha256'],
+                            'reason': str(exc)})
+            continue
+
+        results.append(result)
+        unit = result['functional_unit']
+        context = {
+            'id': case['id'],
+            'functional_unit_type': 'apparent_pollutant_removal',
+            'functional_unit': f"{float(unit['value']):.17g} {unit['unit']}",
+            'system_boundary': result['boundary'],
+        }
+        if 'mapping_scope' in case:
+            context['mapping_scope'] = case['mapping_scope']
+        contexts.append(context)
+
+    if len(contexts) >= 2:
+        comparison = assess({'cases': contexts})
+    else:
+        comparison = {'status': 'not_evaluated', 'ranking_permitted_by_context_check': False,
+                      'reason': 'fewer than two completed cases'}
+    comparison['case_ids'] = [context['id'] for context in contexts]
+    failures = len(cases) - len(contexts)
+    summary = {
+        'schema_version': RESULT_SCHEMA,
+        'manifest_sha256': sha256(raw).hexdigest(),
+        'lcia_status': 'NOT_RUN',
+        'failure_count': failures,
+        'cases': results,
+        'comparability': comparison,
+    }
+    (output / 'summary.json').write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False) + '\n',
+        encoding='utf-8', newline='\n',
+    )
+    return summary, 2 if failures else 0

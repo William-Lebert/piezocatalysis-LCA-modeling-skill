@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.0 — 2026-12-04
+
+- Add `piezolca.py batch` to run and verify a digest-bound batch of cyclic foreground inventories and research deliveries. Record case failures, missing quantities and comparability checks.
+
 ## 2.1.9 — 2026-12-04
 
 - Reuse the inventory handoff conversion check when finalizing candidate mappings. Reject density conversion overflow and underflow before exporting or assembling a research delivery.

@@ -30,6 +30,8 @@ With default arguments, `doctor` reports the guarded openLCA check as `NOT_EVALU
 
 `doctor` 默认将 openLCA 守护预检标为 `NOT_EVALUATED`。PZC、PC、PPC 的合成前景分别用电 3.00、3.25、2.25 kWh/FU，LCIA 状态为 `NOT_RUN`。[案例说明](../assets/examples/synthetic-mode-comparison/README.md)列明假设及手算依据。需要复现项目搬移和离线恢复时，运行[可迁移工作流示例](workflow-portability.md)。
 
+For several cyclic foregrounds in one run, use the [batch reproduction example](../assets/examples/synthetic-cycles/README.md#批次复验--batch-reproduction). / 多个逐循环前景的统一复验，见[批次复验示例](../assets/examples/synthetic-cycles/README.md#批次复验--batch-reproduction)。
+
 ## Case library / 案例库
 
 | Goal / 目的 | Case / 案例 |

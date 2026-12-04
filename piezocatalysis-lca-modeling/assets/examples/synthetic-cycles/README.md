@@ -23,6 +23,20 @@ python3 piezocatalysis-lca-modeling/scripts/cyclic_foreground.py \
 
 `activity_id` 跨制备和各循环必须唯一；同一个 `overlap_group` 只能有一个纳入项。初装、补加和最终回收物必须使用专门字段，已标为 `is_catalyst` 的普通活动会被拒绝；同一循环的重复流名会警告，但程序无法识别所有不同名称或未标注的重复测量。填报者应避免同时录入总表电量和分项、催化剂补加及其重复清单。每项测量记录单位、来源和证据类别；未知值填写 `null`，不能填零替代。模板在 `assets/templates/cyclic_foreground.template.json`。
 
+## 批次复验 / Batch reproduction
+
+在 `piezocatalysis-lca-modeling/` 目录运行，选择一个尚不存在的输出目录。批次清单使用 `piezolca.foreground-batch/1`，`cases` 中每例填写 `id`、相对清单目录的 `input`、原始文件的小写十六进制 `sha256` 和 `license_note`，可选填 `mapping_scope`。ID 使用字母、数字、下划线或连字符，以字母或数字开头，忽略大小写后保持唯一。复跑使用原始清单。
+
+Run from the Skill directory and choose a fresh output directory. Each batch entry declares an identifier, a manifest-relative input, the input file's original lowercase SHA-256, and its license note. An optional `mapping_scope` records the declared mapping context.
+
+```sh
+python -X utf8 scripts/piezolca.py batch assets/examples/synthetic-cycles/batch.json --output-dir batch-demo
+```
+
+`summary.json` 记录逐例结论、输入摘要、交付校验、纳入电量和可比性。通过的案例目录保留前景输入、报告、清单和可校验的交付；退出码 0 表示各例均完成，2 表示有个别案例失败，1 表示清单或输出目录无法使用。恒定案例为 100 mg/FU、3.00 kWh/FU，变化精确案例为 54 mg/FU、1.74 kWh/FU。变化删失案例仍可交付，未知用电为 `null`。两个不同的功能单位会出现在 `not_comparable` 的原因里。批次的 LCIA 状态为 `NOT_RUN`。
+
+The summary records each outcome and the comparability check. Exit 0 means every case completed, 2 means one or more cases failed, and 1 means the manifest or output could not be used. The 100 mg and 54 mg cases report 3.00 and 1.74 kWh per respective functional unit. The censored case retains unknown electricity as `null`. The batch records LCIA as `NOT_RUN`.
+
 The inventory `evidence_class` describes the underlying activity input, not an assertion that the per-functional-unit amount was measured directly. The exported amount is calculated using the functional-unit allocation and can depend on other recorded inputs. / 清单中的 `evidence_class` 描述原活动输入的证据类别，并不表示每功能单位数量为直接实测；导出数量经过功能单位分配计算，还依赖其他记录的输入。
 
 ### Recording the final catalyst destination

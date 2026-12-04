@@ -22,6 +22,8 @@ python scripts/piezolca.py plan "/path/to/study/workflow.json"
 
 Exit codes are 0 for the completed check or valid plan, 2 for blocked prerequisites, pending work or CLI syntax errors, and 1 for invalid input files or an incomplete configuration. A passing diagnosis covers static checks. The CLI does not connect to IPC, clone a database, run LCIA or give scientific approval.
 
+`piezolca.py batch MANIFEST --output-dir NEW_DIR` runs declared cyclic foregrounds offline and writes inventories, verified deliveries and a summary into a fresh directory. / `batch` 按声明的输入摘要逐例运行，写出清单、已校验交付和批次摘要。[合成示例与退出码](../assets/examples/synthetic-cycles/README.md#批次复验--batch-reproduction)
+
 | Workflow / 工作阶段 | Main CLI / 主要入口 | Evidence and outputs / 输入与产出 |
 | --- | --- | --- |
 | Evidence intake and review / 证据接入与审查 | `real_case_intake.py`, `evidence_chain.py`, `domain_review.py` | Source locators, documented choices, inventory linkage and review records / 记录来源定位、取值依据、清单关联及审查。 [Intake example / 接入示例](../assets/examples/synthetic-intake/README.md) |

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect the local environment and plan workflows without running LCA."""
+"""Inspect the local environment, plan workflows and run foreground batches."""
 import argparse
 import json
 from pathlib import Path
@@ -50,13 +50,19 @@ def main():
     inspect.add_argument('--database', help='existing database name within the workspace')
     plan = commands.add_parser('plan', help='report which stages need review or rerunning')
     plan.add_argument('manifest', type=Path, help='portable workflow manifest')
+    batch = commands.add_parser('batch', help='build and verify a local batch of cyclic foregrounds')
+    batch.add_argument('manifest', type=Path, help='foreground batch manifest')
+    batch.add_argument('--output-dir', type=Path, required=True, help='new directory for batch results')
     args = parser.parse_args()
 
     try:
         if args.command == 'doctor':
             result, code = doctor(args.openlca_app, args.workspace, args.database)
-        else:
+        elif args.command == 'plan':
             result, code = plan_report(args.manifest)
+        else:
+            from foreground_batch import run_batch
+            result, code = run_batch(args.manifest, args.output_dir)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return code
     except (OSError, ValueError, TypeError, KeyError) as exc:

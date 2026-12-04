@@ -1,0 +1,23 @@
+{
+  "schema_version": "piezolca.foreground-batch/1",
+  "cases": [
+    {
+      "id": "constant",
+      "input": "constant.json",
+      "sha256": "9cc113d0dc0424d6184dafda24029e94d2212350c05fb2e56c7305630b010256",
+      "license_note": "Fictional input distributed with the project under the MIT license."
+    },
+    {
+      "id": "variable-exact",
+      "input": "variable-exact.json",
+      "sha256": "1e3dbadee0ad6bac4f37246fcf97300e6820b176dc8efecab1f271ded9583397",
+      "license_note": "Fictional input distributed with the project under the MIT license."
+    },
+    {
+      "id": "variable-censored",
+      "input": "variable-censored.json",
+      "sha256": "a9b8936a7aa4de0e7a3a99bcb40bbe462d100eb5880816b72fa248a32cd55384",
+      "license_note": "Fictional input distributed with the project under the MIT license."
+    }
+  ]
+}
