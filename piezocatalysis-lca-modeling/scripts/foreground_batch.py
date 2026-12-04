@@ -13,7 +13,9 @@ import sys
 from tempfile import TemporaryDirectory
 
 from cyclic_foreground import finite_sum
-from research_delivery import SCHEMA as DELIVERY_SCHEMA, assemble, valid_text, verify
+from research_delivery import (
+    SCHEMA as DELIVERY_SCHEMA, artifact_location, assemble, file_sha256, packaged_file, valid_text, verify,
+)
 from scenario_comparability import assess
 from workflow_plan import fields, load_json
 
@@ -55,6 +57,62 @@ def read_cases(manifest, raw):
         if 'mapping_scope' in case:
             valid_text(case['mapping_scope'], f'{identifier} mapping_scope')
     return data['cases']
+
+
+def verify_batch(output):
+    """Check a saved batch and its declared deliveries without writing or rerunning it."""
+    output = output.resolve()
+    summary = load_json(output / 'summary.json')
+    if not isinstance(summary, dict) or summary.get('schema_version') != RESULT_SCHEMA:
+        raise ValueError(f'expected {RESULT_SCHEMA} in summary.json')
+    manifest = output / 'batch-input.json'
+    raw = manifest.read_bytes()
+    digest = sha256(raw).hexdigest()
+    if summary.get('manifest_sha256') != digest:
+        raise ValueError('summary manifest SHA-256 differs from batch-input.json')
+    cases = read_cases(manifest, raw)
+    results = summary.get('cases')
+    if (not isinstance(results, list)
+            or [row.get('id') if isinstance(row, dict) else None for row in results]
+            != [case['id'] for case in cases]):
+        raise ValueError('summary case IDs differ from batch-input.json')
+
+    failures = 0
+    for case, result in zip(cases, results, strict=True):
+        if result.get('status') == 'pass':
+            verify_case_delivery(output, case, result)
+        elif (result.get('status') == 'failed' and result.get('expected_input_sha256') == case['sha256']
+              and isinstance(result.get('reason'), str)):
+            failures += 1
+        else:
+            raise ValueError(f"{case['id']}: invalid case status or failure record in summary.json")
+
+    reported_failures = summary.get('failure_count')
+    if type(reported_failures) is not int or reported_failures != failures:
+        raise ValueError('summary failure_count differs from case results')
+    return {
+        'status': 'complete_with_failures' if failures else 'complete',
+        'manifest_sha256': digest,
+        'case_count': len(cases),
+        'failure_count': failures,
+    }, 2 if failures else 0
+
+
+def verify_case_delivery(output, case, result):
+    identifier = case['id']
+    relative = f'{identifier}/delivery'
+    if result.get('delivery') != relative or result.get('input_sha256') != case['sha256']:
+        raise ValueError(f'{identifier}: delivery path or input SHA-256 differs from batch-input.json')
+    delivery = output / relative
+    try:
+        if delivery.resolve() != delivery:
+            raise ValueError('delivery directory is not at its recorded location')
+        verify(delivery)
+        foreground = artifact_location('foreground', case['input'])
+        if file_sha256(packaged_file(delivery, foreground)) != case['sha256']:
+            raise ValueError('delivery foreground SHA-256 differs from batch-input.json')
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
+        raise ValueError(f'{identifier}: {exc}') from exc
 
 
 def check_inputs_outside_output(cases, root, output):

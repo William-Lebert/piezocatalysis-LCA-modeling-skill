@@ -132,6 +132,66 @@ class ForegroundBatchTests(unittest.TestCase):
         self.assertEqual(ok['status'], 'pass')
         self.assertEqual(summary['comparability']['status'], 'not_evaluated')
         self.assertEqual({p.name for p in output.iterdir()}, {'ok', 'batch-input.json', 'summary.json'})
+        verification = self.run_cli('piezolca.py', 'verify-batch', output)
+        self.assertEqual(verification.returncode, 2, verification.stderr)
+        self.assertTrue(verification.stdout, verification.stderr)
+        checked = json.loads(verification.stdout)
+        self.assertEqual(checked['status'], 'complete_with_failures')
+        self.assertEqual(checked['failure_count'], 3)
+
+    def test_verify_batch_checks_manifest_and_retained_deliveries(self):
+        output = self.root / 'finished'
+        result = self.run_cli('piezolca.py', 'batch', EXAMPLE / 'batch.json', '--output-dir', output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        def contents(directory):
+            return {path.relative_to(directory): path.read_bytes()
+                    for path in directory.rglob('*') if path.is_file()}
+
+        before = contents(output)
+        verified = self.run_cli('piezolca.py', 'verify-batch', output)
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        self.assertEqual(json.loads(verified.stdout), {
+            'status': 'complete',
+            'manifest_sha256': json.loads(result.stdout)['manifest_sha256'],
+            'case_count': 3,
+            'failure_count': 0,
+        })
+        self.assertEqual(contents(output), before)
+
+        faults = (
+            ('manifest', b'manifest SHA-256 differs'),
+            ('delivery', b'constant: delivery file missing or changed: delivery-manifest.json'),
+            ('delivery-file', b'constant: delivery file missing or changed: methods.md'),
+            ('case-list', b'case IDs differ'),
+            ('swapped-delivery', b'constant: delivery foreground SHA-256 differs'),
+        )
+        for fault, reason in faults:
+            with self.subTest(fault=fault):
+                damaged = self.root / fault
+                shutil.copytree(output, damaged)
+                delivery = damaged / 'constant' / 'delivery'
+                summary = damaged / 'summary.json'
+                if fault == 'manifest':
+                    manifest = damaged / 'batch-input.json'
+                    manifest.write_bytes(manifest.read_bytes() + b'\n')
+                elif fault == 'delivery':
+                    shutil.rmtree(delivery)
+                elif fault == 'delivery-file':
+                    (delivery / 'methods.md').unlink()
+                elif fault == 'case-list':
+                    report = json.loads(summary.read_bytes())
+                    report['cases'].pop(0)
+                    summary.write_text(json.dumps(report), encoding='utf-8')
+                else:
+                    shutil.rmtree(delivery)
+                    shutil.copytree(damaged / 'variable-exact' / 'delivery', delivery)
+                residual = contents(damaged)
+                verified = self.run_cli('piezolca.py', 'verify-batch', damaged)
+                self.assertEqual(verified.returncode, 1, verified.stderr)
+                self.assertIn(reason, verified.stderr)
+                self.assertEqual(verified.stdout, b'')
+                self.assertEqual(contents(damaged), residual)
 
     def test_delivery_csv_failure_preserves_other_cases(self):
         source = EXAMPLE / 'constant.json'

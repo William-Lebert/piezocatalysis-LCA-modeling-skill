@@ -45,7 +45,13 @@ The summary records each outcome and the comparability check. Exit 0 means every
 
 Ctrl-C 中断退出 130。清理失败时，标准错误会同时记录原错误和未能清理的路径，残留目录视为未完成批次。/ Ctrl-C exits with status 130. If rollback fails, standard error includes the original reason and the paths that could not be removed. Treat the remaining directory as an incomplete batch.
 
-批次在完整写出摘要后才将它就位为 `summary.json`。确认批次已完成时，读取可完整解析的 `piezolca.foreground-batch-result/1` 摘要，并核对其 `manifest_sha256` 等于 `batch-input.json` 的 SHA-256。缺失或截断摘要的目录视为未完成。强制终止可能留下暂存文件和已经完成的个别案例。/ The batch moves the complete summary into place as `summary.json`. To confirm completion, parse the `piezolca.foreground-batch-result/1` summary and match its `manifest_sha256` to the SHA-256 of `batch-input.json`. A missing or truncated summary indicates an incomplete batch. Forced termination can leave staged files and completed individual cases.
+批次在完整写出摘要后才将它就位为 `summary.json`。用 `verify-batch` 只读核对已有批次，检查清单副本的 SHA-256、逐例记录和成功案例的交付文件及其前景输入。/ The batch moves the complete summary into place as `summary.json`. Use `verify-batch` for a read-only check of the manifest copy's SHA-256, case records, and the delivery files and foreground input of each successful case.
+
+```sh
+python3 piezocatalysis-lca-modeling/scripts/piezolca.py verify-batch /path/to/batch-output
+```
+
+退出 0 表示批次完整。退出 2 表示批次记录完整且有已登记的失败案例。退出 1 表示无法确认完整性，例如摘要缺失或截断、清单摘要不符或单例交付缺件。强制终止可能留下暂存文件和已完成的单例。/ Exit 0 indicates a complete batch. Exit 2 indicates a complete record with reported case failures. Exit 1 indicates an integrity check failed, for example because the summary is missing or truncated, the manifest hash differs, or a case delivery is missing files. Forced termination can leave staged files and completed individual cases.
 
 The inventory `evidence_class` describes the underlying activity input, not an assertion that the per-functional-unit amount was measured directly. The exported amount is calculated using the functional-unit allocation and can depend on other recorded inputs. / 清单中的 `evidence_class` 描述原活动输入的证据类别，并不表示每功能单位数量为直接实测；导出数量经过功能单位分配计算，还依赖其他记录的输入。
 

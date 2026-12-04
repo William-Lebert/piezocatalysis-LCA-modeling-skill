@@ -22,11 +22,11 @@ class PiezolcaTests(unittest.TestCase):
         return subprocess.run([sys.executable, '-X', 'utf8', str(SCRIPTS / script), *args],
                               cwd=self.root, capture_output=True)
 
-    def test_help_lists_diagnostics_planning_and_explicit_batch(self):
+    def test_help_lists_diagnostics_planning_and_explicit_batch_commands(self):
         run = self.run_cli('--help')
         self.assertEqual(run.returncode, 0)
-        self.assertIn(b'{doctor,plan,batch}', run.stdout)
-        for command in ('doctor', 'plan', 'batch'):
+        self.assertIn(b'{doctor,plan,batch,verify-batch}', run.stdout)
+        for command in ('doctor', 'plan', 'batch', 'verify-batch'):
             self.assertEqual(self.run_cli(command, '--help').returncode, 0)
         self.assertEqual(self.run_cli('run').returncode, 2)
 

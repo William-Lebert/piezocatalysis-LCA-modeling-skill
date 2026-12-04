@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect the local environment, plan workflows and run foreground batches."""
+"""Inspect the local environment, plan workflows and run or verify foreground batches."""
 import argparse
 import json
 from pathlib import Path
@@ -53,6 +53,8 @@ def main():
     batch = commands.add_parser('batch', help='build and verify a local batch of cyclic foregrounds')
     batch.add_argument('manifest', type=Path, help='foreground batch manifest')
     batch.add_argument('--output-dir', type=Path, required=True, help='new directory for batch results')
+    verification = commands.add_parser('verify-batch', help='check a saved foreground batch without rerunning it')
+    verification.add_argument('directory', type=Path, help='existing batch output directory')
     args = parser.parse_args()
 
     try:
@@ -60,6 +62,9 @@ def main():
             result, code = doctor(args.openlca_app, args.workspace, args.database)
         elif args.command == 'plan':
             result, code = plan_report(args.manifest)
+        elif args.command == 'verify-batch':
+            from foreground_batch import verify_batch
+            result, code = verify_batch(args.directory)
         else:
             from foreground_batch import run_batch
             try:

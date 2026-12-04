@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.6 — 2026-12-04
+
+- Verify saved foreground batches against the copied manifest and the retained case deliveries with the read-only `piezolca.py verify-batch` command. Report recorded case failures separately from incomplete output.
+
 ## 2.2.5 — 2026-12-04
 
 - Publish the batch summary only after the complete JSON has been written to a staging file. An interrupted write can leave staging data for diagnosis.
