@@ -50,11 +50,13 @@ def main():
     inspect.add_argument('--database', help='existing database name within the workspace')
     plan = commands.add_parser('plan', help='report which stages need review or rerunning')
     plan.add_argument('manifest', type=Path, help='portable workflow manifest')
-    batch = commands.add_parser('batch', help='build and verify a local batch of cyclic foregrounds')
+    batch = commands.add_parser('batch', help='build a local batch of cyclic or treated-water foregrounds')
     batch.add_argument('manifest', type=Path, help='foreground batch manifest')
     batch.add_argument('--output-dir', type=Path, required=True, help='new directory for batch results')
-    verification = commands.add_parser('verify-batch', help='check a saved foreground batch without rerunning it')
+    verification = commands.add_parser('verify-batch', help='check a saved foreground batch without writing files')
     verification.add_argument('directory', type=Path, help='existing batch output directory')
+    delivery = commands.add_parser('verify-delivery', help='verify a saved single-case research delivery')
+    delivery.add_argument('directory', type=Path, help='existing delivery directory')
     args = parser.parse_args()
 
     try:
@@ -65,6 +67,16 @@ def main():
         elif args.command == 'verify-batch':
             from foreground_batch import verify_batch
             result, code = verify_batch(args.directory)
+        elif args.command == 'verify-delivery':
+            from research_delivery import json_read, packaged_file, verify
+            from treated_water_delivery import DELIVERY_MANIFEST, SCHEMA, verify_delivery
+            directory = args.directory.resolve()
+            manifest = json_read(packaged_file(directory, DELIVERY_MANIFEST))
+            if isinstance(manifest, dict) and manifest.get('schema_version') == SCHEMA:
+                result = verify_delivery(directory)
+            else:
+                result = verify(directory)
+            code = 0
         else:
             from foreground_batch import run_batch
             try:

@@ -57,3 +57,21 @@ PC is the paired control at 2 kWh and 2 m³. The PPC denominator counts each wat
 ```sh
 python -m unittest discover -s tests -p 'test_treated_water*.py' -v
 ```
+
+## Paired batch and research delivery / A12–A15 配对批次与科研交付
+
+[The versioned batch](paired-batch.json) binds the [PC route](paired-batch-pc.json) and the [PPC route](paired-batch-ppc.json) by their original SHA-256 digests. Run from the repository root with Python 3.11 or 3.12 and a fresh output directory.
+
+```sh
+python piezocatalysis-lca-modeling/scripts/piezolca.py batch \
+  piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/paired-batch.json \
+  --output-dir paired-results
+python piezocatalysis-lca-modeling/scripts/piezolca.py verify-batch paired-results
+python piezocatalysis-lca-modeling/scripts/piezolca.py verify-delivery paired-results/PPC/delivery
+```
+
+For A13, PC uses 1.2 kWh to deliver 1 m³. PPC uses 1.0 kWh to deliver 0.8 m³. The results are 1.20 and 1.25 kWh/m³, so PPC minus PC is +0.05 kWh/m³ of declared operating electricity in the synthetic case.
+
+Batch `/2` uses explicit `pairs` with `pc` and `ppc` case IDs. Use `null` for a missing side or an empty list for an unpaired batch. Routes supply matching `influent_conditions`, `confirmation_rule`, `observation_window_min`, and `evidence_scope` alongside the service fields. Valid scopes are `synthetic`, `scenario`, `observed`, and `fitted`. A numerical difference requires a compatible service, confirmed qualifying water within the window, and complete declared operating metering for both routes. A fitted endpoint alone leaves the difference empty. Evidence scope remains attached to the comparison. Independent scientific review and LCIA are separate.
+
+批次 `/2` 的 `summary.json` 保存配对、运行电量分子、合格净交付分母、实际停机点和比较范围。单例 `delivery` 保存带来源的原输入、前景报告、清单、清单元数据和交付文件摘要。被改动的阈值、净交付、报告或配对差值会在只读重建时被发现。单例输入缺失时，批次保留正常案例并返回 2。补回原输入后用原清单和新输出目录复跑。旧批次和旧科研交付仍可按原格式核验。

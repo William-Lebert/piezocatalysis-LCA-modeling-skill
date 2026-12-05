@@ -1,0 +1,126 @@
+{
+  "schema_version": "piezolca.treated-water-foreground/1",
+  "system": "Synthetic PC/PPC water treatment",
+  "run_id": "SYN-PC-01",
+  "mode": "PC",
+  "boundary": "treatment from reactor start through in-boundary separation",
+  "preparation_batch_id": "SYN-CAT-01",
+  "influent_stock_id": "SYN-WATER-01",
+  "service": {
+    "kind": "treated_water_to_threshold",
+    "pollutant": "tetracycline",
+    "water_matrix": "fictional laboratory water",
+    "decision_rule": "direct",
+    "concentration_mass_basis": "tetracycline free compound",
+    "terminal_sample_location": "after separation and before final delivery",
+    "criterion": {
+      "value": 3,
+      "unit": "mg/L",
+      "source": "Fictional observations based on the A6 and A7 hand-check scenarios",
+      "evidence_class": "scenario"
+    },
+    "influent_conditions": "Synthetic 20 mg/L before dark adsorption; 18 mg/L after",
+    "confirmation_rule": "Direct threshold check on the post-separation terminal sample",
+    "observation_window_min": 130,
+    "evidence_scope": "synthetic"
+  },
+  "water_batches": [
+    {
+      "water_batch_id": "SYN-WATER-PC-01",
+      "initial_influent": {
+        "value": 1,
+        "unit": "m3",
+        "source": "Fictional observations based on the A6 and A7 hand-check scenarios",
+        "evidence_class": "scenario"
+      },
+      "attempts": [
+        {
+          "attempt_id": "SYN-PC-01",
+          "previous_attempt_id": null,
+          "start_min": 0,
+          "stop_min": 125,
+          "post_treatment_end_min": 130,
+          "samples": [
+            {
+              "value": 4.4,
+              "unit": "mg/L",
+              "source": "PC-T90",
+              "evidence_class": "scenario",
+              "sample_id": "PC-T90",
+              "time_min": 90,
+              "quality_control": "valid",
+              "qualifier": "exact"
+            },
+            {
+              "value": 3.4,
+              "unit": "mg/L",
+              "source": "PC-T105",
+              "evidence_class": "scenario",
+              "sample_id": "PC-T105",
+              "time_min": 105,
+              "quality_control": "valid",
+              "qualifier": "exact"
+            },
+            {
+              "value": 2.9,
+              "unit": "mg/L",
+              "source": "PC-T120",
+              "evidence_class": "scenario",
+              "sample_id": "PC-T120",
+              "time_min": 120,
+              "quality_control": "valid",
+              "qualifier": "exact"
+            }
+          ],
+          "activities": [
+            {
+              "activity_id": "PC-total-meter",
+              "flow_name": "PC-total-meter",
+              "direction": "input",
+              "kind": "energy",
+              "quantity": {
+                "value": 1.2,
+                "unit": "kWh",
+                "source": "synthetic meter register",
+                "evidence_class": "scenario"
+              },
+              "covers": [
+                "treatment",
+                "separation"
+              ]
+            }
+          ],
+          "required_metering_devices": [
+            "treatment",
+            "separation"
+          ]
+        }
+      ]
+    }
+  ],
+  "terminal_deliveries": [
+    {
+      "delivery_id": "SYN-DELIVERY-PC-01",
+      "water_batch_id": "SYN-WATER-PC-01",
+      "terminal_attempt_id": "SYN-PC-01",
+      "time_min": 130,
+      "status": "delivered",
+      "net_delivery": {
+        "value": 1,
+        "unit": "m3",
+        "source": "Fictional observations based on the A6 and A7 hand-check scenarios",
+        "evidence_class": "scenario"
+      },
+      "sample": {
+        "value": 2.9,
+        "unit": "mg/L",
+        "source": "PC-TERMINAL",
+        "evidence_class": "scenario",
+        "sample_id": "PC-TERMINAL",
+        "time_min": 130,
+        "quality_control": "valid",
+        "qualifier": "exact"
+      }
+    }
+  ]
+}

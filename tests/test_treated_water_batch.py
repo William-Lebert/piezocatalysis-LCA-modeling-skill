@@ -1,0 +1,308 @@
+import copy
+from hashlib import sha256
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+from test_treated_water_accounting import reading
+from test_treated_water_foreground import FIXTURES, SCRIPTS, paired_input, read_fixture
+
+from foreground_batch import run_batch, verify_batch
+from inventory_handoff import load_handoff
+from treated_water_delivery import verify_delivery
+
+LICENSE_NOTE = 'Synthetic teaching data distributed with this project.'
+BATCH_FILES = {'PC': 'paired-batch-pc.json', 'PPC': 'paired-batch-ppc.json'}
+
+
+def example_routes():
+    observations = read_fixture('observations.json')
+    routes = {}
+    for run in observations['runs']:
+        mode = run['mode']
+        model = paired_input(run, observations['shared_conditions'], observations['source'])
+        model['service'].update({
+            'influent_conditions': 'Synthetic 20 mg/L before dark adsorption; 18 mg/L after',
+            'confirmation_rule': 'Direct threshold check on the post-separation terminal sample',
+            'observation_window_min': 130, 'evidence_scope': 'synthetic',
+        })
+        batch = model['water_batches'][0]
+        attempt = batch['attempts'][0]
+        attempt['required_metering_devices'] = ['treatment', 'separation']
+        is_pc = mode == 'PC'
+        attempt['activities'] = [reading(f'{mode}-total-meter', 1.2 if is_pc else 1.0,
+                                         'treatment', 'separation')]
+        batch['initial_influent'].update({'value': 1, 'unit': 'm3'})
+        model['terminal_deliveries'][0]['net_delivery'].update(
+            {'value': 1 if is_pc else 0.8, 'unit': 'm3'})
+        routes[mode] = model
+    return routes
+
+
+def encode(data):
+    return (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+
+
+def case_entry(identifier, filename, raw):
+    return {'id': identifier, 'input': filename, 'sha256': sha256(raw).hexdigest(), 'license_note': LICENSE_NOTE}
+
+
+def hashes(directory):
+    return {path.relative_to(directory): sha256(path.read_bytes()).hexdigest()
+            for path in directory.rglob('*') if path.is_file()}
+
+
+class TreatedWaterBatchTests(unittest.TestCase):
+    def setUp(self):
+        workdir = TemporaryDirectory()
+        self.addCleanup(workdir.cleanup)
+        self.root = Path(workdir.name).resolve()
+        self.manifest = self.root / 'batch.json'
+        self.output = self.root / 'results'
+        self.routes = example_routes()
+        self.pair = {'id': 'pair-1', 'pc': 'PC', 'ppc': 'PPC'}
+
+    def create(self, pairs=None, missing=None):
+        cases = []
+        for identifier, model in self.routes.items():
+            raw = encode(model)
+            filename = identifier + '.json'
+            if identifier != missing:
+                (self.root / filename).write_bytes(raw)
+            cases.append(case_entry(identifier, filename, raw))
+        document = {'schema_version': 'piezolca.foreground-batch/2', 'cases': cases,
+                    'pairs': [self.pair] if pairs is None else pairs}
+        self.manifest.write_bytes(encode(document))
+
+    def comparison(self, directory):
+        result, code = run_batch(self.manifest, self.root / directory)
+        self.assertEqual(code, 0)
+        return result['comparability']['pairs'][0]
+
+    def cli(self, *args):
+        return subprocess.run([sys.executable, '-B', '-X', 'utf8', str(SCRIPTS / 'piezolca.py'), *args],
+                              cwd=self.root, capture_output=True)
+
+    def test_a13_public_cli_example_rebuilds_and_verifies_both_deliveries(self):
+        for identifier, filename in BATCH_FILES.items():
+            source = FIXTURES / filename
+            self.assertEqual(json.loads(source.read_bytes()), self.routes[identifier])
+            shutil.copyfile(source, self.root / filename)
+        shutil.copyfile(FIXTURES / 'paired-batch.json', self.manifest)
+        process = self.cli('batch', str(self.manifest), '--output-dir', 'results')
+        self.assertEqual(process.returncode, 0, process.stderr)
+        result = json.loads(process.stdout)
+        self.assertEqual(result['schema_version'], 'piezolca.foreground-batch-result/2')
+        self.assertEqual(result['lcia_status'], 'NOT_RUN')
+        routes = {row['id']: row['route'] for row in result['cases']}
+        self.assertEqual(routes['PC']['operating_electricity_kwh'], 1.2)
+        self.assertEqual(routes['PC']['qualifying_water_m3'], 1)
+        self.assertEqual(routes['PPC']['operating_electricity_kwh'], 1)
+        self.assertEqual(routes['PPC']['qualifying_water_m3'], 0.8)
+        self.assertEqual(routes['PC']['operating_electricity_kwh_per_m3'], 1.2)
+        self.assertEqual(routes['PPC']['operating_electricity_kwh_per_m3'], 1.25)
+        self.assertEqual(routes['PPC']['water_batches'][0]['actual_stops_min'], [110])
+        pair, = result['comparability']['pairs']
+        self.assertAlmostEqual(pair['ppc_minus_pc_kwh_per_m3'], 0.05, delta=1e-12)
+        self.assertEqual(pair['evidence_scope'], 'synthetic')
+        self.assertFalse(pair['measured_savings_claim_permitted'])
+        self.assertFalse(pair['environmental_ranking_permitted'])
+
+        before = hashes(self.output)
+        checked = self.cli('verify-batch', 'results')
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertEqual(json.loads(checked.stdout)['case_count'], 2)
+        for identifier in routes:
+            single = self.cli('verify-delivery', f'results/{identifier}/delivery')
+            self.assertEqual(single.returncode, 0, single.stderr)
+            self.assertEqual(json.loads(single.stdout)['verified_files'], 5)
+            directory = self.output / identifier
+            handoff = load_handoff(directory / 'inventory.csv', directory / 'inventory.csv.manifest.json')
+            self.assertEqual(handoff['functional_unit_type'], 'treated_water_to_threshold')
+        self.assertEqual(hashes(self.output), before)
+
+    def test_a12_conflicting_context_withholds_operating_difference(self):
+        alterations = [
+            ('criterion_mg_per_l', 'criterion', {'value': 4}),
+            ('water_matrix', 'water_matrix', 'different water matrix'),
+            ('terminal_sample_location', 'terminal_sample_location', 'reactor exit'),
+            ('pollutant', 'pollutant', 'other pollutant'),
+            ('confirmation_rule', 'confirmation_rule', 'two qualifying samples required'),
+            ('observation_window_min', 'observation_window_min', 120),
+        ]
+        for index, (field, key, change) in enumerate(alterations):
+            with self.subTest(field=field):
+                self.routes = example_routes()
+                service = self.routes['PPC']['service']
+                if key == 'criterion':
+                    service[key].update(change)
+                else:
+                    service[key] = change
+                self.create()
+                pair = self.comparison(f'conflict-{index}')
+                self.assertEqual(pair['status'], 'not_comparable')
+                self.assertIn(field, [issue['field'] for issue in pair['issues']])
+                self.assertIsNone(pair['ppc_minus_pc_kwh_per_m3'])
+                self.assertFalse(pair['measured_savings_claim_permitted'])
+
+        self.routes = example_routes()
+        self.routes['PPC']['service']['criterion'].update({'value': 3000, 'unit': 'μg/L'})
+        self.create()
+        self.assertAlmostEqual(self.comparison('equivalent-unit')['ppc_minus_pc_kwh_per_m3'], 0.05)
+
+        self.routes = example_routes()
+        self.routes['PPC']['service']['kind'] = 'apparent_pollutant_removal'
+        self.create()
+        result, code = run_batch(self.manifest, self.root / 'wrong-service')
+        self.assertEqual(code, 2)
+        self.assertIn('service.kind', result['cases'][1]['reason'])
+        self.assertIsNone(result['comparability']['pairs'][0]['ppc_minus_pc_kwh_per_m3'])
+
+    def test_a14_missing_pairs_and_unsupported_claims(self):
+        self.create(pairs=[])
+        result, code = run_batch(self.manifest, self.root / 'unpaired')
+        self.assertEqual(code, 0)
+        self.assertEqual(result['comparability']['unpaired_case_ids'], ['PC', 'PPC'])
+        self.assertEqual(result['comparability']['pairs'], [])
+
+        self.create(pairs=[{**self.pair, 'pc': None}])
+        pair = self.comparison('no-pc')
+        self.assertEqual(pair['issues'], [{'field': 'pc', 'status': 'missing_pair_member'}])
+        self.assertIsNone(pair['ppc_minus_pc_kwh_per_m3'])
+
+        for control, reason in (
+            ('not_qualified', 'zero_qualifying_water'),
+            ('outside_window', 'qualification_outside_observation_window'),
+            ('fitted', 'fitted_endpoint_only'),
+            ('unverified', 'terminal_observation_unverified'),
+            ('meter_missing', 'operating_electricity_incomplete'),
+            ('context_missing', 'missing_or_unverified'),
+        ):
+            with self.subTest(control=control):
+                self.routes = example_routes()
+                ppc = self.routes['PPC']
+                if control == 'not_qualified':
+                    ppc['terminal_deliveries'][0]['sample']['value'] = 4
+                elif control == 'outside_window':
+                    for route in self.routes.values():
+                        route['service']['observation_window_min'] = 110
+                elif control == 'fitted':
+                    for route in self.routes.values():
+                        route['service']['evidence_scope'] = 'fitted'
+                elif control == 'unverified':
+                    for route in self.routes.values():
+                        route['service']['evidence_scope'] = 'observed'
+                elif control == 'meter_missing':
+                    ppc['water_batches'][0]['attempts'][0]['activities'][0]['quantity']['value'] = None
+                else:
+                    del ppc['service']['influent_conditions']
+                self.create()
+                pair = self.comparison(control)
+                self.assertIn(reason, [issue['status'] for issue in pair['issues']])
+                self.assertIsNone(pair['ppc_minus_pc_kwh_per_m3'])
+                self.assertFalse(pair['measured_savings_claim_permitted'])
+
+        self.routes = example_routes()
+        for route in self.routes.values():
+            route['service']['evidence_scope'] = 'scenario'
+        self.create()
+        pair = self.comparison('scenario')
+        self.assertEqual(pair['evidence_scope'], 'scenario')
+        self.assertAlmostEqual(pair['ppc_minus_pc_kwh_per_m3'], 0.05)
+        self.assertFalse(pair['measured_savings_claim_permitted'])
+        self.assertFalse(pair['environmental_ranking_permitted'])
+
+    def test_a15_read_only_verification_rejects_changed_inputs_results_and_delivery(self):
+        self.create()
+        result, code = run_batch(self.manifest, self.output)
+        self.assertEqual(code, 0)
+        for change in ('threshold', 'water', 'case_report', 'inventory', 'delivery_missing',
+                       'summary_delta', 'summary_lcia', 'summary_extra', 'delivery_digest', 'schema'):
+            with self.subTest(change=change):
+                directory = self.root / change
+                shutil.copytree(self.output, directory)
+                if change in ('threshold', 'water'):
+                    path = directory / 'PPC/input/PPC.json'
+                    model = json.loads(path.read_bytes())
+                    if change == 'threshold':
+                        model['service']['criterion']['value'] = 4
+                    else:
+                        model['terminal_deliveries'][0]['net_delivery']['value'] = 0.9
+                    path.write_bytes(encode(model))
+                elif change in ('case_report', 'inventory'):
+                    filename = 'foreground-report.json' if change == 'case_report' else 'inventory.csv'
+                    path = directory / 'PPC' / filename
+                    path.write_bytes(path.read_bytes() + b'\n')
+                elif change == 'delivery_missing':
+                    (directory / 'PPC/delivery/artifacts/inventory.csv').unlink()
+                    self.assertEqual(verify_delivery(directory / 'PC/delivery')['verified_files'], 5)
+                elif change == 'delivery_digest':
+                    path = directory / 'PPC/delivery/delivery-manifest.json'
+                    manifest = json.loads(path.read_bytes())
+                    report_path = 'artifacts/foreground-report.json'
+                    fg = (path.parent / report_path).read_bytes().replace(b'1.25', b'1.00')
+                    self.assertNotEqual(fg, (path.parent / report_path).read_bytes())
+                    (path.parent / report_path).write_bytes(fg)
+                    manifest['files'][report_path] = sha256(fg).hexdigest()
+                    path.write_bytes(encode(manifest))
+                    with self.assertRaisesRegex(ValueError, 'rebuilt'):
+                        verify_delivery(path.parent)
+                else:
+                    path = directory / 'summary.json'
+                    summary = copy.deepcopy(result)
+                    if change == 'summary_delta':
+                        summary['comparability']['pairs'][0]['ppc_minus_pc_kwh_per_m3'] = -0.05
+                    elif change == 'summary_lcia':
+                        summary['lcia_status'] = 'PASS'
+                    elif change == 'summary_extra':
+                        summary['measured_savings'] = 'unexpected'
+                    else:
+                        summary['schema_version'] = 'piezolca.foreground-batch-result/1'
+                    path.write_bytes(encode(summary))
+                before = hashes(directory)
+                with self.assertRaises((ValueError, OSError)):
+                    verify_batch(directory)
+                self.assertEqual(hashes(directory), before)
+
+    def test_a15_missing_case_isolated_then_original_manifest_replayed(self):
+        missing = copy.deepcopy(self.routes['PPC'])
+        missing['run_id'] = 'PPC-RESTORED'
+        self.routes = {'PC': self.routes['PC'], 'MISSING': missing, 'PPC': self.routes['PPC']}
+        self.create(pairs=[{**self.pair, 'ppc': 'MISSING'}, {**self.pair, 'id': 'normal'}], missing='MISSING')
+        original = self.manifest.read_bytes()
+        result, code = run_batch(self.manifest, self.output)
+        self.assertEqual(code, 2)
+        self.assertEqual([row['status'] for row in result['cases']], ['pass', 'failed', 'pass'])
+        self.assertNotIn('input_sha256', result['cases'][1])
+        self.assertIsNone(result['comparability']['pairs'][0]['ppc_minus_pc_kwh_per_m3'])
+        self.assertAlmostEqual(result['comparability']['pairs'][1]['ppc_minus_pc_kwh_per_m3'], 0.05)
+        self.assertFalse((self.output / 'MISSING').exists())
+        before = hashes(self.output)
+        self.assertEqual(verify_batch(self.output)[1], 2)
+        with self.assertRaises(FileExistsError):
+            run_batch(self.manifest, self.output)
+        self.assertEqual(hashes(self.output), before)
+        tampered = self.root / 'missing-ledger'
+        shutil.copytree(self.output, tampered)
+        (tampered / 'batch-failures.json').unlink()
+        path = tampered / 'summary.json'
+        summary = copy.deepcopy(result)
+        del summary['failure_records_sha256']
+        path.write_bytes(encode(summary))
+        with self.assertRaisesRegex(ValueError, 'failure records'):
+            verify_batch(tampered)
+
+        (self.root / 'MISSING.json').write_bytes(encode(missing))
+        repaired = self.root / 'repaired'
+        recovery, status = run_batch(self.manifest, repaired)
+        self.assertEqual(status, 0)
+        self.assertEqual(recovery['failure_count'], 0)
+        self.assertEqual(verify_batch(repaired)[1], 0)
+        self.assertEqual(self.manifest.read_bytes(), original)
+        self.assertEqual(hashes(self.output), before)
+        for identifier in ('PC', 'PPC'):
+            self.assertEqual(hashes(repaired / identifier), hashes(self.output / identifier))

@@ -1,0 +1,160 @@
+"""Stage and verify a treated-water research delivery from its retained input."""
+
+import csv
+from hashlib import sha256
+import io
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from experimental_foreground import CSV_FIELDS
+from research_delivery import decode_json, file_sha256, json_bytes, packaged_file, valid_text, verification_summary
+from treated_water_comparison import summarize_route
+from treated_water_foreground import build
+
+SCHEMA = 'piezolca.research-delivery/2'
+INVENTORY_SCHEMA = 'piezolca.inventory/2'
+INPUT_ARTIFACT = 'artifacts/foreground.json'
+DELIVERY_MANIFEST = 'delivery-manifest.json'
+
+
+def render_json(data):
+    return (json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
+
+
+def inventory_csv(report):
+    output = io.StringIO(newline='')
+    writer = csv.DictWriter(output, fieldnames=CSV_FIELDS + ['cycle_id', 'inventory_schema_version', 'amount_basis'])
+    writer.writeheader()
+    for flow in report['functional_unit_flows']:
+        writer.writerow({
+            'system': report['system'], 'stage': flow['stage'], 'flow_name': flow['flow_name'],
+            'amount': flow['amount'], 'unit': flow['unit'], 'direction': flow['direction'],
+            'evidence_class': flow['evidence_class'], 'source': flow['source'],
+            'dataset_mapping': flow['dataset_mapping'], 'included': str(flow['included']).lower(),
+            'note': flow['note'], 'activity_id': flow['activity_id'], 'overlap_group': flow['overlap_group'],
+            'cycle_id': flow['cycle'] or '', 'inventory_schema_version': INVENTORY_SCHEMA,
+            'amount_basis': 'per_functional_unit',
+        })
+    return output.getvalue().encode('utf-8')
+
+
+def delivery_data(raw, input_name, identifier, license_note):
+    digest = sha256(raw).hexdigest()
+    report = build(decode_json(raw))
+    route = summarize_route(report)
+    inventory = inventory_csv(report)
+    warnings = []
+    if report['normalization_unavailable_reason']:
+        warnings.append(report['normalization_unavailable_reason'])
+    if route['operating_metering_status'] != 'complete':
+        warnings.append('Declared operating meter coverage is incomplete or requires review.')
+    if any(row['included'] and row['amount'] is None for row in report['functional_unit_flows']):
+        warnings.append('Some included inventory amounts are unknown.')
+    metadata = {
+        'schema_version': 'piezolca.inventory-manifest/1',
+        'inventory_schema_version': INVENTORY_SCHEMA, 'amount_basis': 'per_functional_unit',
+        'inventory_sha256': sha256(inventory).hexdigest(), 'input_sha256': digest, 'input_name': input_name,
+        'generator': 'treated_water_foreground', 'generator_version': '2.4.0',
+        'system': report['system'], 'boundary': report['boundary'],
+        'functional_unit_type': report['functional_unit']['kind'], 'functional_unit': report['functional_unit'],
+        'qualifying_water_m3': report['qualifying_water_m3'],
+        'normalization_unavailable_reason': report['normalization_unavailable_reason'],
+        'warnings': warnings,
+    }
+    artifacts = {
+        'foreground-report.json': render_json({**report, 'input_sha256': digest}),
+        'inventory.csv': inventory,
+        'inventory.csv.manifest.json': render_json(metadata),
+    }
+    methods = (
+        '# Treated-water research delivery / 处理水量科研交付\n\n'
+        'The functional unit is 1 m³ of qualifying delivered water. 功能单位为 1 m³ 合格净交付水。\n\n'
+        'The retained input, foreground report and inventory include recorded conditions, water quantities, '
+        'operating electricity and any supplied preparation allocation. Check the recorded scope and missing amounts.\n\n'
+        '前景报告保留停机时间、净交付水量、运行用电及已声明的制备分配。数据来源和缺项随原输入保存。'
+        '科学结论与环境影响需另行核验。\n\n'
+        'Run `piezolca.py verify-delivery DIRECTORY` to rebuild and verify the package from its retained input.\n'
+    ).encode('utf-8')
+    files = {INPUT_ARTIFACT: raw, **{f'artifacts/{name}': data for name, data in artifacts.items()},
+             'methods.md': methods}
+    manifest = {
+        'schema_version': SCHEMA, 'case_id': identifier, 'license_note': license_note,
+        'status': 'review_required', 'input_name': input_name, 'input_sha256': digest,
+        'files': {name: sha256(data).hexdigest() for name, data in files.items()},
+    }
+    return artifacts, files, manifest, route
+
+
+def verify_package(directory, manifest):
+    recorded = decode_json(packaged_file(directory, DELIVERY_MANIFEST).read_bytes())
+    if json_bytes(recorded) != json_bytes(manifest):
+        raise ValueError('delivery manifest differs from rebuilt case and retained input')
+    for name, digest in manifest['files'].items():
+        if file_sha256(packaged_file(directory, name)) != digest:
+            raise ValueError(f'delivery file SHA-256 differs: {name}')
+    return verification_summary(len(manifest['files']))
+
+
+def verify_delivery(directory):
+    directory = directory.resolve()
+    recorded = decode_json(packaged_file(directory, DELIVERY_MANIFEST).read_bytes())
+    if not isinstance(recorded, dict) or recorded.get('schema_version') != SCHEMA:
+        raise ValueError(f'expected {SCHEMA} delivery manifest')
+    raw = packaged_file(directory, INPUT_ARTIFACT).read_bytes()
+    if sha256(raw).hexdigest() != recorded.get('input_sha256'):
+        raise ValueError('delivery foreground SHA-256 differs from delivery manifest')
+    for field in ('input_name', 'case_id', 'license_note'):
+        valid_text(recorded.get(field), field)
+    _, _, manifest, _ = delivery_data(raw, recorded['input_name'], recorded['case_id'], recorded['license_note'])
+    return verify_package(directory, manifest)
+
+
+def case_summary(case, manifest, route, verification):
+    return {
+        'id': case['id'], 'status': 'pass', 'input_sha256': manifest['input_sha256'], 'route': route,
+        'delivery': f"{case['id']}/delivery", 'delivery_status': manifest['status'], 'verification': verification,
+    }
+
+
+def run_case(case, input_name, raw, output):
+    artifacts, files, manifest, route = delivery_data(raw, input_name, case['id'], case['license_note'])
+    with TemporaryDirectory(prefix='.case-', dir=output) as folder:
+        stage = Path(folder).resolve()
+        snapshot = stage / 'input' / input_name
+        snapshot.parent.mkdir()
+        snapshot.write_bytes(raw)
+        for name, data in artifacts.items():
+            (stage / name).write_bytes(data)
+
+        delivery = stage / 'delivery'
+        for name, data in files.items():
+            path = delivery / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        (delivery / DELIVERY_MANIFEST).write_bytes(render_json(manifest))
+        verification = verify_package(delivery, manifest)
+        destination = output / case['id']
+        if os.path.lexists(destination):
+            raise FileExistsError(f"case directory already exists: {case['id']}")
+        stage.rename(destination)
+    return case_summary(case, manifest, route, verification)
+
+
+def verify_case(output, case, result):
+    identifier = case['id']
+    directory = output / identifier
+    name = Path(case['input']).name
+    raw = packaged_file(directory, f'input/{name}').read_bytes()
+    if sha256(raw).hexdigest() != case['sha256']:
+        raise ValueError('case input SHA-256 differs from batch-input.json')
+    artifacts, _, manifest, route = delivery_data(raw, name, identifier, case['license_note'])
+    for relative, expected in artifacts.items():
+        if packaged_file(directory, relative).read_bytes() != expected:
+            raise ValueError(f'{relative} differs from the verified case input')
+    verification = verify_package(directory / 'delivery', manifest)
+    expected = case_summary(case, manifest, route, verification)
+    if json_bytes(result) != json_bytes(expected):
+        raise ValueError('case summary differs from the rebuilt delivery')
+    return expected

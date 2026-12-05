@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0 — Local candidate
+
+- Build treated-water foregrounds per cubic metre of qualifying final delivery, preserving the declared service, sampling and shutdown records, rework, and unavailable quantities.
+- Allocate preparation to new dry catalyst charges and count aggregate and component meter readings once within their declared coverage.
+- Add opt-in foreground batch and research delivery format `/2` for paired PC and PPC operating electricity, with read-only delivery verification and fresh-directory recovery. Keep batch format `/1` available for existing projects.
+
 ## 2.3.7 — 2026-12-06
 
 - Add PC and PPC hand-check fixtures for A8–A9 rework, terminal delivery, missing or zero net volume, and invalid links ahead of the v2.4.0 implementation.

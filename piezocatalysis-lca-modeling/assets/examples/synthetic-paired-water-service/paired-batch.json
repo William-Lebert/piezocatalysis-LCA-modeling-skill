@@ -1,0 +1,24 @@
+{
+  "schema_version": "piezolca.foreground-batch/2",
+  "cases": [
+    {
+      "id": "PC",
+      "input": "paired-batch-pc.json",
+      "sha256": "5dca3e59dff298f56f92e49d1b36fb6a69ac8dd72f74a8516f641714ff3d03fe",
+      "license_note": "Synthetic teaching data distributed with this project."
+    },
+    {
+      "id": "PPC",
+      "input": "paired-batch-ppc.json",
+      "sha256": "e08a9ad157d215a3924b2665d4892a20fdbd102d643ee7a98b38a874f93da9db",
+      "license_note": "Synthetic teaching data distributed with this project."
+    }
+  ],
+  "pairs": [
+    {
+      "id": "pair-1",
+      "pc": "PC",
+      "ppc": "PPC"
+    }
+  ]
+}

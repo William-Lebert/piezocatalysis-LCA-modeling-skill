@@ -23,21 +23,26 @@ from workflow_plan import fields, load_json
 
 SCHEMA = 'piezolca.foreground-batch/1'
 RESULT_SCHEMA = 'piezolca.foreground-batch-result/1'
+WATER_SCHEMA = 'piezolca.foreground-batch/2'
+WATER_RESULT_SCHEMA = 'piezolca.foreground-batch-result/2'
 FAILURE_RECORDS = 'batch-failures.json'
 CASE_FIELDS = {'id', 'input', 'sha256', 'license_note'}
+WATER_SUMMARY_FIELDS = {'schema_version', 'manifest_sha256', 'lcia_status', 'failure_count', 'cases', 'comparability'}
 FOREGROUND_TOOL = Path(__file__).with_name('cyclic_foreground.py')
 
 
-def read_cases(manifest, raw):
+def read_batch(manifest, raw):
     data = load_json(manifest, raw)
-    fields(data, 'schema_version cases', 'batch manifest')
-    if data['schema_version'] != SCHEMA or not isinstance(data['cases'], list) or not data['cases']:
-        raise ValueError(f'expected {SCHEMA} with a nonempty cases list')
+    water = isinstance(data, dict) and data.get('schema_version') == WATER_SCHEMA
+    fields(data, 'schema_version cases pairs' if water else 'schema_version cases', 'batch manifest')
+    if data['schema_version'] not in (SCHEMA, WATER_SCHEMA) or not isinstance(data['cases'], list) or not data['cases']:
+        raise ValueError(f'expected {SCHEMA} or {WATER_SCHEMA} with a nonempty cases list')
 
     seen = set()
     for case in data['cases']:
-        if not isinstance(case, dict) or not CASE_FIELDS <= set(case) <= CASE_FIELDS | {'mapping_scope'}:
-            raise ValueError('case needs id, input, sha256 and license_note, with optional mapping_scope')
+        allowed = CASE_FIELDS if water else CASE_FIELDS | {'mapping_scope'}
+        if not isinstance(case, dict) or not CASE_FIELDS <= set(case) <= allowed:
+            raise ValueError('case needs id, input, sha256 and license_note; mapping_scope is supported in /1')
         identifier = case['id']
         if (not isinstance(identifier, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]*', identifier)
                 or PureWindowsPath(identifier).is_reserved()):
@@ -58,21 +63,28 @@ def read_cases(manifest, raw):
         valid_text(case['license_note'], f'{identifier} license_note')
         if 'mapping_scope' in case:
             valid_text(case['mapping_scope'], f'{identifier} mapping_scope')
-    return data['cases']
+    if water:
+        from treated_water_comparison import validate_pairs
+        validate_pairs(data['pairs'], {case['id'] for case in data['cases']})
+    return data
 
 
 def verify_batch(output):
     """Check the saved summary, case files and deliveries without rewriting the batch."""
     output = output.resolve()
     summary = load_json(output / 'summary.json')
-    if not isinstance(summary, dict) or summary.get('schema_version') != RESULT_SCHEMA:
-        raise ValueError(f'expected {RESULT_SCHEMA} in summary.json')
+    if not isinstance(summary, dict) or summary.get('schema_version') not in (RESULT_SCHEMA, WATER_RESULT_SCHEMA):
+        raise ValueError('unsupported batch result schema in summary.json')
     manifest = output / 'batch-input.json'
     raw = manifest.read_bytes()
     digest = sha256(raw).hexdigest()
     if summary.get('manifest_sha256') != digest:
         raise ValueError('summary manifest SHA-256 differs from batch-input.json')
-    cases = read_cases(manifest, raw)
+    batch = read_batch(manifest, raw)
+    cases = batch['cases']
+    water = batch['schema_version'] == WATER_SCHEMA
+    if summary['schema_version'] != (WATER_RESULT_SCHEMA if water else RESULT_SCHEMA):
+        raise ValueError('batch result schema differs from batch-input.json')
     results = summary.get('cases')
     if (not isinstance(results, list)
             or [row.get('id') if isinstance(row, dict) else None for row in results]
@@ -82,7 +94,15 @@ def verify_batch(output):
     successful, failed = [], []
     for case, result in zip(cases, results, strict=True):
         if result.get('status') == 'pass':
-            successful.append((case, verify_case_delivery(output, case, result)))
+            if water:
+                from treated_water_delivery import verify_case
+                try:
+                    verified = verify_case(output, case, result)
+                except (OSError, RuntimeError, ValueError, TypeError, KeyError, OverflowError) as exc:
+                    raise ValueError(f"{case['id']}: {exc}") from exc
+            else:
+                verified = verify_case_delivery(output, case, result)
+            successful.append((case, verified))
             continue
         if (result.get('status') != 'failed' or result.get('expected_input_sha256') != case['sha256']
                 or not isinstance(result.get('reason'), str)):
@@ -95,8 +115,13 @@ def verify_batch(output):
     reported_failures = summary.get('failure_count')
     if type(reported_failures) is not int or reported_failures != failures:
         raise ValueError('summary failure_count differs from case results')
-    verify_failure_records(output, summary, failed)
-    verify_summary_field(summary, 'comparability', summarize_comparability(successful))
+    verify_failure_records(output, summary, failed, required=water and bool(failed))
+    verify_summary_field(summary, 'comparability', batch_comparison(batch, successful))
+    if water:
+        expected_fields = WATER_SUMMARY_FIELDS | ({'failure_records_sha256'} if failed else set())
+        if summary.keys() != expected_fields:
+            raise ValueError('treated-water batch summary fields differ from the expected layout')
+        verify_summary_field(summary, 'lcia_status', 'NOT_RUN')
     return {
         'status': 'complete_with_failures' if failures else 'complete',
         'manifest_sha256': digest,
@@ -105,8 +130,8 @@ def verify_batch(output):
     }, 2 if failures else 0
 
 
-def verify_failure_records(output, summary, failed):
-    if 'failure_records_sha256' not in summary and not os.path.lexists(output / FAILURE_RECORDS):
+def verify_failure_records(output, summary, failed, required=False):
+    if not required and 'failure_records_sha256' not in summary and not os.path.lexists(output / FAILURE_RECORDS):
         return  # Older batches recorded failures only in summary.json.
     try:
         records = packaged_file(output, FAILURE_RECORDS).read_bytes()
@@ -270,7 +295,7 @@ def remove_batch_artifact(path, remove, cleanup_errors):
 
 def run_batch(manifest, output):
     manifest_bytes = manifest.read_bytes()
-    cases = read_cases(manifest, manifest_bytes)
+    batch = read_batch(manifest, manifest_bytes)
     cleanup_errors = []
     try:
         with ExitStack() as rollback:
@@ -279,8 +304,8 @@ def run_batch(manifest, output):
 
             output.mkdir(mode=0o700)
             on_rollback(output, Path.rmdir)
-            check_inputs_outside_output(cases, manifest.parent, output)
-            result, code = write_batch(cases, manifest.parent, manifest_bytes, output, on_rollback)
+            check_inputs_outside_output(batch['cases'], manifest.parent, output)
+            result, code = write_batch(batch, manifest.parent, manifest_bytes, output, on_rollback)
             pending = output / '.summary.json.pending'
             summary_bytes = (json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
             write_batch_file(pending, summary_bytes, on_rollback)
@@ -320,10 +345,14 @@ def publish_summary(pending, destination, rollback):
         raise
 
 
-def write_batch(cases, root, manifest_bytes, output, on_rollback):
+def write_batch(batch, root, manifest_bytes, output, on_rollback):
     write_batch_file(output / 'batch-input.json', manifest_bytes, on_rollback)
+    water = batch['schema_version'] == WATER_SCHEMA
+    process_case = run_case
+    if water:
+        from treated_water_delivery import run_case as process_case
     results, successful, failed = [], [], []
-    for case in cases:
+    for case in batch['cases']:
         source = root / case['input']
         observed_sha256 = None
         try:
@@ -331,7 +360,7 @@ def write_batch(cases, root, manifest_bytes, output, on_rollback):
             observed_sha256 = sha256(input_bytes).hexdigest()
             if observed_sha256 != case['sha256']:
                 raise ValueError('input SHA-256 differs from the batch manifest')
-            result = run_case(case, source.name, input_bytes, output)
+            result = process_case(case, source.name, input_bytes, output)
         except (OSError, ValueError, TypeError, KeyError, OverflowError, csv.Error) as exc:
             failure = {'id': case['id'], 'status': 'failed', 'expected_input_sha256': case['sha256'],
                        'reason': str(exc)}
@@ -347,18 +376,25 @@ def write_batch(cases, root, manifest_bytes, output, on_rollback):
 
     failures = len(failed)
     summary = {
-        'schema_version': RESULT_SCHEMA,
+        'schema_version': WATER_RESULT_SCHEMA if water else RESULT_SCHEMA,
         'manifest_sha256': sha256(manifest_bytes).hexdigest(),
         'lcia_status': 'NOT_RUN',
         'failure_count': failures,
         'cases': results,
-        'comparability': summarize_comparability(successful),
+        'comparability': batch_comparison(batch, successful),
     }
     if failed:
         records = json_bytes(failed)
         write_batch_file(output / FAILURE_RECORDS, records, on_rollback)
         summary['failure_records_sha256'] = sha256(records).hexdigest()
     return summary, 2 if failures else 0
+
+
+def batch_comparison(batch, successful):
+    if batch['schema_version'] == WATER_SCHEMA:
+        from treated_water_comparison import summarize_pairs
+        return summarize_pairs(batch['pairs'], successful)
+    return summarize_comparability(successful)
 
 
 def summarize_comparability(successful):
