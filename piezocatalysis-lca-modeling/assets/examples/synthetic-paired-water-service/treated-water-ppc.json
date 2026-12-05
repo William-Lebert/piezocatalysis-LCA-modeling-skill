@@ -1,0 +1,128 @@
+{
+  "schema_version": "piezolca.treated-water-foreground/1",
+  "system": "Synthetic PC/PPC water treatment",
+  "run_id": "SYN-PPC-01",
+  "mode": "PPC",
+  "boundary": "treatment from reactor start through in-boundary separation",
+  "preparation_batch_id": "SYN-CAT-01",
+  "influent_stock_id": "SYN-WATER-01",
+  "service": {
+    "kind": "treated_water_to_threshold",
+    "pollutant": "tetracycline",
+    "water_matrix": "fictional laboratory water",
+    "decision_rule": "direct",
+    "concentration_mass_basis": "tetracycline free compound",
+    "terminal_sample_location": "after separation and before final delivery",
+    "criterion": {
+      "value": 3,
+      "unit": "mg/L",
+      "source": "Fictional observations based on the A6 and A7 hand-check scenarios",
+      "evidence_class": "scenario"
+    }
+  },
+  "water_batches": [
+    {
+      "water_batch_id": "SYN-WATER-PPC-01",
+      "initial_influent": {
+        "value": 100,
+        "unit": "mL",
+        "source": "Fictional observations based on the A6 and A7 hand-check scenarios",
+        "evidence_class": "scenario"
+      },
+      "attempts": [
+        {
+          "attempt_id": "SYN-PPC-01",
+          "previous_attempt_id": null,
+          "start_min": 0,
+          "stop_min": 110,
+          "post_treatment_end_min": 115,
+          "samples": [
+            {
+              "value": 3.5,
+              "unit": "mg/L",
+              "source": "PPC-T90",
+              "evidence_class": "scenario",
+              "sample_id": "PPC-T90",
+              "time_min": 90,
+              "quality_control": "valid",
+              "qualifier": "exact"
+            },
+            {
+              "value": 3,
+              "unit": "mg/L",
+              "source": "PPC-T105",
+              "evidence_class": "scenario",
+              "sample_id": "PPC-T105",
+              "time_min": 105,
+              "quality_control": "valid",
+              "qualifier": "exact"
+            }
+          ],
+          "activities": [
+            {
+              "activity_id": "lamp_at_stop",
+              "flow_name": "lamp_at_stop",
+              "direction": "input",
+              "kind": "energy",
+              "quantity": {
+                "value": 0.066,
+                "unit": "kWh",
+                "source": "Fictional observations based on the A6 and A7 hand-check scenarios",
+                "evidence_class": "scenario"
+              }
+            },
+            {
+              "activity_id": "ultrasound_at_stop",
+              "flow_name": "ultrasound_at_stop",
+              "direction": "input",
+              "kind": "energy",
+              "quantity": {
+                "value": 0.014,
+                "unit": "kWh",
+                "source": "Fictional observations based on the A6 and A7 hand-check scenarios",
+                "evidence_class": "scenario"
+              }
+            },
+            {
+              "activity_id": "separation_after_stop",
+              "flow_name": "separation_after_stop",
+              "direction": "input",
+              "kind": "energy",
+              "quantity": {
+                "value": 0.005,
+                "unit": "kWh",
+                "source": "Fictional observations based on the A6 and A7 hand-check scenarios",
+                "evidence_class": "scenario"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "terminal_deliveries": [
+    {
+      "delivery_id": "SYN-DELIVERY-PPC-01",
+      "water_batch_id": "SYN-WATER-PPC-01",
+      "terminal_attempt_id": "SYN-PPC-01",
+      "time_min": 115,
+      "status": "delivered",
+      "net_delivery": {
+        "value": 85,
+        "unit": "mL",
+        "source": "Fictional observations based on the A6 and A7 hand-check scenarios",
+        "evidence_class": "scenario"
+      },
+      "sample": {
+        "value": 2.9,
+        "unit": "mg/L",
+        "source": "PPC-TERMINAL",
+        "evidence_class": "scenario",
+        "sample_id": "PPC-TERMINAL",
+        "time_min": 115,
+        "quality_control": "valid",
+        "qualifier": "exact"
+      }
+    }
+  ]
+}

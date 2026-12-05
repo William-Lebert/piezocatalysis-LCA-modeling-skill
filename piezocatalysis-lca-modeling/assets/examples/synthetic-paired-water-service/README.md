@@ -17,7 +17,18 @@ PPC 在 90 min 超出合成阈值，105 min 首次确认满足，110 min 实际�
 
 两路均以独立记录的 85 mL 净交付量为分母。100 − 10 − 5 = 85 mL 用于核对水量平衡。只有 100 mL 进水已知时，电量仍可记录，交付量、交付率和用电强度为未知。该案例的强度只覆盖处理与分离用电，科研归档中的 BiOCl、前景全边界和 LCIA 分别需要相应证据。
 
-These JSON files provide fixture data and expected values for future tests. The current application continues to use its existing mass-based input and output formats.
+## Run the operating foreground / 复算运行前景
+
+From the repository root, evaluate the versioned [PPC input](treated-water-ppc.json) with the standalone entry point.
+
+```sh
+python piezocatalysis-lca-modeling/scripts/treated_water_foreground.py \
+  piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/treated-water-ppc.json
+```
+
+The JSON report carries the input SHA-256, preparation batch, influent stock, run and water-batch IDs. The `direct` rule checks exact observations and applicable detection or quantitation limits. The `interval` rule uses both endpoints of an explicitly reported measurement interval. Recorded electricity includes the declared treatment and separation activities. Qualifying net volume uses the measured final delivery once. Missing or failed terminal quality, or unknown delivery volume, leaves the intensity empty with the reason in the corresponding terminal record.
+
+此入口核算一条路线的运行前景。每个水批按顺序记录处理及返工，终端记录引用该水批最后一次处理及分离后的出水样。原取样和分离损失供水量平衡复核，实测净交付量用于归一化。制备分配、表计覆盖和批次比较在后续阶段验收，原质量功能单位按既有入口运行。
 
 ## Rework and terminal delivery / A8–A9 返工与终端交付
 
