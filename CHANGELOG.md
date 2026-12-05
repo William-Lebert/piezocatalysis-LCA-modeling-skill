@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.10 — 2026-12-05
+
+- Reuse the verified artifact paths and SHA-256 digests during batch verification, avoiding a second read of each delivery manifest and packaged foreground input.
+
 ## 2.2.9 — 2026-12-05
 
 - Verify saved batch summaries against the foreground report's system boundary, inventory row count, unknown amount count and warnings.

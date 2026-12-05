@@ -193,6 +193,32 @@ class ForegroundBatchTests(unittest.TestCase):
                 self.assertEqual(verified.stdout, b'')
                 self.assertEqual(contents(damaged), residual)
 
+    def test_verify_batch_reads_each_delivery_manifest_and_foreground_once(self):
+        output = (self.root / 'finished').resolve()
+        result = self.run_cli('piezolca.py', 'batch', EXAMPLE / 'batch.json', '--output-dir', output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
+            from foreground_batch import verify_batch
+
+        summary = json.loads(result.stdout)
+        reads = {
+            output / case['delivery'] / relative: 0
+            for case in summary['cases']
+            for relative in ('delivery-manifest.json', 'artifacts/foreground.json')
+        }
+        open_file = Path.open
+
+        def count_open(path, *args, **kwargs):
+            if path in reads:
+                reads[path] += 1
+            return open_file(path, *args, **kwargs)
+
+        with patch.object(Path, 'open', count_open):
+            verification, code = verify_batch(output)
+        self.assertEqual(code, 0)
+        self.assertEqual(verification['case_count'], 3)
+        self.assertEqual(reads, dict.fromkeys(reads, 1))
+
     def test_verify_batch_rejects_missing_and_replaced_case_files(self):
         output = self.root / 'finished'
         result = self.run_cli('piezolca.py', 'batch', EXAMPLE / 'batch.json', '--output-dir', output)

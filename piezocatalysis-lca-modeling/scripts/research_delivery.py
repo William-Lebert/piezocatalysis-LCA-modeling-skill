@@ -549,7 +549,8 @@ def packaged_file(directory, relative):
     return path
 
 
-def verify(directory):
+def verify_delivery_files(directory):
+    """Return the paths and verified SHA-256 digests by artifact role."""
     directory = directory.resolve()
     manifest = json_read(packaged_file(directory, 'delivery-manifest.json'))
     if (not isinstance(manifest, dict) or manifest.get('schema_version') != SCHEMA
@@ -591,6 +592,11 @@ def verify(directory):
             continue
         if file_sha256(packaged_file(directory, rel)) != hashes[role]:
             raise ValueError('delivery file missing or changed: ' + rel)
+    return paths, hashes
+
+
+def verify(directory):
+    paths, _ = verify_delivery_files(directory)
     return {'verified_files': len(paths), 'status': 'hashes_match',
             'note': 'Hash consistency is not a digital signature or proof of scientific validity.'}
 

@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 from cyclic_foreground import build as build_cyclic_foreground, finite_sum
 from research_delivery import (
     SCHEMA as DELIVERY_SCHEMA, artifact_location, assemble, decode_json, file_sha256, json_bytes,
-    packaged_file, valid_text, verify,
+    packaged_file, valid_text, verify, verify_delivery_files,
 )
 from scenario_comparability import assess
 from workflow_plan import fields, load_json
@@ -117,11 +117,13 @@ def verify_case_delivery(output, case, result):
     try:
         if delivery.resolve() != delivery:
             raise ValueError('delivery directory is not at its recorded location')
-        verify(delivery)
+        paths, hashes = verify_delivery_files(delivery)
         foreground = artifact_location('foreground', case['input'])
-        if file_sha256(packaged_file(delivery, foreground)) != case['sha256']:
+        if paths['foreground'] != foreground:
+            raise ValueError('delivery file missing or changed: ' + foreground)
+        if hashes['foreground'] != case['sha256']:
             raise ValueError('delivery foreground SHA-256 differs from batch-input.json')
-        foreground_summary = summarize_foreground(verify_case_files(delivery.parent, delivery, case))
+        foreground_summary = summarize_foreground(verify_case_files(delivery.parent, case, hashes))
         for key, expected in foreground_summary.items():
             verify_summary_field(result, key, expected)
         return foreground_summary
@@ -129,7 +131,7 @@ def verify_case_delivery(output, case, result):
         raise ValueError(f'{identifier}: {exc}') from exc
 
 
-def verify_case_files(directory, delivery, case):
+def verify_case_files(directory, case, hashes):
     def case_file(relative):
         try:
             return packaged_file(directory, relative)
@@ -141,8 +143,6 @@ def verify_case_files(directory, delivery, case):
     if sha256(raw).hexdigest() != case['sha256']:
         raise ValueError(f'{snapshot} SHA-256 differs from batch-input.json')
 
-    manifest = load_json(packaged_file(delivery, 'delivery-manifest.json'))
-    hashes = {entry['role']: entry['sha256'] for entry in manifest['files']}
     for relative, role in (('inventory.csv', 'inventory'),
                            ('inventory.csv.manifest.json', 'inventory_manifest')):
         if file_sha256(case_file(relative)) != hashes[role]:
