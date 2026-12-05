@@ -1,8 +1,10 @@
 # Changelog
 
-## 2.2.10 — 2026-12-05
+## 2.3.0-rc.1 — 2026-12-05
 
-- Reuse the verified artifact paths and SHA-256 digests during batch verification, avoiding a second read of each delivery manifest and packaged foreground input.
+- Verify saved batches and their case deliveries with the read-only `piezolca.py verify-batch` command. Check case files, input digests, derived summaries and comparability against the retained evidence.
+- Keep case failures traceable and preserve existing outputs. Publish the complete summary after staging and use the original manifest to retry in a fresh directory.
+- Reuse the verified artifact paths and SHA-256 digests during batch verification, reading each delivery manifest and packaged foreground input once.
 
 ## 2.2.9 — 2026-12-05
 

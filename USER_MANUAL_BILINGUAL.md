@@ -126,6 +126,10 @@ The [tool index](piezocatalysis-lca-modeling/references/tool-index.md) lists the
 
 [工具索引](piezocatalysis-lca-modeling/references/tool-index.md)按前景清单、后端计算、不确定性、环境决策和交付列出 CLI 与操作说明。[模型规格](piezocatalysis-lca-modeling/references/model-spec-schema.md)列出结构校验与科学审查要求。
 
+Use `piezolca.py verify-batch BATCH_DIR` to check a saved batch and its deliveries without rerunning calculations. Exit 0 confirms a complete batch, exit 2 confirms a complete record with case failures, and exit 1 reports an integrity problem. Rerun from the original manifest in a fresh output directory after resolving the reported issue. [Batch example](piezocatalysis-lca-modeling/assets/examples/synthetic-cycles/README.md)
+
+用 `piezolca.py verify-batch BATCH_DIR` 只读核对已保存批次和逐例交付。退出码 0 表示批次完整，2 表示记录完整且存在失败案例，1 表示完整性校验失败。处理报错后，使用原清单在新目录重跑。[批次示例](piezocatalysis-lca-modeling/assets/examples/synthetic-cycles/README.md)
+
 For an end-to-end inventory audit and functional-unit scaling example, see `assets/examples/synthetic-treatment/README.md`. The script expects preparation flows per synthesis batch and treatment flows per run. Dataset mappings use a unique `mapping_id`; older mapping tables need the new ID and rationale columns. Inspect all warnings: pending or absent mappings mean the report is not a complete, verified inventory.
 
 清单审查与功能单位缩放的完整示例见 `assets/examples/synthetic-treatment/README.md`。制备清单按每个合成批次填写，处理清单按每次运行填写；数据集映射通过唯一的 `mapping_id` 关联，旧映射表需补充编号和理由列。请逐条检查警告：待审核或缺失映射意味着清单尚未完整核实。
