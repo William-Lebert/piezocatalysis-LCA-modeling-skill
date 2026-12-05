@@ -1,0 +1,60 @@
+{
+  "fixture_id": "synthetic-pc-ppc-a8-a9",
+  "cases": {
+    "A8-both-delivered": {
+      "record_status": "accepted",
+      "routes": {
+        "PC": {
+          "original_batches": 2, "attempts": 2, "initial_influent_m3": 2,
+          "operating_electricity_kwh": 2, "confirmed_delivery_subtotal_m3": 2,
+          "qualified_net_delivery_m3": 2, "delivery_fraction": 1,
+          "operating_electricity_kwh_per_m3": 1, "intensity_status": "evaluated"
+        },
+        "PPC": {
+          "original_batches": 2, "attempts": 3, "initial_influent_m3": 2,
+          "operating_electricity_kwh": 2.5, "confirmed_delivery_subtotal_m3": 2,
+          "qualified_net_delivery_m3": 2, "delivery_fraction": 1,
+          "operating_electricity_kwh_per_m3": 1.25, "intensity_status": "evaluated"
+        }
+      }
+    },
+    "A8-second-not-delivered": {
+      "record_status": "accepted",
+      "routes": {
+        "PPC": {
+          "original_batches": 2, "attempts": 3, "initial_influent_m3": 2,
+          "operating_electricity_kwh": 2.5, "confirmed_delivery_subtotal_m3": 1,
+          "qualified_net_delivery_m3": 1, "delivery_fraction": 0.5,
+          "operating_electricity_kwh_per_m3": 2.5, "intensity_status": "evaluated"
+        }
+      }
+    },
+    "A9-zero-delivery": {
+      "record_status": "accepted",
+      "routes": {
+        "PPC": {
+          "original_batches": 2, "attempts": 3, "initial_influent_m3": 2,
+          "operating_electricity_kwh": 2.5, "confirmed_delivery_subtotal_m3": 0,
+          "qualified_net_delivery_m3": 0, "delivery_fraction": 0,
+          "operating_electricity_kwh_per_m3": null, "intensity_status": "zero_qualified_delivery"
+        }
+      }
+    },
+    "A9-unknown-delivery": {
+      "record_status": "accepted",
+      "routes": {
+        "PPC": {
+          "original_batches": 2, "attempts": 3, "initial_influent_m3": 2,
+          "operating_electricity_kwh": 2.5, "confirmed_delivery_subtotal_m3": 1,
+          "qualified_net_delivery_m3": null, "delivery_fraction": null,
+          "operating_electricity_kwh_per_m3": null, "intensity_status": "unknown_terminal_delivery_volume"
+        }
+      }
+    },
+    "A9-duplicate-delivery-id": {"record_status": "rejected", "reason": "duplicate_delivery_id"},
+    "A9-multiple-terminal-records": {"record_status": "rejected", "reason": "multiple_terminal_records_for_water_batch"},
+    "A9-cross-route-rework": {"record_status": "rejected", "reason": "cross_route_rework"},
+    "A9-cross-batch-rework": {"record_status": "rejected", "reason": "cross_water_batch_rework"},
+    "A9-rework-cycle": {"record_status": "rejected", "reason": "cyclic_rework_reference"}
+  }
+}

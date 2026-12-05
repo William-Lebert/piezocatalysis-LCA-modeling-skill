@@ -18,3 +18,18 @@ PPC 在 90 min 超出合成阈值，105 min 首次确认满足，110 min 实际�
 两路均以独立记录的 85 mL 净交付量为分母。100 − 10 − 5 = 85 mL 用于核对水量平衡。只有 100 mL 进水已知时，电量仍可记录，交付量、交付率和用电强度为未知。该案例的强度只覆盖处理与分离用电，科研归档中的 BiOCl、前景全边界和 LCIA 分别需要相应证据。
 
 These JSON files provide fixture data and expected values for future tests. The current application continues to use its existing mass-based input and output formats.
+
+## Rework and terminal delivery / A8–A9 返工与终端交付
+
+[Rework observations](rework-observations.json) and [expected results](rework-expected.json) reuse the PC and PPC study context and the fictional 3 mg/L threshold. A8 uses its own two 1 m³ influent batches per route. First attempts each use 1 kWh through the end of the recorded activities. Only the second PPC batch has a rework attempt, using another 0.5 kWh on the same water. A terminal record links to that batch's last attempt and records the confirmed net volume when available.
+
+| Case / 案例 | PPC operating electricity / 累计用电 | PPC qualified net delivery / 合格净交付 | PPC kWh/m³ |
+| --- | ---: | ---: | ---: |
+| A8 Both batches delivered / 两批均交付 | 2.5 kWh | 2 m³ | 1.25 |
+| A8 Second batch confirmed undelivered / 第二批确认未交付 | 2.5 kWh | 1 m³ | 2.5 |
+| A9 Zero delivery / 确认零交付 | 2.5 kWh | 0 m³ | Unknown |
+| A9 Unmeasured terminal volume / 终端量缺测 | 2.5 kWh | Unknown | Unknown |
+
+PC is the paired control at 2 kWh and 2 m³. The PPC denominator counts each water batch's terminal delivery once, and its initial influent stays 2 m³ after rework. For the missing-volume case, keep the known 1 m³ as a subtotal and leave total delivery and intensity unknown. For confirmed zero delivery, record zero as the qualified volume and retain the full energy record.
+
+每个对照从同一基础记录副本开始。按原始 ID 应用 `attempt_overrides` 或 `delivery_overrides` 中的字段，再追加 `additional_deliveries`。重复交付 ID、同一水批存在两份终端记录、跨路线或跨水批返工、返工引用成环均应拒绝。判定原因和预期结果保存在对照文件中，供 v2.4.0 接入时复验。

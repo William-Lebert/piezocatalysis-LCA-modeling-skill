@@ -13,6 +13,12 @@
 | 公开合成案例 | T-903、T-904 已验收。T-905 已交付三模式合成前景和复现材料，第三方独立复验仍为 **NOT_EVALUATED**，待原始输出及签审。 |
 | 真实案例 | T-902 **PARTIAL**。冻结模型软件复现已留证，待同批原始计量、处置边界、领域研究者签审及独立 LCA 审查。BiOCl 缺测继续作有出处的确定性情景。 |
 
+## v2.3.7 · A8–A9 返工与终端交付样例
+
+以主分支 `e90fbd7` 建立 Phase 0，539 项测试通过。新增 PC／PPC 返工观察和手算期望。PPC 两次初次尝试各 1 kWh，第二批返工另计 0.5 kWh。两批均交付为 1.25 kWh/m³，第二批确认未交付为 2.5 kWh/m³。零或未知净交付保留原因，重复交付、跨路线或跨水批返工及循环引用列为预期拒绝用例。[合成案例](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)
+
+上一轮 A6–A7 锚点和 72 份旧模式、单例及批次快照继续作为基线。A8–A9 本轮交付样例和手算期望，功能实现留到 v2.4.0。T-902、T-905 待补，BiOCl 缺测按确定性情景处理。本轮为本地候选。
+
 ## v2.3.6 · A6–A7 配对合成案例与旧交付基线
 
 以主分支 `57f834e` 建立 Phase 0，539 项测试通过。[PC／PPC 合成对照](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)分别固定观测跨越区间、确认、实际停机和分离结束时间。PPC 的 90–105 min、110 min 停机与 85 mL 净交付对应 0.085 kWh 和 1000 kWh/m³。仅进水量已知的负例保留未知分母。样例准备完成，达标水量服务实现属于 v2.4.0。

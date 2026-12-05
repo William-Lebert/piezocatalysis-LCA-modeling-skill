@@ -1,0 +1,106 @@
+{
+  "fixture_id": "synthetic-pc-ppc-a8-a9",
+  "paired_fixture_id": "synthetic-pc-ppc-a6-a7",
+  "evidence_class": "scenario",
+  "source": "Fictional terminal delivery and rework records for the A8 and A9 hand checks",
+  "effluent_threshold_mg_per_l": 3,
+  "base_case_id": "A8-both-delivered",
+  "water_batches": [
+    {"water_batch_id": "PC-W1", "pair_id": "PAIR-1", "mode": "PC", "initial_influent_m3": 1},
+    {"water_batch_id": "PC-W2", "pair_id": "PAIR-2", "mode": "PC", "initial_influent_m3": 1},
+    {"water_batch_id": "PPC-W1", "pair_id": "PAIR-1", "mode": "PPC", "initial_influent_m3": 1},
+    {"water_batch_id": "PPC-W2", "pair_id": "PAIR-2", "mode": "PPC", "initial_influent_m3": 1}
+  ],
+  "attempts": [
+    {
+      "attempt_id": "PC-W1-A1", "mode": "PC", "water_batch_id": "PC-W1",
+      "previous_attempt_id": null, "start_min": 0, "end_min": 60,
+      "end_sample_id": "PC-S1", "end_effluent_mg_per_l": 2.8, "operating_electricity_kwh": 1
+    },
+    {
+      "attempt_id": "PC-W2-A1", "mode": "PC", "water_batch_id": "PC-W2",
+      "previous_attempt_id": null, "start_min": 75, "end_min": 135,
+      "end_sample_id": "PC-S2", "end_effluent_mg_per_l": 2.9, "operating_electricity_kwh": 1
+    },
+    {
+      "attempt_id": "PPC-W1-A1", "mode": "PPC", "water_batch_id": "PPC-W1",
+      "previous_attempt_id": null, "start_min": 0, "end_min": 60,
+      "end_sample_id": "PPC-S1", "end_effluent_mg_per_l": 2.8, "operating_electricity_kwh": 1
+    },
+    {
+      "attempt_id": "PPC-W2-A1", "mode": "PPC", "water_batch_id": "PPC-W2",
+      "previous_attempt_id": null, "start_min": 75, "end_min": 135,
+      "end_sample_id": "PPC-S2", "end_effluent_mg_per_l": 4.1, "operating_electricity_kwh": 1
+    },
+    {
+      "attempt_id": "PPC-W2-A2", "mode": "PPC", "water_batch_id": "PPC-W2",
+      "previous_attempt_id": "PPC-W2-A1", "start_min": 135, "end_min": 165,
+      "end_sample_id": "PPC-S3", "end_effluent_mg_per_l": 2.9, "operating_electricity_kwh": 0.5
+    }
+  ],
+  "terminal_deliveries": [
+    {
+      "delivery_id": "PC-D1", "water_batch_id": "PC-W1", "terminal_attempt_id": "PC-W1-A1",
+      "time_min": 61, "status": "delivered", "measured_net_delivery_m3": 1
+    },
+    {
+      "delivery_id": "PC-D2", "water_batch_id": "PC-W2", "terminal_attempt_id": "PC-W2-A1",
+      "time_min": 136, "status": "delivered", "measured_net_delivery_m3": 1
+    },
+    {
+      "delivery_id": "PPC-D1", "water_batch_id": "PPC-W1", "terminal_attempt_id": "PPC-W1-A1",
+      "time_min": 61, "status": "delivered", "measured_net_delivery_m3": 1
+    },
+    {
+      "delivery_id": "PPC-D2", "water_batch_id": "PPC-W2", "terminal_attempt_id": "PPC-W2-A2",
+      "time_min": 166, "status": "delivered", "measured_net_delivery_m3": 1
+    }
+  ],
+  "controls": [
+    {
+      "case_id": "A8-second-not-delivered",
+      "attempt_overrides": {"PPC-W2-A2": {"end_effluent_mg_per_l": 3.6}},
+      "delivery_overrides": {"PPC-D2": {"status": "not_delivered", "measured_net_delivery_m3": 0}}
+    },
+    {
+      "case_id": "A9-zero-delivery",
+      "attempt_overrides": {
+        "PPC-W1-A1": {"end_effluent_mg_per_l": 3.5},
+        "PPC-W2-A2": {"end_effluent_mg_per_l": 3.6}
+      },
+      "delivery_overrides": {
+        "PPC-D1": {"status": "not_delivered", "measured_net_delivery_m3": 0},
+        "PPC-D2": {"status": "not_delivered", "measured_net_delivery_m3": 0}
+      }
+    },
+    {
+      "case_id": "A9-unknown-delivery",
+      "delivery_overrides": {"PPC-D2": {"status": "unknown", "measured_net_delivery_m3": null}}
+    },
+    {
+      "case_id": "A9-duplicate-delivery-id",
+      "delivery_overrides": {"PPC-D2": {"delivery_id": "PPC-D1"}}
+    },
+    {
+      "case_id": "A9-multiple-terminal-records",
+      "additional_deliveries": [
+        {
+          "delivery_id": "PPC-D2-COPY", "water_batch_id": "PPC-W2", "terminal_attempt_id": "PPC-W2-A2",
+          "time_min": 166, "status": "delivered", "measured_net_delivery_m3": 1
+        }
+      ]
+    },
+    {
+      "case_id": "A9-cross-route-rework",
+      "attempt_overrides": {"PPC-W2-A2": {"previous_attempt_id": "PC-W2-A1"}}
+    },
+    {
+      "case_id": "A9-cross-batch-rework",
+      "attempt_overrides": {"PPC-W2-A2": {"previous_attempt_id": "PPC-W1-A1"}}
+    },
+    {
+      "case_id": "A9-rework-cycle",
+      "attempt_overrides": {"PPC-W2-A1": {"previous_attempt_id": "PPC-W2-A2"}}
+    }
+  ]
+}
