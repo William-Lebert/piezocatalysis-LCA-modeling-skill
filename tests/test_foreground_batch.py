@@ -345,6 +345,37 @@ class ForegroundBatchTests(unittest.TestCase):
                 self.assertEqual(checked.stdout, b'')
                 self.assertEqual(summary_path.read_bytes(), raw)
 
+    def test_verify_batch_rejects_changed_delivery_summary_fields(self):
+        output = self.root / 'finished'
+        result = self.run_cli('piezolca.py', 'batch', EXAMPLE / 'batch.json', '--output-dir', output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        original = (output / 'summary.json').read_bytes()
+        verification = json.loads(original)['cases'][0]['verification']
+        changes = (
+            ('delivery_status', 'delivery_status', 'checks_passed_review_still_required'),
+            ('verified_files', 'verification', {**verification, 'verified_files': 0}),
+            ('verification-status', 'verification', {**verification, 'status': 'not_checked'}),
+            ('verification-note', 'verification', {**verification, 'note': 'Scientific approval granted.'}),
+        )
+        for field, key, value in changes:
+            with self.subTest(field=field):
+                damaged = self.root / field
+                shutil.copytree(output, damaged)
+                summary = json.loads(original)
+                case = summary['cases'][0]
+                self.assertNotEqual(case[key], value)
+                case[key] = value
+                summary_path = damaged / 'summary.json'
+                raw = json.dumps(summary).encode('utf-8')
+                summary_path.write_bytes(raw)
+                standalone = self.run_cli('research_delivery.py', 'verify', damaged / case['delivery'])
+                self.assertEqual(standalone.returncode, 0, standalone.stderr)
+                checked = self.run_cli('piezolca.py', 'verify-batch', damaged)
+                self.assertEqual(checked.returncode, 1, checked.stderr)
+                self.assertIn(f"constant: summary {key} differs".encode(), checked.stderr)
+                self.assertEqual(checked.stdout, b'')
+                self.assertEqual(summary_path.read_bytes(), raw)
+
     def test_delivery_csv_failure_preserves_other_cases(self):
         source = EXAMPLE / 'constant.json'
         shutil.copyfile(source, self.root / 'valid.json')

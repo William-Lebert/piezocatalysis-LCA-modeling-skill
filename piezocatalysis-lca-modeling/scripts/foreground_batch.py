@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 from cyclic_foreground import build as build_cyclic_foreground, finite_sum
 from research_delivery import (
     SCHEMA as DELIVERY_SCHEMA, artifact_location, assemble, decode_json, file_sha256, json_bytes,
-    packaged_file, valid_text, verify, verify_delivery_files,
+    packaged_file, valid_text, verification_summary, verify, verify_delivery_files,
 )
 from scenario_comparability import assess
 from workflow_plan import fields, load_json
@@ -117,7 +117,7 @@ def verify_case_delivery(output, case, result):
     try:
         if delivery.resolve() != delivery:
             raise ValueError('delivery directory is not at its recorded location')
-        paths, hashes = verify_delivery_files(delivery)
+        paths, hashes, delivery_status = verify_delivery_files(delivery)
         foreground = artifact_location('foreground', case['input'])
         if paths['foreground'] != foreground:
             raise ValueError('delivery file missing or changed: ' + foreground)
@@ -126,6 +126,8 @@ def verify_case_delivery(output, case, result):
         foreground_summary = summarize_foreground(verify_case_files(delivery.parent, case, paths, hashes))
         for key, expected in foreground_summary.items():
             verify_summary_field(result, key, expected)
+        verify_summary_field(result, 'delivery_status', delivery_status)
+        verify_summary_field(result, 'verification', verification_summary(len(paths)))
         return foreground_summary
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, OverflowError) as exc:
         raise ValueError(f'{identifier}: {exc}') from exc

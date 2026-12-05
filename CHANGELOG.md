@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.2 — 2026-12-05
+
+- Check saved batch delivery status and file verification results against the verified delivery, including the file count and the scope of the integrity check.
+
 ## 2.3.1 — 2026-12-05
 
 - Require the verified delivery inventory and its metadata to match the expected batch paths as well as the SHA-256 digests of the batch copies.
