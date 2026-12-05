@@ -1,0 +1,86 @@
+{
+  "fixture_id": "synthetic-pc-ppc-a6-a7",
+  "evidence_class": "scenario",
+  "source": "Fictional observations based on the A6 and A7 hand-check scenarios",
+  "shared_conditions": {
+    "preparation_batch_id": "SYN-CAT-01",
+    "influent_stock_id": "SYN-WATER-01",
+    "pollutant": "tetracycline",
+    "concentration_mass_basis": "tetracycline free compound",
+    "water_matrix": "fictional laboratory water",
+    "before_dark_adsorption_mg_per_l": 20,
+    "after_dark_adsorption_mg_per_l": 18,
+    "effluent_threshold_mg_per_l": 3,
+    "decision_rule": "direct comparison of exact observations, including equality",
+    "sampling_times_during_treatment_min": [90, 105, 120],
+    "stop_after_first_met_min": 5,
+    "terminal_sample_location": "after separation and before final delivery",
+    "lamp_power_kw": 0.036,
+    "electricity_boundary": "treatment from reactor start through in-boundary separation"
+  },
+  "runs": [
+    {
+      "mode": "PC",
+      "run_id": "SYN-PC-01",
+      "water_batch_id": "SYN-WATER-PC-01",
+      "reactor_start_min": 0,
+      "treatment_samples": [
+        {"sample_id": "PC-T90", "time_min": 90, "effluent_mg_per_l": 4.4},
+        {"sample_id": "PC-T105", "time_min": 105, "effluent_mg_per_l": 3.4},
+        {"sample_id": "PC-T120", "time_min": 120, "effluent_mg_per_l": 2.9}
+      ],
+      "reactor_stop_min": 125,
+      "post_treatment_end_min": 130,
+      "terminal_sample": {"sample_id": "PC-TERMINAL", "time_min": 130, "effluent_mg_per_l": 2.9},
+      "terminal_delivery_id": "SYN-DELIVERY-PC-01",
+      "water_quantities_ml": {
+        "initial_influent": 100,
+        "sampling_loss": 10,
+        "other_recorded_loss": 5,
+        "measured_net_delivery": 85
+      },
+      "electricity_kwh": {
+        "lamp_at_stop": 0.075,
+        "ultrasound_at_stop": 0,
+        "separation_after_stop": 0.005
+      }
+    },
+    {
+      "mode": "PPC",
+      "run_id": "SYN-PPC-01",
+      "water_batch_id": "SYN-WATER-PPC-01",
+      "reactor_start_min": 0,
+      "treatment_samples": [
+        {"sample_id": "PPC-T90", "time_min": 90, "effluent_mg_per_l": 3.5},
+        {"sample_id": "PPC-T105", "time_min": 105, "effluent_mg_per_l": 3}
+      ],
+      "reactor_stop_min": 110,
+      "post_treatment_end_min": 115,
+      "terminal_sample": {"sample_id": "PPC-TERMINAL", "time_min": 115, "effluent_mg_per_l": 2.9},
+      "terminal_delivery_id": "SYN-DELIVERY-PPC-01",
+      "water_quantities_ml": {
+        "initial_influent": 100,
+        "sampling_loss": 10,
+        "other_recorded_loss": 5,
+        "measured_net_delivery": 85
+      },
+      "electricity_kwh": {
+        "lamp_at_stop": 0.066,
+        "ultrasound_at_stop": 0.014,
+        "separation_after_stop": 0.005
+      }
+    }
+  ],
+  "controls": [
+    {
+      "case_id": "A7-influent-only",
+      "copy_run_id": "SYN-PPC-01",
+      "replace_water_quantities_ml": {
+        "initial_influent": 100,
+        "sampling_loss": null,
+        "other_recorded_loss": null,
+        "measured_net_delivery": null
+      }
+    }
+  ]
+}

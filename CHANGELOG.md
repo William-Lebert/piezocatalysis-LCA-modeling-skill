@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.6 — 2026-12-06
+
+- Add paired PC and PPC fixture data and hand-check results for sampling, shutdown, final water delivery and operating electricity ahead of the v2.4.0 implementation.
+
 ## 2.3.5 — 2026-12-05
 
 - Fix effluent threshold comparisons at unit boundaries for exact concentrations, detection limits and quantitation limits. Preserve indeterminate results when a limit exceeds the threshold or the measurement is missing.

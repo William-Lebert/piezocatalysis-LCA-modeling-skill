@@ -1,0 +1,35 @@
+{
+  "fixture_id": "synthetic-pc-ppc-a6-a7",
+  "runs": {
+    "SYN-PC-01": {
+      "observed_crossing_min": [105, 120],
+      "first_confirmed_min": 120,
+      "reactor_stop_min": 125,
+      "post_treatment_end_min": 130,
+      "confirmed_net_delivery_m3": 0.000085,
+      "delivery_fraction": 0.85,
+      "treatment_electricity_at_stop_kwh": 0.075,
+      "operating_electricity_kwh": 0.080,
+      "operating_electricity_kwh_per_m3": 941.1764705882353
+    },
+    "SYN-PPC-01": {
+      "observed_crossing_min": [90, 105],
+      "first_confirmed_min": 105,
+      "reactor_stop_min": 110,
+      "post_treatment_end_min": 115,
+      "confirmed_net_delivery_m3": 0.000085,
+      "delivery_fraction": 0.85,
+      "treatment_electricity_at_stop_kwh": 0.080,
+      "operating_electricity_kwh": 0.085,
+      "operating_electricity_kwh_per_m3": 1000
+    }
+  },
+  "controls": {
+    "A7-influent-only": {
+      "confirmed_net_delivery_m3": null,
+      "delivery_fraction": null,
+      "operating_electricity_kwh": 0.085,
+      "operating_electricity_kwh_per_m3": null
+    }
+  }
+}
