@@ -1,5 +1,16 @@
 # 发布验收记录
 
+## v2.4.0 · 合格净交付水量与配对用电
+
+归档包含 MIT 科研软件、双语文档与可公开复算的合成案例。功能冻结提交 `1c6ac4157bf923df29e36f95cab53d820f6036c5` 的 Windows、macOS 和两项 Linux CI 均通过。正式提交更新引用及版本说明，源码包附带最终提交和逐文件 SHA-256。[功能冻结 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47550229699) · [版本 DOI](https://doi.org/10.5281/zenodo.24869516)
+
+| 项目 | 验收范围 |
+| --- | --- |
+| 交付水量前景 | 以 1 m³ 确认合格的净交付水为功能单位。核对出水阈值、删失、实际停机、顺序返工、新增干基催化剂制备分配，以及总表和分表覆盖。零交付或缺测时保留已知量和原因。 |
+| 配对与科研交付 | 批次及交付采用显式 `/2` 格式。合成正例的 PC、PPC 运行用电为 1.20、1.25 kWh/m³。服务不匹配或证据不足时不给定差值。只读验证覆盖缺件隔离、摘要与附件篡改、原清单换新目录恢复。[复算示例](../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md) |
+| 历史与平台 | 候选与旧版基线的 72 份旧快照及含五材料的 138 份复跑文件逐字节一致，39 个历史完整批次和 112 份旧单例可只读核验。本版公开验收覆盖离线前景与交付，既有引擎证据见平台说明。[平台范围](../platforms/README.md) |
+| 研究待补 | 合成用电差按声明口径解释。T-902 等同批原件和两项签审，T-905 等第三方复验。BiOCl 缺测按确定性情景处理。 |
+
 ## v2.3.0 · 多案例批次完整性与恢复
 
 归档范围为 MIT 科研软件、双语文档与合成案例。功能冻结 `53130a21608958dc812b90a8baebc4c880193e45` 已通过 Windows、macOS 和两项 Linux CI。正式提交沿用同一运行代码，随包清单绑定正式提交与逐文件 SHA-256。[功能冻结 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47473984445) · [版本 DOI](https://doi.org/10.5281/zenodo.24852482)

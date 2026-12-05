@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.4.0 — Local candidate
+## 2.4.0 — 2026-12-06
 
 - Build treated-water foregrounds per cubic metre of qualifying final delivery, preserving the declared service, sampling and shutdown records, rework, and unavailable quantities.
 - Allocate preparation to new dry catalyst charges and count aggregate and component meter readings once within their declared coverage.

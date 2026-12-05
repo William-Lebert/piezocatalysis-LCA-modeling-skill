@@ -1,9 +1,9 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it using the metadata below."
 title: "Piezocatalysis LCA Modeling Skill"
-version: 2.3.0
-doi: 10.5281/zenodo.24852482
-date-released: 2026-12-05
+version: 2.4.0
+doi: 10.5281/zenodo.24869516
+date-released: 2026-12-06
 type: software
 authors:
   - family-names: "Pu"
