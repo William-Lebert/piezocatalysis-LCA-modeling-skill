@@ -193,6 +193,37 @@ class ForegroundBatchTests(unittest.TestCase):
                 self.assertEqual(verified.stdout, b'')
                 self.assertEqual(contents(damaged), residual)
 
+    def test_verify_batch_rejects_delivery_inventory_paths_that_differ_from_batch_layout(self):
+        output = self.root / 'finished'
+        result = self.run_cli('piezolca.py', 'batch', EXAMPLE / 'batch.json', '--output-dir', output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        for role in ('inventory', 'inventory_manifest'):
+            with self.subTest(role=role):
+                modified = self.root / role
+                shutil.copytree(output, modified)
+                case = modified / 'constant'
+                delivery = case / 'delivery'
+                spec = json.loads((delivery / 'source-spec.json').read_bytes())
+                spec['artifacts'] = {key: str(case / relative)
+                                     for key, relative in spec['artifacts'].items()}
+                renamed = self.root / f'{role}.data'
+                shutil.copyfile(spec['artifacts'][role], renamed)
+                spec['artifacts'][role] = str(renamed)
+                spec_path = self.root / f'{role}.json'
+                spec_path.write_text(json.dumps(spec), encoding='utf-8')
+                shutil.rmtree(delivery)
+                assembled = self.run_cli('research_delivery.py', 'assemble', spec_path,
+                                         '--output-dir', delivery)
+                self.assertEqual(assembled.returncode, 0, assembled.stderr)
+                standalone = self.run_cli('research_delivery.py', 'verify', delivery)
+                self.assertEqual(standalone.returncode, 0, standalone.stderr)
+
+                checked = self.run_cli('piezolca.py', 'verify-batch', modified)
+                self.assertEqual(checked.returncode, 1, checked.stderr)
+                self.assertIn(f'constant: delivery {role} path differs'.encode(), checked.stderr)
+                self.assertEqual(checked.stdout, b'')
+
     def test_verify_batch_reads_each_delivery_manifest_and_foreground_once(self):
         output = (self.root / 'finished').resolve()
         result = self.run_cli('piezolca.py', 'batch', EXAMPLE / 'batch.json', '--output-dir', output)

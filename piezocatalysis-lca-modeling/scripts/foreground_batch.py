@@ -123,7 +123,7 @@ def verify_case_delivery(output, case, result):
             raise ValueError('delivery file missing or changed: ' + foreground)
         if hashes['foreground'] != case['sha256']:
             raise ValueError('delivery foreground SHA-256 differs from batch-input.json')
-        foreground_summary = summarize_foreground(verify_case_files(delivery.parent, case, hashes))
+        foreground_summary = summarize_foreground(verify_case_files(delivery.parent, case, paths, hashes))
         for key, expected in foreground_summary.items():
             verify_summary_field(result, key, expected)
         return foreground_summary
@@ -131,7 +131,7 @@ def verify_case_delivery(output, case, result):
         raise ValueError(f'{identifier}: {exc}') from exc
 
 
-def verify_case_files(directory, case, hashes):
+def verify_case_files(directory, case, paths, hashes):
     def case_file(relative):
         try:
             return packaged_file(directory, relative)
@@ -145,6 +145,9 @@ def verify_case_files(directory, case, hashes):
 
     for relative, role in (('inventory.csv', 'inventory'),
                            ('inventory.csv.manifest.json', 'inventory_manifest')):
+        expected_path = artifact_location(role, relative)
+        if paths[role] != expected_path:
+            raise ValueError(f'delivery {role} path differs from batch layout (expected {expected_path})')
         if file_sha256(case_file(relative)) != hashes[role]:
             raise ValueError(f'{relative} SHA-256 differs from the verified delivery copy')
 

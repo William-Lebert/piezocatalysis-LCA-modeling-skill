@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.1 — 2026-12-05
+
+- Require the verified delivery inventory and its metadata to match the expected batch paths as well as the SHA-256 digests of the batch copies.
+
 ## 2.3.0 — 2026-12-05
 
 - Verify saved batches and their case deliveries with the read-only `piezolca.py verify-batch` command. Check case files, input digests, derived summaries and comparability against the retained evidence.
