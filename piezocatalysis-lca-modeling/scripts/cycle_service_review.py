@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Review declared per-cycle service and sample links without changing the LCI."""
 import argparse
+from fractions import Fraction
 import hashlib
 import json
 import math
@@ -25,6 +26,35 @@ def removal_criterion(interval, threshold):
     return 'not_evaluated', 'censored removal interval crosses criterion'
 
 
+def _scaled_concentration(value, factor):
+    # Compare the declared decimal quantities without binary rounding at a unit boundary.
+    return Fraction(str(value)) * Fraction(str(factor))
+
+
+def _upper_threshold_status(lower, upper, threshold):
+    if upper <= threshold:
+        return 'meets_declared_criterion'
+    if lower > threshold:
+        return 'does_not_meet_declared_criterion'
+    return 'not_evaluated'
+
+
+def _effluent_criterion(observation, threshold):
+    value = observation.get('value')
+    qualifier = observation.get('qualifier', 'exact' if value is not None else 'missing')
+    if qualifier == 'exact' and value is not None:
+        concentration = _scaled_concentration(value, conversion(observation['unit'], 'mg/L'))
+        outcome = _upper_threshold_status(concentration, concentration, threshold)
+        return outcome, 'exact effluent concentration compared with declared threshold'
+    if qualifier in ('below_lod', 'below_loq'):
+        limit = _scaled_concentration(observation['limit'], conversion(observation['unit'], 'mg/L'))
+        outcome = _upper_threshold_status(0, limit, threshold)
+        reason = ('censoring limit above threshold' if outcome == 'not_evaluated'
+                  else 'censoring limit at or below threshold')
+        return outcome, reason
+    return 'not_evaluated', 'effluent concentration missing'
+
+
 def review(spec,foreground,foreground_hash,evidence=None):
     if not isinstance(spec,dict) or spec.get('schema_version')!='piezolca.cycle-service-review/1':raise ValueError('unsupported service review schema')
     if spec.get('foreground_sha256')!=foreground_hash:raise ValueError('service review foreground hash differs')
@@ -35,7 +65,8 @@ def review(spec,foreground,foreground_hash,evidence=None):
         if not present(spec.get(field)):issues.append({'field':field,'status':'missing_or_unverified'})
     if not present(service.get('source')):issues.append({'field':'service.source','status':'missing_or_unverified'})
     if service.get('evidence_class') not in EVIDENCE:issues.append({'field':'service.evidence_class','status':'missing_or_invalid'})
-    criterion=service.get('criterion');threshold=None
+    criterion = service.get('criterion')
+    threshold = canonical_threshold = None
     if not isinstance(criterion,dict) or not present(criterion.get('source')):
         issues.append({'field':'service.criterion','status':'missing_or_unverified'})
     else:
@@ -43,8 +74,13 @@ def review(spec,foreground,foreground_hash,evidence=None):
         v=criterion.get('value')
         if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or v<0:raise ValueError('criterion value must be finite and non-negative')
         target='mg/L' if kind=='treated_water_to_threshold' else 'mg'
-        threshold=v*conversion(criterion.get('unit'),target)
-        if not math.isfinite(threshold):raise ValueError('criterion conversion is nonfinite')
+        factor = conversion(criterion.get('unit'), target)
+        threshold = _scaled_concentration(v, factor) if target == 'mg/L' else v * factor
+        try:
+            canonical_threshold = float(threshold)
+        except OverflowError as exc:
+            raise ValueError('criterion conversion is nonfinite') from exc
+        if not math.isfinite(canonical_threshold):raise ValueError('criterion conversion is nonfinite')
     if evidence is not None and (not isinstance(evidence,dict) or evidence.get('schema_version')!='piezolca.evidence-audit/1' or evidence.get('foreground_sha256')!=foreground_hash):raise ValueError('evidence report does not match foreground')
     if evidence is None:issues.append({'field':'evidence','status':'not_supplied'})
     elif evidence.get('status')!='links_match_review_still_required':issues.append({'field':'evidence','status':'source_links_need_review'})
@@ -76,14 +112,7 @@ def review(spec,foreground,foreground_hash,evidence=None):
             if kind=='apparent_pollutant_removal':
                 outcome,reason=removal_criterion(result['apparent_removal_interval_mg'],threshold)
             else:
-                q=cycle['effluent_concentration'];qual=q.get('qualifier','exact' if q.get('value') is not None else 'missing')
-                if qual=='exact' and q.get('value') is not None:
-                    v=q['value']*conversion(q['unit'],'mg/L');outcome='meets_declared_criterion' if v<=threshold else 'does_not_meet_declared_criterion';reason='exact effluent concentration compared with declared threshold'
-                elif qual in ('below_lod','below_loq') and q.get('limit') is not None:
-                    lim=q['limit']*conversion(q['unit'],'mg/L')
-                    if lim<=threshold:outcome='meets_declared_criterion';reason='censoring limit at or below threshold'
-                    else:reason='censoring limit above threshold'
-                else:reason='effluent concentration missing'
+                outcome, reason = _effluent_criterion(cycle['effluent_concentration'], threshold)
         if outcome=='not_evaluated':issues.append({'field':'cycle.'+cid+'.service','status':'not_evaluated','detail':reason})
         elif outcome=='does_not_meet_declared_criterion':issues.append({'field':'cycle.'+cid+'.service','status':'criterion_not_met'})
         energy=[x for x in model['functional_unit_flows'] if x['cycle']==cid and x['kind']=='energy' and x['included']]
@@ -105,7 +134,7 @@ def review(spec,foreground,foreground_hash,evidence=None):
     if life_cycles is not None and (isinstance(life_cycles,bool) or not isinstance(life_cycles,int) or life_cycles<=0):raise ValueError('lifetime cycles must be a positive integer')
     if life_kind=='observed' and life_cycles!=len(rows):issues.append({'field':'lifetime.cycles','status':'observed_count_mismatch'})
     if life_kind in ('assumed','extrapolated'):issues.append({'field':'lifetime','status':'not_observed_lifetime_requires_review'})
-    return {'schema_version':'piezolca.cycle-service-result/1','foreground_sha256':foreground_hash,'campaign_id_user_asserted':spec.get('campaign_id'),'pollutant_user_asserted':spec.get('pollutant'),'service':service,'criterion_canonical':{'value':threshold,'unit':'mg/L' if kind=='treated_water_to_threshold' else 'mg'},'observed_cycle_count':len(rows),'lifetime_user_asserted':life,'cycles':rows,'issues':issues,'status':'review_required','ranking_permitted':False,'note':'Criterion outcomes are provisional numerical checks, not regulatory compliance, sample identity verification, delivered-water totals, or scientific approval. Existing LCI remains based on apparent removal; no treatment-volume functional-unit scaling is performed.'}
+    return {'schema_version':'piezolca.cycle-service-result/1','foreground_sha256':foreground_hash,'campaign_id_user_asserted':spec.get('campaign_id'),'pollutant_user_asserted':spec.get('pollutant'),'service':service,'criterion_canonical':{'value':canonical_threshold,'unit':'mg/L' if kind=='treated_water_to_threshold' else 'mg'},'observed_cycle_count':len(rows),'lifetime_user_asserted':life,'cycles':rows,'issues':issues,'status':'review_required','ranking_permitted':False,'note':'Criterion outcomes are provisional numerical checks, not regulatory compliance, sample identity verification, delivered-water totals, or scientific approval. Existing LCI remains based on apparent removal; no treatment-volume functional-unit scaling is performed.'}
 
 
 def read(path):

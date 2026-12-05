@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.5 — 2026-12-05
+
+- Fix effluent threshold comparisons at unit boundaries for exact concentrations, detection limits and quantitation limits. Preserve indeterminate results when a limit exceeds the threshold or the measurement is missing.
+
 ## 2.3.4 — 2026-12-05
 
 - Check explicitly declared pollutants in treatment comparisons and reject missing or conflicting declarations. Preserve the legacy comparison decision when every case omits the field.

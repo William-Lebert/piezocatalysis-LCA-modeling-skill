@@ -1,5 +1,6 @@
 import copy,csv,hashlib,io,json,subprocess,sys,tempfile,unittest
 from pathlib import Path
+from fractions import Fraction
 ROOT=Path(__file__).resolve().parents[1];S=ROOT/'piezocatalysis-lca-modeling/scripts';sys.path.insert(0,str(S))
 from evidence_chain import audit,read_json
 from cycle_service_review import review
@@ -31,6 +32,63 @@ class CycleServiceTests(unittest.TestCase):
    fg['cycles'][0]['effluent_volume']['value']=0.8
    with self.subTest(kind=kind):
     r=review(self.spec,fg,self.fh,self.ev);self.assertEqual(r['cycles'][0]['criterion_status'],expected);self.assertIn('sampling_or_volume_change_requires_review',{x['status'] for x in r['issues']})
+
+ def effluent_review(self, threshold, threshold_unit, **observation):
+  spec = copy.deepcopy(self.spec)
+  spec['service']['criterion'].update(value=threshold, unit=threshold_unit)
+  fg = copy.deepcopy(self.fg)
+  fg['cycles'][0]['effluent_concentration'].update(observation)
+  return review(spec, fg, self.fh, self.ev)['cycles'][0]
+
+ def test_exact_effluent_at_and_around_shared_unit_threshold(self):
+  meets, exceeds = 'meets_declared_criterion', 'does_not_meet_declared_criterion'
+  for unit, values in (('μg/L', (2999, 3000, 3001)), ('mg/L', (2.999, 3, 3.001))):
+   for value, expected in zip(values, (meets, meets, exceeds)):
+    with self.subTest(unit=unit, value=value):
+     result = self.effluent_review(3, 'mg/L', value=value, unit=unit)
+     self.assertEqual(result['criterion_status'], expected)
+
+ def test_equivalent_decimal_concentrations_and_limits_compare_exactly(self):
+  for qualifier, observation in (
+      ('exact', {'value': 1001}),
+      ('below_lod', {'value': None, 'limit': 1001}),
+      ('below_loq', {'value': None, 'limit': 1001}),
+  ):
+   with self.subTest(qualifier=qualifier):
+    result = self.effluent_review(1.001, 'mg/L', unit='μg/L', qualifier=qualifier, **observation)
+    self.assertEqual(result['criterion_status'], 'meets_declared_criterion')
+  result = self.effluent_review(1001, 'μg/L', unit='mg/L', value=1.0010000000000001)
+  self.assertEqual(result['criterion_status'], 'does_not_meet_declared_criterion')
+
+ def test_effluent_limits_and_missing_values_are_not_imputed(self):
+  for qualifier in ('below_lod', 'below_loq'):
+   for limit in (2, 3, 4):
+    with self.subTest(qualifier=qualifier, limit=limit):
+     row = self.effluent_review(3, 'mg/L', value=None, qualifier=qualifier, limit=limit)
+     expected = 'meets_declared_criterion' if limit <= 3 else 'not_evaluated'
+     self.assertEqual(row['criterion_status'], expected)
+     self.assertIsNone(row['apparent_removal_mg'])
+     self.assertEqual(row['apparent_removal_interval_mg'], [20 - limit, 20])
+  for qualifier in ('missing', 'exact'):
+   with self.subTest(qualifier=qualifier):
+    row = self.effluent_review(3, 'mg/L', value=None, qualifier=qualifier)
+    self.assertEqual(row['criterion_status'], 'not_evaluated')
+    self.assertEqual(row['reason'], 'effluent concentration missing')
+    self.assertIsNone(row['apparent_removal_mg'])
+    self.assertIsNone(row['apparent_removal_interval_mg'])
+
+ def test_upper_threshold_classifies_two_sided_bounds(self):
+  from cycle_service_review import _upper_threshold_status
+
+  for lower, upper, expected in (
+      ('2.9', '3', 'meets_declared_criterion'),
+      ('2.9', '3.1', 'not_evaluated'),
+      ('3', '3.1', 'not_evaluated'),
+      ('3.001', '3.1', 'does_not_meet_declared_criterion'),
+  ):
+   with self.subTest(lower=lower, upper=upper):
+    self.assertEqual(_upper_threshold_status(Fraction(lower), Fraction(upper), 3), expected)
+
  def test_removal_service_and_assumed_lifetime_are_distinct(self):
   s=copy.deepcopy(self.spec);s['service'].update(kind='apparent_pollutant_removal',criterion={'value':10,'unit':'mg','source':'fictional','evidence_class':'scenario'});s['lifetime'].update(kind='assumed',cycles=100)
   r=review(s,self.fg,self.fh,self.ev);self.assertEqual(r['cycles'][0]['criterion_status'],'meets_declared_criterion');self.assertEqual(r['observed_cycle_count'],2);self.assertIn('not_observed_lifetime_requires_review',{i['status'] for i in r['issues']})

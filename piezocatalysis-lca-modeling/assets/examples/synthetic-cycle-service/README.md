@@ -24,3 +24,7 @@ python3 piezocatalysis-lca-modeling/scripts/cycle_service_review.py \
 A cyclic research delivery can include `cycle_service_spec` and `cycle_service_report` together with the paired evidence spec/report. The delivery rebuilds and checks the service report and preserves its review issues. The existing LCI is still scaled by apparent pollutant removal; the tool does not convert or recalculate it as treated-water volume. Researcher review is required before any comparison, even if a declared threshold is met.
 
 本例的样品编号和 10 mg/L 阈值均为虚构声明。可选的批次、样品、循环和进出水角色须与来源行一致；不提供时仍可处理旧文件，但在服务检查中标为待核对。删失上限、缺失值、体积变化、能耗和催化剂损失均按实际状态保留。已有清单仍以表观去除量为功能单位，不自动换算为达标水量；数值满足自设阈值不代表法规达标或两个方案可比。
+
+The concentration check compares the declared decimal quantities in compatible units. An exact concentration meets the criterion at equality. A reported detection or quantitation limit at or below the threshold supports the numerical criterion. A higher limit or a missing measurement produces `not_evaluated`. Confirm the applicability of the reported limit and sample evidence during review.
+
+浓度判定按声明的十进制数量换算单位。精确值等于阈值时满足判据。低于检出限或定量限的记录，其限值等于或低于阈值时支持数值判定。限值较高或测量缺失时结果为 `not_evaluated`。审查时须确认限值是否适用于原样，并核对样品证据。
