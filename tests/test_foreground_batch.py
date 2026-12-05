@@ -131,13 +131,93 @@ class ForegroundBatchTests(unittest.TestCase):
         self.assertNotIn('input_sha256', absent)
         self.assertEqual(ok['status'], 'pass')
         self.assertEqual(summary['comparability']['status'], 'not_evaluated')
-        self.assertEqual({p.name for p in output.iterdir()}, {'ok', 'batch-input.json', 'summary.json'})
+        self.assertEqual({p.name for p in output.iterdir()},
+                         {'ok', 'batch-input.json', 'batch-failures.json', 'summary.json'})
+        failures = (output / 'batch-failures.json').read_bytes()
+        self.assertEqual(json.loads(failures), [wrong, broken, absent])
+        self.assertEqual(summary['failure_records_sha256'], sha256(failures).hexdigest())
         verification = self.run_cli('piezolca.py', 'verify-batch', output)
         self.assertEqual(verification.returncode, 2, verification.stderr)
         self.assertTrue(verification.stdout, verification.stderr)
         checked = json.loads(verification.stdout)
         self.assertEqual(checked['status'], 'complete_with_failures')
         self.assertEqual(checked['failure_count'], 3)
+
+        for fault, reason in (
+            ('missing', b'batch failure records file missing or changed'),
+            ('changed', b'summary failure records SHA-256 differs'),
+            ('missing-link', b'summary failure records SHA-256 differs'),
+            ('legacy', b''),
+        ):
+            with self.subTest(failure_evidence=fault):
+                saved = self.root / fault
+                shutil.copytree(output, saved)
+                records = saved / 'batch-failures.json'
+                if fault in ('missing', 'legacy'):
+                    records.unlink()
+                elif fault == 'changed':
+                    records.write_bytes(failures + b'\n')
+                if fault in ('missing-link', 'legacy'):
+                    old_summary = {key: value for key, value in summary.items()
+                                   if key != 'failure_records_sha256'}
+                    (saved / 'summary.json').write_text(json.dumps(old_summary), encoding='utf-8')
+                result = self.run_cli('piezolca.py', 'verify-batch', saved)
+                if fault == 'legacy':
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(json.loads(result.stdout), checked)
+                else:
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(reason, result.stderr)
+                    self.assertEqual(result.stdout, b'')
+
+    def test_verify_batch_rejects_success_reported_as_failed(self):
+        shutil.copyfile(EXAMPLE / 'constant.json', self.root / 'valid.json')
+        case = self.case('completed', 'valid.json')
+        output = self.root / 'finished'
+        result = self.run_cli('piezolca.py', 'batch', self.write_batch([case]), '--output-dir', output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary = json.loads(result.stdout)
+        delivery = output / summary['cases'][0]['delivery']
+        summary['cases'] = [{
+            'id': case['id'], 'status': 'failed', 'expected_input_sha256': case['sha256'],
+            'input_sha256': case['sha256'], 'reason': 'Recorded as failed',
+        }]
+        summary['failure_count'] = 1
+        summary['comparability']['case_ids'] = []
+        summary_path = output / 'summary.json'
+        raw = json.dumps(summary).encode('utf-8')
+        summary_path.write_bytes(raw)
+        standalone = self.run_cli('research_delivery.py', 'verify', delivery)
+        self.assertEqual(standalone.returncode, 0, standalone.stderr)
+        checked = self.run_cli('piezolca.py', 'verify-batch', output)
+        self.assertEqual(checked.returncode, 1, checked.stderr)
+        self.assertIn(b'completed: failed case has saved case output', checked.stderr)
+        self.assertEqual(checked.stdout, b'')
+        self.assertEqual(summary_path.read_bytes(), raw)
+
+    def test_verify_batch_rejects_changed_failed_case_reason_or_digest(self):
+        shutil.copyfile(EXAMPLE / 'constant.json', self.root / 'valid.json')
+        valid = self.case('ok', 'valid.json')
+        wrong = {**valid, 'id': 'wrong', 'sha256': '0' * 64}
+        output = self.root / 'partial'
+        result = self.run_cli('piezolca.py', 'batch', self.write_batch([wrong, valid]), '--output-dir', output)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        original = (output / 'summary.json').read_bytes()
+        for field, value in (('reason', 'A different failure reason'), ('input_sha256', 'f' * 64)):
+            with self.subTest(field=field):
+                damaged = self.root / field
+                shutil.copytree(output, damaged)
+                summary = json.loads(original)
+                self.assertNotEqual(summary['cases'][0][field], value)
+                summary['cases'][0][field] = value
+                summary_path = damaged / 'summary.json'
+                raw = json.dumps(summary).encode('utf-8')
+                summary_path.write_bytes(raw)
+                checked = self.run_cli('piezolca.py', 'verify-batch', damaged)
+                self.assertEqual(checked.returncode, 1, checked.stderr)
+                self.assertIn(b'summary failure records differ from batch-failures.json', checked.stderr)
+                self.assertEqual(checked.stdout, b'')
+                self.assertEqual(summary_path.read_bytes(), raw)
 
     def test_verify_batch_checks_manifest_and_retained_deliveries(self):
         output = self.root / 'finished'
@@ -403,7 +483,7 @@ class ForegroundBatchTests(unittest.TestCase):
         self.assertIn('field limit', failed['reason'])
         self.assertEqual(failed['input_sha256'], failing['sha256'])
         self.assertEqual({path.name for path in output.iterdir()},
-                         {'first', 'last', 'batch-input.json', 'summary.json'})
+                         {'first', 'last', 'batch-input.json', 'batch-failures.json', 'summary.json'})
         for identifier in ('first', 'last'):
             normal_case = self.root / 'normal' / identifier
             mixed_case = output / identifier

@@ -23,6 +23,7 @@ from workflow_plan import fields, load_json
 
 SCHEMA = 'piezolca.foreground-batch/1'
 RESULT_SCHEMA = 'piezolca.foreground-batch-result/1'
+FAILURE_RECORDS = 'batch-failures.json'
 CASE_FIELDS = {'id', 'input', 'sha256', 'license_note'}
 FOREGROUND_TOOL = Path(__file__).with_name('cyclic_foreground.py')
 
@@ -78,18 +79,23 @@ def verify_batch(output):
             != [case['id'] for case in cases]):
         raise ValueError('summary case IDs differ from batch-input.json')
 
-    successful = []
+    successful, failed = [], []
     for case, result in zip(cases, results, strict=True):
         if result.get('status') == 'pass':
             successful.append((case, verify_case_delivery(output, case, result)))
-        elif (result.get('status') != 'failed' or result.get('expected_input_sha256') != case['sha256']
-              or not isinstance(result.get('reason'), str)):
+            continue
+        if (result.get('status') != 'failed' or result.get('expected_input_sha256') != case['sha256']
+                or not isinstance(result.get('reason'), str)):
             raise ValueError(f"{case['id']}: invalid case status or failure record in summary.json")
+        if os.path.lexists(output / case['id']):
+            raise ValueError(f"{case['id']}: failed case has saved case output")
+        failed.append(result)
 
-    failures = len(cases) - len(successful)
+    failures = len(failed)
     reported_failures = summary.get('failure_count')
     if type(reported_failures) is not int or reported_failures != failures:
         raise ValueError('summary failure_count differs from case results')
+    verify_failure_records(output, summary, failed)
     verify_summary_field(summary, 'comparability', summarize_comparability(successful))
     return {
         'status': 'complete_with_failures' if failures else 'complete',
@@ -97,6 +103,19 @@ def verify_batch(output):
         'case_count': len(cases),
         'failure_count': failures,
     }, 2 if failures else 0
+
+
+def verify_failure_records(output, summary, failed):
+    if 'failure_records_sha256' not in summary and not os.path.lexists(output / FAILURE_RECORDS):
+        return  # Older batches recorded failures only in summary.json.
+    try:
+        records = packaged_file(output, FAILURE_RECORDS).read_bytes()
+    except ValueError as exc:
+        raise ValueError(f'batch failure records file missing or changed: {FAILURE_RECORDS}') from exc
+    if sha256(records).hexdigest() != summary.get('failure_records_sha256'):
+        raise ValueError(f'summary failure records SHA-256 differs from {FAILURE_RECORDS}')
+    if records != json_bytes(failed):
+        raise ValueError(f'summary failure records differ from {FAILURE_RECORDS}')
 
 
 def verify_summary_field(summary, key, expected):
@@ -303,7 +322,7 @@ def publish_summary(pending, destination, rollback):
 
 def write_batch(cases, root, manifest_bytes, output, on_rollback):
     write_batch_file(output / 'batch-input.json', manifest_bytes, on_rollback)
-    results, successful = [], []
+    results, successful, failed = [], [], []
     for case in cases:
         source = root / case['input']
         observed_sha256 = None
@@ -319,13 +338,14 @@ def write_batch(cases, root, manifest_bytes, output, on_rollback):
             if observed_sha256 is not None:
                 failure['input_sha256'] = observed_sha256
             results.append(failure)
+            failed.append(failure)
             continue
 
         on_rollback(output / case['id'], rmtree)
         results.append(result)
         successful.append((case, result))
 
-    failures = len(cases) - len(successful)
+    failures = len(failed)
     summary = {
         'schema_version': RESULT_SCHEMA,
         'manifest_sha256': sha256(manifest_bytes).hexdigest(),
@@ -334,6 +354,10 @@ def write_batch(cases, root, manifest_bytes, output, on_rollback):
         'cases': results,
         'comparability': summarize_comparability(successful),
     }
+    if failed:
+        records = json_bytes(failed)
+        write_batch_file(output / FAILURE_RECORDS, records, on_rollback)
+        summary['failure_records_sha256'] = sha256(records).hexdigest()
     return summary, 2 if failures else 0
 
 

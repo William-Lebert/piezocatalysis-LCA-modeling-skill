@@ -39,6 +39,8 @@ The summary records each outcome and the comparability check. Exit 0 means every
 
 失败记录保留清单声明的 `expected_input_sha256`。成功读取输入时还保留实际字节的 `input_sha256`，读取失败时省略该字段。/ Failed cases retain the declared `expected_input_sha256`. The `input_sha256` field records the observed bytes when the input could be read.
 
+新批次有失败时，先写出 `batch-failures.json`，并在摘要的 `failure_records_sha256` 中保存其校验值。校验时对照独立记录和摘要，并拒绝仍有案例产物的失败记录。旧批次没有独立记录时，失败原因和实际输入摘要仅有原摘要的记录依据。/ New batches with failures retain `batch-failures.json` and bind it to the summary by `failure_records_sha256`. Verification checks both records and rejects a failed case with saved case output. Older batches retain failure reasons and observed digests in the summary alone.
+
 失败后，先按清单核对并恢复输入，再用原清单和新的输出目录复跑。输出目录若会包含清单声明的输入，批次在写出文件前退出。/ To retry, restore the inputs matching the manifest and run the original manifest with a fresh output directory. The batch exits before writing files if the output directory would contain a declared input.
 
 批次清单副本或结果摘要写出失败时，程序清理此次创建的产物并退出 1。单例失败时，批次仍保留其余结果和逐例记录。/ A write failure in the batch manifest copy or summary rolls back the new batch artifacts and exits with status 1. Case-level failures retain the remaining results and the per-case records.

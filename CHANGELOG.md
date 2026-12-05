@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.3 — 2026-12-05
+
+- Check reported failures against saved case outputs and verify new failure reasons and observed input digests against a separate batch failure record.
+
 ## 2.3.2 — 2026-12-05
 
 - Check saved batch delivery status and file verification results against the verified delivery, including the file count and the scope of the integrity check.
