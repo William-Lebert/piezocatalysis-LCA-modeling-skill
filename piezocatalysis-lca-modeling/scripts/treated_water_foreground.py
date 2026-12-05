@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an operating foreground per cubic metre of qualifying delivered water."""
+"""Build a foreground per cubic metre of qualifying delivered water."""
 
 import argparse
 import json
@@ -12,11 +12,19 @@ from cycle_service_review import (
     _effluent_criterion,
     _scaled_concentration,
     _upper_threshold_status,
-    present,
     read,
 )
 from cyclic_foreground import activity, finite_sum
 from experimental_foreground import CANONICAL, CONCENTRATION, quantity, units_for
+from treated_water_accounting import (
+    electricity_parts,
+    index_records,
+    known_subtotal,
+    meter_coverage,
+    preparation_allocation,
+    required_text,
+    scaled_activity,
+)
 
 INPUT_SCHEMA = 'piezolca.treated-water-foreground/1'
 FUNCTIONAL_UNIT_TYPE = 'treated_water_to_threshold'
@@ -28,27 +36,6 @@ OBSERVATION_FIELDS = {
     'exact': {'value'}, 'below_lod': {'limit'}, 'below_loq': {'limit'},
     'interval': {'lower', 'upper'}, 'missing': set(),
 }
-
-
-def required_text(record, field, label):
-    value = record.get(field)
-    if not present(value):
-        raise ValueError(f'{label}: {field} is required')
-    return value
-
-
-def index_records(records, key):
-    if not isinstance(records, list):
-        raise ValueError(f'expected a list of {key} records')
-    indexed = {}
-    for record in records:
-        if not isinstance(record, dict):
-            raise ValueError(f'{key}: expected an object')
-        identifier = required_text(record, key, key)
-        if identifier in indexed:
-            raise ValueError(f'duplicate {key}: {identifier}')
-        indexed[identifier] = record
-    return indexed
 
 
 def concentration(record, field, label, *, allow_missing=False):
@@ -135,21 +122,25 @@ def attempt_result(entry, criterion, sample_ids, activity_ids):
         raise ValueError(f'{identifier}: activities must be a list')
     groups = set()
     flows = [activity(item, 'treatment', identifier, activity_ids, groups) for item in declared]
-    energy = [scaled_activity(item, 'kWh', 1) for item in flows
-              if item['included'] and item['kind'] == 'energy']
+    metering = None
+    if 'required_metering_devices' in entry:
+        metering = meter_coverage(entry['required_metering_devices'], declared, flows, identifier)
+        electricity = metering['known_electricity_kwh'] if metering['status'] == 'complete' else None
+    else:
+        if any('covers' in item for item in declared):
+            raise ValueError(f'{identifier}: covers requires required_metering_devices')
+        energy = electricity_parts(flows)
+        electricity = finite_sum(energy, identifier) if energy else None
     result = {'attempt_id': identifier, 'previous_attempt_id': entry.get('previous_attempt_id'),
               'start_min': start, 'stop_min': stop, 'post_treatment_end_min': end,
               'samples': observations, 'first_confirmed_sample_min': first_met,
               'observed_crossing_interval_min': cross,
-              'recorded_electricity_kwh': finite_sum(energy, identifier) if energy else None}
+              'recorded_electricity_kwh': electricity}
+    if metering is not None:
+        result['metering'] = metering
+    if 'catalyst_charge_ids' in entry:
+        result['catalyst_charge_ids'] = entry['catalyst_charge_ids']
     return result, flows
-
-
-def scaled_activity(item, unit, scale):
-    if item['value'] is None or scale is None:
-        return None
-    canonical = scaled_product(item['value'], unit_factor(item['unit'], unit), item['activity_id'])
-    return scaled_product(canonical, scale, item['activity_id'])
 
 
 def terminal_result(delivery, attempts, initial_m3, criterion, sample_ids):
@@ -255,8 +246,29 @@ def build(data):
         scale = finite(1 / net, 'campaigns per cubic metre')
     initial_total = finite_sum([row['initial_influent_m3'] for row in rows], 'first influent')
     yield_fraction = net / initial_total if net is not None and initial_total is not None else None
-    electricity = finite_sum([a['recorded_electricity_kwh'] for row in rows for a in row['attempts']],
+    attempts = [attempt for row in rows for attempt in row['attempts']]
+    electricity = finite_sum([attempt['recorded_electricity_kwh'] for attempt in attempts],
                              'recorded operating electricity')
+    accounting = {}
+    meters = [attempt['metering'] for attempt in attempts if 'metering' in attempt]
+    if meters:
+        unscoped = [attempt['attempt_id'] for attempt in attempts if 'metering' not in attempt]
+        if unscoped:
+            electricity = None
+        statuses = {meter['status'] for meter in meters}
+        route_status = ('review_required' if 'review_required' in statuses else
+                        'incomplete' if unscoped or 'incomplete' in statuses else 'complete')
+        accounting['operating_metering'] = {
+            'status': route_status, 'attempts_without_device_scope': unscoped,
+            'known_electricity_kwh': known_subtotal(
+                [meter['known_electricity_kwh'] for meter in meters], 'known scoped operating electricity'),
+        }
+    if 'preparation' in data:
+        accounting['preparation'], preparation_flows = preparation_allocation(
+            data['preparation'], attempts, activity_ids, scale)
+        flows.extend(preparation_flows)
+    elif any('catalyst_charge_ids' in attempt for attempt in attempts):
+        raise ValueError('catalyst_charge_ids requires a preparation declaration')
     intensity = None if electricity is None or scale is None else scaled_product(
         electricity, scale, 'recorded operating electricity intensity')
     inventory = []
@@ -264,7 +276,7 @@ def build(data):
         unit = CANONICAL[UNITS[item['unit']][0]]
         inventory.append({**item, 'campaign_value': item['value'], 'campaign_unit': item['unit'],
                           'unit': unit, 'amount': scaled_activity(item, unit, scale)})
-    return {
+    result = {
         'schema_version': 'piezolca.treated-water-foreground-result/1',
         **context,
         'service': service,
@@ -278,6 +290,12 @@ def build(data):
         'scope': 'Declared operating activities and sample-based service only. Metering coverage and '
                  'scientific approval require review. Preparation and disposal allocation are separate.',
     }
+    if accounting:
+        result.update(accounting)
+        result['scope'] = ('Declared operating and allocated preparation activities, and sample-based service. '
+                           'Records retain known amounts and outstanding coverage. Scientific approval '
+                           'requires review. Disposal allocation is separate.')
+    return result
 
 
 def main():
