@@ -1,5 +1,16 @@
 # 发布验收记录
 
+## v2.3.0 · 多案例批次完整性与恢复
+
+归档范围为 MIT 科研软件、双语文档与合成案例。功能冻结 `53130a21608958dc812b90a8baebc4c880193e45` 已通过 Windows、macOS 和两项 Linux CI。正式提交沿用同一运行代码，随包清单绑定正式提交与逐文件 SHA-256。[功能冻结 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47473984445) · [版本 DOI](https://doi.org/10.5281/zenodo.24852482)
+
+| 项目 | 验收范围 |
+| --- | --- |
+| 批次完整性与恢复 | `verify-batch` 只读核对输入摘要、逐例产物和保存摘要。退出码区分完整批次、含已记录失败的完整批次及完整性错误。合成回归验证已有输出保护、清理失败诊断及原清单换新目录恢复。 |
+| 历史兼容 | 以 v2.2.0 归档包为对照，核对三组合成与本机历史输入的清单和恢复产物。30 个历史完整批次与 88 份历史单例交付通过只读复验。 |
+| 科学范围 | 公开合成批次覆盖前景与科研交付。用电手算锚点和不可比性结果复验通过，未知用电保留为空值。批次示例的 LCIA 为 `NOT_RUN`。实际 openLCA IPC 的既有验证范围见平台说明。[平台范围](../platforms/README.md) |
+| 分发与待补 | 正式分发使用源码 ZIP 与包外校验清单。T-902 等同批原件和两项签审，T-905 等第三方原始输出及签审。BiOCl 缺测按确定性情景处理。[源码校验](source-archive.md) · [真实案例协议](real-case-validation-protocol.md) |
+
 ## v2.2.0 · 多案例前景与科研交付
 
 公开归档范围为 MIT 许可的科研软件、双语文档与已验证的合成案例。功能冻结提交 `aaab3c987ea052df72dd1e598f32870a67cacc54` 通过 Windows、macOS 和两项 Linux CI。正式提交在同一功能基线上更新引用与验收说明。正式提交和逐文件摘要以源码包随附的清单为准。[功能基线 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47259783956) · [版本 DOI](https://doi.org/10.5281/zenodo.24811947)
