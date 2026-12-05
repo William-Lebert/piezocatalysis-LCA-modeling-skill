@@ -9,6 +9,12 @@ import uuid
 FIELDS = ('functional_unit', 'system_boundary', 'geography', 'reference_period',
           'database', 'database_version', 'system_model', 'lcia_method_uuid',
           'lcia_method_version', 'mapping_scope', 'allocation', 'recycling_approach', 'electricity_scenario')
+POLLUTANT_SERVICE_TYPES = ('apparent_pollutant_removal', 'treatment_service')
+
+
+def _uses_pollutant_service(cases):
+    return any(isinstance(case, dict) and case.get('functional_unit_type') in POLLUTANT_SERVICE_TYPES
+               for case in cases)
 
 
 def assess(data):
@@ -23,6 +29,9 @@ def assess(data):
         checked_fields += ('functional_unit_type',)
     if product_basis_needed:
         checked_fields += ('product_basis',)
+    if _uses_pollutant_service(cases) and any(isinstance(case, dict) and 'pollutant' in case
+                                             for case in cases):
+        checked_fields += ('pollutant',)
     identifiers = set()
     issues = []
     for case in cases:
@@ -55,7 +64,10 @@ def main():
     p.add_argument('input', type=Path)
     args = p.parse_args()
     try:
-        result = assess(json.loads(args.input.read_text(encoding='utf-8')))
+        data = json.loads(args.input.read_text(encoding='utf-8'))
+        result = assess(data)
+        if 'pollutant' not in result['checked_fields'] and _uses_pollutant_service(data['cases']):
+            result['note'] += ' Pollutant identity was not checked because no case declares it.'
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if result['ranking_permitted_by_context_check'] else 2
     except (ValueError, TypeError, OSError) as exc:

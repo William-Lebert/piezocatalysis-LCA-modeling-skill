@@ -39,6 +39,8 @@ Report statistical confidence intervals only when the data and inference justify
 
 Before comparing systems, run `scenario_comparability.py` on the declared contexts. Incompatible functional units block rankings and charts that present the scenarios as comparable. Report individual results on their declared bases. Matching contexts still require human review before a scientific ranking.
 
+For `apparent_pollutant_removal` or `treatment_service`, use the documented pollutant name in each case. If any case includes `pollutant`, all cases need a matching non-placeholder declaration. The check compares the names as text. Confirm the chemical identity and mass basis from the study records. If every case omits the field, the standalone report marks pollutant identity as unchecked and keeps the legacy context decision.
+
 For optional help extracting literature, prioritizing measurements or screening a large set of scenarios, follow [ML-assisted LCA](ml-assisted-lca.md). Record whether the method reduces time or uncertainty against an appropriate baseline before using its output in a conclusion.
 
 ## Research Delivery / 科研交付

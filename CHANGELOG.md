@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.4 — 2026-12-05
+
+- Check explicitly declared pollutants in treatment comparisons and reject missing or conflicting declarations. Preserve the legacy comparison decision when every case omits the field.
+
 ## 2.3.3 — 2026-12-05
 
 - Check reported failures against saved case outputs and verify new failure reasons and observed input digests against a separate batch failure record.
