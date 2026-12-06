@@ -20,3 +20,5 @@ macOS 27.2.1 arm64，独立 CPython 3.11.15 环境，按 platform-tests 安装�
 M1 DONE · Astro 静态构建在根路径和项目子路径各生成 17 页。中英文导航、语言切换、404、深浅色响应式布局就绪。12 项源码归档测试通过，包括强制跟踪网站构建产物时从核心源码包排除的回归。后续网站开发沿同一仓库的外置工作树继续。
 
 M2 DONE · Chromium 三条真实往返均通过。快速审查将浏览器下载的 campaigns.json 交给 experimental_quality.py 并回读 evidence_gaps。引导路径从 plan 退出 2 开始，缺审批被拒，提供当前请求摘要后生成工作流状态；重复运行被拒。批次四件与源文件逐字节一致，经 batch 与 verify-batch 实验成功。输入字节改变后浏览器拒绝复用旧结果。7 项契约单测通过。未运行专业引擎。
+
+M3 DONE · 四个计算器和本地表格工作台实现。Python 从实际脚本生成 golden，TS 对齐 5 组去除情形及 40 个同量纲单位对（详见 tests/fixtures/science.json）。76 项累计单元测试和本轮 5 项 Chromium 浏览器验收通过。计算与导入期间 HTTP 请求为零。大小/行数上限取 1 MiB、10,000 行；大表交本地 CLI。循环与 H₂O₂ 沿用原脚本，留待独立网页验证。

@@ -1,0 +1,302 @@
+{
+  "baseline": "25d94f7e0dcae4d88eed6c541f4af787676e1d6e",
+  "sources": {
+    "case-b.json": "3016594956d7b779090f8d7a62b55b6d66ece0707440130f0397a240ab1fe89a",
+    "experimental_foreground.py": "0d1c2b484b0d37611d405d5e695709e65405f224ddf353f0b2b22b90455f20fe",
+    "audit_and_scale_inventory.py": "e604a57773baac5571fb292b579ede7f107674bb1b206715b8bafd2658a5ca49",
+    "piezocatalysis_calculations.py": "e05997e2a0319e052cbd917e5be9f83710c2c77e49dee9a6fea49a4f3a6cd0dd"
+  },
+  "units": {
+    "mass": "mg",
+    "percent": "%",
+    "intensity": "kWh/g",
+    "energy": "kWh",
+    "production": "g"
+  },
+  "removal": [
+    {
+      "input": [
+        "1",
+        "20",
+        "5",
+        "0.1"
+      ],
+      "status": "CALCULATED",
+      "mass": 15.0,
+      "percent": 75.0,
+      "intensity": 6.666666666666667
+    },
+    {
+      "input": [
+        "0.5",
+        "40",
+        "10",
+        "0"
+      ],
+      "status": "CALCULATED",
+      "mass": 15.0,
+      "percent": 75.0,
+      "intensity": 0.0
+    },
+    {
+      "input": [
+        "2",
+        "0",
+        "0",
+        "0.1"
+      ],
+      "status": "CALCULATED",
+      "mass": 0.0,
+      "percent": null,
+      "intensity": null
+    },
+    {
+      "input": [
+        "4",
+        "10",
+        "10",
+        "0"
+      ],
+      "status": "CALCULATED",
+      "mass": 0.0,
+      "percent": 0.0,
+      "intensity": null
+    },
+    {
+      "input": [
+        "1",
+        "1",
+        "2",
+        "0"
+      ],
+      "status": "BLOCKED"
+    }
+  ],
+  "production": {
+    "input": [
+      10,
+      100,
+      20
+    ],
+    "factor": 10.0,
+    "amount": 200.0
+  },
+  "energy": {
+    "segments": [
+      [
+        100,
+        1
+      ],
+      [
+        50,
+        2
+      ]
+    ],
+    "per_segment": [
+      0.1,
+      0.1
+    ]
+  },
+  "conversion": [
+    [
+      "mg",
+      "mg",
+      1.0
+    ],
+    [
+      "mg",
+      "g",
+      0.001
+    ],
+    [
+      "mg",
+      "kg",
+      1e-06
+    ],
+    [
+      "g",
+      "mg",
+      1000.0
+    ],
+    [
+      "g",
+      "g",
+      1.0
+    ],
+    [
+      "g",
+      "kg",
+      0.001
+    ],
+    [
+      "kg",
+      "mg",
+      1000000.0
+    ],
+    [
+      "kg",
+      "g",
+      1000.0
+    ],
+    [
+      "kg",
+      "kg",
+      1.0
+    ],
+    [
+      "mL",
+      "mL",
+      1.0
+    ],
+    [
+      "mL",
+      "L",
+      0.001
+    ],
+    [
+      "mL",
+      "m3",
+      1e-06
+    ],
+    [
+      "L",
+      "mL",
+      1000.0
+    ],
+    [
+      "L",
+      "L",
+      1.0
+    ],
+    [
+      "L",
+      "m3",
+      0.001
+    ],
+    [
+      "m3",
+      "mL",
+      1000000.0
+    ],
+    [
+      "m3",
+      "L",
+      1000.0
+    ],
+    [
+      "m3",
+      "m3",
+      1.0
+    ],
+    [
+      "Wh",
+      "Wh",
+      1.0
+    ],
+    [
+      "Wh",
+      "kWh",
+      0.001
+    ],
+    [
+      "Wh",
+      "MJ",
+      0.0036
+    ],
+    [
+      "kWh",
+      "Wh",
+      1000.0
+    ],
+    [
+      "kWh",
+      "kWh",
+      1.0
+    ],
+    [
+      "kWh",
+      "MJ",
+      3.5999999999999996
+    ],
+    [
+      "MJ",
+      "Wh",
+      277.77777777777777
+    ],
+    [
+      "MJ",
+      "kWh",
+      0.2777777777777778
+    ],
+    [
+      "MJ",
+      "MJ",
+      1.0
+    ],
+    [
+      "min",
+      "min",
+      1.0
+    ],
+    [
+      "min",
+      "h",
+      0.016666666666666666
+    ],
+    [
+      "h",
+      "min",
+      60.0
+    ],
+    [
+      "h",
+      "h",
+      1.0
+    ],
+    [
+      "mg/L",
+      "mg/L",
+      1.0
+    ],
+    [
+      "mg/L",
+      "µg/L",
+      1000.0
+    ],
+    [
+      "mg/L",
+      "g/L",
+      0.001
+    ],
+    [
+      "µg/L",
+      "mg/L",
+      0.001
+    ],
+    [
+      "µg/L",
+      "µg/L",
+      1.0
+    ],
+    [
+      "µg/L",
+      "g/L",
+      1e-06
+    ],
+    [
+      "g/L",
+      "mg/L",
+      1000.0
+    ],
+    [
+      "g/L",
+      "µg/L",
+      1000000.0
+    ],
+    [
+      "g/L",
+      "g/L",
+      1.0
+    ]
+  ]
+}

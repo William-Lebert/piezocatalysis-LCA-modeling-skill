@@ -1,0 +1,53 @@
+import {useState} from 'react';
+import {instruments,t,type Instrument,type Lang,type Pair} from '../lib/site';
+import {convert,electricity,removal,scale,units,type Unit,type Segment,type Flow} from '../lib/science/inventory';
+import {download,jsonText} from '../lib/io/files';
+import {safeCSV} from '../lib/io/table';
+
+const values={volume:'1',cin:'20',cout:'5',energy:'0.1',yield:'10',target:'100',value:'1'};
+const formula={removal:'m = V × (Cᵢₙ − Cₒᵤₜ); η = 100 × ΔC / Cᵢₙ',energy:'E = Σ (Pᵢ × tᵢ / 1000)',preparation:'s = target / dry yield; qFU = qbatch × s',conversion:'q₂ = q₁ × f₁ / f₂'};
+const keys={mass:['Apparent removed mass','表观去除量'],percent:['Apparent removal','表观去除率'],intensity:['Electricity per removed mass','单位表观去除量电耗'],electricity:['Batch electricity','批次电耗'],factor:['Batch scaling factor','批次缩放因子'],quantity:['Converted quantity','换算量']} satisfies Record<string,Pair>;
+type Row={quantity:string;value:number|null;unit:string};
+function Field({label,value,change}:{label:string;value:string;change:(s:string)=>void}){
+ return <label>{label}<input value={value} onChange={e=>change(e.target.value)}/></label>;
+}
+export default function Calculator({lang,tool}:{lang:Lang;tool:Instrument}){
+ const tr=(a:string,b:string)=>t(lang,[a,b]);
+ const [v,setV]=useState({...values}),[from,setFrom]=useState<Unit>('g'),[to,setTo]=useState<Unit>('mg');
+ const [segments,setSegments]=useState<Segment[]>([{power:'100',hours:'1'}]),[flows,setFlows]=useState<Flow[]>([{name:'precursor',amount:'20',unit:'g',linear:true}]);
+ const [basis,setBasis]=useState('exact'),[source,setSource]=useState(tr('Synthetic example','合成示例')),[boundary,setBoundary]=useState(tr('Laboratory batch','实验室单批次'));
+ const [rows,setRows]=useState<Row[]>(),[error,setError]=useState(''),[copied,setCopied]=useState(false);
+ function invalidate(){setRows(undefined);setError('');setCopied(false)}
+ function field(key:keyof typeof values,label:string){return <Field label={label} value={v[key]} change={s=>setV({...v,[key]:s})}/>}
+ function reset(sample:boolean){invalidate();const empty={...values};if(!sample)for(const k of Object.keys(empty) as (keyof typeof values)[])empty[k]='';
+  setV(empty);setFrom('g');setTo('mg');setBasis(sample?'exact':'unconfirmed');setSource(sample?tr('Synthetic example','合成示例'):'');setBoundary(sample?tr('Laboratory batch','实验室单批次'):'');
+  setSegments([{power:sample?'100':'',hours:sample?'1':''}]);setFlows([{name:sample?'precursor':'',amount:sample?'20':'',unit:'g',linear:sample}]);
+ }
+ function compute(){
+  invalidate();
+  try{
+   if(!source.trim()||!boundary.trim())throw Error('source');
+   let out:Row[];
+   if(tool==='removal'){const r=removal(v.volume,v.cin,v.cout,v.energy,basis==='exact');out=[{quantity:'mass',value:r.mass,unit:'mg'},{quantity:'percent',value:r.percent,unit:'%'},{quantity:'intensity',value:r.intensity,unit:'kWh/g'}]}
+   else if(tool==='energy')out=[{quantity:'electricity',value:electricity(segments,basis==='exact'),unit:'kWh'}];
+   else if(tool==='preparation'){const r=scale(v.yield,v.target,flows);out=[{quantity:'factor',value:r.factor,unit:'1'},...r.rows.map(f=>({quantity:f.name,value:f.value,unit:f.unit}))]}
+   else out=[{quantity:'quantity',value:convert(v.value,from,to),unit:to}];
+   setRows(out);
+  }catch(e){const reasons:Record<string,Pair>={source:['Enter a source and system boundary.','请填写来源与系统边界。'],basis:['Use exact observations at equal volume; use the local CLI for dilution, sampling, adsorption corrections or censoring.','限相同体积的精确观测；稀释、取样、吸附校正或删失请交本地 CLI。'],reverse:['Effluent exceeds influent; review both observations.','出水浓度高于进水，请复核两项观测。'],meter:['Use measured electrical input for each segment.','各时段须使用实测输入电功率。'],dimension:['Select units of the same dimension.','请选择同量纲单位。'],flow:['Supply a named flow with a mass, volume or energy unit.','请填写流名称并选择质量、体积或能量单位。'],range:['Result exceeds numerical range.','结果超出数值范围。'],number:['Check decimal inputs, nonnegative quantities and positive denominators.','请核对十进制输入、非负值和正分母。']};setError(t(lang,reasons[e instanceof Error?e.message:'number']??reasons.number))}
+ }
+ const fu=tool==='preparation'?v.target+' g':tool==='removal'?v.volume+' L':tool==='energy'?tr('One declared batch','一个声明批次'):tr('Stated input quantity','所填输入量');
+ const inputs=tool==='removal'?{volume_L:v.volume,cin_mg_L:v.cin,cout_mg_L:v.cout,electricity_kWh:v.energy,basis}:tool==='energy'?{segments,power_unit:'W',time_unit:'h',basis}:tool==='preparation'?{dry_yield_g:v.yield,target_g:v.target,flows}:{value:v.value,from,to};
+ const warning=tool==='removal'?tr('Apparent removal includes possible adsorption. Mineralization requires separate evidence. Zero removal prevents mass normalization.','表观去除可能包含吸附。矿化需独立证据；零去除量无法按质量归一化。'):tool==='preparation'?tr('Unknown or unconfirmed linear flows remain null. Document losses, wastes and exclusions separately.','未知或未确认线性缩放的流保留 null。损耗、废物及排除项分别记录。'):tr('Foreground inventory only. Review source and measurement basis.','仅前景清单，请核对来源与计量依据。');
+ const report={schemaVersion:'piezolca.web-calculation/1',version:'0.1.0',tool,inputs,source,boundary,functional_unit:fu,formula:formula[tool],warning,rows};
+ const unitSelect=(label:string,value:Unit,change:(u:Unit)=>void,choices=Object.keys(units))=><label>{label}<select value={value} onChange={e=>change(e.target.value as Unit)}>{choices.map(u=><option key={u}>{u}</option>)}</select></label>;
+ return <><p><code>{formula[tool]}</code></p><div className="actions"><button onClick={()=>reset(true)}>{tr('Load synthetic example','载入合成示例')}</button><button onClick={()=>reset(false)}>{tr('Reset','重置')}</button></div>
+ <form onChange={invalidate} onSubmit={e=>{e.preventDefault();compute()}}>
+ {tool==='removal'&&<><div className="grid">{field('volume',tr('Common volume (L)','进出水共同体积 (L)'))}{field('cin',tr('Influent (mg/L)','进水 (mg/L)'))}{field('cout',tr('Effluent (mg/L)','出水 (mg/L)'))}{field('energy',tr('Optional measured electricity (kWh)','实测用电，可留空 (kWh)'))}</div><label>{tr('Observation basis','观测依据')}<select value={basis} onChange={e=>setBasis(e.target.value)}><option value="exact">{tr('Equal volumes, exact concentrations, no corrections','同体积、精确浓度、无校正')}</option><option value="unconfirmed">{tr('Variable volume, censoring or adjustments','体积变化、删失或需校正')}</option></select></label></>}
+ {tool==='energy'&&<><label>{tr('Power basis','功率依据')}<select value={basis} onChange={e=>setBasis(e.target.value)}><option value="exact">{tr('Measured electrical input','实测输入电功率')}</option><option value="unconfirmed">{tr('Rated, acoustic or unknown','额定、声学输出或未知')}</option></select></label>{segments.map((s,i)=><fieldset key={i}><legend>{tr('Segment','时段')} {i+1}</legend><div className="grid">{(['power','hours'] as const).map(k=><Field key={k} label={k==='power'?tr('Input power (W)','输入功率 (W)'):tr('Duration (h)','运行时长 (h)')} value={s[k]} change={value=>setSegments(segments.map((x,j)=>i===j?{...x,[k]:value}:x))}/>)}</div>{i>0&&<button type="button" onClick={()=>{invalidate();setSegments(segments.filter((_,j)=>i!==j))}}>{tr('Remove segment','移除此时段')}</button>}</fieldset>)}<button type="button" onClick={()=>{invalidate();setSegments([...segments,{power:'',hours:''}])}}>{tr('Add segment','添加时段')}</button></>}
+ {tool==='preparation'&&<><div className="grid">{field('yield',tr('Effective dry yield (g)','有效干产量 (g)'))}{field('target',tr('Target catalyst mass (g)','目标催化剂质量 (g)'))}</div>{flows.map((f,i)=>{
+  const upd=(patch:Partial<Flow>)=>setFlows(flows.map((x,j)=>j===i?{...x,...patch}:x));
+  return <fieldset key={i}><legend>{tr('Batch input','批次投入')} {i+1}</legend><div className="grid"><Field label={tr('Flow name','流名称')} value={f.name} change={name=>upd({name})}/><Field label={tr('Amount (blank = unknown)','用量（空白为未知）')} value={f.amount} change={amount=>upd({amount})}/>{unitSelect(tr('Flow unit','流单位'),f.unit,unit=>upd({unit}),Object.keys(units).filter(k=>['mass','volume','energy'].includes(units[k as Unit][0])))}</div><label><input type="checkbox" checked={f.linear} onChange={e=>upd({linear:e.target.checked})}/> {tr('Linear scaling supported','已确认可线性缩放')}</label>{i>0&&<button type="button" onClick={()=>{invalidate();setFlows(flows.filter((_,j)=>j!==i))}}>{tr('Remove flow','移除此流')}</button>}</fieldset>})}<button type="button" onClick={()=>{invalidate();setFlows([...flows,{name:'',amount:'',unit:'g',linear:false}])}}>{tr('Add flow','添加投入')}</button></>}
+ {tool==='conversion'&&<div className="grid">{field('value',tr('Quantity','数量'))}{unitSelect(tr('From unit','原始单位'),from,setFrom)}{unitSelect(tr('To unit','目标单位'),to,setTo)}</div>}
+ <div className="grid"><Field label={tr('Source and assumptions','来源与假设')} value={source} change={setSource}/><Field label={tr('System boundary','系统边界')} value={boundary} change={setBoundary}/></div><button type="submit">{tr('Calculate','计算')}</button></form>
+ {error&&<p role="alert">BLOCKED · {error}</p>}{rows&&<section className="box" aria-live="polite"><h2>{tr('Result','结果')}</h2><p>{t(lang,instruments[tool])} · {fu} · web 0.1.0</p><table><thead><tr>{[tr('Quantity','指标'),tr('Amount','数值'),tr('Unit','单位')].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}><td>{Object.hasOwn(keys,r.quantity)?t(lang,keys[r.quantity as keyof typeof keys]):r.quantity}</td><td>{r.value===null?tr('Unavailable','不可用'):Number(r.value.toPrecision(9)).toString()}</td><td>{r.unit}</td></tr>)}</tbody></table><p>{warning}</p><p>{tr('Display: 9 significant digits. Exports retain the calculated precision.','显示 9 位有效数字，导出保留计算精度。')}</p><div className="actions"><button onClick={()=>download(tool+'.json',jsonText(report))}>JSON ↓</button><button onClick={()=>download(tool+'.csv',safeCSV({headers:['quantity','value','unit','tool','version','source','boundary','functional_unit','formula','warning','inputs'],rows:rows.map(r=>[r.quantity,r.value,r.unit,tool,report.version,source,boundary,fu,formula[tool],warning,JSON.stringify(inputs)])}),'text/csv;charset=utf-8')}>CSV ↓</button><button onClick={async()=>{try{await navigator.clipboard.writeText(jsonText(report));setCopied(true)}catch{setError(tr('Use the JSON download.','请使用 JSON 下载。'))}}}>{copied?tr('Copied','已复制'):tr('Copy result','复制结果')}</button></div></section>}</>
+}
