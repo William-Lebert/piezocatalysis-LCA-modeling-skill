@@ -2,7 +2,7 @@
 import GitHubIcon from '../assets/footer-icons/github.svg';
 import ZenodoIcon from '../assets/footer-icons/zenodo.svg';
 import { meta } from '../lib/metadata';
-import { repo, route, sections, t, type Lang } from '../lib/site';
+import { developerProfileLabel, repo, route, sections, t, type Lang } from '../lib/site';
 import '../styles/site.css';
 interface Props {
   lang: Lang;
@@ -91,6 +91,14 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
                 focusable="false"
               />
               {tr('Zenodo archive', 'Zenodo 归档')}
+            </a>
+          </li>
+          <li>
+            <a
+              href={route(lang, 'about/developer')}
+              aria-current={page === 'about/developer' ? 'page' : undefined}
+            >
+              {t(lang, developerProfileLabel)}
             </a>
           </li>
         </ul>

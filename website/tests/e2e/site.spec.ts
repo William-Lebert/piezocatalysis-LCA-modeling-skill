@@ -9,6 +9,7 @@ const pages = [
   'learn',
   'validation',
   'about',
+  'about/developer',
   'tools/removal',
   'tools/energy',
   'tools/preparation',
@@ -73,6 +74,18 @@ test('accessibility scan, software search and evidence limits', async ({ page })
   await expect(page.getByRole('heading', { name: 'Brightway', exact: true })).toBeVisible();
   await page.getByLabel('Category').selectOption('data');
   await expect(page.getByRole('status')).toContainText('No matching');
+});
+test('the footer opens the academic profile placeholder in each language', async ({ page }) => {
+  for (const zh of [false, true]) {
+    await page.goto(zh ? 'zh/' : './');
+    const title = zh ? '开发者学术简历' : 'Developer academic profile';
+    await page.getByRole('contentinfo').getByRole('link', { name: title }).click();
+    await expect(page).toHaveURL(new RegExp((zh ? '/zh' : '') + '/about/developer/$'));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+    await expect(page.getByRole('main').getByRole('paragraph')).toHaveText(
+      zh ? '学术经历将在此更新。' : 'Academic background will be added here.',
+    );
+  }
 });
 test('direct page refresh and 404 recovery', async ({ page }) => {
   await page.goto('zh/tools/energy/');

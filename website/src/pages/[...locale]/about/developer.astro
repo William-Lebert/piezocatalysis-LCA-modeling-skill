@@ -1,0 +1,18 @@
+---
+import Layout from '../../../components/Layout.astro';
+import { developerProfileLabel, t } from '../../../lib/site';
+
+export function getStaticPaths() {
+  return (['en', 'zh'] as const).map((lang) => ({
+    params: { locale: lang === 'zh' ? 'zh' : undefined },
+    props: { lang },
+  }));
+}
+const { lang } = Astro.props;
+const title = t(lang, developerProfileLabel);
+---
+
+<Layout {lang} {title} page="about/developer">
+  <h1>{title}</h1>
+  <p>{t(lang, ['Academic background will be added here.', '学术经历将在此更新。'])}</p>
+</Layout>

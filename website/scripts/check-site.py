@@ -45,7 +45,7 @@ for file in dist.rglob("*.html"):
     pages[file]=page
 english={p.relative_to(dist).as_posix() for p in pages if "zh" not in p.relative_to(dist).parts and p.name!="404.html"}
 chinese={p.relative_to(dist/"zh").as_posix() for p in pages if "zh" in p.relative_to(dist).parts}
-assert english==chinese and len(english)==12, (english,chinese)
+assert english==chinese and len(english)==13, (english,chinese)
 for relative in english:
     assert pages[dist/relative].controls == pages[dist/'zh'/relative].controls, relative
 external=set()
