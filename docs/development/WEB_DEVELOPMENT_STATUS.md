@@ -1,5 +1,15 @@
 # 网站开发验收与交接
 
+## 双语计算器与首页示例 · 2026-12-06
+
+**基线与交付范围**　科研风网站已从 main 合并提交 `1fe0e107a372315b79612a9aebdd20bdf0dd71e6` 发布。[生产部署记录](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47619475227/job/145987703182)。本轮在独立本地分支 `codex/web-calculator-continuity` 开发，远端 CI、合并及 Pages 发布留待后续授权。
+
+同一标签页切换中英文时，计算器沿用当前组件，保留输入、单位、时段、投入流和结果。用户填写的来源、假设及系统边界按原文保留。普通计算器深链打开空结果表单。首页“查看计算过程”带有固定的公开示例标记，进入后展示 `1 L × (20 − 5) mg/L = 15 mg`。修改参数即撤下旧结果，重新计算可更新代入式、结果表和导出。去除量与单位换算沿用既有科研函数。
+
+**本机验收**　78 项网站单元测试通过，其中 58 项科学一致性用例另用 Python 固定样例独立复验。根路径 Chromium 18 项、项目子路径 Chromium／Firefox／WebKit 各 18 项通过。覆盖双向切换、前进后退、分段与未知量、自填文字、重置、新标签页隔离、导出及示例重新计算。360 和 1440 像素视口实测代入式在首屏可见。类型检查、lint、两种路径的构建与链接检查通过，本机 Python 3.11 核心回归 562 项全过。
+
+源码与回归入口见[计算器](../../website/src/components/Calculator.tsx)、[双语与示例测试](../../website/tests/e2e/site.spec.ts)及[输入和结果测试](../../website/tests/e2e/tools.spec.ts)。本地签收报告、日志及截图位于此工作树的 `website/.local-evidence/calculator/`。
+
 ## 科研工作台视觉更新 · 2026-12-06
 
 生产基线为 main 合并提交 `764a22570bf5f6fb42ea498ad43c9ef05dd38fc8`，Pages 部署记录 8321558498 已成功。[已发布网站](https://william-lebert.github.io/piezocatalysis-LCA-modeling-skill/zh/) · [基线发布日志](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47614832648/job/145973779594)

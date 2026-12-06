@@ -33,7 +33,8 @@ for (const width of [360, 1440])
         width,
       );
       await page.getByRole('link', { name: 'English', exact: true }).click();
-      expect(page.url()).toBe(current);
+      await expect(page).toHaveURL(current);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     }
     await page.goto('./');
     // macOS WebKit's default link traversal uses Option-Tab.
@@ -83,16 +84,39 @@ test('direct page refresh and 404 recovery', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
 });
 
-test('the overview example opens the same apparent removal calculation', async ({ page }) => {
-  await page.goto('zh/');
-  const figure = page.locator('figure').filter({ hasText: '进出水浓度对照' });
-  await expect(figure).toContainText('合成示例');
-  await expect(figure).toContainText('15 mg');
-  await figure.getByRole('link', { name: '查看计算过程' }).click();
-  await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
-  await page.getByRole('button', { name: '计算', exact: true }).click();
-  const mass = page
-    .getByRole('row')
-    .filter({ has: page.getByRole('cell', { name: '表观去除量', exact: true }) });
-  await expect(mass.getByRole('cell')).toHaveText(['表观去除量', '15', 'mg']);
-});
+for (const language of ['en', 'zh']) {
+  test(language + ' overview opens the editable worked removal example', async ({ page }) => {
+    const zh = language === 'zh';
+    await page.goto(zh ? 'zh/' : './');
+    const figure = page.getByRole('figure');
+    await expect(figure).toContainText(zh ? '合成示例' : 'Synthetic example');
+    await expect(figure).toContainText('15 mg');
+    await figure
+      .getByRole('link', { name: zh ? '查看计算过程' : 'Inspect the calculation' })
+      .click();
+    const equation = page.locator('.formula code').last();
+    await expect(equation).toHaveText('1 L × (20 − 5) mg/L = 15 mg');
+    const mass = page.getByRole('row').filter({
+      has: page.getByRole('cell', {
+        name: zh ? '表观去除量' : 'Apparent removed mass',
+        exact: true,
+      }),
+    });
+    await expect(mass.getByRole('cell').nth(1)).toHaveText('15');
+    await page.getByLabel(zh ? '体积单位' : 'Volume unit').selectOption('mL');
+    await page.getByLabel(zh ? '进出水共同体积' : 'Common volume').fill('2000');
+    await expect(mass).toHaveCount(0);
+    await expect(page.getByText('1 L × (20 − 5) mg/L = 15 mg')).toHaveCount(0);
+    await page.getByRole('button', { name: zh ? '计算' : 'Calculate', exact: true }).click();
+    await expect(equation).toHaveText('2 L × (20 − 5) mg/L = 30 mg');
+    await expect(mass.getByRole('cell').nth(1)).toHaveText('30');
+    await page.getByRole('link', { name: zh ? 'English' : '中文', exact: true }).click();
+    await expect(page.getByLabel(zh ? 'Common volume' : '进出水共同体积')).toHaveValue('2000');
+    await expect(equation).toHaveText('2 L × (20 − 5) mg/L = 30 mg');
+    await page.goBack();
+    await expect(page.getByLabel(zh ? '体积单位' : 'Volume unit')).toHaveValue('mL');
+    await expect(equation).toHaveText('2 L × (20 − 5) mg/L = 30 mg');
+    await page.goForward();
+    await expect(equation).toHaveText('2 L × (20 − 5) mg/L = 30 mg');
+  });
+}
