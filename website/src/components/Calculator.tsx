@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { removalExample } from '../content/removal-example';
 import { instruments, t, type Instrument, type Lang, type Pair } from '../lib/site';
 import {
+  InputError,
+  type InputReason,
   convert,
   electricity,
   removal,
@@ -49,9 +51,9 @@ function removalCalculation(
   concentrationUnit: Unit,
   basis: string,
 ): Calculation {
-  const volume = convert(input.volume, volumeUnit, 'L');
-  const cin = convert(input.cin, concentrationUnit, 'mg/L');
-  const cout = convert(input.cout, concentrationUnit, 'mg/L');
+  const volume = convert(input.volume, volumeUnit, 'L', 'volume');
+  const cin = convert(input.cin, concentrationUnit, 'mg/L', 'cin');
+  const cout = convert(input.cout, concentrationUnit, 'mg/L', 'cout');
   const r = removal(
     String(volume),
     String(cin),
@@ -73,20 +75,69 @@ function removalCalculation(
     ],
   };
 }
+const messages: Record<InputReason, Pair> = {
+  required: ['Enter a value for this field.', '请填写此项。'],
+  nonnegative: ['{field} cannot be negative.', '{field}不能为负。'],
+  positive: ['Enter a number greater than zero.', '请输入大于零的数值。'],
+  decimal: ['Enter a decimal number, for example 0.5 or 2e3.', '请输入十进制数，例如 0.5 或 2e3。'],
+  range: [
+    'The value or calculation is outside the numeric range. Check the magnitude and units.',
+    '数值或计算结果超出可表示范围，请核对数量级和单位。',
+  ],
+  basis: [
+    'Use exact observations at equal volume. Use the local CLI for corrections or censoring.',
+    '此处限相同体积的精确观测；校正或删失数据请使用本地 CLI。',
+  ],
+  reverse: [
+    'Effluent exceeds influent. Check both concentrations.',
+    '出水浓度高于进水浓度，请复核两项观测。',
+  ],
+  meter: ['Use measured electrical input for each segment.', '各时段须使用实测输入电功率。'],
+  dimension: [
+    'Choose a unit of the same dimension as the other unit.',
+    '请选择与另一单位同量纲的单位。',
+  ],
+  flowUnit: ['Select a mass, volume or energy unit.', '请选择质量、体积或能量单位。'],
+};
 function Field({
+  id,
   label,
   value,
   change,
+  error,
+  children,
 }: {
+  id: string;
   label: string;
   value: string;
-  change: (s: string) => void;
+  change: (value: string) => void;
+  error?: string;
+  children?: ReactNode;
 }) {
+  const attrs = {
+    id,
+    value,
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error ? id + '-error' : undefined,
+  };
   return (
-    <label>
-      {label}
-      <input value={value} onChange={(e) => change(e.target.value)} />
-    </label>
+    <div>
+      <label htmlFor={id}>
+        {label}
+        {children ? (
+          <select {...attrs} onChange={(e) => change(e.target.value)}>
+            {children}
+          </select>
+        ) : (
+          <input {...attrs} onChange={(e) => change(e.target.value)} />
+        )}
+      </label>
+      {error && (
+        <p className="field-error" id={id + '-error'} role="alert">
+          BLOCKED · {error.replace('{field}', label)}
+        </p>
+      )}
+    </div>
   );
 }
 export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrument }) {
@@ -109,7 +160,8 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
   const source = sourceInput ?? tr('Synthetic example', '合成示例');
   const boundary = boundaryInput ?? tr('Laboratory batch', '实验室单批次');
   const [calculation, setCalculation] = useState<Calculation>(),
-    [error, setError] = useState<Pair>(),
+    [invalid, setInvalid] = useState<InputError>(),
+    [notice, setNotice] = useState<Pair>(),
     [copied, setCopied] = useState(false);
   const rows = calculation?.rows;
   useEffect(() => {
@@ -121,13 +173,30 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
     }
   }, [tool]);
 
+  useEffect(() => {
+    if (invalid) document.getElementById('calc-' + invalid.field)?.focus();
+  }, [invalid]);
+  function fieldProps(name: string) {
+    return {
+      id: 'calc-' + name,
+      error: invalid?.field === name ? t(lang, messages[invalid.reason]) : undefined,
+    };
+  }
   function invalidate() {
     setCalculation(undefined);
-    setError(undefined);
+    setInvalid(undefined);
+    setNotice(undefined);
     setCopied(false);
   }
   function field(key: keyof typeof values, label: string) {
-    return <Field label={label} value={v[key]} change={(s) => setV({ ...v, [key]: s })} />;
+    return (
+      <Field
+        {...fieldProps(key)}
+        label={label}
+        value={v[key]}
+        change={(s) => setV({ ...v, [key]: s })}
+      />
+    );
   }
   function reset(sample: boolean) {
     invalidate();
@@ -155,53 +224,40 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
   function compute() {
     invalidate();
     try {
-      if (!source.trim() || !boundary.trim()) throw Error('source');
+      let result: Calculation;
       if (tool === 'removal') {
-        setCalculation(removalCalculation(v, volumeUnit, concentrationUnit, basis));
-        return;
-      }
-      let out: Row[];
-      if (tool === 'energy')
-        out = [
-          { quantity: 'electricity', value: electricity(segments, basis === 'exact'), unit: 'kWh' },
-        ];
-      else if (tool === 'preparation') {
+        result = removalCalculation(v, volumeUnit, concentrationUnit, basis);
+      } else if (tool === 'energy') {
+        result = {
+          rows: [
+            {
+              quantity: 'electricity',
+              value: electricity(segments, basis === 'exact'),
+              unit: 'kWh',
+            },
+          ],
+        };
+      } else if (tool === 'preparation') {
         const r = scale(v.yield, v.target, flows);
-        out = [
-          { quantity: 'factor', value: r.factor, unit: '1' },
-          ...r.rows.map((f, i) => ({
-            id: flows[i].id,
-            quantity: f.name,
-            value: f.value,
-            unit: f.unit,
-          })),
-        ];
-      } else out = [{ quantity: 'quantity', value: convert(v.value, from, to), unit: to }];
-      setCalculation({ rows: out });
+        result = {
+          rows: [
+            { quantity: 'factor', value: r.factor, unit: '1' },
+            ...r.rows.map((f, i) => ({
+              id: flows[i].id,
+              quantity: f.name,
+              value: f.value,
+              unit: f.unit,
+            })),
+          ],
+        };
+      } else
+        result = { rows: [{ quantity: 'quantity', value: convert(v.value, from, to), unit: to }] };
+      if (!source.trim()) throw new InputError('source', 'required');
+      if (!boundary.trim()) throw new InputError('boundary', 'required');
+      setCalculation(result);
     } catch (e) {
-      const reasons: Record<string, Pair> = {
-        source: ['Enter a source and system boundary.', '请填写来源与系统边界。'],
-        basis: [
-          'Use exact observations at equal volume; use the local CLI for dilution, sampling, adsorption corrections or censoring.',
-          '限相同体积的精确观测；稀释、取样、吸附校正或删失请交本地 CLI。',
-        ],
-        reverse: [
-          'Effluent exceeds influent; review both observations.',
-          '出水浓度高于进水，请复核两项观测。',
-        ],
-        meter: ['Use measured electrical input for each segment.', '各时段须使用实测输入电功率。'],
-        dimension: ['Select units of the same dimension.', '请选择同量纲单位。'],
-        flow: [
-          'Supply a named flow with a mass, volume or energy unit.',
-          '请填写流名称并选择质量、体积或能量单位。',
-        ],
-        range: ['Result exceeds numerical range.', '结果超出数值范围。'],
-        number: [
-          'Check decimal inputs, nonnegative quantities and positive denominators.',
-          '请核对十进制输入、非负值和正分母。',
-        ],
-      };
-      setError(reasons[e instanceof Error ? e.message : 'number'] ?? reasons.number);
+      if (e instanceof InputError) setInvalid(e);
+      else throw e;
     }
   }
   const fu =
@@ -273,19 +329,22 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
     rows: rows?.map(({ quantity, value, unit }) => ({ quantity, value, unit })),
   };
   const unitSelect = (
+    name: string,
     label: string,
     value: Unit,
     change: (u: Unit) => void,
     choices = Object.keys(units),
   ) => (
-    <label>
-      {label}
-      <select value={value} onChange={(e) => change(e.target.value as Unit)}>
-        {choices.map((u) => (
-          <option key={u}>{u}</option>
-        ))}
-      </select>
-    </label>
+    <Field
+      {...fieldProps(name)}
+      label={label}
+      value={value}
+      change={(unit) => change(unit as Unit)}
+    >
+      {choices.map((u) => (
+        <option key={u}>{u}</option>
+      ))}
+    </Field>
   );
   return (
     <>
@@ -319,12 +378,13 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
           <>
             <div className="grid">
               {field('volume', tr('Common volume', '进出水共同体积'))}
-              {unitSelect(tr('Volume unit', '体积单位'), volumeUnit, setVolumeUnit, [
+              {unitSelect('volumeUnit', tr('Volume unit', '体积单位'), volumeUnit, setVolumeUnit, [
                 'mL',
                 'L',
                 'm3',
               ])}
               {unitSelect(
+                'concentrationUnit',
                 tr('Concentration unit', '浓度单位'),
                 concentrationUnit,
                 setConcentrationUnit,
@@ -338,33 +398,37 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
               )}
               {field('energy', tr('Optional measured electricity (kWh)', '实测用电，可留空 (kWh)'))}
             </div>
-            <label>
-              {tr('Observation basis', '观测依据')}
-              <select value={basis} onChange={(e) => setBasis(e.target.value)}>
-                <option value="exact">
-                  {tr(
-                    'Equal volumes, exact concentrations, no corrections',
-                    '同体积、精确浓度、无校正',
-                  )}
-                </option>
-                <option value="unconfirmed">
-                  {tr('Variable volume, censoring or adjustments', '体积变化、删失或需校正')}
-                </option>
-              </select>
-            </label>
+            <Field
+              {...fieldProps('basis')}
+              label={tr('Observation basis', '观测依据')}
+              value={basis}
+              change={setBasis}
+            >
+              <option value="exact">
+                {tr(
+                  'Equal volumes, exact concentrations, no corrections',
+                  '同体积、精确浓度、无校正',
+                )}
+              </option>
+              <option value="unconfirmed">
+                {tr('Variable volume, censoring or adjustments', '体积变化、删失或需校正')}
+              </option>
+            </Field>
           </>
         )}
         {tool === 'energy' && (
           <>
-            <label>
-              {tr('Power basis', '功率依据')}
-              <select value={basis} onChange={(e) => setBasis(e.target.value)}>
-                <option value="exact">{tr('Measured electrical input', '实测输入电功率')}</option>
-                <option value="unconfirmed">
-                  {tr('Rated, acoustic or unknown', '额定、声学输出或未知')}
-                </option>
-              </select>
-            </label>
+            <Field
+              {...fieldProps('basis')}
+              label={tr('Power basis', '功率依据')}
+              value={basis}
+              change={setBasis}
+            >
+              <option value="exact">{tr('Measured electrical input', '实测输入电功率')}</option>
+              <option value="unconfirmed">
+                {tr('Rated, acoustic or unknown', '额定、声学输出或未知')}
+              </option>
+            </Field>
             {segments.map((s, i) => (
               <fieldset key={s.id}>
                 <legend>
@@ -373,6 +437,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
                 <div className="grid">
                   {(['power', 'hours'] as const).map((k) => (
                     <Field
+                      {...fieldProps(`segment-${i}-${k}`)}
                       key={k}
                       label={
                         k === 'power'
@@ -426,16 +491,19 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
                   </legend>
                   <div className="grid">
                     <Field
+                      {...fieldProps(`flow-${i}-name`)}
                       label={tr('Flow name', '流名称')}
                       value={f.name}
                       change={(name) => upd({ name })}
                     />
                     <Field
+                      {...fieldProps(`flow-${i}-amount`)}
                       label={tr('Amount (blank = unknown)', '用量（空白为未知）')}
                       value={f.amount}
                       change={(amount) => upd({ amount })}
                     />
                     {unitSelect(
+                      `flow-${i}-unit`,
                       tr('Flow unit', '流单位'),
                       f.unit,
                       (unit) => upd({ unit }),
@@ -483,21 +551,27 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
         {tool === 'conversion' && (
           <div className="grid">
             {field('value', tr('Quantity', '数量'))}
-            {unitSelect(tr('From unit', '原始单位'), from, setFrom)}
-            {unitSelect(tr('To unit', '目标单位'), to, setTo)}
+            {unitSelect('from', tr('From unit', '原始单位'), from, setFrom)}
+            {unitSelect('to', tr('To unit', '目标单位'), to, setTo)}
           </div>
         )}
         <div className="grid">
           <Field
+            {...fieldProps('source')}
             label={tr('Source and assumptions', '来源与假设')}
             value={source}
             change={setSource}
           />
-          <Field label={tr('System boundary', '系统边界')} value={boundary} change={setBoundary} />
+          <Field
+            {...fieldProps('boundary')}
+            label={tr('System boundary', '系统边界')}
+            value={boundary}
+            change={setBoundary}
+          />
         </div>
         <button type="submit">{tr('Calculate', '计算')}</button>
       </form>
-      {error && <p role="alert">BLOCKED · {t(lang, error)}</p>}
+      {notice && <p role="alert">{t(lang, notice)}</p>}
       {rows && (
         <section className="box result-sheet" aria-live="polite">
           <h2>{tr('Result', '结果')}</h2>
@@ -583,7 +657,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
                   await navigator.clipboard.writeText(jsonText(report));
                   setCopied(true);
                 } catch {
-                  setError(['Use the JSON download.', '请使用 JSON 下载。']);
+                  setNotice(['Use the JSON download.', '请使用 JSON 下载。']);
                 }
               }}
             >

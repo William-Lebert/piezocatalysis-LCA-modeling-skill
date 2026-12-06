@@ -1,6 +1,12 @@
 # PiezoLCA web
 
-## Unreleased · 双语计算器
+## Unreleased · 计算器与批次示例
+
+Submitting an invalid calculation focuses the field and explains the error beside it. The batch workflow now offers a ZIP containing the manifest and its three example inputs. All four individual downloads remain available.
+
+提交计算时，焦点会移到有误的输入框或选项，旁边显示原因。批次工作流可一次下载含清单和三个案例的 ZIP，也可逐份下载原文件。
+
+### 双语计算器
 
 Switching languages within a calculator keeps its draft, units and result in the current tab. Both homepages open the editable worked example showing how 1 L and a concentration change from 20 to 5 mg/L give 15 mg of apparent removal.
 

@@ -3,6 +3,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote,urljoin,urlsplit
 import gzip
+import hashlib
+import json
+from zipfile import ZipFile
 import os
 import re
 import subprocess
@@ -65,8 +68,18 @@ for file,page in pages.items():
 for href in external:
     m=re.search(r"/piezocatalysis-LCA-modeling-skill/blob/([0-9a-f]{40})/(.+)",href)
     if m:subprocess.run(["git","cat-file","-e",m[1]+":"+unquote(m[2]).split("#")[0]],check=True)
+batch_zip = dist / "examples/synthetic-batch.zip"
+source = Path("../piezocatalysis-lca-modeling/assets/examples/synthetic-cycles")
+cases = json.loads((source / "batch.json").read_bytes())["cases"]
+expected = {"batch.json", *(case["input"] for case in cases)}
+with ZipFile(batch_zip) as archive:
+    assert len(expected) == 4 and sorted(archive.namelist()) == sorted(expected)
+    for name in expected:
+        assert archive.read(name) == (source / name).read_bytes() == (batch_zip.parent / name).read_bytes(), name
+    for case in cases:
+        assert hashlib.sha256(archive.read(case["input"])).hexdigest() == case["sha256"], case["id"]
 for file in dist.rglob("*"):
-    if not file.is_file():continue
+    if not file.is_file() or file == batch_zip:continue
     assert file.suffix in {".html",".css",".js",".json",".svg",".txt"},file
     content=file.read_bytes()
     assert not re.search(rb'/(?:Users|home)/[\w.-]+/|[A-Z]:\\\\Users\\\\|BEGIN (?:RSA |EC )?PRIVATE KEY',content),file

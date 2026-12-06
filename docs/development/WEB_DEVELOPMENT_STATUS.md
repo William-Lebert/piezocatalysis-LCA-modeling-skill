@@ -1,5 +1,15 @@
 # 网站开发验收与交接
 
+## 输入错误定位与批次 ZIP · 2026-12-06
+
+从已上线的 main 合并提交 `3c5368fe53150b604012ae26ed2febf8ee13b1ee` 建立独立工作树和本地分支 `codex/web-field-errors-batch-zip`。本轮范围为双语计算器及公开批次示例下载，授权截至本地提交。
+
+四个计算器在提交时标出有误的字段，聚焦该控件并通过无障碍描述关联具体原因。重复时段和投入流分别定位到对应行。纠正后可以重算，选填的未知量仍可留空。批次页面沿用原四个文件入口。构建从同一组示例原始字节生成 `synthetic-batch.zip`，解压到 `study/` 后即可按页面命令运行。
+
+本机验收覆盖中英文、根路径及 Pages 项目子路径。根路径 Chromium 22 项通过，项目子路径 Chromium、Firefox、WebKit 各 22 项通过。三种浏览器均实测双语 ZIP 下载、解压、文件名、逐字节比对、SHA-256 及从解压文件执行 `batch` 与 `verify-batch`。网站单元测试 79 项通过，其中 59 项科学用例随 Python 参考样例独立复验。Python 核心回归 562 项通过。与基线对照科研函数返回值和拒绝代码，6,037 组均一致。
+
+[计算器端到端测试](../../website/tests/e2e/tools.spec.ts)与[批次下载测试](../../website/tests/e2e/workflow.spec.ts)随分支提交。完整 SHA、逐文件摘要和本地日志位于工作树的 `website/.local-evidence/field-zip/`。待用户审阅本地交付后，再决定是否推送草案 PR。
+
 ## 双语计算器与首页示例 · 2026-12-06
 
 **基线与交付范围**　科研风网站已从 main 合并提交 `1fe0e107a372315b79612a9aebdd20bdf0dd71e6` 发布。[生产部署记录](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47619475227/job/145987703182)。本轮在独立本地分支 `codex/web-calculator-continuity` 开发，远端 CI、合并及 Pages 发布留待后续授权。

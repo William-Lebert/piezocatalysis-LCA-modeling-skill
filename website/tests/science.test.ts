@@ -1,5 +1,6 @@
 import { test, expect } from 'vitest';
 import {
+  InputError,
   convert,
   removal,
   electricity,
@@ -70,4 +71,36 @@ test('scientific exclusions and extreme intermediates', () => {
     () => scale('1', '1', [{ name: '', unit: 'L', linear: true, amount: '1' }]),
   ])
     expect(run).toThrow();
+});
+
+test('numeric and range errors retain their codes and identify the input to correct', () => {
+  const flow = { name: 'wash', amount: '1', unit: 'mL' as Unit, linear: true };
+  for (const [calculate, field, reason, code] of [
+    [() => numeric('-bad', false, 'value'), 'value', 'decimal', 'number'],
+    [() => numeric('-1', true, 'volume'), 'volume', 'positive', 'number'],
+    [() => convert('1e308', 'kg', 'mg'), 'value', 'range', 'range'],
+    [
+      () =>
+        electricity(
+          [
+            { power: '10', hours: '1' },
+            { power: '1e-320', hours: '1e-320' },
+          ],
+          true,
+        ),
+      'segment-1-hours',
+      'range',
+      'range',
+    ],
+    [() => scale('1', '2', [flow, { ...flow, unit: 'h' }]), 'flow-1-unit', 'flowUnit', 'flow'],
+    [
+      () => scale('1', '2', [flow, { ...flow, unit: 'missing' as Unit }]),
+      'flow-1-unit',
+      'flowUnit',
+      'flow',
+    ],
+  ] as const) {
+    expect(calculate).toThrow(expect.objectContaining({ field, reason, message: code }));
+    expect(calculate).toThrow(InputError);
+  }
 });
