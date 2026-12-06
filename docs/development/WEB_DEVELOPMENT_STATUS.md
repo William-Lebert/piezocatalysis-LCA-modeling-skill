@@ -1,7 +1,7 @@
 # 网站开发验收与交接
 TASK WEB-000 · 2026-12-06 · DONE
 
-任务书原件 SHA-256 `4bd5551020678c55b7a55f3578c64824c72da6e92ad4d1fa605b6f691efdda04`。以正式仓库 main `25d94f7e0dcae4d88eed6c541f4af787676e1d6e` 新建独立克隆 PiezoLCA-Web、分支 `codex/web-platform-mvp`。入口旧检出 `f36c224` 无远端，12 项未跟踪状态，保留现场。新克隆不共享 Git 对象库。远端 William-Lebert/piezocatalysis-LCA-modeling-skill，默认 main，标签 v1.0.0 至 v2.4.0。最近五项 25d94f7、d4fec84、1c6ac41、c759c52、e37981e。
+任务书原件 SHA-256 `4bd5551020678c55b7a55f3578c64824c72da6e92ad4d1fa605b6f691efdda04`。以正式仓库 main `25d94f7e0dcae4d88eed6c541f4af787676e1d6e` 建立网站开发分支 `codex/web-platform-mvp`。入口旧检出 `f36c224` 无远端，12 项未跟踪状态，保留现场。网站开发使用项目同一 Git 对象库的外置工作树，PiezoLCA-Web 为便于打开的目录入口。远端 William-Lebert/piezocatalysis-LCA-modeling-skill，默认 main，标签 v1.0.0 至 v2.4.0。最近五项 25d94f7、d4fec84、1c6ac41、c759c52、e37981e。
 归档 v2.4.0，版本 DOI 10.5281/zenodo.24869516，维护 v2.4.1。网站版本 0.1.0。本轮授权本地实施、验证和提交。远端 CI、公开部署、发布和数据库写入无本轮授权。Pages API 与预期站点均返回 HTTP 404。
 
 macOS 27.2.1 arm64，独立 CPython 3.11.15 环境，按 platform-tests 安装绘图 requirements。同 SHA 干净检出基线 `PYTHONUTF8=1 MPLBACKEND=Agg python -m unittest discover -s tests -v` 退出 0，561 项通过，无跳过，37.429 秒。matplotlib 触发四处 pyparsing 弃用提示。Node 24.23.0 LTS，npm 11.21.3。下载工具链核对官方 SHA-256。
@@ -16,3 +16,5 @@ macOS 27.2.1 arm64，独立 CPython 3.11.15 环境，按 platform-tests 安装�
 |包边界|tools/build_source_archive.py|逐文件白名单拒绝新网站目录，M1 增加精确范围排除和打包回归。历史标签与旧产物保留|
 
 顺序为 M1 静态双语入口，M2 工作流，M3 前景与文件处理，M4 资源与证据，M5 回归及部署候选。科学签审沿 T-902 PARTIAL、T-905 NOT_EVALUATED。
+
+M1 DONE · Astro 静态构建在根路径和项目子路径各生成 17 页。中英文导航、语言切换、404、深浅色响应式布局就绪。12 项源码归档测试通过，包括强制跟踪网站构建产物时从核心源码包排除的回归。后续网站开发沿同一仓库的外置工作树继续。
