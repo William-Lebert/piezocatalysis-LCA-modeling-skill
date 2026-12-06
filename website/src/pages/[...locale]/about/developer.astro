@@ -1,6 +1,6 @@
 ---
 import Layout from '../../../components/Layout.astro';
-import { developerProfileLabel, t } from '../../../lib/site';
+import { route, sections, t } from '../../../lib/site';
 
 export function getStaticPaths() {
   return (['en', 'zh'] as const).map((lang) => ({
@@ -9,10 +9,12 @@ export function getStaticPaths() {
   }));
 }
 const { lang } = Astro.props;
-const title = t(lang, developerProfileLabel);
+const title = t(lang, sections.developer);
+const target = route(lang, 'developer');
 ---
 
-<Layout {lang} {title} page="about/developer">
+<Layout {lang} {title} page="developer">
+  <meta slot="head" http-equiv="refresh" content={'0; url=' + target} />
   <h1>{title}</h1>
-  <p>{t(lang, ['Academic background will be added here.', '学术经历将在此更新。'])}</p>
+  <a href={target}>{t(lang, ['Open developer profile', '打开开发者主页'])}</a>
 </Layout>

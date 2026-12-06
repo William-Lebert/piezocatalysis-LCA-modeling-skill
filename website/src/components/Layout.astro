@@ -2,14 +2,15 @@
 import GitHubIcon from '../assets/footer-icons/github.svg';
 import ZenodoIcon from '../assets/footer-icons/zenodo.svg';
 import { meta } from '../lib/metadata';
-import { developerProfileLabel, repo, route, sections, t, type Lang } from '../lib/site';
+import { repo, route, sections, t, type Lang } from '../lib/site';
 import '../styles/site.css';
 interface Props {
   lang: Lang;
   page: string;
   title: string;
+  description?: string;
 }
-const { lang, page, title } = Astro.props;
+const { lang, page, title, description } = Astro.props;
 const tr = (en: string, zh: string) => t(lang, [en, zh]);
 ---
 
@@ -21,10 +22,13 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
     <title>{title} · PiezoLCA</title>
     <meta
       name="description"
-      content={tr(
-        'Foreground inventory and research workflow tools for catalytic systems.',
-        '催化体系的前景清单和研究工作流工具。',
-      )}
+      content={
+        description ??
+        tr(
+          'Foreground inventory and research workflow tools for catalytic systems.',
+          '催化体系的前景清单和研究工作流工具。',
+        )
+      }
     />
     {page !== '404' && <link rel="canonical" href={new URL(route(lang, page), Astro.site)} />}
     <link rel="icon" href={import.meta.env.BASE_URL.replace(/\/$/, '') + '/mark.svg'} />
@@ -95,10 +99,10 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
           </li>
           <li>
             <a
-              href={route(lang, 'about/developer')}
-              aria-current={page === 'about/developer' ? 'page' : undefined}
+              href={route(lang, 'developer')}
+              aria-current={page === 'developer' ? 'page' : undefined}
             >
-              {t(lang, developerProfileLabel)}
+              {t(lang, sections.developer)}
             </a>
           </li>
         </ul>

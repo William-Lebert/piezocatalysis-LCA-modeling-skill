@@ -10,8 +10,8 @@ export const sections = {
   learn: ['Learn', '学习'],
   validation: ['Validation', '验证证据'],
   about: ['Project', '关于项目'],
+  developer: ['Developer', '开发者'],
 } as const;
-export const developerProfileLabel = ['Developer academic profile', '开发者学术简历'] as const;
 export const instruments = {
   removal: ['Apparent removal', '表观去除'],
   energy: ['Metered electricity', '实测用电'],

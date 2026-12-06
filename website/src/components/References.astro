@@ -131,10 +131,11 @@ const records = [
       <a href={source('USER_MANUAL_BILINGUAL.md')}>
         {tr('Installation and bilingual manual', '安装与双语手册')} ↗
       </a>
+      <a href={route(lang, 'developer')}>{tr('Developer profile', '开发者主页')}</a>
       <a href={repo + '/issues'}>{tr('Issues and contributions', '问题与贡献')} ↗</a>
       <a href={repo + '/releases'}>{tr('Core releases', '核心发行版')} ↗</a>
     </div>
-    <h2>{tr('Versions and citation', '版本与引用')}</h2>
+    <h2 id="citation">{tr('Versions and citation', '版本与引用')}</h2>
     <dl>
       <dt>{tr('Website / core development / core archive', '网站 / 核心开发版 / 核心归档版')}</dt>
       <dd>
