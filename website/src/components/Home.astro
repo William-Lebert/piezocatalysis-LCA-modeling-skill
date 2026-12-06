@@ -1,45 +1,88 @@
 ---
+import { removalExample } from '../content/removal-example';
+import { removal } from '../lib/science/inventory';
 import { meta } from '../lib/metadata';
 import { t, route, sections, type Lang } from '../lib/site';
 const { lang } = Astro.props as { lang: Lang };
 const tr = (a: string, b: string) => t(lang, [a, b]);
+const { volume, cin, cout } = removalExample;
+const { mass } = removal(volume, cin, cout, '', true);
+const maximum = Math.max(Number(cin), Number(cout));
+const samples = [
+  { label: tr('Influent', '进水'), symbol: 'in', value: cin },
+  { label: tr('Effluent', '出水'), symbol: 'out', value: cout },
+];
 ---
 
 <section class="hero">
   <div>
-    <h1>{tr('Catalysis research workbench', '催化科研工作台')}</h1>
+    <h1>
+      <span>{tr('Piezocatalysis', '压电催化')}</span>{' '}
+      <span>{tr('research workbench', '科研工作台')}</span>
+    </h1>
     <p>
       {tr(
         'Prepare a local LCA workflow, inspect experimental records and calculate foreground inventories for catalytic systems.',
-        '准备本地 LCA 工作流，核对实验记录，计算催化体系的前景清单。',
+        '核对实验记录，计算前景清单，准备本地 LCA 工作流。',
       )}
     </p>
     <div class="actions">
-      <a class="button bright" href={route(lang, 'workflows')}>
+      <a class="button" href={route(lang, 'workflows')}>
         {tr('Start a workflow', '开始工作流')} →
       </a>
-      <a class="button ghost" href={route(lang, 'tools')}>
+      <a class="button secondary" href={route(lang, 'tools')}>
         {t(lang, sections.tools)}
       </a>
     </div>
   </div>
   <figure class="profile">
-    <figcaption>{tr('Synthetic concentration profile', '合成示例 · 浓度变化')}</figcaption>
-    <div class="barrow">
-      <span>Cᵢₙ</span>
-      <i style="width:62%"></i>
-      <b>20</b>
+    <figcaption>
+      <span class="sample-label">{tr('Synthetic example', '合成示例')}</span>
+      <strong>{tr('Influent and effluent', '进出水浓度对照')}</strong>
+    </figcaption>
+    <div class="plot-heading">
+      <span>{tr('Concentration', '浓度')}</span>
+      <span>mg/L</span>
     </div>
-    <div class="barrow">
-      <span>Cₒᵤₜ</span>
-      <i style="width:15.5%"></i>
-      <b>5</b>
+    <div class="plot">
+      {samples.map(({ label, symbol, value }) => (
+        <div class="plot-row">
+          <span class="sample-name">
+            {label}{' '}
+            <i>
+              C<sub>{symbol}</sub>
+            </i>
+          </span>
+          <span class="track" aria-hidden="true">
+            <span style={{ width: (Number(value) / maximum) * 100 + '%' }}></span>
+          </span>
+          <strong>{value}</strong>
+        </div>
+      ))}
+      <div class="axis" aria-hidden="true">
+        {[0, 1, 2, 3, 4].map((step) => (
+          <span>{(step * maximum) / 4}</span>
+        ))}
+      </div>
     </div>
-    <small>mg/L &nbsp; · &nbsp; V = 1 L</small>
+    <div class="figure-result">
+      <div>
+        <span>{tr('Apparent removed mass', '表观去除量')}</span>
+        <small>
+          <i>V</i> = {volume} L
+        </small>
+      </div>
+      <strong>
+        {mass} <small>mg</small>
+      </strong>
+    </div>
+    <a href={route(lang, 'tools/removal')}>
+      {tr('Inspect the calculation', '查看计算过程')} <span aria-hidden="true">→</span>
+    </a>
   </figure>
 </section>
-<h2>{tr('Research workspace', '科研工具')}</h2>
-<div class="cards">
+<h2 class="section-heading">{tr('Research workspace', '科研工具')}</h2>
+<div class="cards workspace-links">
   {(
     [
       [
@@ -66,13 +109,20 @@ const tr = (a: string, b: string) => t(lang, [a, b]);
     ] as const
   ).map(([slug, en, zh, desc, cn]) => (
     <a class="card" href={route(lang, slug)}>
-      <b>{tr(en, zh)} ↗</b>
+      <b>
+        {tr(en, zh)} <span aria-hidden="true">→</span>
+      </b>
       <p>{tr(desc, cn)}</p>
     </a>
   ))}
 </div>
 
-<p class="muted">
-  Web {meta.web} · {tr('Core development', '核心开发版')} {meta.development} ·{' '}
-  {tr('Archive', '归档版')} {meta.archive}
-</p>
+<div class="reference-strip">
+  <p>
+    Web {meta.web} <span>·</span> {tr('Core development', '核心开发版')} {meta.development}{' '}
+    <span>·</span> {tr('Archive', '归档版')} {meta.archive}
+  </p>
+  <a href={'https://doi.org/' + meta.doi}>
+    {tr('Cite the archived Skill', '引用归档版 Skill')} <span>DOI {meta.doi}</span> ↗
+  </a>
+</div>

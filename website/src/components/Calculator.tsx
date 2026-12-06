@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { removalExample } from '../content/removal-example';
 import { instruments, t, type Instrument, type Lang, type Pair } from '../lib/site';
 import {
   convert,
@@ -14,9 +15,7 @@ import { download, jsonText } from '../lib/io/files';
 import { safeCSV } from '../lib/io/table';
 
 const values = {
-  volume: '1',
-  cin: '20',
-  cout: '5',
+  ...removalExample,
   energy: '0.1',
   goal: '150',
   yield: '10',
@@ -256,7 +255,8 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
   );
   return (
     <>
-      <p>
+      <p className="formula">
+        <span>{tr('Equation', '计算式')}</span>
         <code>{formula[tool]}</code>
       </p>
       <div className="actions">
@@ -268,6 +268,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
         </button>
       </div>
       <form
+        className="parameter-sheet"
         onChange={invalidate}
         onSubmit={(e) => {
           e.preventDefault();
@@ -458,7 +459,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
       </form>
       {error && <p role="alert">BLOCKED · {error}</p>}
       {rows && (
-        <section className="box" aria-live="polite">
+        <section className="box result-sheet" aria-live="polite">
           <h2>{tr('Result', '结果')}</h2>
           <p>
             {t(lang, instruments[tool])} · {fu} · web 0.1.0

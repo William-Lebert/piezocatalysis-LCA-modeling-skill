@@ -82,3 +82,17 @@ test('direct page refresh and 404 recovery', async ({ page }) => {
   await page.getByRole('link', { name: '中文首页', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
 });
+
+test('the overview example opens the same apparent removal calculation', async ({ page }) => {
+  await page.goto('zh/');
+  const figure = page.locator('figure').filter({ hasText: '进出水浓度对照' });
+  await expect(figure).toContainText('合成示例');
+  await expect(figure).toContainText('15 mg');
+  await figure.getByRole('link', { name: '查看计算过程' }).click();
+  await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+  await page.getByRole('button', { name: '计算', exact: true }).click();
+  const mass = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name: '表观去除量', exact: true }) });
+  await expect(mass.getByRole('cell')).toHaveText(['表观去除量', '15', 'mg']);
+});
