@@ -1,0 +1,19 @@
+---
+import {t,ref,source,type Lang} from '../lib/site';
+const {lang}=Astro.props as {lang:Lang}; const tr=(a:string,b:string)=>t(lang,[a,b]);
+const stages=[
+ ['intake','Intake','资料接收','Original records and permission → input list','原始记录与许可 → 输入清单','Check sample roles and locators.','核对样品角色与原始定位。','real_case_intake.py'],
+ ['evidence','Evidence','证据','Normalized records and foreground → evidence report','规范化记录与前景 → 证据报告','Resolve units, qualifiers and measurement origin.','核对单位、删失标记与测量来源。','evidence_chain.py'],
+ ['scope','Goal and scope','目标与范围','Service, quality and boundary → scope review','服务、质量与边界 → 范围审查','Confirm the functional unit and exclusions.','确认功能单位与排除项。','domain_review.py'],
+ ['foreground','Foreground LCI','前景清单','Batch quantities → foreground JSON and inventory CSV','批次定量 → 前景 JSON 与清单 CSV','Check yield, treatment and loss assumptions.','检查产量、处理服务和损耗假设。','experimental_foreground.py'],
+ ['mapping','Background mapping','背景映射','Inventory and licensed database → candidate providers','清单与授权数据库 → 候选供应过程','Record geography, units and proxy rationale.','登记地域、单位与代理依据。','mapping_review.py'],
+ ['validation','Model validation','模型核验','Mapping and existing system → coverage checks','映射与已有系统 → 覆盖核验','Resolve missing links and method scope.','核对缺失连接和方法范围。','mapping_coverage.py'],
+ ['execution','Software execution','软件执行','Bound product system and method → absolute results','已绑定产品系统与方法 → 绝对结果','Confirm software, database, method and permissions locally.','在本地核对软件、数据库、方法和许可。','openlca_readonly.py'],
+ ['lcia_qa','LCIA quality review','LCIA 质量审查','Results and factors → coverage matrix','结果与因子 → 覆盖矩阵','Reconcile totals and factor coverage.','核对总量和表征因子覆盖。','lcia_coverage_matrix.py'],
+ ['sensitivity','Sensitivity','敏感性','Explicit parameter evidence → scenario report','参数证据 → 情景报告','Review dependencies and uncertainty assumptions.','审查参数依赖关系和不确定性假设。','sensitivity_report.py'],
+ ['reporting','Reporting','科研交付','Checked artifacts → reproducible delivery','已核验产物 → 可复现交付','Retain gaps and obtain independent scientific review.','保留缺口并取得独立科研签审。','research_delivery.py'],
+];
+---
+<h2>{tr('Research stages','研究阶段')}</h2><p>{tr('Choose the stages your question needs. Missing required inputs block the dependent step. Review permission for every source and carry its checked output to the next applicable stage.','按研究问题选择阶段。缺少必需输入时，相关步骤阻塞。逐项确认数据许可，再将核对后的产物传给下一个适用阶段。')}</p>
+{stages.map(([key,en,zh,input,cn,gate,gateZh,script])=><details><summary>{tr(en,zh)} · <code>{key}</code></summary><p>{tr(input,cn)}</p><p>{tr(gate,gateZh)}</p><a href={source('piezocatalysis-lca-modeling/scripts/'+script)}>{script} ↗</a></details>)}
+<a href={ref('task-routing')}>{tr('Stage definitions and status meanings','阶段定义与状态含义')} ↗</a>
