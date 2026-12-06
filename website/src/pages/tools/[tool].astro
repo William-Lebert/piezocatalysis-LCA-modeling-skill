@@ -1,8 +1,15 @@
 ---
 import Layout from '../../components/Layout.astro';
 import Calculator from '../../components/Calculator';
-import {instruments,t,type Instrument} from '../../lib/site';
-export const getStaticPaths=()=>Object.keys(instruments).map(tool=>({params:{tool}}));
-const tool=Astro.params.tool as Instrument;const lang='en';const page='tools/'+tool;const title=t(lang,instruments[tool]);
+import { instruments, t, type Instrument } from '../../lib/site';
+export const getStaticPaths = () => Object.keys(instruments).map((tool) => ({ params: { tool } }));
+const tool = Astro.params.tool as Instrument;
+const lang = 'en';
+const page = 'tools/' + tool;
+const title = t(lang, instruments[tool]);
 ---
-<Layout {lang} {page} {title}><h1>{title}</h1><Calculator client:load {lang} {tool}/></Layout>
+
+<Layout {lang} {page} {title}>
+  <h1>{title}</h1>
+  <Calculator client:load {lang} {tool} />
+</Layout>

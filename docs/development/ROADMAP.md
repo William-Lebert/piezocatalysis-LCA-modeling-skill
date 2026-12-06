@@ -2,6 +2,10 @@
 
 [完整执行计划 v1.1](CODEX_PROJECT_EXECUTION_PLAN_v1.8.0_to_v2.0.0.txt)是开发规范，第 09.1 节给出 v2.0.0 的执行顺序。实际进度、证据和阻塞见[开发状态](DEVELOPMENT_STATUS.md)。原 v1.0（UTF-8，598 行）可从 `v1.9.0` 标签查阅，SHA-256 为 `6303b2b629783ab5c5c00e3f8e327159084fec6755a791c76a1af898e16da690`。
 
+## 科研处理平台网站
+
+网站开发按[补充执行任务书](CODEX_WEBSITE_EXECUTION_PLAN_zh.txt)的 WEB-000 与 M0–M5 推进，使用独立的 web 版本号。当前验收、部署授权及交接见[网站开发状态](WEB_DEVELOPMENT_STATUS.md)。
+
 ## 当前路径
 
 v2.1.0 已正式归档，范围为科研软件、文档和已验证的合成案例。归档后的维护沿用 T-2002 的历史兼容与回退、T-2003 的复现材料与支持范围及 T-2004 的证据复核。真实案例同批计量和独立签审按 T-902 验收，第三方复验按 T-905 登记。[发布验收](../RELEASE_VALIDATION.md)

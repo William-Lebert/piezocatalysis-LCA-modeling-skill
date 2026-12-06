@@ -1,28 +1,79 @@
+import { visit } from 'jsonc-parser';
 export const maxBytes = 1024 * 1024;
 export const maxRows = 10000;
 export type Cell = string | number | boolean | null;
-export const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+export const object = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
 export function safeKey(key: string) {
-  return !!key.trim() && !['__proto__','prototype','constructor'].includes(key);
+  return !!key.trim() && !['__proto__', 'prototype', 'constructor'].includes(key);
+}
+// Compare decimal values as written, allowing equivalent exponent/trailing-zero notation.
+function decimalIdentity(token: string) {
+  const [mantissa, exponent = '0'] = token.toLowerCase().split('e');
+  const [whole, fraction = ''] = mantissa.replace(/^-/, '').split('.');
+  const digits = (whole + fraction).replace(/^0+/, '');
+  if (!digits) return '0';
+  const significant = digits.replace(/0+$/, '');
+  return (
+    (mantissa.startsWith('-') ? '-' : '') +
+    significant +
+    'e' +
+    (Number(exponent) - fraction.length + digits.length - significant.length)
+  );
 }
 export function readJson(text: string): unknown {
-  return JSON.parse(text.replace(/^\uFEFF/, ''), (key, value: unknown) => {
-    if (['__proto__','prototype','constructor'].includes(key) || (typeof value === 'number' && !Number.isFinite(value))) throw Error('format');
-    return value;
-  });
+  const raw = text.replace(/^\uFEFF/, '');
+  if (new TextEncoder().encode(raw).length > maxBytes) throw Error('limit');
+  const objects: Set<string>[] = [];
+  visit(
+    raw,
+    {
+      onObjectBegin() {
+        objects.push(new Set());
+      },
+      onObjectProperty(name, _offset, _length, line, col) {
+        const keys = objects[objects.length - 1];
+        if (!safeKey(name) || keys.has(name)) throw Error('key ' + (line + 1) + ' ' + (col + 1));
+        keys.add(name);
+      },
+      onObjectEnd() {
+        objects.pop();
+      },
+      onLiteralValue(value, offset, length, line, col) {
+        if (typeof value !== 'number') return;
+        if (
+          !Number.isFinite(value) ||
+          (Number.isInteger(value) && !Number.isSafeInteger(value)) ||
+          decimalIdentity(raw.slice(offset, offset + length)) !== decimalIdentity(String(value))
+        )
+          throw Error('precision ' + (line + 1) + ' ' + (col + 1));
+      },
+      onError(_err, _offset, _length, line, col) {
+        throw Error('format ' + (line + 1) + ' ' + (col + 1));
+      },
+    },
+    { disallowComments: true, allowTrailingComma: false },
+  );
+  return JSON.parse(raw);
 }
 export async function localText(file: File) {
   if (file.size > maxBytes) throw Error('limit');
-  return new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+  return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
 }
-export const jsonText = (v:unknown) => JSON.stringify(v,null,2)+'\n';
+export const jsonText = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
 export function download(name: string, text: string, mime = 'application/json') {
-  if (!/^[\w.-]+$/.test(name) || name.startsWith('.') || name.includes('..')) throw Error('filename');
-  const url = URL.createObjectURL(new Blob([text],{type:mime}));
-  const link=document.createElement('a'); link.href=url; link.download=name; link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),0);
+  if (!/^[\w.-]+$/.test(name) || name.startsWith('.') || name.includes('..'))
+    throw Error('filename');
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 export async function digest(text: string) {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)));
-  return Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('');
+  const bytes = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)),
+  );
+  return Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('');
 }

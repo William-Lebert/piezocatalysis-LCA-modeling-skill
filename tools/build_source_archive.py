@@ -193,7 +193,8 @@ def build(repo, ref, output):
         archive = package / ZIP_NAME
         # Archive text bytes consistently even when the local Git setup prefers CRLF.
         # Preserve the historical archive invocation for pre-website commits.
-        paths = ["--", *tree] if git(repo, "ls-tree", commit, "website") else []
+        roots = sorted({name.split("/", 1)[0] for name in tree})
+        paths = ["--", *roots] if git(repo, "ls-tree", commit, "website") else []
         git(repo, "-c", "core.autocrlf=false", "-c", "core.eol=lf",
             "archive", "--format=zip", "-6", f"--prefix={PREFIX}", f"--output={archive}", commit, *paths)
         checksums = check_archive(archive, tree, git_format, stage / "source")

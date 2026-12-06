@@ -16,11 +16,13 @@ class Page(HTMLParser):
         self.links = []
         self.scripts = []
         self.lang = self.canonical = ""
+        self.controls = []
         self.ids = set()
         self.inline = []
         self.script = False
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
+        if tag in {"button","select","input","textarea","option","h1","h2","summary"}: self.controls.append((tag,a.get("type"),a.get("value") if tag=="option" else None))
         if tag == "html": self.lang = a["lang"]
         if "id" in a: self.ids.add(a["id"])
         if tag == "link" and a.get("rel")=="canonical": self.canonical=a["href"]
@@ -41,6 +43,8 @@ for file in dist.rglob("*.html"):
 english={p.relative_to(dist).as_posix() for p in pages if "zh" not in p.relative_to(dist).parts and p.name!="404.html"}
 chinese={p.relative_to(dist/"zh").as_posix() for p in pages if "zh" in p.relative_to(dist).parts}
 assert english==chinese and len(english)==12, (english,chinese)
+for relative in english:
+    assert pages[dist/relative].controls == pages[dist/'zh'/relative].controls, relative
 external=set()
 for file,page in pages.items():
     route=file.relative_to(dist).as_posix().removesuffix("index.html")
@@ -56,7 +60,6 @@ for file,page in pages.items():
         assert link.path.startswith(base),(file,href)
         target=dist/unquote(link.path.removeprefix(base))
         if target.is_dir():target=target/"index.html"
-        if file.name=="404.html" and href.startswith(origin) and href==page.canonical:continue
         assert target.is_file(),(file,href,target)
         if link.fragment and target in pages:assert unquote(link.fragment) in pages[target].ids,(target,link.fragment)
 for href in external:

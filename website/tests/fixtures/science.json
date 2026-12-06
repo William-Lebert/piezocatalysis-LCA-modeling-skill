@@ -23,6 +23,8 @@
       ],
       "status": "CALCULATED",
       "mass": 15.0,
+      "target_mg": 150,
+      "runs": 10.0,
       "percent": 75.0,
       "intensity": 6.666666666666667
     },
@@ -35,6 +37,8 @@
       ],
       "status": "CALCULATED",
       "mass": 15.0,
+      "target_mg": 150,
+      "runs": 10.0,
       "percent": 75.0,
       "intensity": 0.0
     },
@@ -47,6 +51,8 @@
       ],
       "status": "CALCULATED",
       "mass": 0.0,
+      "target_mg": 150,
+      "runs": null,
       "percent": null,
       "intensity": null
     },
@@ -59,6 +65,8 @@
       ],
       "status": "CALCULATED",
       "mass": 0.0,
+      "target_mg": 150,
+      "runs": null,
       "percent": 0.0,
       "intensity": null
     },

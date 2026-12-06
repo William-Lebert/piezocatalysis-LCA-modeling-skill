@@ -26,13 +26,16 @@ def generate():
         record["treatment"].update(volume=q(v,"L"), influent=q(start,"mg/L"), effluent=q(end,"mg/L"))
         inputs = list(map(str,(v,start,end,energy)))
         try:
-            removed = fg.build(record)["removal"]["apparent_removed_mg_per_run"]
+            built = fg.build(record)
+            removed = built["removal"]["apparent_removed_mg_per_run"]
         except ValueError as exc:
             if "effluent exceeds influent" not in str(exc):
                 raise
             cases.append({"input":inputs,"status":"BLOCKED"})
         else:
             cases.append({"input":inputs,"status":"CALCULATED","mass":removed,
+                          "target_mg":record["treatment_target"]["value"],
+                          "runs":built["treatment"]["treatment_runs"],
                           "percent":None if not start else 100*(start-end)/start,
                           "intensity":None if not removed else energy/(removed/1000)})
     record = copy.deepcopy(case)

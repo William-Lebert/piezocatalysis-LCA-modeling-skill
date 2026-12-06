@@ -1,28 +1,174 @@
 ---
-import {meta} from '../lib/metadata';
-import {t,source,repo,ref,route,type Lang} from '../lib/site';
+import { meta } from '../lib/metadata';
+import { base, t, source, repo, ref, route, type Lang } from '../lib/site';
 import Software from './Software.astro';
-const {lang,page}=Astro.props as {lang:Lang;page:'learn'|'validation'|'about'};
-const tr=(a:string,b:string)=>t(lang,[a,b]);
-const lessons=[
- ['Define the study','界定研究问题','Describe the service, its functional unit and exclusions. A catalyst production unit and a treated-water service answer different questions.','说明服务、功能单位与排除项。催化剂生产和处理水服务回答不同研究问题。',ref('piezocatalysis-methodology')],
- ['Build the foreground','建立前景清单','Preserve the dry synthesis yield, losses, solvents, washing and electricity as separate flows. Trace each amount to a source and unit.','分项保留合成干产量、损耗、溶剂、洗涤及用电，逐项追溯数量来源和单位。',ref('evidence-and-data-quality')],
- ['Represent treatment and reuse','表达处理服务与循环','Check influent and effluent volumes, qualifiers and recovery per cycle. Document net delivered water and service quality when that is the function.','逐循环核对进出水量、删失和回收。以处理水为功能时，需记录净交付水量和服务质量。',ref('cycle-lifetime')],
- ['Separate LCI and LCIA','区分清单与影响评价','An LCI lists physical flows. LCIA uses a specified method and characterization factors. Check background providers, geography and coverage in the licensed local model.','LCI 列出物理流。LCIA 使用指定方法和表征因子。在授权本地模型中核对背景供应过程、地域和覆盖。',ref('calculation-and-qa')],
- ['Compare like services','比较相同服务','Align functional units, boundaries, performance and data quality before comparing scenarios. Record parameter assumptions, dependencies and missing distributions.','比较情景前对齐功能单位、边界、服务性能和数据质量。记录参数假设、依赖关系及缺失分布。',ref('global-sensitivity')],
- ['Replay a synthetic study','复跑合成研究','Start with the public example, preserve the inputs, and verify new outputs in a fresh directory. Document software versions and unresolved scientific gates.','从公开算例开始，保留输入并在新目录核对输出，记录软件版本和待审科学问题。',ref('quick-start')],
+const { lang, page } = Astro.props as { lang: Lang; page: 'learn' | 'validation' | 'about' };
+const tr = (a: string, b: string) => t(lang, [a, b]);
+const lessons = [
+  [
+    'Define the study',
+    '界定研究问题',
+    'Describe the service, its functional unit and exclusions. A catalyst production unit and a treated-water service answer different questions.',
+    '说明服务、功能单位与排除项。催化剂生产和处理水服务回答不同研究问题。',
+    ref('piezocatalysis-methodology'),
+  ],
+  [
+    'Build the foreground',
+    '建立前景清单',
+    'Preserve the dry synthesis yield, losses, solvents, washing and electricity as separate flows. Trace each amount to a source and unit.',
+    '分项保留合成干产量、损耗、溶剂、洗涤及用电，逐项追溯数量来源和单位。',
+    ref('evidence-and-data-quality'),
+  ],
+  [
+    'Represent treatment and reuse',
+    '表达处理服务与循环',
+    'Check influent and effluent volumes, qualifiers and recovery per cycle. Document net delivered water and service quality when that is the function.',
+    '逐循环核对进出水量、删失和回收。以处理水为功能时，需记录净交付水量和服务质量。',
+    ref('cycle-lifetime'),
+  ],
+  [
+    'Separate LCI and LCIA',
+    '区分清单与影响评价',
+    'An LCI lists physical flows. LCIA uses a specified method and characterization factors. Check background providers, geography and coverage in the licensed local model.',
+    'LCI 列出物理流。LCIA 使用指定方法和表征因子。在授权本地模型中核对背景供应过程、地域和覆盖。',
+    ref('calculation-and-qa'),
+  ],
+  [
+    'Compare like services',
+    '比较相同服务',
+    'Align functional units, boundaries, performance and data quality before comparing scenarios. Record parameter assumptions, dependencies and missing distributions.',
+    '比较情景前对齐功能单位、边界、服务性能和数据质量。记录参数假设、依赖关系及缺失分布。',
+    ref('global-sensitivity'),
+  ],
+  [
+    'Replay a synthetic study',
+    '复跑合成研究',
+    'Start with the public example, preserve the inputs, and verify new outputs in a fresh directory. Document software versions and unresolved scientific gates.',
+    '从公开算例开始，保留输入并在新目录核对输出，记录软件版本和待审科学问题。',
+    ref('quick-start'),
+  ],
 ];
-const records=[
- ['Core automated tests','核心自动测试','2026-12-06 · 25d94f7 · macOS arm64 · Python 3.11.15','561 baseline tests passed locally. The website candidate needs its own remote CI run.','基线 561 项本地通过。网站候选仍需同提交远端 CI。',source('docs/RELEASE_VALIDATION.md')],
- ['Public synthetic fixtures','公开合成验证','2026-12-06 · web 0.1.0 · TypeScript / Python','At 1 L and 20 → 5 mg/L the example gives 15 mg apparent removal and 75%. Input and output file checks cover the local route.','1 L、20 → 5 mg/L 对应 15 mg 表观去除和 75%。本地工作流另核对输入输出文件。',source('piezocatalysis-lca-modeling/scripts/experimental_foreground.py')],
- ['Historical live-engine runs','历史引擎实测','2026-12-03 · e85c2a5 · openLCA 2.7.0','One synthetic database, 120 samples, on macOS arm64, Windows ARM64 VM (x64 build) and native Debian x86_64. No engine was run by this website.','单一合成库、120 个样本。覆盖 macOS arm64、Windows ARM64 虚拟机（x64 软件）和原生 Debian x86_64。网页不执行该引擎。',source('platforms/README.md')],
- ['Real case · PARTIAL','真实案例 · PARTIAL','2026-12-06 · v2.4.1 · T-902','Local frozen model reproduced. Matched original measurements, disposal boundaries and independent scientific review remain open.','冻结模型已在本地复现，仍待同批原始计量、处置边界及独立科研签审。',source('docs/real-case-validation-protocol.md')],
- ['Independent replay · NOT_EVALUATED','第三方独立复验 · NOT_EVALUATED','2026-12-06 · v2.4.1 · T-905','Independent environment and signed original results pending. Project-authored synthetic tests establish software behaviour only.','待独立环境的原始复验结果及签审。项目方合成测试仅验证相应软件行为。',source('docs/development/DEVELOPMENT_STATUS.md')],
+const records = [
+  [
+    'Core automated tests',
+    '核心自动测试',
+    '2026-12-06 · 25d94f7 · macOS arm64 · Python 3.11.15',
+    '561 baseline tests passed locally. The website candidate needs its own remote CI run.',
+    '基线 561 项本地通过。网站候选仍需同提交远端 CI。',
+    source('docs/development/DEVELOPMENT_STATUS.md'),
+  ],
+  [
+    'Public synthetic fixtures',
+    '公开合成验证',
+    '2026-12-06 · web 0.1.0 · TypeScript / Python',
+    'At 1 L and 20 → 5 mg/L the example gives 15 mg apparent removal and 75%. Input and output file checks cover the local route.',
+    '1 L、20 → 5 mg/L 对应 15 mg 表观去除和 75%。本地工作流另核对输入输出文件。',
+    source('piezocatalysis-lca-modeling/scripts/experimental_foreground.py'),
+  ],
+  [
+    'Historical live-engine runs',
+    '历史引擎实测',
+    '2026-12-03 · e85c2a5 · openLCA 2.7.0',
+    'One synthetic database, 120 samples, on macOS arm64, Windows ARM64 VM (x64 build) and native Debian x86_64. No engine was run by this website.',
+    '单一合成库、120 个样本。覆盖 macOS arm64、Windows ARM64 虚拟机（x64 软件）和原生 Debian x86_64。网页不执行该引擎。',
+    source('platforms/README.md'),
+  ],
+  [
+    'Real case · PARTIAL',
+    '真实案例 · PARTIAL',
+    '2026-12-06 · v2.4.1 · T-902',
+    'Local frozen model reproduced. Matched original measurements, disposal boundaries and independent scientific review remain open.',
+    '冻结模型已在本地复现，仍待同批原始计量、处置边界及独立科研签审。',
+    source('docs/real-case-validation-protocol.md'),
+  ],
+  [
+    'Independent replay · NOT_EVALUATED',
+    '第三方独立复验 · NOT_EVALUATED',
+    '2026-12-06 · v2.4.1 · T-905',
+    'Independent environment and signed original results pending. Project-authored synthetic tests establish software behaviour only.',
+    '待独立环境的原始复验结果及签审。项目方合成测试仅验证相应软件行为。',
+    source('docs/development/DEVELOPMENT_STATUS.md'),
+  ],
 ];
 ---
-{page==='learn'&&<><div class="cards">{lessons.map(([en,zh,desc,cn,url])=><article class="box"><h2>{tr(en,zh)}</h2><p>{tr(desc,cn)}</p><a href={url}>{tr('Method guide','方法指南')} ↗</a></article>)}</div><a href={route(lang,'workflows')}>{tr('Prepare the handoff','准备交接文件')} →</a></>}
-{page==='validation'&&<>{records.map(([en,zh,context,desc,cn,url])=><article class="box"><h2>{tr(en,zh)}</h2><small>{context}</small><p>{tr(desc,cn)}</p><a href={url}>{tr('Evidence and scope','依据与范围')} ↗</a></article>)}<Software {lang}/></>}
-{page==='about'&&<><p>{tr('Load the piezocatalysis-lca-modeling folder into a compatible local Skill host, or use the Python CLI in a local source checkout.','将 piezocatalysis-lca-modeling 目录加载到兼容的本地 Skill 环境，或在源码副本中使用 Python CLI。')}</p><div class="actions"><a href={source('USER_MANUAL_BILINGUAL.md')}>{tr('Installation and bilingual manual','安装与双语手册')} ↗</a><a href={repo+'/issues'}>{tr('Issues and contributions','问题与贡献')} ↗</a><a href={repo+'/releases'}>{tr('Core releases','核心发行版')} ↗</a></div>
-<h2>{tr('Versions and citation','版本与引用')}</h2><dl><dt>{tr('Website / core development / core archive','网站 / 核心开发版 / 核心归档版')}</dt><dd>{meta.web} / {meta.development} / {meta.archive}</dd><dt>{tr('Website source commit and build date (UTC)','网站源码提交与构建日期（UTC）')}</dt><dd><code>{meta.sha}</code> · {meta.built}</dd></dl>
-<blockquote>{meta.author}. Piezocatalysis LCA Modeling Skill (v{meta.archive}). Zenodo.</blockquote><div class="actions"><a href={'https://doi.org/'+meta.doi}>{tr('Version DOI','版本 DOI')} · {meta.doi} ↗</a><a href={'https://doi.org/'+meta.concept}>{tr('Concept DOI','概念 DOI')} · {meta.concept} ↗</a><a href={source('CITATION.cff')}>CITATION.cff ↗</a></div>
-<h2>{tr('Licence and data','许可与数据')}</h2><p>{tr('The project code uses MIT. Software, methods and background databases have separate terms. Synthetic fixtures are public. Files you open remain in browser memory. Ordinary hosting access logs may record page visits.','项目代码采用 MIT。专业软件、方法包和背景库另有各自条款。合成样例公开；导入文件在浏览器内存处理。托管方可能记录正常网页访问。')}</p><div class="actions"><a href={source('NOTICE.md')}>NOTICE ↗</a><a href={source('LICENSE')}>MIT ↗</a><a href={source('CHANGELOG.md')}>{tr('Core changelog','核心变更记录')} ↗</a></div></>}
+
+{page === 'learn' && (
+  <>
+    <div class="cards">
+      {lessons.map(([en, zh, desc, cn, url]) => (
+        <article class="box">
+          <h2>{tr(en, zh)}</h2>
+          <p>{tr(desc, cn)}</p>
+          <a href={url}>{tr('Method guide', '方法指南')} ↗</a>
+        </article>
+      ))}
+    </div>
+    <a href={route(lang, 'workflows')}>{tr('Prepare the handoff', '准备交接文件')} →</a>
+  </>
+)}
+{page === 'validation' && (
+  <>
+    {records.map(([en, zh, context, desc, cn, url]) => (
+      <article class="box">
+        <h2>{tr(en, zh)}</h2>
+        <small>{context}</small>
+        <p>{tr(desc, cn)}</p>
+        <a href={url}>{tr('Evidence and scope', '依据与范围')} ↗</a>
+      </article>
+    ))}
+    <Software {lang} />
+  </>
+)}
+{page === 'about' && (
+  <>
+    <p>
+      {tr(
+        'Load the piezocatalysis-lca-modeling folder into a compatible local Skill host, or use the Python CLI in a local source checkout.',
+        '将 piezocatalysis-lca-modeling 目录加载到兼容的本地 Skill 环境，或在源码副本中使用 Python CLI。',
+      )}
+    </p>
+    <div class="actions">
+      <a href={source('USER_MANUAL_BILINGUAL.md')}>
+        {tr('Installation and bilingual manual', '安装与双语手册')} ↗
+      </a>
+      <a href={repo + '/issues'}>{tr('Issues and contributions', '问题与贡献')} ↗</a>
+      <a href={repo + '/releases'}>{tr('Core releases', '核心发行版')} ↗</a>
+    </div>
+    <h2>{tr('Versions and citation', '版本与引用')}</h2>
+    <dl>
+      <dt>{tr('Website / core development / core archive', '网站 / 核心开发版 / 核心归档版')}</dt>
+      <dd>
+        {meta.web} / {meta.development} / {meta.archive}
+      </dd>
+      <dt>{tr('Website source commit and build date (UTC)', '网站源码提交与构建日期（UTC）')}</dt>
+      <dd>
+        <code>{meta.sha}</code> · {meta.built}
+      </dd>
+    </dl>
+    <blockquote>
+      {meta.author}. Piezocatalysis LCA Modeling Skill (v{meta.archive}). Zenodo.
+    </blockquote>
+    <div class="actions">
+      <a href={'https://doi.org/' + meta.doi}>
+        {tr('Version DOI', '版本 DOI')} · {meta.doi} ↗
+      </a>
+      <a href={'https://doi.org/' + meta.concept}>
+        {tr('Concept DOI', '概念 DOI')} · {meta.concept} ↗
+      </a>
+      <a href={source('CITATION.cff')}>CITATION.cff ↗</a>
+    </div>
+    <h2>{tr('Licence and data', '许可与数据')}</h2>
+    <p>
+      {tr(
+        'The project code uses MIT. Software, methods and background databases have separate terms. Synthetic fixtures are public. Files you open remain in browser memory. Ordinary hosting access logs may record page visits.',
+        '项目代码采用 MIT。专业软件、方法包和背景库另有各自条款。合成样例公开；导入文件在浏览器内存处理。托管方可能记录正常网页访问。',
+      )}
+    </p>
+    <div class="actions">
+      <a href={base + '/third-party.txt'}>{tr('Bundled licences', '依赖许可清单')}</a>
+      <a href={source('NOTICE.md')}>NOTICE ↗</a>
+      <a href={source('LICENSE')}>MIT ↗</a>
+      <a href={source('CHANGELOG.md')}>{tr('Core changelog', '核心变更记录')} ↗</a>
+    </div>
+  </>
+)}

@@ -1,0 +1,61 @@
+# PiezoLCA 科研工作台 / Research workbench
+
+网站是 Piezocatalysis LCA Modeling Skill 仓库内的静态应用，独立版本为 **web 0.1.0**。英文首页与中文 `zh/` 对应同一组页面。网页处理前景清单，专业引擎保持本地运行。当前发布状态见[网站验收记录](../docs/development/WEB_DEVELOPMENT_STATUS.md)。
+
+The site prepares local Skill workflows, calculates foreground inventories, and processes local UTF-8 tables. It needs no server-side application or database. See the [approved execution plan](../docs/development/CODEX_WEBSITE_EXECUTION_PLAN_zh.txt).
+
+## 本地运行与复验 / Build and test
+
+From this directory in a Git checkout, use Node from `.nvmrc`, npm, Python 3.11+ on PATH as `python`, and Git with the referenced historical commits. Use the project checkout so the build can read the allowlisted root metadata and MIT examples.
+
+```sh
+npm ci
+npm run dev
+npm run check
+npm run lint
+npm test
+npm run test:parity
+npm run build
+npm run check:links
+npx playwright install chromium firefox webkit
+npm run test:e2e
+npm run preview
+```
+
+Linux browser hosts may need `npx playwright install --with-deps chromium firefox webkit`. On a shared Playwright installation set `PLAYWRIGHT_SKIP_BROWSER_GC=1` or choose a dedicated `PLAYWRIGHT_BROWSERS_PATH` for this project. On a scientific workstation set `ASTRO_TELEMETRY_DISABLED=1` for the Astro build tools. The compiled site has no telemetry.
+
+The default build mounts at `/piezocatalysis-LCA-modeling-skill/`. To test domain-root hosting, set `SITE_BASE=/` for build, link checks, preview and browser tests. Rebuild with the default base before producing the Pages artifact. The site uses local CSS and JavaScript. Open it through HTTP on loopback or HTTPS for file hashes and clipboard support.
+
+## 工作流与数据 / Using the workbench
+
+- **Quick Audit** · Load the public campaign or a compatible local campaign JSON, edit the input, download `campaigns.json`, and run the displayed local command. Import `quality-result.json` to inspect the original issues and status.
+- **Guided LCA** · Download `case.json` and `workflow.json` into an empty `study` folder in the Skill copy. The initial read-only plan normally exits 2. Offline resume writes a fresh foreground run. If the optional gate is set, the human reviewer must supply the current approval hash and identity locally. Import `runs/foreground-1/workflow-state.json`. Run local status again before reusing saved outputs.
+- **Batch** · Save all four original sample files together. The CLI verifies the manifest digests, refuses a reused output directory, and can verify the saved batch. The verification command takes the output directory as its positional argument. Preserve its terminal report.
+- **计算工具** · 同体积且浓度精确时计算表观去除，并可按目标表观去除量缩放运行次数与电耗。电耗工具按实测电输入时段求和；制备工具仅对明确线性、已知数量的投入缩放。换算限同量纲。网页不推断矿化、未知电耗或废物去向。循环、取样稀释、H₂O₂ 及合格净交付水量应使用对应的核心 CLI。
+- **数据工作台** · UTF-8 CSV（含 BOM）或下述网站 JSON 上限为 1 MiB、10,000 行、128 列。映射逐列确认，预览最多 20 行，导出包含全表。CSV 单元格保持文本；表格软件导出会给公式型文本加单引号。JSON 支持标量和 null，适合保留类型与原始列名。字段的原始小数精度要求高于二进制浮点或含长标识符时，请用文本单元格。清空或关闭标签页可释放内存中的研究数据。
+
+```json
+{"schemaVersion":"piezolca.web-table/1","headers":["amount","unit","qualifier"],"rows":[[null,"mg/L","below_loq"]]}
+```
+
+The table and calculation exports have website schemas. CLI-compatible files are specifically named in the workflow instructions. Result import compares SHA-256 against the UTF-8 bytes of the exported source input and displays the local file's reported status. The CLI remains the verifier for output hashes and the approval record. A workflow approval does not establish independent scientific review.
+
+## 科学依据与维护 / Scientific maintenance
+
+The golden fixture records source SHA-256 values and public inputs. `python scripts/science-fixtures.py` recomputes the reference using the checked-out Python implementation. After a reviewed scientific change, regenerate with `--write` and review the fixture diff. Numeric tests use exact integer and status checks and a relative tolerance of eight binary64 epsilons for non-integer reference results. The synthetic service anchor is 150 mg at 15 mg/run, or 10 runs and 1 kWh for a 0.1 kWh/run input.
+
+- `src/lib/science/`, `src/lib/workflows/`, `src/lib/io/` contain the browser contracts.
+- `src/lib/metadata.ts` reads selected public fields at build time. `src/components/References.astro` and the pinned source links define the scope of the public evidence.
+- `python scripts/resource-links.py` reports current HTTP observations. Review changes before updating `src/content/resource-checks.json`. Inspect upstream terms before introducing new data.
+- `npm run check:links` checks both languages, static resource links, project subpaths, historical source targets, public file extensions and initial homepage JS. `dist/third-party.txt` contains dependencies and distributed licence notices. Publication includes only `dist/`.
+- Future local pairing (WEB-700) and queued cloud execution (WEB-800) require their own project design and authorization. The current interface is the documented file handoff.
+
+## 部署与回滚 / Pages operations
+
+1. 经授权将此网站分支推到指定远端并开 PR。核对网站 CI 和现有四个核心作业的同提交记录。按项目保护规则单独批准合并。
+2. 首次公开需批准仓库 Settings → Pages → Source → GitHub Actions，并在 `github-pages` 环境限定默认分支与适用审批人。PR、push 和普通构建都不会自主部署。
+3. 经发布授权在默认分支手动执行 **Publish research website**，明确选中 `publish`。该作业复跑网站验收，核对默认分支同 SHA 的四个核心 push CI 作业，构建且仅上传 `website/dist`，再交 Pages 部署。若核心 CI 仍在运行，待完成后重新派发。所有外部操作应按本轮授权执行。
+4. 登记环境返回的真实 URL、commit、部署 ID 和时间。访问 HTTPS 首页、中文深链、样例文件、未知路径和 404 返回链接；下载样例与原始字节对比。
+5. 回滚时对有问题的提交执行 `git revert`，走同一评审及验证流程并重新授权部署。首次上线前无网站历史部署可恢复。需停止服务时，获准后在 Pages 设置中取消发布；恢复时从通过验收的默认分支提交重新派发。历史核心标签、Release 和 Zenodo 记录独立保留。
+
+[GitHub Pages 官方自定义工作流说明](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)

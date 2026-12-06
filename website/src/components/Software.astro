@@ -1,8 +1,43 @@
 ---
-import {t,ref,source,type Lang} from '../lib/site';
-const {lang}=Astro.props as {lang:Lang};const tr=(en:string,zh:string)=>t(lang,[en,zh]);
+import { t, ref, source, type Lang } from '../lib/site';
+const { lang } = Astro.props as { lang: Lang };
+const tr = (en: string, zh: string) => t(lang, [en, zh]);
 ---
-<h2>{tr('Professional software','专业软件协同')}</h2>
-<div class="cards"><article class="box"><h3>openLCA 2.7.0</h3><p>{tr('Read-only calculation of an existing bound product system. Prepare a licensed database, method, native IDs and matching functional unit. Start IPC locally after review.','只读核算已绑定产品系统。准备授权数据库、方法、原生 ID 及一致的功能单位，核对后在本地启动 IPC。')}</p><a href={ref('backend-contract')}>{tr('Binding and calculation commands','绑定与核算命令')} ↗</a></article>
-<article class="box"><h3>Brightway</h3><p>{tr('Standalone single-process synthetic example in an isolated project. Install its pinned requirements locally. The unified backend supports offline planning.','在隔离项目中复验独立单过程合成示例，按样例固定依赖安装。统一后端支持离线计划。')}</p><a href={source('piezocatalysis-lca-modeling/assets/examples/synthetic-brightway/README.md')}>{tr('Example and tested versions','算例与验证版本')} ↗</a></article>
-<article class="box"><h3>SimaPro</h3><p>{tr('Use the licensed desktop application for manual import and Excel handoff. COM automation and LCIA equivalence await authorized verification.','在授权桌面软件中进行手动导入和 Excel 交接。COM 自动化与 LCIA 等价性待授权验证。')}</p><a href={ref('simapro-workflow')}>{tr('Manual import guide','手动导入指南')} ↗</a></article></div>
+
+<h2>{tr('Professional software', '专业软件协同')}</h2>
+<div class="cards">
+  <article class="box">
+    <h3>openLCA 2.7.0</h3>
+    <p>
+      {tr(
+        'Read-only calculation of an existing bound product system. Prepare a licensed database, method, native IDs and matching functional unit. Start IPC locally after review.',
+        '只读核算已绑定产品系统。准备授权数据库、方法、原生 ID 及一致的功能单位，核对后在本地启动 IPC。',
+      )}
+    </p>
+    <a href={ref('backend-contract')}>
+      {tr('Binding and calculation commands', '绑定与核算命令')} ↗
+    </a>
+  </article>
+  <article class="box">
+    <h3>Brightway</h3>
+    <p>
+      {tr(
+        'Standalone single-process synthetic example in an isolated project. Install its pinned requirements locally. The unified backend supports offline planning.',
+        '在隔离项目中复验独立单过程合成示例，按样例固定依赖安装。统一后端支持离线计划。',
+      )}
+    </p>
+    <a href={source('piezocatalysis-lca-modeling/assets/examples/synthetic-brightway/README.md')}>
+      {tr('Example and tested versions', '算例与验证版本')} ↗
+    </a>
+  </article>
+  <article class="box">
+    <h3>SimaPro</h3>
+    <p>
+      {tr(
+        'Use the licensed desktop application for manual import and Excel handoff. COM automation and LCIA equivalence await authorized verification.',
+        '在授权桌面软件中进行手动导入和 Excel 交接。COM 自动化与 LCIA 等价性待授权验证。',
+      )}
+    </p>
+    <a href={ref('simapro-workflow')}>{tr('Manual import guide', '手动导入指南')} ↗</a>
+  </article>
+</div>
