@@ -1,5 +1,6 @@
 ---
-import { route, sections, t, type Lang } from '../lib/site';
+import { meta } from '../lib/metadata';
+import { repo, route, sections, t, type Lang } from '../lib/site';
 import '../styles/site.css';
 interface Props {
   lang: Lang;
@@ -70,6 +71,14 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
             '前景清单 · 需科研审查 · 浏览器端不运行 LCIA 引擎',
           )}
         </span>
+        <ul class="footer-links" id="project-links">
+          <li>
+            <a href={repo}>{tr('GitHub repository', 'GitHub 仓库')}</a>
+          </li>
+          <li>
+            <a href={'https://doi.org/' + meta.concept}>{tr('Zenodo archive', 'Zenodo 归档')}</a>
+          </li>
+        </ul>
       </div>
     </footer>
   </body>
