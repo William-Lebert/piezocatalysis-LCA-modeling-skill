@@ -74,4 +74,8 @@ For A13, PC uses 1.2 kWh to deliver 1 m³. PPC uses 1.0 kWh to deliver 0.8 m³. 
 
 Batch `/2` uses explicit `pairs` with `pc` and `ppc` case IDs. Use `null` for a missing side or an empty list for an unpaired batch. Routes supply matching `influent_conditions`, `confirmation_rule`, `observation_window_min`, and `evidence_scope` alongside the service fields. Valid scopes are `synthetic`, `scenario`, `observed`, and `fitted`. A numerical difference requires a compatible service, confirmed qualifying water within the window, and complete declared operating metering for both routes. A fitted endpoint alone leaves the difference empty. Evidence scope remains attached to the comparison. Independent scientific review and LCIA are separate.
 
+For `observed` pairs, a `scenario` or `proxy` value in terminal net delivery or counted electricity leaves the difference `null`. This also applies to a power or duration input used to calculate counted electricity. The route values and sources remain available. Use `scenario` on both routes to compare declared assumptions under a compatible service. A batch can verify as `complete` while a pair lacks sufficient evidence for a difference.
+
+若声明为 `observed`，终端净交付量、计入的用电量或其功率与时长使用情景值或代理量时，配对差值为 `null`，保留单路线计算与来源。比较明确的情景假设时，两路均声明 `scenario`。批次核验为 `complete` 表示保存产物完整，配对差值仍须满足证据要求。旧批次如保存了此类 `observed` 差值，核验会报告摘要不一致。用原清单和新目录复算可保留旧产物并生成修正结果。
+
 批次 `/2` 的 `summary.json` 保存配对、运行电量分子、合格净交付分母、实际停机点和比较范围。单例 `delivery` 保存带来源的原输入、前景报告、清单、清单元数据和交付文件摘要。被改动的阈值、净交付、报告或配对差值会在只读重建时被发现。单例输入缺失时，批次保留正常案例并返回 2。补回原输入后用原清单和新输出目录复跑。旧批次和旧科研交付仍可按原格式核验。

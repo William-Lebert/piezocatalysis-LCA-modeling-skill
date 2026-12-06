@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.1 — 2026-12-06
+
+- Withhold the paired operating electricity difference when an observed batch relies on scenario or proxy values for terminal delivery volume or counted electricity. Identify the affected water batch, meter, or calculation input while retaining the individual route results.
+
 ## 2.4.0 — 2026-12-06
 
 - Build treated-water foregrounds per cubic metre of qualifying final delivery, preserving the declared service, sampling and shutdown records, rework, and unavailable quantities.

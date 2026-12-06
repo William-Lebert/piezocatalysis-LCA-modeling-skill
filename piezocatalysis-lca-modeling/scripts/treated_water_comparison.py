@@ -6,6 +6,7 @@ from treated_water_accounting import index_records
 from treated_water_foreground import concentration
 
 EVIDENCE_SCOPES = ('synthetic', 'scenario', 'observed', 'fitted')
+ASSUMPTION_EVIDENCE = ('proxy', 'scenario')
 
 
 def validate_pairs(pairs, case_ids):
@@ -40,6 +41,7 @@ def summarize_route(report):
         raise ValueError('unsupported service.evidence_scope')
 
     water_batches = []
+    evidence_issues = []
     for batch in report['water_batches']:
         attempts = batch['attempts']
         terminal = batch['terminal']
@@ -47,12 +49,28 @@ def summarize_route(report):
         if terminal['qualifying_water_m3']:
             elapsed = terminal['sample']['time_min'] - attempts[0]['start_min']
             evidence = terminal['sample']['observation']['evidence_class']
+        if scope == 'observed' and terminal['qualifying_water_m3'] is not None:
+            delivery_class = terminal['net_delivery']['evidence_class']
+            if delivery_class in ASSUMPTION_EVIDENCE:
+                evidence_issues.append({'status': 'observed_delivery_evidence_unverified',
+                                        'water_batch_id': batch['water_batch_id'], 'evidence_class': delivery_class})
         water_batches.append({
             'water_batch_id': batch['water_batch_id'],
             'qualifying_water_m3': terminal['qualifying_water_m3'], 'terminal_reason': terminal['reason'],
             'qualified_sample_elapsed_min': elapsed, 'qualified_sample_evidence_class': evidence,
             'actual_stops_min': [attempt['stop_min'] for attempt in attempts],
         })
+    if scope == 'observed':
+        for flow in report['functional_unit_flows']:
+            if (flow['stage'] != 'treatment' or flow['kind'] != 'energy'
+                    or not flow['included'] or flow['campaign_value'] is None):
+                continue
+            sources = flow['derivation'] or {'quantity': flow}
+            for field, source in sources.items():
+                if source['evidence_class'] in ASSUMPTION_EVIDENCE:
+                    evidence_issues.append({'status': 'observed_meter_evidence_unverified',
+                                            'activity_id': flow['activity_id'], 'input': field,
+                                            'evidence_class': source['evidence_class']})
     return {
         'run_id': report['run_id'], 'mode': report['mode'], 'functional_unit': report['functional_unit'],
         'context': context, 'water_batches': water_batches,
@@ -62,6 +80,7 @@ def summarize_route(report):
         'operating_electricity_kwh': report['recorded_operating_electricity_kwh'],
         'operating_electricity_kwh_per_m3': report['recorded_operating_electricity_kwh_per_m3'],
         'preparation_electricity_kwh_per_m3': report.get('preparation', {}).get('electricity_kwh_per_m3'),
+        **({'observed_evidence_issues': evidence_issues} if evidence_issues else {}),
     }
 
 
@@ -119,6 +138,7 @@ def compare_pair(pair, results):
         if (result['operating_metering_status'] != 'complete'
                 or result['operating_electricity_kwh_per_m3'] is None):
             issues.append({'field': mode, 'status': 'operating_electricity_incomplete'})
+        issues.extend({'field': mode, **issue} for issue in result.get('observed_evidence_issues', []))
     if not issues:
         report['status'] = 'operating_difference_evaluated'
         report['ppc_minus_pc_kwh_per_m3'] = finite(

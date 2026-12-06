@@ -220,19 +220,26 @@ class TreatedWaterBatchTests(unittest.TestCase):
         self.create()
         result, code = run_batch(self.manifest, self.output)
         self.assertEqual(code, 0)
-        for change in ('threshold', 'water', 'case_report', 'inventory', 'delivery_missing',
+        for change in ('threshold', 'water', 'meter_coverage', 'pair_evidence', 'case_report', 'inventory', 'delivery_missing',
                        'summary_delta', 'summary_lcia', 'summary_extra', 'delivery_digest', 'schema'):
             with self.subTest(change=change):
                 directory = self.root / change
                 shutil.copytree(self.output, directory)
-                if change in ('threshold', 'water'):
+                if change in ('threshold', 'water', 'meter_coverage'):
                     path = directory / 'PPC/input/PPC.json'
                     model = json.loads(path.read_bytes())
                     if change == 'threshold':
                         model['service']['criterion']['value'] = 4
-                    else:
+                    elif change == 'water':
                         model['terminal_deliveries'][0]['net_delivery']['value'] = 0.9
+                    else:
+                        model['water_batches'][0]['attempts'][0]['activities'][0]['covers'] = ['treatment']
                     path.write_bytes(encode(model))
+                elif change == 'pair_evidence':
+                    path = directory / 'batch-input.json'
+                    manifest = json.loads(path.read_bytes())
+                    manifest['pairs'][0]['pc'] = None
+                    path.write_bytes(encode(manifest))
                 elif change in ('case_report', 'inventory'):
                     filename = 'foreground-report.json' if change == 'case_report' else 'inventory.csv'
                     path = directory / 'PPC' / filename
@@ -267,6 +274,51 @@ class TreatedWaterBatchTests(unittest.TestCase):
                 with self.assertRaises((ValueError, OSError)):
                     verify_batch(directory)
                 self.assertEqual(hashes(directory), before)
+
+    def test_observed_pair_checks_the_evidence_used_by_its_numerator_and_denominator(self):
+        for control, status, difference in (
+            ('measured', None, 0.05),
+            ('scenario-water', 'observed_delivery_evidence_unverified', None),
+            ('proxy-meter', 'observed_meter_evidence_unverified', None),
+            ('assumed-duration', 'observed_meter_evidence_unverified', None),
+            ('reported-duration', None, 0.05),
+            ('covered-proxy', None, 0.05),
+            ('explicit-scenario', None, 0.8),
+        ):
+            with self.subTest(control=control):
+                self.routes = example_routes()
+                for route in self.routes.values():
+                    route['service']['evidence_scope'] = 'scenario' if control == 'explicit-scenario' else 'observed'
+                    terminal = route['terminal_deliveries'][0]
+                    terminal['net_delivery']['evidence_class'] = 'measured'
+                    terminal['sample']['evidence_class'] = 'measured'
+                    activities = route['water_batches'][0]['attempts'][0]['activities']
+                    activities[0]['quantity']['evidence_class'] = 'measured'
+                ppc = self.routes['PPC']
+                activities = ppc['water_batches'][0]['attempts'][0]['activities']
+                meter = activities[0]
+                if control in ('scenario-water', 'explicit-scenario'):
+                    ppc['terminal_deliveries'][0]['net_delivery'].update(value=0.5, evidence_class='scenario')
+                elif control == 'proxy-meter':
+                    meter['quantity'].update(value=0.4, evidence_class='proxy')
+                elif control in ('assumed-duration', 'reported-duration'):
+                    source = meter.pop('quantity')
+                    meter['power'] = {**source, 'value': 1, 'unit': 'kW'}
+                    meter['duration'] = {**source, 'value': 1, 'unit': 'h',
+                                         'evidence_class': 'scenario' if control == 'assumed-duration' else 'reported'}
+                elif control == 'covered-proxy':
+                    part = reading('PPC-treatment-submeter', 0.4, 'treatment')
+                    part['quantity']['evidence_class'] = 'proxy'
+                    activities.append(part)
+                self.create()
+                pair = self.comparison(control)
+                self.assertFalse(pair['measured_savings_claim_permitted'])
+                if status is None:
+                    self.assertAlmostEqual(pair['ppc_minus_pc_kwh_per_m3'], difference, delta=1e-12)
+                else:
+                    self.assertIsNone(pair['ppc_minus_pc_kwh_per_m3'])
+                    self.assertIn(status, [x['status'] for x in pair['issues'] if x['field'] == 'ppc'])
+                self.assertEqual(verify_batch(self.root / control)[1], 0)
 
     def test_a15_missing_case_isolated_then_original_manifest_replayed(self):
         missing = copy.deepcopy(self.routes['PPC'])
