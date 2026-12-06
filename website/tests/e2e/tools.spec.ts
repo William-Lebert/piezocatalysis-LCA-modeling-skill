@@ -154,3 +154,73 @@ test('local data, inert text, preview, mapping confirmation, downloads and reset
   }
   expect(requests.filter((url) => /^https?:/.test(url))).toEqual([]);
 });
+
+for (const lang of ['en', 'zh'] as const) {
+  test(lang + ' calculator errors describe and focus the rejected field', async ({ page }) => {
+    const zh = lang === 'zh';
+    const open = (tool: string) => ready(page, (zh ? 'zh/' : '') + 'tools/' + tool + '/');
+    const calculate = () =>
+      page.getByRole('button', { name: zh ? '计算' : 'Calculate', exact: true }).click();
+    async function rejected(field: string, reason: string) {
+      await calculate();
+      const control = page.locator('#calc-' + field);
+      const message = page.locator('#calc-' + field + '-error');
+      await expect(control).toBeFocused();
+      await expect(control).toHaveAttribute('aria-invalid', 'true');
+      await expect(control).toHaveAttribute('aria-describedby', 'calc-' + field + '-error');
+      await expect(message).toContainText(reason);
+      await expect(control).toHaveAccessibleDescription((await message.textContent()) ?? '');
+      await expect(page.locator('.result-sheet')).toHaveCount(0);
+    }
+
+    await open('energy');
+    await page.getByRole('button', { name: zh ? '添加时段' : 'Add segment' }).click();
+    await page.locator('#calc-segment-1-power').fill('-1');
+    await rejected('segment-1-power', zh ? '不能为负' : 'cannot be negative');
+    await page.locator('#calc-segment-1-power').fill('200');
+    await rejected('segment-1-hours', zh ? '请填写' : 'Enter a value');
+    await page.locator('#calc-segment-1-hours').fill('2');
+    await calculate();
+    await expect(page.locator('[aria-invalid=true]')).toHaveCount(0);
+    await expect(page.getByRole('cell', { name: '0.5', exact: true })).toBeVisible();
+
+    await open('removal');
+    await page.locator('#calc-volume').fill('0');
+    await rejected('volume', zh ? '大于零' : 'greater than zero');
+    await page.locator('#calc-volume').fill('1');
+    await page.locator('#calc-cout').fill('21');
+    await rejected('cout', zh ? '出水浓度高于进水' : 'Effluent exceeds influent');
+    await page.locator('#calc-cout').fill('5');
+    await page.locator('#calc-goal').fill('0');
+    await rejected('goal', zh ? '大于零' : 'greater than zero');
+    await page.locator('#calc-goal').fill('');
+    await page.locator('#calc-energy').fill('x');
+    await rejected('energy', zh ? '十进制数' : 'decimal number');
+    await page.locator('#calc-energy').fill('');
+    await calculate();
+    await expect(page.getByText('1 L × (20 − 5) mg/L = 15 mg')).toBeVisible();
+
+    await open('preparation');
+    await page.getByRole('button', { name: zh ? '添加投入' : 'Add flow' }).click();
+    await rejected('flow-1-name', zh ? '请填写' : 'Enter a value');
+    await page.locator('#calc-flow-1-name').fill('water');
+    await page.locator('#calc-flow-1-amount').fill('1e999');
+    await rejected('flow-1-amount', zh ? '超出' : 'numeric range');
+    await page.locator('#calc-flow-1-amount').fill('');
+    await calculate();
+    await expect(page.getByRole('cell', { name: zh ? '不可用' : 'Unavailable' })).toBeVisible();
+
+    await open('conversion');
+    await page.locator('#calc-to').selectOption('kWh');
+    await rejected('to', zh ? '同量纲' : 'same dimension');
+    await page.locator('#calc-to').selectOption('mg');
+    await page.locator('#calc-source').fill('');
+    await page.locator('#calc-boundary').fill('');
+    await rejected('source', zh ? '请填写' : 'Enter a value');
+    await page.locator('#calc-source').fill('Synthetic');
+    await rejected('boundary', zh ? '请填写' : 'Enter a value');
+    await page.locator('#calc-boundary').fill('Lab');
+    await calculate();
+    await expect(page.getByRole('cell', { name: '1000', exact: true })).toBeVisible();
+  });
+}

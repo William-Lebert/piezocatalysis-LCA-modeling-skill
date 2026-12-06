@@ -68,9 +68,18 @@ export default function Workflow({ lang }: { lang: Lang }) {
               <h3>{tr('Public batch files', '公开批次文件')}</h3>
               <p>
                 {tr(
-                  'Save all four files together without renaming. The manifest binds each case by its original SHA-256. Choose a fresh output directory.',
-                  '原名保存以下四份文件到同一目录。清单使用原始字节 SHA-256 绑定各例，输出须选新目录。',
+                  'Extract the ZIP into study/ or save all four files there under their original names. The manifest records each case’s SHA-256. Choose a fresh output directory.',
+                  '将 ZIP 解压到 study/，也可把四份文件按原名分别保存到该目录。清单记录每个案例的 SHA-256，输出须选新目录。',
                 )}
+              </p>
+              <p>
+                <a
+                  className="button"
+                  href={base + '/examples/synthetic-batch.zip'}
+                  download="synthetic-batch.zip"
+                >
+                  {tr('Download complete example (ZIP)', '下载完整示例（ZIP）')}
+                </a>
               </p>
               {batchFiles.map((name) => (
                 <p key={name}>

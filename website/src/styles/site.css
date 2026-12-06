@@ -612,6 +612,13 @@ summary {
   cursor: pointer;
   font-weight: 650;
 }
+.parameter-sheet [aria-invalid='true'] {
+  border-color: var(--alert);
+}
+.field-error {
+  margin: 0 0 0.65rem;
+  font-size: 0.88rem;
+}
 .issue,
 [role='alert'] {
   color: var(--alert);

@@ -15,29 +15,54 @@ export const units = {
   'g/L': ['concentration', 1000],
 } as const;
 export type Unit = keyof typeof units;
-export function numeric(text: string, positive = false) {
+export type InputReason =
+  | 'required'
+  | 'decimal'
+  | 'nonnegative'
+  | 'positive'
+  | 'range'
+  | 'basis'
+  | 'reverse'
+  | 'meter'
+  | 'dimension'
+  | 'flowUnit';
+
+export class InputError extends Error {
+  constructor(
+    readonly field: string,
+    readonly reason: InputReason,
+    code: string = reason,
+  ) {
+    super(code);
+  }
+}
+
+export function numeric(text: string, positive = false, field = 'value') {
   const s = text.trim(),
     n = Number(s);
-  if (
-    !/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(s) ||
-    !Number.isFinite(n) ||
-    (n === 0 && (positive || /[1-9]/.test(s.split(/e/i)[0])))
-  )
-    throw Error('number');
+  if (!s) throw new InputError(field, 'required', 'number');
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(s))
+    throw new InputError(field, 'decimal', 'number');
+  if (s.startsWith('-'))
+    throw new InputError(field, positive ? 'positive' : 'nonnegative', 'number');
+  if (!Number.isFinite(n) || (n === 0 && /[1-9]/.test(s.split(/e/i)[0])))
+    throw new InputError(field, 'range', 'number');
+  if (n === 0 && positive) throw new InputError(field, 'positive', 'number');
   return n;
 }
-function checked(value: number, nonzero: boolean) {
-  if (!Number.isFinite(value) || (value === 0 && nonzero)) throw Error('range');
+function checked(value: number, nonzero: boolean, field: string) {
+  if (!Number.isFinite(value) || (value === 0 && nonzero)) throw new InputError(field, 'range');
   return value;
 }
-const multiply = (a: number, b: number) => checked(a * b, a !== 0 && b !== 0);
-function divide(a: number, b: number) {
-  return checked(a / b, a !== 0);
+const multiply = (a: number, b: number, field: string) => checked(a * b, a !== 0 && b !== 0, field);
+function divide(a: number, b: number, field: string) {
+  return checked(a / b, a !== 0, field);
 }
-export function convert(value: string, from: Unit, to: Unit) {
-  if (!Object.hasOwn(units, from) || !Object.hasOwn(units, to) || units[from][0] !== units[to][0])
-    throw Error('dimension');
-  return multiply(numeric(value), units[from][1] / units[to][1]);
+export function convert(value: string, from: Unit, to: Unit, field = 'value') {
+  if (!Object.hasOwn(units, from)) throw new InputError('from', 'dimension');
+  if (!Object.hasOwn(units, to) || units[from][0] !== units[to][0])
+    throw new InputError('to', 'dimension');
+  return multiply(numeric(value, false, field), units[from][1] / units[to][1], field);
 }
 export function removal(
   volume: string,
@@ -47,21 +72,24 @@ export function removal(
   exact: boolean,
   target = '',
 ) {
-  if (!exact) throw Error('basis');
-  const v = numeric(volume, true),
-    start = numeric(cin),
-    end = numeric(cout);
-  if (end > start) throw Error('reverse');
-  const mass = multiply(start - end, v),
-    electric = energy.trim() === '' ? null : numeric(energy);
-  const goal = target.trim() === '' ? null : numeric(target, true);
-  const runs = goal === null || mass === 0 ? null : divide(goal, mass);
+  if (!exact) throw new InputError('basis', 'basis');
+  const v = numeric(volume, true, 'volume'),
+    start = numeric(cin, false, 'cin'),
+    end = numeric(cout, false, 'cout');
+  if (end > start) throw new InputError('cout', 'reverse');
+  const mass = multiply(start - end, v, 'volume'),
+    electric = energy.trim() === '' ? null : numeric(energy, false, 'energy');
+  const goal = target.trim() === '' ? null : numeric(target, true, 'goal');
+  const runs = goal === null || mass === 0 ? null : divide(goal, mass, 'goal');
   return {
     runs,
-    serviceEnergy: electric === null || runs === null ? null : multiply(electric, runs),
+    serviceEnergy: electric === null || runs === null ? null : multiply(electric, runs, 'energy'),
     mass,
-    percent: start === 0 ? null : multiply(divide(start - end, start), 100),
-    intensity: electric === null || mass === 0 ? null : divide(electric, divide(mass, 1000)),
+    percent: start === 0 ? null : multiply(divide(start - end, start, 'cin'), 100, 'cin'),
+    intensity:
+      electric === null || mass === 0
+        ? null
+        : divide(electric, divide(mass, 1000, 'volume'), 'energy'),
   };
 }
 export interface Segment {
@@ -69,12 +97,14 @@ export interface Segment {
   hours: string;
 }
 export function electricity(segments: Segment[], metered: boolean) {
-  if (!metered || !segments.length) throw Error('meter');
-  return segments.reduce(
-    (sum, { power, hours }) =>
-      checked(sum + multiply(multiply(numeric(power), 0.001), numeric(hours)), false),
-    0,
-  );
+  if (!metered || !segments.length) throw new InputError('basis', 'meter');
+  return segments.reduce((sum, { power, hours }, i) => {
+    const powerField = `segment-${i}-power`,
+      timeField = `segment-${i}-hours`;
+    const kilowatts = multiply(numeric(power, false, powerField), 0.001, powerField);
+    const energy = multiply(kilowatts, numeric(hours, false, timeField), timeField);
+    return checked(sum + energy, false, timeField);
+  }, 0);
 }
 export interface Flow {
   name: string;
@@ -83,17 +113,26 @@ export interface Flow {
   linear: boolean;
 }
 export function scale(dryYield: string, target: string, flows: Flow[]) {
-  const factor = divide(numeric(target, true), numeric(dryYield, true));
+  const factor = divide(
+    numeric(target, true, 'target'),
+    numeric(dryYield, true, 'yield'),
+    'target',
+  );
   if (!flows.length) throw Error('flow');
-  const rows = flows.map((flow) => {
+  const rows = flows.map((flow, i) => {
+    const field = `flow-${i}`;
+    if (!flow.name.trim()) throw new InputError(field + '-name', 'required', 'flow');
     if (
-      !flow.name.trim() ||
       !Object.hasOwn(units, flow.unit) ||
       !['mass', 'volume', 'energy'].includes(units[flow.unit][0])
     )
-      throw Error('flow');
-    const value = flow.amount.trim() === '' ? null : numeric(flow.amount);
-    return { ...flow, value: value === null || !flow.linear ? null : multiply(value, factor) };
+      throw new InputError(field + '-unit', 'flowUnit', 'flow');
+    const amount = field + '-amount';
+    const value = flow.amount.trim() === '' ? null : numeric(flow.amount, false, amount);
+    return {
+      ...flow,
+      value: value === null || !flow.linear ? null : multiply(value, factor, amount),
+    };
   });
   return { factor, rows };
 }

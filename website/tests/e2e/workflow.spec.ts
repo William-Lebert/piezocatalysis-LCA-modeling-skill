@@ -1,8 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 const skill = resolve('../piezocatalysis-lca-modeling');
 function cli(script: string, args: string[], code = 0) {
@@ -93,3 +94,64 @@ for (const path of ['quick', 'guided', 'batch'] as const)
       await rm(temp, { recursive: true, force: true });
     }
   });
+
+for (const lang of ['zh', 'en']) {
+  test(lang + ' batch ZIP extracts to the same four standalone downloads', async ({ page }) => {
+    const zh = lang === 'zh';
+    const temp = await mkdtemp(join(tmpdir(), 'batch-zip-'));
+    try {
+      await page.goto((zh ? 'zh/' : '') + 'workflows/');
+      await page.locator('astro-island[ssr]').first().waitFor({ state: 'detached' });
+      await page.getByLabel(zh ? '研究任务' : 'Research task').selectOption('batch');
+      const files = [
+        'batch.json',
+        'constant.json',
+        'variable-exact.json',
+        'variable-censored.json',
+      ];
+      const archive = 'synthetic-batch.zip';
+      const waiting = page.waitForEvent('download');
+      await page
+        .getByRole('link', {
+          name: zh ? '下载完整示例（ZIP）' : 'Download complete example (ZIP)',
+          exact: true,
+        })
+        .click();
+      const file = await waiting;
+      expect(file.suggestedFilename()).toBe(archive);
+      await file.saveAs(join(temp, archive));
+      const extracted = join(temp, 'study');
+      await mkdir(extracted);
+      execFileSync(process.env.PYTHON || 'python', [
+        '-m',
+        'zipfile',
+        '-e',
+        join(temp, archive),
+        extracted,
+      ]);
+      expect((await readdir(extracted)).sort()).toEqual([...files].sort());
+      const hashes: Record<string, string> = {};
+      for (const name of files) {
+        await save(page, temp, name, false);
+        const original = await readFile(join(skill, 'assets/examples/synthetic-cycles', name));
+        const member = await readFile(join(extracted, name));
+        expect(member).toEqual(original);
+        expect(await readFile(join(temp, name))).toEqual(member);
+        hashes[name] = createHash('sha256').update(member).digest('hex');
+      }
+      const manifest = JSON.parse(await readFile(join(extracted, 'batch.json'), 'utf8'));
+      for (const entry of manifest.cases) expect(hashes[entry.input]).toBe(entry.sha256);
+      const output = join(temp, 'output');
+      cli('piezolca.py', ['batch', join(extracted, 'batch.json'), '--output-dir', output]);
+      cli('piezolca.py', ['verify-batch', output]);
+      await test
+        .info()
+        .attach('extracted-sha256', {
+          body: JSON.stringify(hashes, null, 2),
+          contentType: 'application/json',
+        });
+    } finally {
+      await rm(temp, { recursive: true, force: true });
+    }
+  });
+}
