@@ -1,0 +1,276 @@
+---
+import { developer } from '../content/developer';
+import { meta } from '../lib/metadata';
+import { repo, route, source, t, type Lang, type Pair } from '../lib/site';
+const { lang } = Astro.props as { lang: Lang };
+const local = (pair: Pair) => t(lang, pair);
+---
+
+<article class="developer">
+  <div class="identity">
+    <span class="monogram" aria-hidden="true">
+      XP
+    </span>
+    <div>
+      <h1>{developer.name}</h1>
+      <p class="role">{local(developer.role)}</p>
+    </div>
+    <ul class="profiles" aria-label={local(['Academic profiles', '学术联系'])}>
+      {developer.profiles.map(({ name, handle, href }) => (
+        <li>
+          <a href={href}>
+            <strong>{name}</strong>
+            <span>{handle}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+
+  <section class="about">
+    <h2>{local(['About Me', '个人简介'])}</h2>
+    <div>
+      {developer.about.map((paragraph) => (
+        <p>{local(paragraph)}</p>
+      ))}
+    </div>
+  </section>
+
+  <section class="research">
+    <h2>{local(['Research Interests', '研究方向'])}</h2>
+    <div class="categories">
+      {developer.interests.map(({ category, topics }) => (
+        <section class="category">
+          <h3>{local(category)}</h3>
+          <dl>
+            {topics.map(({ title, detail }) => (
+              <div>
+                <dt>{local(title)}</dt>
+                <dd>{local(detail)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </div>
+    <figure class="framework" aria-labelledby="framework-title">
+      <h3 id="framework-title">{local(['Connections across scales', '研究兴趣的跨尺度联系'])}</h3>
+      <dl class="scales">
+        {developer.scales.map(({ title, detail }) => (
+          <div>
+            <dt>{local(title)}</dt>
+            <dd>{local(detail)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p class="cross-cutting">
+        <strong>{local(['Across all scales', '贯穿各层'])}</strong>
+        {local(developer.crossCutting)}
+      </p>
+      <figcaption>{local(developer.caption)}</figcaption>
+    </figure>
+  </section>
+
+  <section class="software">
+    <h2>{local(['Featured Research Software', '代表性开源科研软件'])}</h2>
+    <div class="software-record">
+      <h3>{meta.title} (PiezoLCA)</h3>
+      <p>{local(developer.software)}</p>
+      <p class="archive-meta">
+        {local(['Archived release', '归档版本'])} <b>v{meta.archive}</b>
+        <span aria-hidden="true"> · </span>
+        {meta.license}
+      </p>
+      <p>
+        <a href={'https://doi.org/' + meta.doi}>
+          {local(['Version DOI', '版本 DOI'])} <code>{meta.doi}</code>
+        </a>
+      </p>
+      <div class="actions">
+        <a href={repo}>{local(['Software repository', '软件仓库'])}</a>
+        <a href={source('USER_MANUAL_BILINGUAL.md')}>{local(['User manual', '使用手册'])}</a>
+        <a href={route(lang, 'about') + '#citation'}>{local(['Cite the software', '引用软件'])}</a>
+      </div>
+    </div>
+  </section>
+</article>
+
+<style>
+  .developer {
+    max-width: 70rem;
+    margin-inline: auto;
+  }
+  .identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.3rem;
+    padding-block: 0.4rem 2rem;
+    border-bottom: 2px solid var(--accent);
+  }
+  .monogram {
+    display: grid;
+    place-items: center;
+    inline-size: 5rem;
+    aspect-ratio: 1;
+    flex: none;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--inverse);
+    font: italic 2.25rem/1 var(--serif);
+  }
+  .identity h1 {
+    margin: 0 0 0.24rem;
+  }
+  .role {
+    margin: 0;
+    color: var(--muted);
+    font-size: clamp(1rem, 2vw, 1.2rem);
+  }
+  .profiles {
+    margin: 0 0 0 auto;
+    padding: 0;
+    list-style: none;
+  }
+  .profiles a {
+    display: flex;
+    align-items: baseline;
+    gap: 0.8rem;
+    padding-block: 0.3rem;
+  }
+  .profiles strong {
+    min-width: 3.35rem;
+  }
+  .profiles span,
+  .archive-meta b {
+    font-family: var(--mono);
+    font-size: 0.87rem;
+  }
+  .about,
+  .software {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.6fr);
+    gap: 1.6rem;
+    align-items: start;
+  }
+  .about,
+  .research,
+  .software {
+    padding-block: clamp(1.6rem, 4vw, 2.8rem);
+  }
+  .about,
+  .research {
+    border-bottom: 1px solid var(--line);
+  }
+  .developer h2 {
+    margin: 0;
+  }
+  .about p {
+    max-width: 70ch;
+  }
+  .about p:last-child,
+  .software-record p:last-child {
+    margin-bottom: 0;
+  }
+  .categories {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.8rem 2.5rem;
+    margin-top: 1.4rem;
+  }
+  .category {
+    border-top: 1px solid var(--control);
+    padding-top: 1rem;
+  }
+  .category h3 {
+    margin: 0;
+    color: var(--accent);
+    line-height: 1.4;
+  }
+  .developer dl {
+    margin: 0;
+  }
+  .category dl > div {
+    margin-top: 0.95rem;
+  }
+  .developer dt {
+    font-weight: 650;
+  }
+  .developer dd {
+    margin: 0.2rem 0 0;
+    color: var(--muted);
+  }
+  .framework {
+    margin: 2.25rem 0 0;
+    padding: clamp(1rem, 2.5vw, 1.7rem);
+    background: var(--wash);
+  }
+  .framework h3,
+  .software h3 {
+    margin: 0 0 1rem;
+    font: 600 1.4rem/1.25 var(--serif);
+  }
+  .scales {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.2rem;
+  }
+  .scales > div {
+    border-inline-start: 2px solid var(--accent);
+    padding-inline-start: 0.7rem;
+  }
+  .scales dd,
+  .framework figcaption {
+    font-size: 0.91rem;
+  }
+  .cross-cutting {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    border-top: 1px solid var(--control);
+    margin: 1.2rem 0 0.5rem;
+    padding-top: 0.8rem;
+  }
+  .framework figcaption,
+  .archive-meta {
+    color: var(--muted);
+  }
+  .software-record {
+    border-inline-start: 3px solid var(--accent);
+    padding-inline-start: 1.2rem;
+  }
+  .software-record .actions {
+    margin-bottom: 0;
+    gap: 0.65rem 1.35rem;
+  }
+  @media (max-width: 780px) {
+    .profiles {
+      width: 100%;
+      margin: 0;
+    }
+    .about,
+    .software {
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+    .scales {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 580px) {
+    .categories,
+    .scales {
+      grid-template-columns: 1fr;
+    }
+    .monogram {
+      inline-size: 3.5rem;
+      font-size: 1.65rem;
+    }
+    .identity {
+      gap: 0.85rem;
+    }
+    .framework {
+      margin-top: 1.6rem;
+    }
+  }
+</style>

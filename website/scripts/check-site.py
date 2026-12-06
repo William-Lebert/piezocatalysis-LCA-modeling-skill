@@ -18,7 +18,7 @@ class Page(HTMLParser):
         super().__init__()
         self.links = []
         self.scripts = []
-        self.lang = self.canonical = ""
+        self.lang = self.canonical = self.refresh = ""
         self.controls = []
         self.ids = set()
         self.inline = []
@@ -26,6 +26,7 @@ class Page(HTMLParser):
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         if tag in {"button","select","input","textarea","option","h1","h2","summary"}: self.controls.append((tag,a.get("type"),a.get("value") if tag=="option" else None))
+        if tag == "meta" and a.get("http-equiv")=="refresh": self.refresh=a["content"]
         if tag == "html": self.lang = a["lang"]
         if "id" in a: self.ids.add(a["id"])
         if tag == "link" and a.get("rel")=="canonical": self.canonical=a["href"]
@@ -45,7 +46,7 @@ for file in dist.rglob("*.html"):
     pages[file]=page
 english={p.relative_to(dist).as_posix() for p in pages if "zh" not in p.relative_to(dist).parts and p.name!="404.html"}
 chinese={p.relative_to(dist/"zh").as_posix() for p in pages if "zh" in p.relative_to(dist).parts}
-assert english==chinese and len(english)==12, (english,chinese)
+assert english==chinese and len(english)==14, (english,chinese)
 for relative in english:
     assert pages[dist/relative].controls == pages[dist/'zh'/relative].controls, relative
 external=set()
@@ -53,7 +54,11 @@ for file,page in pages.items():
     route=file.relative_to(dist).as_posix().removesuffix("index.html")
     url=origin+base+route
     assert page.lang==("zh-CN" if route.startswith("zh/") else "en")
-    if file.name!="404.html":assert page.canonical==url,(url,page.canonical)
+    if route in {"about/developer/", "zh/about/developer/"}:
+        target = base + route.replace("about/developer/", "developer/")
+        assert page.refresh == "0; url=" + target and target in page.links, route
+        assert page.canonical == origin + target, route
+    elif file.name!="404.html":assert page.canonical==url,(url,page.canonical)
     for href in page.links:
         link=urlsplit(urljoin(url,href))
         if link.netloc!=urlsplit(origin).netloc:

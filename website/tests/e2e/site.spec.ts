@@ -9,6 +9,7 @@ const pages = [
   'learn',
   'validation',
   'about',
+  'developer',
   'tools/removal',
   'tools/energy',
   'tools/preparation',
@@ -55,6 +56,8 @@ test('accessibility scan, software search and evidence limits', async ({ page })
     'data/',
     'tools/preparation/',
     'zh/ecosystem/',
+    'developer/',
+    'zh/developer/',
     'validation/',
   ]) {
     await page.goto(path);
@@ -73,6 +76,50 @@ test('accessibility scan, software search and evidence limits', async ({ page })
   await expect(page.getByRole('heading', { name: 'Brightway', exact: true })).toBeVisible();
   await page.getByLabel('Category').selectOption('data');
   await expect(page.getByRole('status')).toContainText('No matching');
+});
+test('developer entry points and legacy links open the corresponding language', async ({
+  page,
+  baseURL,
+}) => {
+  for (const zh of [false, true]) {
+    const prefix = zh ? 'zh/' : '';
+    const label = zh ? '开发者' : 'Developer';
+    const url = new URL(prefix + 'developer/', baseURL).href;
+    await page.goto(prefix + 'about/');
+    const nav = page.getByRole('navigation');
+    await expect(nav.getByRole('link').last()).toHaveText(label);
+    await expect(nav.getByRole('link', { name: label, exact: true })).toHaveAttribute(
+      'href',
+      new URL(url).pathname,
+    );
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: zh ? '开发者主页' : 'Developer profile' })
+      .click();
+    await expect(page).toHaveURL(url);
+    await expect(nav.locator('a[aria-current="page"]')).toHaveText(label);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Xiaoyu Pu');
+    const profiles = page.getByRole('list', { name: zh ? '学术联系' : 'Academic profiles' });
+    await expect(profiles.getByRole('link')).toHaveCount(2);
+    await expect(profiles.getByRole('link', { name: /GitHub/ })).toHaveAttribute(
+      'href',
+      'https://github.com/William-Lebert',
+    );
+    await expect(profiles.getByRole('link', { name: /ORCID/ })).toHaveAttribute(
+      'href',
+      'https://orcid.org/0009-0002-3687-7560',
+    );
+    await expect(page.locator('.category h3')).toHaveCount(4);
+    await expect(page.locator('.category dt')).toHaveCount(7);
+    await expect(page.getByRole('figure')).toContainText(
+      zh ? '概念性联系' : 'conceptual relationships',
+    );
+    await page.goto(prefix || './');
+    await page.getByRole('contentinfo').getByRole('link', { name: label, exact: true }).click();
+    await expect(page).toHaveURL(url);
+    await page.goto(prefix + 'about/developer/');
+    await expect(page).toHaveURL(url);
+  }
 });
 test('direct page refresh and 404 recovery', async ({ page }) => {
   await page.goto('zh/tools/energy/');

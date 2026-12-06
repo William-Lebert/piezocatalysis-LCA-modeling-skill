@@ -28,6 +28,7 @@ if (
 )
   throw Error('Review scientific evidence before publishing.');
 export const meta = {
+  title: extract(cff, /^title: "([^"]+)"$/m),
   web: pkg.version,
   archive,
   doi,

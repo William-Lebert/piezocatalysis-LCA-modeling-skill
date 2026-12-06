@@ -1,5 +1,19 @@
 # 网站开发验收与交接
 
+## 双语开发者学术主页 · 2026-12-06
+
+本地工作树 `codex/web-developer-profile` 在原占位提交 `6f500bf04d71` 上完成待审修改。正式入口为 `developer/` 和 `zh/developer/`，旧占位深链按原语言跳转。个人内容与更新方式见[网站维护说明](../../website/README.md#开发者主页--developer-profile)。本轮仅使用任务书授权的个人资料和仓库元数据。
+
+根路径及 Pages 子路径均通过构建与链接检查，生成 29 个 HTML 文件。根路径 Chromium 23 项，子路径三种浏览器共 69 项，网站单测 79 项，Python 核心回归 562 项通过。中英文在 375px 和 1280px 的深浅色、键盘和无障碍检查均通过。日志、截图、隐私核对及签收报告位于本地 `website/.local-evidence/profile-implementation/`。下一步为用户审阅工作区；本轮不提交或发布。
+
+## PR #4 合并与开发者简历占位 · 2026-12-06
+
+[PR #4](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/pull/4) 已将 `2b5401b223993f176e6549a079fcfed0948200db` 合并到 main。合并提交为 `34900e847249c472c030e0f81fac92d17978ad1c`。已逐项核对 [四项核心作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47640447384) 和 [网站作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47640447404) 的 checkout 日志，五项均在该提交首次通过。此次未部署 Pages。
+
+从该合并点建立本地分支 `codex/web-developer-profile`。中英文页脚在 GitHub 和 Zenodo 入口旁增加“开发者学术简历”链接。两个语言版本均为静态占位页，可直接访问并互相切换。正文只预留一行，具体经历待维护者确定。
+
+本地网站单元测试 79 项通过，科学用例复验 59 项通过。根路径 Chromium 23 项、项目子路径 Chromium、Firefox、WebKit 各 23 项通过。构建和内部链接检查覆盖 27 页、13 对语言页面。验收日志在此工作树的 `website/.local-evidence/profile/`。
+
 ## 输入错误定位与批次 ZIP · 2026-12-06
 
 从已上线的 main 合并提交 `3c5368fe53150b604012ae26ed2febf8ee13b1ee` 建立独立工作树和本地分支 `codex/web-field-errors-batch-zip`。本轮范围为双语计算器及公开批次示例下载，授权截至本地提交。

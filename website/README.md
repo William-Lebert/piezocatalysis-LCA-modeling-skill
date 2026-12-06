@@ -50,6 +50,10 @@ The golden fixture records source SHA-256 values and public inputs. `python scri
 - `npm run check:links` checks both languages, static resource links, project subpaths, historical source targets, public file extensions and initial homepage JS. `dist/third-party.txt` contains dependencies and distributed licence notices. Publication includes only `dist/`.
 - Future local pairing (WEB-700) and queued cloud execution (WEB-800) require their own project design and authorization. The current interface is the documented file handoff.
 
+## 开发者主页 / Developer profile
+
+`developer/` 和 `zh/developer/` 共享 [双语内容](src/content/developer.ts) 和 [静态页面组件](src/components/Developer.astro)。更新简介、兴趣或个人链接时，在同一条目中一起维护英文和中文。个人内容以本人授权为准；软件的归档版本、许可及 DOI 由构建时的仓库元数据提供。
+
 ## 部署与回滚 / Pages operations
 
 1. 经授权将此网站分支推到指定远端并开 PR。核对网站 CI 和现有四个核心作业的同提交记录。按项目保护规则单独批准合并。

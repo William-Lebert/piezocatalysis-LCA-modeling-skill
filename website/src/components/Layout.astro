@@ -8,8 +8,9 @@ interface Props {
   lang: Lang;
   page: string;
   title: string;
+  description?: string;
 }
-const { lang, page, title } = Astro.props;
+const { lang, page, title, description } = Astro.props;
 const tr = (en: string, zh: string) => t(lang, [en, zh]);
 ---
 
@@ -21,10 +22,13 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
     <title>{title} · PiezoLCA</title>
     <meta
       name="description"
-      content={tr(
-        'Foreground inventory and research workflow tools for catalytic systems.',
-        '催化体系的前景清单和研究工作流工具。',
-      )}
+      content={
+        description ??
+        tr(
+          'Foreground inventory and research workflow tools for catalytic systems.',
+          '催化体系的前景清单和研究工作流工具。',
+        )
+      }
     />
     {page !== '404' && <link rel="canonical" href={new URL(route(lang, page), Astro.site)} />}
     <link rel="icon" href={import.meta.env.BASE_URL.replace(/\/$/, '') + '/mark.svg'} />
@@ -91,6 +95,14 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
                 focusable="false"
               />
               {tr('Zenodo archive', 'Zenodo 归档')}
+            </a>
+          </li>
+          <li>
+            <a
+              href={route(lang, 'developer')}
+              aria-current={page === 'developer' ? 'page' : undefined}
+            >
+              {t(lang, sections.developer)}
             </a>
           </li>
         </ul>
