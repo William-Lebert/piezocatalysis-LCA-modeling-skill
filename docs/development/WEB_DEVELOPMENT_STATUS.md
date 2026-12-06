@@ -1,4 +1,11 @@
-# 网站开发验收与交接
+# 网站第一阶段开发验收与交接
+
+**TASK** WEB-000 至 WEB-601，M0–M5。**STATUS** 本地工程验收 DONE，远端 CI 与公开部署 NOT_RUN。**SCOPE** 同一科研项目中的静态工作台、科研契约适配、测试与部署候选。**BASELINE** main `25d94f7e0dcae4d88eed6c541f4af787676e1d6e`。**冻结实现 SHA** `109de861f8fed2c39e3abee3f4595b47f1152c4e`。分支 `codex/web-platform-mvp`。
+
+报告本身随后单独提交。在该交付分支用 `git log -1 --format=%H -- docs/development/WEB_DEVELOPMENT_STATUS.md` 可取得包含报告的交付 SHA。本机签收文件 `website/.local-evidence/交付签收.md` 同时登记实现与交付两个完整 SHA。
+
+## WEB-000 与里程碑记录
+
 TASK WEB-000 · 2026-12-06 · DONE
 
 任务书原件 SHA-256 `4bd5551020678c55b7a55f3578c64824c72da6e92ad4d1fa605b6f691efdda04`。以正式仓库 main `25d94f7e0dcae4d88eed6c541f4af787676e1d6e` 建立网站开发分支 `codex/web-platform-mvp`。入口旧检出 `f36c224` 无远端，12 项未跟踪状态，保留现场。网站开发使用项目同一 Git 对象库的外置工作树，PiezoLCA-Web 为便于打开的目录入口。远端 William-Lebert/piezocatalysis-LCA-modeling-skill，默认 main，标签 v1.0.0 至 v2.4.0。最近五项 25d94f7、d4fec84、1c6ac41、c759c52、e37981e。
@@ -25,4 +32,56 @@ M3 DONE · 四个计算器和本地表格工作台实现。Python 从实际脚�
 
 M4 DONE · 元数据按白名单取自 CFF、README、NOTICE、CHANGELOG、平台和科学状态记录。官网目录 8 项、16 个 URL 本机 GET 跟随重定向均为 HTTP 200。学习、验证和引用页面含固定提交来源；25 个 HTML、12 对双语页面及全部内部链接通过。Chromium 在 360 与 1440 像素完成导航，键盘跳转、404 恢复、资源筛选和六页 axe 扫描通过。首页没有初始 JS。网站同提交远端验证仍待授权。
 
-M5 · 已加入独立网站 CI 与手动 Pages 部署流程，actionlint 1.7.12 通过。部署先复跑网站测试，再读取同 SHA 的四项既有核心 push CI，全部成功才上传 dist。仅部署作业取得 Pages 写权限。框架、科学模型、跨平台 workflow 与归档元数据无变更；源码打包器排除独立网站源码。v2.4.0 同标签以旧、新打包器在临时目录分别重建，两份 334 文件清单及 ZIP SHA-256 一致。合成批次 38 件产物逐字节一致。最终候选验收见下方签收记录。
+M5 DONE · 已加入独立网站 CI 与手动 Pages 部署流程，actionlint 1.7.12 通过。部署先复跑网站测试，再读取同 SHA 的四项既有核心 push CI，全部成功才上传 dist。仅部署作业取得 Pages 写权限。框架、科学模型、跨平台 workflow 与归档元数据无变更；源码打包器排除独立网站源码。v2.4.0 同标签以旧、新打包器在临时目录分别重建，两份 334 文件清单及 ZIP SHA-256 一致。合成批次 38 件产物逐字节一致。最终候选验收见下方签收记录。
+
+## 1. Changes · 交付范围
+
+网站代码与锁文件在 `website/`。12 对页面覆盖总览、工作流、工具索引、四个计算器、数据、资源、学习、验证和项目说明，另有 404 页。浏览器通过下载和导入文件与核心交接；安装说明、输入格式、资源更新与部署回滚见[维护手册](../../website/README.md)，网站版本见[变更记录](../../website/CHANGELOG.md)。
+
+本地提交序列为 `6bc8aa1` 任务书与基线、`8b9a039` 静态网站与核心包隔离、`83d3546` CLI 交接、`4fe5b50` 计算与数据、`a2c0d18` 资源与证据、`109de86` CI、发布门槛与最终代码。网页入口已登记在根 README 及项目开发路线图。冻结实现相对基线涉及 55 个文件；完整路径可用 `git diff --name-status 25d94f7 109de86` 查阅。
+
+## 2. Compatibility and scientific impact · 兼容性与科学影响
+
+核心 Skill 目录、四项平台测试的 workflow、CITATION.cff 和 .zenodo.json 与基线逐文件一致。打包器调整仅涉及独立网站目录的排除。以旧、新打包器分别重建 v2.4.0 Git 标签，334 项清单和 ZIP 相同，SHA-256 `1da7baf531d8dac089278cd1855202c4367fbbeefd0aec7dafa570a152886f5f`。这是本轮本地重建对照。以基线与候选分别执行公开合成批次，两边通过 verify-batch，38 个文件逐字节一致。
+
+|公开输入与依据|预期与浏览器实际值|解释|
+|---|---|---|
+|1 L，20 → 5 mg/L，进出水同体积|15 mg，75%|表观质量变化；矿化需要额外证据|
+|测得输入功率 100 W × 1 h（合成输入）|0.1 kWh；按 0.015 g 为 6.666666666666667 kWh/g|仅计声明时段电耗|
+|目标表观去除量 150 mg，上述各次条件相同|10 次运行，1 kWh/FU|线性缩放假设须适用于研究问题|
+|10 g 有效干产量，目标 100 g，线性投入 20 g|因子 10，投入 200 g/FU|未知用量或未确认可缩放项保留 null|
+|进水为零且出水为零；反向浓度；无效功率依据|零去除且百分比不可用；反向浓度 BLOCKED；名义功率 BLOCKED|按实际核心契约处理，不能用缺测替代零|
+
+固定输入、来源文件 SHA-256 和逐项 Python 期望见[科学夹具](../../website/tests/fixtures/science.json)，对应[生成器](../../website/scripts/science-fixtures.py)和[科学断言](../../website/tests/science.test.ts)。40 个单位对覆盖质量、体积、能量、时间和浓度。整数与状态精确匹配；非整数误差界为 8 × binary64 epsilon × |参考值|。合成算例与测量证据的等级分别保留。
+
+## 3. Verification · 本轮执行记录
+
+下表各项均为本机执行，退出码为 0。网站测试针对冻结实现运行；浏览器通过真实下载、CLI 子进程和文件导入覆盖交接全过程。
+
+|检查与命令|结果|
+|---|---|
+|`npm ci`、`npm audit`|锁文件干净安装，315 个包纳入审计，已知漏洞 0|
+|`npm run check`、`npm run lint`|Astro/TypeScript 无错误、警告或提示；Biome 通过|
+|`npm test`、`npm run test:parity`|78 项单元测试通过，其中 58 项科学测试独立重跑通过；Python 重新生成的期望与固定文件一致。纯科学模块 60/60 分支、10/10 函数覆盖|
+|`npm run build`、`npm run check:links`|根路径与项目子路径均为 25 个 HTML，内部路由、资源、双语控件与固定 commit 目标通过；最终页面 50 个不同外部目标本轮 GET 均为 200|
+|`SITE_BASE=/ npm run test:e2e -- --project=chromium`|12 项通过|
+|`npm run test:e2e`，项目子路径|Chromium、Firefox、WebKit 各 12 项，共 36 项通过，无跳过|
+|无障碍、视口、资源与隐私|360/1440 像素导航、键盘跳转和 404 恢复通过；六个代表页面的 axe 检查通过。macOS WebKit 用 Option-Tab 实测链接焦点。首页初始 JS gzip 为 0 B。导入与计算动作无研究数据 HTTP 请求|
+|数据上限实测|Chromium 读入 10,000 行、1,008,913 字节合成 CSV，到确认映射 102 ms，预览 20 行。一次本机观测|
+|`PYTHONUTF8=1 MPLBACKEND=Agg python -m unittest discover -s tests -v`|macOS arm64、Python 3.11.15 含绘图依赖，562/562 通过；Python 3.12.16 清洁环境，555 通过、7 项可选绘图跳过|
+|`python tools/build_source_archive.py --ref HEAD --output NEW_DIR` 后解包重跑同一套核心命令|冻结实现源码包 338 个文件，未含 website 目录；ZIP SHA-256 `ad1be066ecdc48d9dd95668565434aa38366a44520af9e5f582bfb26e686a6d9`。干净解包 Python 3.11 再次 562/562 通过|
+|两份网站 workflow 的 actionlint；Gitleaks 8.30.1 扫描变更与 dist；`git diff --check`|语法、差异检查通过，扫描未发现凭据。网站只分发公开合成输入，构建输出带第三方依赖许可文本|
+
+本机原始记录位于工作树 `website/.local-evidence/`。包括 `website-acceptance.log`、`core-baseline.log`、`core-web.log`、`core-312.log`、`clean-core.log`、`byte-comparison.json`、`external-http.txt` 和 `table-benchmark.json`。原始记录不进入 Git 或部署包。运行日志保留 matplotlib/pyparsing 弃用提示、npm 对可选 fsevents 安装脚本的提示，以及浏览器测试运行器的终端颜色提示。
+
+## 4. Risks and blockers · 证据边界
+
+本轮专业引擎实测 NOT_RUN。T-902 PARTIAL，仍需同批原件、处置证据及科学签审。T-905 NOT_EVALUATED，仍需独立第三方原始复验输出。网站不处理付费数据库或私有实验文件的在线托管。Windows PowerShell 命令已按参数契约生成；本轮浏览器至 CLI 的端到端实测宿主为 macOS。无障碍自动检查仅覆盖上述页面及规则。
+
+## 5. Version and publication · 版本与部署
+
+Web 0.1.0 本地交付，核心开发版 2.4.1，正式归档版 2.4.0。授权动作限本地代码、测试与 Git 提交。候选同 SHA 的 Windows 3.11、macOS 3.11、Linux 3.11、Linux 3.12 四项远端核心 CI 均为 NOT_RUN，网站远端 CI 为 NOT_RUN。GitHub Pages 为 NOT_DEPLOYED，无部署 SHA 或已上线 URL。只读 Pages API 与预期 HTTPS 地址均返回 404。本轮 GitHub Release、tag、Zenodo 发布和数据库写入均未执行。
+
+## 6. Next recommended task · 后续交接
+
+**WEB-601 远端候选验收。** 获准后仅推送网站分支并开草案 PR，核对实际测试检出的 SHA、四项核心 CI 和网站 CI。合并、启用 Pages 与首次公开部署分别按授权执行。上线后验收实际 URL、HTTPS、双语深链、下载及 404，并登记部署 SHA。回滚按维护手册使用 revert 和重新验证的部署流程。
