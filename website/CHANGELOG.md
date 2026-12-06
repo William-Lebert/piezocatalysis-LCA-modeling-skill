@@ -1,6 +1,12 @@
 # PiezoLCA web
 
-## Unreleased · 科研工作台界面
+## Unreleased · 双语计算器
+
+Switching languages within a calculator keeps its draft, units and result in the current tab. Both homepages open the editable worked example showing how 1 L and a concentration change from 20 to 5 mg/L give 15 mg of apparent removal.
+
+四个计算器在同一标签页切换语言时保留输入、单位和结果。首页“查看计算过程”直接展示表观去除量的代入式。修改参数后，点击“计算”即可得到新的结果与代入式。
+
+## 科研工作台界面
 
 The bilingual overview plots the synthetic influent and effluent on a common concentration scale and links to the matching calculation. Workflow inputs and local commands sit side by side on wider screens. Equations, parameters and numeric results use distinct layouts in both color schemes.
 

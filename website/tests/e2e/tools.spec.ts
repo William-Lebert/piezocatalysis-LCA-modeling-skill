@@ -36,6 +36,88 @@ for (const [tool, expected] of [
     await expect(page.getByRole('alert')).toContainText('BLOCKED');
     expect(requests.filter((url) => /^https?:/.test(url))).toEqual([]);
   });
+for (const tool of ['energy', 'preparation', 'conversion']) {
+  test(tool + ' keeps the draft and calculated report across languages', async ({ page }) => {
+    await ready(page, 'tools/' + tool + '/');
+    await expect(page.locator('.result-sheet')).toHaveCount(0);
+    await page.getByLabel('Source and assumptions').fill('Bench α');
+    await page.getByLabel('System boundary').fill('Pilot B');
+    if (tool === 'energy') {
+      await page.getByRole('button', { name: 'Add segment' }).click();
+      await page.getByLabel('Input power (W)').last().fill('250');
+      await page.getByLabel('Duration (h)').last().fill('2');
+    } else if (tool === 'preparation') {
+      await page.getByRole('button', { name: 'Add flow' }).click();
+      await page.getByLabel('Flow name').last().fill('water');
+      await page.getByLabel('Flow unit').last().selectOption('mL');
+      // Leave amount empty and linear scaling unconfirmed.
+    } else {
+      await page.getByLabel('From unit').selectOption('kWh');
+      await page.getByLabel('To unit').selectOption('Wh');
+      await page.getByLabel('Quantity', { exact: true }).fill('0.25');
+    }
+    await page.getByRole('link', { name: '中文', exact: true }).click();
+    await expect(page.getByLabel('来源与假设')).toHaveValue('Bench α');
+    await expect(page.getByLabel('系统边界')).toHaveValue('Pilot B');
+    await expect(page.locator('.result-sheet')).toHaveCount(0);
+    await page.getByRole('button', { name: '计算', exact: true }).click();
+    const before = JSON.parse(await output(page, 'JSON'));
+    if (tool === 'energy') expect(before.rows[0].value).toBe(0.6);
+    if (tool === 'preparation')
+      expect(before.rows.at(-1)).toEqual({ quantity: 'water', value: null, unit: 'mL' });
+    if (tool === 'conversion') expect(before.rows[0].value).toBe(250);
+    await page.getByRole('link', { name: 'English', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Result', exact: true })).toBeVisible();
+    const after = JSON.parse(await output(page, 'JSON'));
+    expect(after.inputs).toEqual(before.inputs);
+    expect(after.rows).toEqual(before.rows);
+    expect(after.source).toBe('Bench α');
+    expect(after.boundary).toBe('Pilot B');
+    expect(new URL(page.url()).search).toBe('');
+    await page.getByRole('button', { name: 'Reset', exact: true }).click();
+    await page.getByRole('link', { name: '中文', exact: true }).click();
+    await expect(page.getByLabel('来源与假设')).toHaveValue('');
+    await expect(page.locator('.result-sheet')).toHaveCount(0);
+  });
+}
+
+test('invalid removal draft stays local to the current calculator tab', async ({
+  page,
+  context,
+}) => {
+  await ready(page, 'tools/removal/');
+  await expect(page.locator('.result-sheet')).toHaveCount(0);
+  const source = 'study-draft-123';
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url() + (request.postData() || '')));
+  await page.getByLabel('Source and assumptions').fill(source);
+  await page.getByLabel('Observation basis').selectOption('unconfirmed');
+  await page.getByLabel('Optional measured electricity').fill('');
+  await page.getByRole('button', { name: 'Calculate', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('exact observations');
+  await page.getByRole('link', { name: '中文', exact: true }).click();
+  await expect(page.getByLabel('来源与假设')).toHaveValue(source);
+  await expect(page.getByLabel('观测依据')).toHaveValue('unconfirmed');
+  await expect(page.getByLabel('实测用电，可留空 (kWh)')).toHaveValue('');
+  await expect(page.getByRole('alert')).toContainText('精确观测');
+  await expect(page.locator('.result-sheet')).toHaveCount(0);
+  expect(requests.every((request) => !request.includes(source))).toBe(true);
+  expect(
+    await page.evaluate(() =>
+      [
+        location.href,
+        JSON.stringify(history.state),
+        JSON.stringify(localStorage),
+        JSON.stringify(sessionStorage),
+      ].join(' '),
+    ),
+  ).not.toContain(source);
+  const fresh = await context.newPage();
+  await ready(fresh, 'zh/tools/removal/');
+  await expect(fresh.getByLabel('来源与假设')).toHaveValue('合成示例');
+  await expect(fresh.locator('.result-sheet')).toHaveCount(0);
+});
+
 test('local data, inert text, preview, mapping confirmation, downloads and reset', async ({
   page,
 }) => {

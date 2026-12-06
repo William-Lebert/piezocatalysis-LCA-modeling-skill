@@ -28,6 +28,7 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
     />
     {page !== '404' && <link rel="canonical" href={new URL(route(lang, page), Astro.site)} />}
     <link rel="icon" href={import.meta.env.BASE_URL.replace(/\/$/, '') + '/mark.svg'} />
+    <slot name="head" />
   </head>
   <body>
     <a class="skip" href="#main">

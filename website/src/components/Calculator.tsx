@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { removalExample } from '../content/removal-example';
 import { instruments, t, type Instrument, type Lang, type Pair } from '../lib/site';
 import {
@@ -39,6 +39,40 @@ const keys = {
   quantity: ['Converted quantity', '换算量'],
 } satisfies Record<string, Pair>;
 type Row = { id?: number; quantity: string; value: number | null; unit: string };
+type Calculation = { rows: Row[]; substitution?: string };
+function displayValue(value: number) {
+  return Number(value.toPrecision(9)).toString();
+}
+function removalCalculation(
+  input: typeof values,
+  volumeUnit: Unit,
+  concentrationUnit: Unit,
+  basis: string,
+): Calculation {
+  const volume = convert(input.volume, volumeUnit, 'L');
+  const cin = convert(input.cin, concentrationUnit, 'mg/L');
+  const cout = convert(input.cout, concentrationUnit, 'mg/L');
+  const r = removal(
+    String(volume),
+    String(cin),
+    String(cout),
+    input.energy,
+    basis === 'exact',
+    input.goal,
+  );
+  const massText = displayValue(r.mass);
+  const sign = Number(massText) === r.mass ? '=' : '≈';
+  return {
+    substitution: `${volume} L × (${cin} − ${cout}) mg/L ${sign} ${massText} mg`,
+    rows: [
+      { quantity: 'mass', value: r.mass, unit: 'mg' },
+      { quantity: 'percent', value: r.percent, unit: '%' },
+      { quantity: 'intensity', value: r.intensity, unit: 'kWh/g' },
+      { quantity: 'runs', value: r.runs, unit: '1' },
+      { quantity: 'serviceEnergy', value: r.serviceEnergy, unit: 'kWh/FU' },
+    ],
+  };
+}
 function Field({
   label,
   value,
@@ -70,14 +104,26 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
       { id: 0, name: 'precursor', amount: '20', unit: 'g', linear: true },
     ]);
   const [basis, setBasis] = useState('exact'),
-    [source, setSource] = useState(tr('Synthetic example', '合成示例')),
-    [boundary, setBoundary] = useState(tr('Laboratory batch', '实验室单批次'));
-  const [rows, setRows] = useState<Row[]>(),
-    [error, setError] = useState(''),
+    [sourceInput, setSource] = useState<string>(),
+    [boundaryInput, setBoundary] = useState<string>();
+  const source = sourceInput ?? tr('Synthetic example', '合成示例');
+  const boundary = boundaryInput ?? tr('Laboratory batch', '实验室单批次');
+  const [calculation, setCalculation] = useState<Calculation>(),
+    [error, setError] = useState<Pair>(),
     [copied, setCopied] = useState(false);
+  const rows = calculation?.rows;
+  useEffect(() => {
+    if (
+      tool === 'removal' &&
+      new URLSearchParams(window.location.search).get('example') === 'removal'
+    ) {
+      setCalculation(removalCalculation(values, 'L', 'mg/L', 'exact'));
+    }
+  }, [tool]);
+
   function invalidate() {
-    setRows(undefined);
-    setError('');
+    setCalculation(undefined);
+    setError(undefined);
     setCopied(false);
   }
   function field(key: keyof typeof values, label: string) {
@@ -93,8 +139,8 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
     setFrom('g');
     setTo('mg');
     setBasis(sample ? 'exact' : 'unconfirmed');
-    setSource(sample ? tr('Synthetic example', '合成示例') : '');
-    setBoundary(sample ? tr('Laboratory batch', '实验室单批次') : '');
+    setSource(sample ? undefined : '');
+    setBoundary(sample ? undefined : '');
     setSegments([{ id: 0, power: sample ? '100' : '', hours: sample ? '1' : '' }]);
     setFlows([
       {
@@ -110,24 +156,12 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
     invalidate();
     try {
       if (!source.trim() || !boundary.trim()) throw Error('source');
-      let out: Row[];
       if (tool === 'removal') {
-        const r = removal(
-          String(convert(v.volume, volumeUnit, 'L')),
-          String(convert(v.cin, concentrationUnit, 'mg/L')),
-          String(convert(v.cout, concentrationUnit, 'mg/L')),
-          v.energy,
-          basis === 'exact',
-          v.goal,
-        );
-        out = [
-          { quantity: 'mass', value: r.mass, unit: 'mg' },
-          { quantity: 'percent', value: r.percent, unit: '%' },
-          { quantity: 'intensity', value: r.intensity, unit: 'kWh/g' },
-          { quantity: 'runs', value: r.runs, unit: '1' },
-          { quantity: 'serviceEnergy', value: r.serviceEnergy, unit: 'kWh/FU' },
-        ];
-      } else if (tool === 'energy')
+        setCalculation(removalCalculation(v, volumeUnit, concentrationUnit, basis));
+        return;
+      }
+      let out: Row[];
+      if (tool === 'energy')
         out = [
           { quantity: 'electricity', value: electricity(segments, basis === 'exact'), unit: 'kWh' },
         ];
@@ -143,7 +177,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
           })),
         ];
       } else out = [{ quantity: 'quantity', value: convert(v.value, from, to), unit: to }];
-      setRows(out);
+      setCalculation({ rows: out });
     } catch (e) {
       const reasons: Record<string, Pair> = {
         source: ['Enter a source and system boundary.', '请填写来源与系统边界。'],
@@ -167,7 +201,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
           '请核对十进制输入、非负值和正分母。',
         ],
       };
-      setError(t(lang, reasons[e instanceof Error ? e.message : 'number'] ?? reasons.number));
+      setError(reasons[e instanceof Error ? e.message : 'number'] ?? reasons.number);
     }
   }
   const fu =
@@ -259,6 +293,12 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
         <span>{tr('Equation', '计算式')}</span>
         <code>{formula[tool]}</code>
       </p>
+      {calculation?.substitution && (
+        <p className="formula">
+          <span>{t(lang, keys.mass)}</span>
+          <code>{calculation.substitution}</code>
+        </p>
+      )}
       <div className="actions">
         <button type="button" onClick={() => reset(true)}>
           {tr('Load synthetic example', '载入合成示例')}
@@ -457,7 +497,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
         </div>
         <button type="submit">{tr('Calculate', '计算')}</button>
       </form>
-      {error && <p role="alert">BLOCKED · {error}</p>}
+      {error && <p role="alert">BLOCKED · {t(lang, error)}</p>}
       {rows && (
         <section className="box result-sheet" aria-live="polite">
           <h2>{tr('Result', '结果')}</h2>
@@ -480,11 +520,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
                       ? t(lang, keys[r.quantity as keyof typeof keys])
                       : r.quantity}
                   </td>
-                  <td>
-                    {r.value === null
-                      ? tr('Unavailable', '不可用')
-                      : Number(r.value.toPrecision(9)).toString()}
-                  </td>
+                  <td>{r.value === null ? tr('Unavailable', '不可用') : displayValue(r.value)}</td>
                   <td>{r.unit}</td>
                 </tr>
               ))}
@@ -547,7 +583,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
                   await navigator.clipboard.writeText(jsonText(report));
                   setCopied(true);
                 } catch {
-                  setError(tr('Use the JSON download.', '请使用 JSON 下载。'));
+                  setError(['Use the JSON download.', '请使用 JSON 下载。']);
                 }
               }}
             >
