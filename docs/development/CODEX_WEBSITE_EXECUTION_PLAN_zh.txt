@@ -1,0 +1,170 @@
+Piezocatalysis LCA 科研处理平台 — Codex 工程执行任务书
+计划编号 WEB-PLAN-001 | 计划版本 1.0 | UTF-8
+目标：完成可部署的第一阶段平台，并形成可审查的 Git 提交。
+================================================================
+01. 使命与边界
+================================================================
+建设面向压电催化、光催化、压电光催化及相关催化体系的开源 LCA 科研处理平台。核心是辅助专业 LCA 软件的高效自动化工作流；辅助是浏览器端简单前景清单计算、数据整理、软件及学习资源导航。不是单纯文档门户，不是替代专业 LCA 引擎，不是商业 SaaS。
+英文定位：An open-source LCA research support platform for piezocatalysis and related catalytic systems, focused on workflow assistance and automation, lightweight foreground inventory calculations, and interoperability with professional LCA software.
+暂用 PiezoLCA 作为界面简称，正式软件名称、作者、许可和引用沿用现有元数据；不擅自注册品牌或域名。
+第一阶段必须交付真实可用的工作流准备、计算、数据导出和资源导航，不接受只有首页、占位按钮或模拟计算结果的交付。自动化执行仍由本地 Skill/Agent 和专业软件承担。网站不声称已经能直接控制本机软件。
+第二阶段本地桥接、第三阶段云端引擎及在线 Agent 仅设计接口边界，不在本轮实施。
+
+02. 现有项目约束与权威来源
+================================================================
+依据用户上传的源码 ZIP：正式归档 v2.3.0，版本 DOI 10.5281/zenodo.24852482，概念 DOI 10.5281/zenodo.23813629。开发状态记载维护基线 e85c2a5、冻结提交 53130a2；这些是历史文档记载，不是对当前远端 HEAD 的确认。
+仓库：https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill
+预计 Pages 地址：https://william-lebert.github.io/piezocatalysis-LCA-modeling-skill/ （实际以 Settings/部署输出为准）。
+必须先阅读 AGENTS.md、docs/development/CODEX_PROJECT_EXECUTION_PLAN_v1.8.0_to_v2.0.0.txt、ROADMAP.md、DEVELOPMENT_STATUS.md、README.md、USER_MANUAL_BILINGUAL.md、NOTICE.md、CITATION.cff、platforms/README.md、Skill 的 SKILL.md、references/task-routing.md、tool-index.md、backend-contract.md、workflow-portability.md、model-spec-schema.md 及相关脚本和测试。
+AGENTS.md 要求每轮 Phase 0、限定授权范围、按既有格式报告；远端 push、正式发布、归档发布和数据库写入需要明确授权。本任务书要求本地 Git commit；用户另行明确授权远端分支及推送后才执行 push。不得自动合并 main、创建 Release/tag、触发 Zenodo、开启公开 Pages 或改仓库设置，除非得到对应授权。若用户在 Codex 指令中明确授权这些动作，按实际授权范围执行。
+保留现有 CLI、Schema、科研公式、历史归档、旧交付字节及四项 CI。网站独立版本 web 0.1.0（建议），不提升核心软件版本，不修改 CITATION.cff/.zenodo.json 来假装新归档。不得修改历史标签。真实案例 T-902 PARTIAL，第三方独立复验 T-905 NOT_EVALUATED；网页必须保留该证据边界，若最新仓库有新证据则按实际更新。
+
+03. WEB-000 Phase 0 基线与执行控制
+================================================================
+在实际 Git checkout 中运行 git status --short、git branch --show-current、git rev-parse HEAD、git remote -v（输出前遮蔽凭据）、git log -5 --oneline、git tag --list；确认远端、当前分支、未提交文件、默认分支及现有 Pages 配置（可读时）。ZIP 本身不是 Git checkout，不要在 ZIP 上伪造历史。保护用户未提交内容，不 reset --hard、不 clean -fd、不 force push；有冲突则停在相关范围并报告。
+核对 Python、Node、npm、OS、网络依赖、现有 CI 及发布/打包脚本。建立短期分支 codex/web-platform-mvp（若重名选择新分支）。执行 python -m unittest discover -s tests -v，按现有 CI 的隔离环境和绘图依赖要求记录退出码、数量、跳过、警告。不要把历史 CI 当本轮通过。若基线失败，定位是否既有问题，禁止通过删测试或降标准掩盖；必要时阻塞受影响任务。
+列出实际脚本 --help、输入输出样例、schema 和许可；建立功能—源文件—证据—测试映射。核对现有发布打包是否会误包含 website/node_modules/dist；不破坏 Skill 独立安装。
+输出：docs/development/WEB_DEVELOPMENT_STATUS.md，记录基线 SHA、环境、授权、影响范围、任务依赖、风险、测试结果。每阶段更新；敏感日志保留本机。
+
+04. WEB-101 技术架构与目录
+================================================================
+采用 Astro 静态输出 + React（仅交互 islands）+ TypeScript strict + CSS design tokens；Node 选择执行时仍受支持且与依赖兼容的 LTS，锁定版本与 package-lock.json，npm ci 可复现。无 SSR、无服务端 API、无数据库、无登录、无遥测。优先轻量原生组件；不为简单计算引入 Pyodide。若需偏离架构，记录 ADR、原因、替代方案及影响。
+建议目录：
+  website/package.json, package-lock.json, astro.config.mjs, tsconfig.json
+  website/src/pages/（双语路由）
+  website/src/components/（导航、布局、表单、结果、状态）
+  website/src/lib/science/（纯计算、单位、验证）
+  website/src/lib/workflows/（契约适配、导出）
+  website/src/lib/io/（CSV/JSON、安全下载）
+  website/src/content/（双语说明、资源目录、证据映射）
+  website/src/i18n/（字典、语言路由）
+  website/public/（经许可的公开资源）
+  website/tests/（unit、parity、e2e、fixtures）
+  website/scripts/（构建元数据、合成样例、链接检查）
+  website/README.md, CHANGELOG.md
+  .github/workflows/website-ci.yml
+  .github/workflows/website-pages.yml
+  docs/development/WEB_DEVELOPMENT_STATUS.md
+实际目录可优化，但禁止把内部 docs 全量复制进 public。node_modules、dist、浏览器测试输出和本地私有数据不入 Git。网站源码与核心代码隔离，跨层共享契约通过显式适配与测试，不复制未经审查的公式。
+GitHub 项目 Pages 必须处理 /piezocatalysis-LCA-modeling-skill/ base path；本地根路径与生产子路径均测试。使用 Astro BASE_URL 或统一路径函数处理资源、导航、下载、canonical；禁止写死根路径。支持直接访问子页、刷新和 404 返回首页。
+
+05. WEB-102 信息架构与交互设计
+================================================================
+默认英文入口，完整中文对应路由（例如 /zh/）；根首页英文，语言切换保持当前页面语义，不强制按地理位置跳转。所有导航、表单、单位、错误、免责声明、空状态、教程、结果解释均双语；机器字段名和状态枚举保持一致。页面建议：
+Home：首页突出 Start a workflow（主按钮）与 Online tools（次按钮）；快速入口、当前软件版本/网站版本、能力边界、验证链接。不要以下载和宣传为唯一主线。
+Workflows：任务选择、步骤、前置条件、人工审查、模板与本地执行指南。
+Tools：在线计算器列表与独立页面。
+Data：本地 CSV/JSON 导入、预览、字段映射、校验、导出。
+Ecosystem：专业软件、数据库、学习网站、GitHub 仓库导航。
+Learn：科研方法、教程、合成案例、常见错误。
+Validation：测试证据、引擎能力矩阵、真实案例限制、复现指南。
+Docs/About：安装、引用、许可、更新记录、贡献、问题反馈。
+视觉：科研工作台风格，清晰的层级和留白，深蓝/青绿色为建议主题，支持浅色和深色；移动端不横向溢出，桌面表格可滚动，键盘可达，焦点可见，语义 HTML，WCAG 2.2 AA 为设计目标（不能仅凭自动测试声称全面合规）。公式可用本地打包的 KaTeX 或纯文本；避免外部 CDN、字体和无关动画。所有可点击元素有实际功能；未实现的功能只在 roadmap 标注，不伪装成可执行按钮。
+
+06. WEB-201 核心工作流中心（最高优先级）
+================================================================
+按 task-routing.md 实现 Quick Audit 与 Guided LCA 两类入口，并提供现有批次交付/复验入口。允许用户按需求选择最小路径，不强制十阶段全部完成。步骤为 intake/evidence/scope/foreground/mapping/validation/execution/lcia_qa/sensitivity/reporting，保留原术语及人工 gate。
+每一步显示目的、所需输入、数据许可、适用 CLI、输出、审查事项、阻塞条件和下一步。工作台提供任务选择、模板下载、参数填写、输入校验、命令预览/复制、可下载交接文件、结果导入（只读）、继续步骤及清空。用户能从真实合成示例开始，不必安装引擎即可完成准备环节。
+状态使用 PASS/WARNING/REVIEW_REQUIRED/BLOCKED/NOT_EVALUATED 等现有定义；PASS 仅表示特定自动检查通过。浏览器未执行的 Python/引擎任务不能显示 PASS。用户勾选人工审查不等于独立科研签审。区分网页准备状态与本地执行证据。
+真实 CLI：从 Skill 目录执行 python scripts/piezolca.py doctor；python scripts/piezolca.py plan "路径/workflow.json"；python scripts/piezolca.py batch MANIFEST --output-dir NEW_DIR；verify-batch 的参数从实际 --help 获取。doctor/plan 是只读检查，不连接 IPC、不运行 LCIA。不要编造其他参数、schema 或命令。Windows/macOS/Linux 命令分别按实际 shell 安全引用；路径由用户自行选择，不拼接可执行 shell 片段，不使用 eval。
+优先复用 references/ 与 assets/examples/ 的公开模板。导出的 workflow.json、manifest、inventory 等只有通过现有 Python 消费端测试才可标注兼容；否则标记 website draft，使用独立文件名和 schemaVersion，不冒充原生格式。保留原始输入、来源、单位、功能单位、边界、删失、未知量、假设、人工决策；禁止覆盖原文件。提供下载清单及本地执行说明，输出目录必须新建。若支持哈希，使用原始字节 SHA-256，明确哈希覆盖范围。
+验收：至少一条 Quick Audit 和一条 Guided LCA 合成路径从浏览器准备到本地现有 CLI 消费，再导入真实生成的合成结果；批次路径若无法兼容导出则至少提供经验证的原样模板和准确本地指引。保留失败及阻塞案例，不伪造引擎执行。测试缺字段、路径空格/Unicode、错误格式、版本不兼容、人工 gate 未满足及重复输出保护。
+
+07. WEB-202 专业软件协同与能力矩阵
+================================================================
+openLCA：现有 backend_contract.py 计算适配器通过 openlca_readonly.py 对已绑定现有产品系统进行只读计算；提供官方软件下载、现有 IPC 指引、数据库/方法/产品系统准备清单及命令。platforms/README.md 记载 openLCA 2.7.0 在 macOS、Windows ARM64 VM、原生 Debian 的特定合成验证；不要泛化为所有环境或真实数据库均验证。
+Brightway：现有独立单过程合成示例；提供安装/示例/文档链接，不宣称统一后端自动化已完成。
+SimaPro：现有手动导入和 Excel 指引；COM 自动化及 LCIA 等价性仍需授权验证。
+其他软件仅资源导航，未验证不得标为已集成。每项标注证据链接、版本、实际范围、前置许可、最后核对日期。网页不请求 localhost IPC、不启动程序、不访问用户数据库、不收集密钥。任何本地桥接或数据库写入另立任务与授权。
+
+08. WEB-301 在线轻量清单计算
+================================================================
+首批交付：A 表观污染物去除与处理服务；B 能耗；C 催化剂合成投入清单与功能单位缩放；D 单位换算。E 循环使用/催化剂分摊、F H2O2 产物清单为后续增量，只有能对照现有脚本与合成测试才纳入首批。简单情景比较仅在相同功能单位、边界、服务质量和可比性声明下展示清单差异，不生成环境影响排名。
+公式候选（实施前必须核对 piezocatalysis_calculations.py、experimental_foreground.py、cyclic_foreground.py、h2o2_foreground.py、audit_and_scale_inventory.py 及对应测试）：
+A：相同进出水体积 V(L) 时，表观去除量 mg=V*(Cin-Cout)，去除率%=100*(Cin-Cout)/Cin；Cin=0 不定义百分比，净去除量<=0 不得按去除质量归一化。体积变化、取样、稀释、吸附、删失需要按原契约处理或阻塞；表观去除不等于降解或矿化。
+B：恒定实测输入功率 P(W) 与运行时间 t(h)，E(kWh)=P*t/1000；分段能耗求和；额定功率与实测功率必须区分，缺测不能自动填零。禁止将超声设备名义输出当实际电耗。
+C：按批次投入与明确产出基准生成前景清单，缩放因子=目标功能单位量/有效参考量；仅对已声明可线性缩放项使用。催化剂质量、回收损耗、溶剂、洗涤水、热能等分别记录，未知量保留；不推断排放或处置。D：质量、体积、时间、能量、浓度的同量纲转换；跨量纲需显式密度/其他依据，不能把 mg/L 当 mg。
+上述候选不是新科学规范；若与源码不一致，以已验证契约为准并记录差异。未覆盖删失、循环或特殊边界的工具应明确拒绝而不是简化成错误结果。
+输入：单位选择、来源/假设、有效范围、缺失值与零区分；拒绝 NaN/Infinity、溢出/下溢、非法负数（允许的有符号流按契约）、零分母、非法格式。禁止自动舍入中间量；展示精度与导出精度明确。结果：公式、输入、单位、功能单位、系统边界、警告、计算版本、可复制结果及 CSV/JSON 下载。每个工具提供合成示例和重置。
+科学对照：用 Python 原实现生成固定公开 golden fixtures，记录脚本、输入、版本、SHA、预期值、单位、状态；TS 单测逐项对照。整数/枚举精确匹配，浮点容差按源测试或有依据的误差规则逐项登记，不用宽松容差掩盖单位错误。手算锚点：1 L、20→5 mg/L 为 15 mg、75%；0.1 kWh/0.015 g=6.666666… kWh/g；100 W×1 h=0.1 kWh。另测零浓度、反向浓度、未知量、极端值及单位转换。手算锚点只是合成测试，不是科研实测。
+所有页面醒目标明：前景 LCI/辅助计算，不是完整 LCIA；不提供未经授权的背景因子、碳足迹估算或环境优越性结论。
+
+09. WEB-302 数据处理工作台
+================================================================
+第一阶段支持 UTF-8 CSV（含 BOM、引号、多行、中文）和 JSON；Excel 原生导入延后，可引导用户本地另存 CSV。用成熟解析器或经过严格测试的解析逻辑，拒绝未闭合引号、重复关键列、列数不一致、非法 JSON、错误 schema。显示行列错误、原值、单位和来源，不静默丢行或修复。用户明确映射列、预览转换、确认后导出新文件；保留原始数据和未知量。提供文件大小/行数上限（建议 10 MiB/50000 行，基于性能实测调整并公开），大文件提示本地 CLI。
+导出 CSV 防公式注入（对文本危险前缀进行安全处理，合法数值不变；说明与原始机器格式区别），JSON 保留原始字段语义。不得执行导入文件内 HTML、JS、公式或命令。禁止 innerHTML 注入；文件名净化，防路径穿越，拒绝原型污染键。默认内存处理，不写 localStorage/IndexedDB，不上传、不遥测；重置释放数据及对象 URL。若未来提供本地保存需显式选择与清除机制。
+验收：中文 CSV、BOM、带逗号和换行备注、缺测、删失、恶意公式、XSS 文本、超限文件、错误 schema；浏览器网络测试确认导入和计算不发送研究数据。说明静态站点访问本身仍会产生托管方正常网络日志。
+
+10. WEB-401 资源与学习中心
+================================================================
+建立结构化资源目录：名称、类别、官方 URL、文档 URL、GitHub URL（如有）、开源/商业属性、许可提示、用途、接口支持状态、核对日期、双语简介。支持分类与搜索；外链明确标识，不使用 iframe 嵌入第三方登录。
+候选链接（Codex 实施时逐一验证官方来源及可达性，未验证标注或不发布）：
+openLCA https://www.openlca.org/ ; https://github.com/GreenDelta
+Brightway https://brightway.dev/ ; https://docs.brightway.dev/ ; https://github.com/brightway-lca
+SimaPro https://simapro.com/
+ecoinvent https://ecoinvent.org/ ; openLCA Nexus https://nexus.openlca.org/
+Federal LCA Commons https://www.lcacommons.gov/ ; Zenodo https://zenodo.org/
+本项目 GitHub、版本 DOI、概念 DOI、Issues、Release、官方文档与合成案例。
+学习内容：LCA 基础、目标与范围、功能单位、系统边界、LCI/LCIA 区别、催化剂合成、处理服务、循环、背景映射、敏感性、可比性、科研复现。优先链接现有双语手册及参考文档，注明来源和适用范围，不复制付费标准全文、不分发授权数据库。资源导航不是软件集成认证。外链定期检查可作为后续维护任务，外部暂时不可达单独记录，不伪造成功。
+
+11. WEB-402 文档、科学证据与元数据
+================================================================
+通过构建脚本从 CITATION.cff、README、NOTICE、CHANGELOG、platforms/README.md 等明确来源提取/校验公开版本信息；采用白名单和显式内容映射，禁止全量公开内部开发资料。网站显示网站版本、核心归档版本、源码 commit、构建日期、DOI、MIT 及第三方许可边界；当前开发版本与归档版本分开。链接到固定 tag/commit 的证据时确认真实存在。
+Validation 页面按自动单测、合成验证、真实引擎实测、真实案例、独立第三方复验分别展示；每条记录有来源、日期、版本、环境、限制。历史结果不冒充本轮结果。未知/阻塞/未执行明确显示。科研审查与软件测试分离。真实案例、私人实验记录、授权数据库、token、绝对本机路径禁止进入网站、Git、构建产物或日志。
+
+12. WEB-501 测试与安全验收
+================================================================
+建议 npm scripts：dev、build、preview、check（astro check/TS）、lint、test（Vitest）、test:e2e（Playwright）、test:parity、check:links。实际实现并写入 README，不留空脚本。CI 使用 npm ci；单元、类型、构建、内部链接、双语 key 对照、科学 parity 和浏览器 E2E 均必须执行。
+E2E 覆盖：首页双语切换、所有主入口、直接子页访问、项目 base path、工作流导出/结果导入、计算器正常与错误、CSV/JSON、重置、键盘、移动端 360px 与桌面 1440px、无意外网络请求、无 console error、404。至少 Chromium；Firefox/WebKit 如环境允许执行，未运行明确标记。自动无障碍检查（如 axe）及人工键盘核对。核心科学模块测试覆盖所有声明分支，建议覆盖率>=90%，不得为数字牺牲有效断言。
+性能建议预算：初始首页 JS gzip <=150 KiB、无外部 CDN、工具按需加载；以生产构建实际测量记录，超预算给出理由与优化计划。资源文件尽量小；不得把整个 ZIP 或数据库作为网站资源。
+安全：锁文件、依赖审计、第三方许可清单、最小权限 Actions；不把 secrets 注入前端；不使用 pull_request_target 执行不可信 PR 代码；检查 dist 与 git diff 的敏感数据。静态 Pages 自定义响应头能力有限，不声称已部署服务端 CSP；可采用经测试的 meta CSP 等适用防护，不破坏功能。禁止任意命令执行、跨站本地服务探测和不安全 HTML。
+回归：现有 platform-tests.yml 保持 Windows Python3.11、macOS Python3.11、Linux Python3.11/3.12 四项原检查；本地执行全量测试，远端 CI 仅在授权推送后查看实际同一 SHA 结果。没有远端证据时标 NOT_RUN/PENDING。真实引擎联调非本轮必要条件，不得冒充已执行。
+
+13. WEB-601 GitHub Pages 部署
+================================================================
+新增独立 website-ci.yml：PR/push 按适当路径过滤，包含 website 及实际共享契约、元数据、fixtures、工作流等依赖；不要漏掉核心契约变化。现有跨平台 CI 不缩减。CI 只读 contents 权限。部署 workflow 使用官方 Pages artifact 流程：checkout、setup-node、npm ci、测试、build、configure-pages、upload-pages-artifact（仅 dist）、deploy-pages；实际 action 版本在执行时核对官方文档并固定可信版本（可固定 SHA）。构建和部署分 job，部署 job 才赋 pages:write/id-token:write，environment github-pages，concurrency 防并发覆盖。仅默认分支及明确授权的 workflow_dispatch 可部署，不从 PR 部署生产站。部署依赖网站验收和适用核心检查；如跨 workflow 无法直接 needs，采用同工作流复验或受保护分支策略，记录具体方案。
+仓库 Settings > Pages > Build and deployment > Source: GitHub Actions 需用户授权设置。未授权时只交付 workflow 和操作说明，避免在默认分支自动启用生产部署。初期免费 github.io 域名，不创建 CNAME、不购买域名。部署后核对实际 URL、HTTPS、首页/双语/子页/静态资源/下载/404，记录部署 SHA 与 URL；中国大陆访问稳定性不作保证。README 增加平台入口时只在实际 URL 验证后标注已上线；未上线可标预期地址。
+回滚：保留上一通过验收的提交；使用 git revert 或从已验证版本重新部署，禁止改写历史。记录关闭部署/恢复站点步骤；不删除旧软件归档。
+
+14. 里程碑与执行顺序
+================================================================
+M0 WEB-000 基线、契约映射、授权核对。通过后才进入实现。
+M1 WEB-101/102 基础框架、双语导航、真实页面骨架、base path。验收：可构建、路由正确、无占位功能误导。
+M2 WEB-201/202 核心工作流和专业软件协同。验收：公开合成输入交接到现有 CLI 的真实验证、准确状态与证据边界。
+M3 WEB-301/302 在线计算和数据处理。验收：手算及 Python parity、导出、隐私、安全和错误处理。
+M4 WEB-401/402 资源、学习、验证、引用与版本。验收：双语完整、官方链接核对、元数据一致。
+M5 WEB-501/601 全量测试、部署候选、回滚手册、Git 提交。验收：本地全部必要门槛通过；远端/上线按授权执行并登记证据。
+建议按里程碑分小提交；每轮先核对基线，失败先修复，不无限扩展范围。未完成可选功能明确列为 backlog，不以空壳凑数。若核心契约不兼容、授权不足、依赖安装失败或基线回归，保留已完成成果并报告阻塞；不得宣称完整验收。
+
+15. Git 提交与最终交付
+================================================================
+建议提交顺序：
+  feat(web): scaffold bilingual research platform
+  feat(web): add validated workflow handoff and software guides
+  feat(web): add foreground calculators and local data tools
+  docs(web): add research resources and validation evidence
+  ci(web): add website checks and Pages deployment
+  docs(web): record acceptance evidence and maintenance guide
+提交前 git diff --check、git status --short、git diff --stat，检查暂存文件、密钥、私有数据和生成产物；只 stage 本任务文件，不 git add -A 混入用户改动。每个提交保留可构建状态，最终报告 commit SHA、分支、测试、变更文件及剩余问题。授权远端 push 时使用明确分支、非 force；优先 PR，合并需按授权与保护规则执行。禁止自动新建核心版本 tag/Release/Zenodo。
+必须交付：website 完整源码与锁文件、双语页面、工作流和计算工具、公开合成 fixtures、测试、独立 CI/Pages workflow、网站维护 README、网站 CHANGELOG、WEB_DEVELOPMENT_STATUS.md、部署与回滚说明。必要时在根 README/开发路线图添加简短入口，按原计划格式记录，不重写历史。
+最终报告模板（同时写入状态文档，遵守原执行计划的报告格式）：
+  任务编号/状态：DONE/PARTIAL/BLOCKED/NOT_RUN
+  基线 SHA / 最终 SHA / 分支 / 工作树状态：
+  用户授权与实际执行的 Git/部署动作：
+  变更文件、功能、兼容性影响：
+  测试命令、环境、退出码、数量、失败/跳过：
+  科学对照输入、预期、实际、容差及证据路径：
+  安全/隐私/许可检查：
+  四项核心 CI、网站 CI、部署 URL 与 SHA（未执行明确写明）：
+  已知局限、阻塞、未完成项、回滚方式：
+  下一步建议及需用户批准的动作：
+
+16. 后续路线（不属于本轮实施）
+================================================================
+WEB-700：本地 Agent/CLI 桥接。先定义版本化协议、显式配对、最小权限、仅回环监听、Origin 校验、短期凭证、任务确认、路径白名单、超时、取消、审计及只读默认；禁止网页任意 shell。完成威胁模型和跨平台测试后另行授权。优先文件交接而非桥接，除非实际用户需求证明必要。
+WEB-800：按需独立后端，专业引擎任务队列、隔离环境、数据库许可、用户认证、加密、数据保留/删除、费用和科研审查。GitHub Pages 保持静态前端或迁移；不得将 API 密钥放前端。
+WEB-900：更丰富的循环/H2O2/不确定性/批次可视化及真实案例复验，必须依赖原核心科学契约和证据；不抢占 3.0 具身智能研究分支。
+
+17. Codex 开工指令
+================================================================
+请将本文件作为网站开发补充任务书，遵守仓库 AGENTS.md 和既有执行计划。先做 WEB-000，核实当前仓库而不是假设 ZIP 等于远端；随后按 M1—M5 逐项实施、测试、记录并本地提交。不要仅输出建议或伪代码。遇到非阻塞设计选择可采用本计划默认值并记录；遇到科学契约冲突、数据许可、不可逆操作或授权不足时停止相关动作并说明。最终给出可复核的 Git SHA、测试证据、实际部署状态及下一步。未经明确授权不推送、不合并、不正式发布、不归档、不写数据库、不启用公开站点。
