@@ -4,7 +4,12 @@ const read = (path) => readFileSync(path, 'utf8');
 const lock = JSON.parse(read('package-lock.json'));
 // Include the installed production dependencies' distributed notices. Optional
 // platform binaries absent on this host are listed with their declared licence.
-const lines = [read('../LICENSE'), read('../NOTICE.md'), '\nLocked production dependencies'];
+const lines = [
+  read('../LICENSE'),
+  read('../NOTICE.md'),
+  read('src/assets/footer-icons/NOTICES.txt'),
+  '\nLocked production dependencies',
+];
 const sorted = Object.entries(lock.packages)
   .filter(([p, v]) => p && !v.dev)
   .sort(([a], [b]) => a.localeCompare(b));

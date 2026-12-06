@@ -1,4 +1,6 @@
 ---
+import GitHubIcon from '../assets/footer-icons/github.svg';
+import ZenodoIcon from '../assets/footer-icons/zenodo.svg';
 import { meta } from '../lib/metadata';
 import { repo, route, sections, t, type Lang } from '../lib/site';
 import '../styles/site.css';
@@ -73,10 +75,22 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
         </span>
         <ul class="footer-links" id="project-links">
           <li>
-            <a href={repo}>{tr('GitHub repository', 'GitHub 仓库')}</a>
+            <a href={repo}>
+              <GitHubIcon width="18" height="18" aria-hidden="true" focusable="false" />
+              {tr('GitHub repository', 'GitHub 仓库')}
+            </a>
           </li>
           <li>
-            <a href={'https://doi.org/' + meta.concept}>{tr('Zenodo archive', 'Zenodo 归档')}</a>
+            <a href={'https://doi.org/' + meta.concept}>
+              <ZenodoIcon
+                class="zenodo-mark"
+                width="18"
+                height="18"
+                aria-hidden="true"
+                focusable="false"
+              />
+              {tr('Zenodo archive', 'Zenodo 归档')}
+            </a>
           </li>
         </ul>
       </div>
