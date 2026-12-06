@@ -22,3 +22,5 @@ M1 DONE · Astro 静态构建在根路径和项目子路径各生成 17 页。�
 M2 DONE · Chromium 三条真实往返均通过。快速审查将浏览器下载的 campaigns.json 交给 experimental_quality.py 并回读 evidence_gaps。引导路径从 plan 退出 2 开始，缺审批被拒，提供当前请求摘要后生成工作流状态；重复运行被拒。批次四件与源文件逐字节一致，经 batch 与 verify-batch 实验成功。输入字节改变后浏览器拒绝复用旧结果。7 项契约单测通过。未运行专业引擎。
 
 M3 DONE · 四个计算器和本地表格工作台实现。Python 从实际脚本生成 golden，TS 对齐 5 组去除情形及 40 个同量纲单位对（详见 tests/fixtures/science.json）。76 项累计单元测试和本轮 5 项 Chromium 浏览器验收通过。计算与导入期间 HTTP 请求为零。大小/行数上限取 1 MiB、10,000 行；大表交本地 CLI。循环与 H₂O₂ 沿用原脚本，留待独立网页验证。
+
+M4 DONE · 元数据按白名单取自 CFF、README、NOTICE、CHANGELOG、平台和科学状态记录。官网目录 8 项、16 个 URL 本机 GET 跟随重定向均为 HTTP 200。学习、验证和引用页面含固定提交来源；25 个 HTML、12 对双语页面及全部内部链接通过。Chromium 在 360 与 1440 像素完成导航，键盘跳转、404 恢复、资源筛选和六页 axe 扫描通过。首页没有初始 JS。网站同提交远端验证仍待授权。

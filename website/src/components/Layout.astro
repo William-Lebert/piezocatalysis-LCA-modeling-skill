@@ -11,6 +11,6 @@ const tr = (en:string,zh:string) => t(lang,[en,zh]);
 <link rel="canonical" href={new URL(route(lang,page),Astro.site)}/><link rel="icon" href={import.meta.env.BASE_URL.replace(/\/$/,'')+'/mark.svg'}/>
 </head><body><a class="skip" href="#main">{tr('Skip to content','跳至内容')}</a>
 <header><div class="mast wrap"><a class="brand" href={route(lang)}><span class="mark" aria-hidden="true">∿</span>PiezoLCA</a>
-<span class="mastnote">{tr('Research workbench','科研工作台')}</span><a class="language" lang={lang==='en'?'zh':'en'} href={route(lang==='en'?'zh':'en',page)}>{tr('中文','English')}</a></div>
+<span class="mastnote">{tr('Research workbench','科研工作台')}</span><a class="language" lang={lang==='en'?'zh':'en'} href={route(lang==='en'?'zh':'en',page==='404'?'':page)}>{tr('中文','English')}</a></div>
 <nav class="wrap" aria-label={tr('Main navigation','主导航')}>{Object.entries(sections).map(([slug,label])=><a aria-current={(slug===page || (slug==='tools' && page.startsWith('tools/'))) ? 'page' : undefined} href={route(lang,slug)}>{t(lang,label)}</a>)}</nav></header>
 <main id="main" class="wrap" tabindex="-1"><slot/></main><footer><div class="wrap"><b>PiezoLCA</b><span>{tr('Foreground LCI · Scientific review required · No LCIA engine in the browser','前景清单 · 需科研审查 · 浏览器端不运行 LCIA 引擎')}</span></div></footer></body></html>

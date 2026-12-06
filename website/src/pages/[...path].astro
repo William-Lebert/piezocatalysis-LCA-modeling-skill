@@ -1,5 +1,7 @@
 ---
 import Layout from '../components/Layout.astro';
+import Directory from '../components/Directory';
+import References from '../components/References.astro';
 import DataDesk from '../components/DataDesk';
 import Workflow from '../components/Workflow';
 import Stages from '../components/Stages.astro';
@@ -13,4 +15,4 @@ const {lang,page}=Astro.props as {lang:Lang;page:keyof typeof sections};
 const title=t(lang,sections[page]); const tr=(a:string,b:string)=>t(lang,[a,b]);
 const sources={workflows:ref('task-routing'),tools:ref('tool-index'),data:ref('model-spec-schema'),ecosystem:source('platforms/README.md'),learn:source('USER_MANUAL_BILINGUAL.md'),validation:source('platforms/README.md'),about:source('README.md')};
 ---
-<Layout {lang} {page} {title}>{page==='' ? <Home {lang}/> : <><h1>{title}</h1>{page==='data'&&<DataDesk client:load {lang}/>}{page==='tools'&&<div class="cards">{Object.entries(instruments).map(([id,name])=><a class="card" href={route(lang,'tools/'+id)}><b>{t(lang,name)} →</b></a>)}</div>}{page==='workflows' && <><Workflow client:load {lang}/><Stages {lang}/><Software {lang}/></>}<a class="card" href={sources[page]}>{tr('Read the project guide','阅读项目指南')} ↗</a></>}</Layout>
+<Layout {lang} {page} {title}>{page==='' ? <Home {lang}/> : <><h1>{title}</h1>{page==='ecosystem'&&<Directory client:load {lang}/>}{(page==='learn'||page==='validation'||page==='about')&&<References {lang} {page}/>}{page==='data'&&<DataDesk client:load {lang}/>}{page==='tools'&&<div class="cards">{Object.entries(instruments).map(([id,name])=><a class="card" href={route(lang,'tools/'+id)}><b>{t(lang,name)} →</b></a>)}</div>}{page==='workflows' && <><Workflow client:load {lang}/><Stages {lang}/><Software {lang}/></>}<a class="card" href={sources[page]}>{tr('Read the project guide','阅读项目指南')} ↗</a></>}</Layout>

@@ -1,4 +1,5 @@
 ---
+import {meta} from '../lib/metadata';
 import {t,route,sections,type Lang} from '../lib/site';
 const {lang} = Astro.props as {lang:Lang}; const tr=(a:string,b:string)=>t(lang,[a,b]);
 ---
@@ -11,3 +12,5 @@ const {lang} = Astro.props as {lang:Lang}; const tr=(a:string,b:string)=>t(lang,
  ['data','Inspect a dataset','检查数据集','Map fields in a local file and export a reviewed copy.','映射本地文件的字段，导出核对后的副本。'],
  ['validation','Read the evidence','查阅验证证据','Check which environments, datasets and claims have been reviewed.','核对验证环境、数据范围与待审结论。'],
 ] as const).map(([slug,en,zh,desc,cn])=><a class="card" href={route(lang,slug)}><b>{tr(en,zh)} ↗</b><p>{tr(desc,cn)}</p></a>)}</div>
+
+<p class="muted">Web {meta.web} · {tr('Core development','核心开发版')} {meta.development} · {tr('Archive','归档版')} {meta.archive}</p>

@@ -1,0 +1,21 @@
+{
+  "checked": "2026-12-06",
+  "http": {
+    "https://brightway.dev/": 200,
+    "https://docs.brightway.dev/": 200,
+    "https://ecoinvent.org/": 200,
+    "https://github.com/GreenDelta": 200,
+    "https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill": 200,
+    "https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/25d94f7e0dcae4d88eed6c541f4af787676e1d6e/USER_MANUAL_BILINGUAL.md": 200,
+    "https://github.com/brightway-lca": 200,
+    "https://greendelta.github.io/openLCA2-manual/": 200,
+    "https://help.zenodo.org/": 200,
+    "https://nexus.openlca.org/": 200,
+    "https://simapro.com/": 200,
+    "https://support.ecoinvent.org/": 200,
+    "https://support.simapro.com/": 200,
+    "https://www.lcacommons.gov/": 200,
+    "https://www.openlca.org/": 200,
+    "https://zenodo.org/": 200
+  }
+}
