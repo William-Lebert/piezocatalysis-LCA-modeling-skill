@@ -73,7 +73,7 @@ def main():
             directory = args.directory.resolve()
             manifest = json_read(packaged_file(directory, DELIVERY_MANIFEST))
             if isinstance(manifest, dict) and manifest.get('schema_version') == SCHEMA:
-                result = verify_delivery(directory)
+                result = verify_delivery(directory, recorded=manifest)
             else:
                 result = verify(directory)
             code = 0

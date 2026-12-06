@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.2 — 2026-12-07
+
+- Verify a treated-water research delivery with one read per packaged file. Reuse the manifest selected by the CLI and the digest of the foreground input used to rebuild the delivery.
+
 ## 2.4.1 — 2026-12-06
 
 - Withhold the paired operating electricity difference when an observed batch relies on scenario or proxy values for terminal delivery volume or counted electricity. Identify the affected water batch, meter, or calculation input while retaining the individual route results.

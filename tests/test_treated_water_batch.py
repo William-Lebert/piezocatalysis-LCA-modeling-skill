@@ -1,5 +1,8 @@
+from collections import Counter
+from contextlib import redirect_stdout
 import copy
 from hashlib import sha256
+from io import StringIO
 import json
 from pathlib import Path
 import shutil
@@ -7,12 +10,14 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from test_treated_water_accounting import reading
 from test_treated_water_foreground import FIXTURES, SCRIPTS, paired_input, read_fixture
 
 from foreground_batch import run_batch, verify_batch
 from inventory_handoff import load_handoff
+from piezolca import main
 from treated_water_delivery import verify_delivery
 
 LICENSE_NOTE = 'Synthetic teaching data distributed with this project.'
@@ -124,6 +129,27 @@ class TreatedWaterBatchTests(unittest.TestCase):
             handoff = load_handoff(directory / 'inventory.csv', directory / 'inventory.csv.manifest.json')
             self.assertEqual(handoff['functional_unit_type'], 'treated_water_to_threshold')
         self.assertEqual(hashes(self.output), before)
+
+    def test_v2_delivery_cli_reads_each_packaged_file_once(self):
+        self.create()
+        self.assertEqual(run_batch(self.manifest, self.output)[1], 0)
+        directory = self.output / 'PC/delivery'
+        before = hashes(directory)
+        opened = Counter()
+        open_path = Path.open
+
+        def track(path, *args, **kwargs):
+            if path.is_relative_to(directory):
+                opened[path.relative_to(directory)] += 1
+            return open_path(path, *args, **kwargs)
+
+        stdout = StringIO()
+        with patch.object(Path, 'open', track), redirect_stdout(stdout):
+            with patch.object(sys, 'argv', ['piezolca.py', 'verify-delivery', str(directory)]):
+                self.assertEqual(main(), 0)
+        self.assertEqual(json.loads(stdout.getvalue())['verified_files'], 5)
+        self.assertEqual(opened, Counter(before.keys()))
+        self.assertEqual(hashes(directory), before)
 
     def test_a12_conflicting_context_withholds_operating_difference(self):
         alterations = [

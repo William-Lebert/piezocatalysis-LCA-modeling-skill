@@ -87,28 +87,35 @@ def delivery_data(raw, input_name, identifier, license_note):
     return artifacts, files, manifest, route
 
 
-def verify_package(directory, manifest):
-    recorded = decode_json(packaged_file(directory, DELIVERY_MANIFEST).read_bytes())
+def verify_package(directory, manifest, *, recorded=None, foreground_sha256=None):
+    if recorded is None:
+        recorded = decode_json(packaged_file(directory, DELIVERY_MANIFEST).read_bytes())
     if json_bytes(recorded) != json_bytes(manifest):
         raise ValueError('delivery manifest differs from rebuilt case and retained input')
     for name, digest in manifest['files'].items():
-        if file_sha256(packaged_file(directory, name)) != digest:
+        if name == INPUT_ARTIFACT and foreground_sha256 is not None:
+            actual = foreground_sha256
+        else:
+            actual = file_sha256(packaged_file(directory, name))
+        if actual != digest:
             raise ValueError(f'delivery file SHA-256 differs: {name}')
     return verification_summary(len(manifest['files']))
 
 
-def verify_delivery(directory):
+def verify_delivery(directory, *, recorded=None):
     directory = directory.resolve()
-    recorded = decode_json(packaged_file(directory, DELIVERY_MANIFEST).read_bytes())
+    if recorded is None:
+        recorded = decode_json(packaged_file(directory, DELIVERY_MANIFEST).read_bytes())
     if not isinstance(recorded, dict) or recorded.get('schema_version') != SCHEMA:
         raise ValueError(f'expected {SCHEMA} delivery manifest')
     raw = packaged_file(directory, INPUT_ARTIFACT).read_bytes()
-    if sha256(raw).hexdigest() != recorded.get('input_sha256'):
+    digest = sha256(raw).hexdigest()
+    if digest != recorded.get('input_sha256'):
         raise ValueError('delivery foreground SHA-256 differs from delivery manifest')
     for field in ('input_name', 'case_id', 'license_note'):
         valid_text(recorded.get(field), field)
     _, _, manifest, _ = delivery_data(raw, recorded['input_name'], recorded['case_id'], recorded['license_note'])
-    return verify_package(directory, manifest)
+    return verify_package(directory, manifest, recorded=recorded, foreground_sha256=digest)
 
 
 def case_summary(case, manifest, route, verification):
