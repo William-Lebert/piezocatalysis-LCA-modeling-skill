@@ -1,0 +1,90 @@
+[
+  {
+    "name": "openLCA",
+    "category": "software",
+    "url": "https://www.openlca.org/",
+    "docs": "https://greendelta.github.io/openLCA2-manual/",
+    "github": "https://github.com/GreenDelta",
+    "description": [
+      "Open-source desktop LCA. Read-only calculation for a reviewed, bound system. Database licences apply separately.",
+      "开源桌面 LCA。可只读核算已审核绑定系统，数据库许可另行取得。"
+    ]
+  },
+  {
+    "name": "Brightway",
+    "category": "software",
+    "url": "https://brightway.dev/",
+    "docs": "https://docs.brightway.dev/",
+    "github": "https://github.com/brightway-lca",
+    "description": [
+      "Open-source Python framework. Standalone synthetic example; check each package and database licence.",
+      "开源 Python 框架。已有独立合成算例，各包和数据库分别核对许可。"
+    ]
+  },
+  {
+    "name": "SimaPro",
+    "category": "software",
+    "url": "https://simapro.com/",
+    "docs": "https://support.simapro.com/",
+    "github": "",
+    "description": [
+      "Commercial desktop and cloud tools. Licensed manual import; COM verification pending.",
+      "商业桌面及云软件。已提供授权手动导入指南，COM 待验证。"
+    ]
+  },
+  {
+    "name": "ecoinvent",
+    "category": "data",
+    "url": "https://ecoinvent.org/",
+    "docs": "https://support.ecoinvent.org/",
+    "github": "",
+    "description": [
+      "Licensed background inventories. Select the documented version and system model in your local software.",
+      "授权背景清单。请在本地软件中选用有记录的版本和系统模型。"
+    ]
+  },
+  {
+    "name": "openLCA Nexus",
+    "category": "data",
+    "url": "https://nexus.openlca.org/",
+    "docs": "",
+    "github": "",
+    "description": [
+      "Data catalogue. Download and redistribution permissions depend on the individual database.",
+      "数据库目录。下载与再分发权限按各数据库条款核对。"
+    ]
+  },
+  {
+    "name": "Federal LCA Commons",
+    "category": "data",
+    "url": "https://www.lcacommons.gov/",
+    "docs": "",
+    "github": "",
+    "description": [
+      "US public LCA catalogue. Review dataset metadata, licence and scope before mapping.",
+      "美国公共 LCA 目录。映射前逐项核对数据元信息、许可和适用范围。"
+    ]
+  },
+  {
+    "name": "Zenodo",
+    "category": "archive",
+    "url": "https://zenodo.org/",
+    "docs": "https://help.zenodo.org/",
+    "github": "",
+    "description": [
+      "Research archive. Consult each record’s version, licence and files when citing a result.",
+      "科研归档。引用时核对相应记录的版本、许可和文件。"
+    ]
+  },
+  {
+    "name": "Piezocatalysis LCA Modeling Skill",
+    "category": "project",
+    "url": "https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill",
+    "docs": "https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/25d94f7e0dcae4d88eed6c541f4af787676e1d6e/USER_MANUAL_BILINGUAL.md",
+    "github": "",
+    "description": [
+      "MIT research workflow, bilingual manual and public synthetic examples.",
+      "MIT 科研工作流、双语手册和公开合成示例。"
+    ]
+  }
+]

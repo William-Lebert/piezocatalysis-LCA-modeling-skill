@@ -1,0 +1,13 @@
+---
+import Layout from '../components/Layout.astro';
+import { route } from '../lib/site';
+---
+
+<Layout lang="en" page="404" title="Page unavailable">
+  <h1>404</h1>
+  <p>Page unavailable · 找不到此页</p>
+  <div class="actions">
+    <a href={route('en')}>English home</a>
+    <a href={route('zh')}>中文首页</a>
+  </div>
+</Layout>

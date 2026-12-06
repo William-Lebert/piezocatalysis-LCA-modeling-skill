@@ -78,6 +78,9 @@ def source_tree(repo, commit):
         header, name = entry.split(b"\t", 1)
         mode, kind, oid = header.decode("ascii").split()
         path = name.decode("utf-8")
+        # The independently versioned static site has its own build and distribution.
+        if path.startswith("website/"):
+            continue
         check_path(path)
         if kind != "blob" or mode not in ("100644", "100755"):
             raise ValueError(f"only regular source files are allowed: {path!r}")
@@ -189,8 +192,11 @@ def build(repo, ref, output):
         package.mkdir()
         archive = package / ZIP_NAME
         # Archive text bytes consistently even when the local Git setup prefers CRLF.
+        # Preserve the historical archive invocation for pre-website commits.
+        roots = sorted({name.split("/", 1)[0] for name in tree})
+        paths = ["--", *roots] if git(repo, "ls-tree", commit, "website") else []
         git(repo, "-c", "core.autocrlf=false", "-c", "core.eol=lf",
-            "archive", "--format=zip", "-6", f"--prefix={PREFIX}", f"--output={archive}", commit)
+            "archive", "--format=zip", "-6", f"--prefix={PREFIX}", f"--output={archive}", commit, *paths)
         checksums = check_archive(archive, tree, git_format, stage / "source")
         scan_secrets(stage / "source", stage)
         manifest = {

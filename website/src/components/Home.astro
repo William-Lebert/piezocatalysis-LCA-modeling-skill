@@ -1,0 +1,78 @@
+---
+import { meta } from '../lib/metadata';
+import { t, route, sections, type Lang } from '../lib/site';
+const { lang } = Astro.props as { lang: Lang };
+const tr = (a: string, b: string) => t(lang, [a, b]);
+---
+
+<section class="hero">
+  <div>
+    <h1>{tr('Catalysis research workbench', '催化科研工作台')}</h1>
+    <p>
+      {tr(
+        'Prepare a local LCA workflow, inspect experimental records and calculate foreground inventories for catalytic systems.',
+        '准备本地 LCA 工作流，核对实验记录，计算催化体系的前景清单。',
+      )}
+    </p>
+    <div class="actions">
+      <a class="button bright" href={route(lang, 'workflows')}>
+        {tr('Start a workflow', '开始工作流')} →
+      </a>
+      <a class="button ghost" href={route(lang, 'tools')}>
+        {t(lang, sections.tools)}
+      </a>
+    </div>
+  </div>
+  <figure class="profile">
+    <figcaption>{tr('Synthetic concentration profile', '合成示例 · 浓度变化')}</figcaption>
+    <div class="barrow">
+      <span>Cᵢₙ</span>
+      <i style="width:62%"></i>
+      <b>20</b>
+    </div>
+    <div class="barrow">
+      <span>Cₒᵤₜ</span>
+      <i style="width:15.5%"></i>
+      <b>5</b>
+    </div>
+    <small>mg/L &nbsp; · &nbsp; V = 1 L</small>
+  </figure>
+</section>
+<h2>{tr('Research workspace', '科研工具')}</h2>
+<div class="cards">
+  {(
+    [
+      [
+        'workflows',
+        'Prepare a handoff',
+        '准备工作流交接',
+        'Select a route and carry the required inputs into the local Skill.',
+        '选择任务路径，把所需输入交给本地 Skill。',
+      ],
+      [
+        'data',
+        'Inspect a dataset',
+        '检查数据集',
+        'Map fields in a local file and export a reviewed copy.',
+        '映射本地文件的字段，导出核对后的副本。',
+      ],
+      [
+        'validation',
+        'Read the evidence',
+        '查阅验证证据',
+        'Check which environments, datasets and claims have been reviewed.',
+        '核对验证环境、数据范围与待审结论。',
+      ],
+    ] as const
+  ).map(([slug, en, zh, desc, cn]) => (
+    <a class="card" href={route(lang, slug)}>
+      <b>{tr(en, zh)} ↗</b>
+      <p>{tr(desc, cn)}</p>
+    </a>
+  ))}
+</div>
+
+<p class="muted">
+  Web {meta.web} · {tr('Core development', '核心开发版')} {meta.development} ·{' '}
+  {tr('Archive', '归档版')} {meta.archive}
+</p>

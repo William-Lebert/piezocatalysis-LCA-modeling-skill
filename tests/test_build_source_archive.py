@@ -74,6 +74,14 @@ class SourceArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(FileExistsError, "already exists"):
             builder.build(self.repo, "HEAD", first)
 
+    def test_website_tree_is_excluded_from_core_package(self):
+        self.write("website/package.json", b"{}")
+        self.write("website/dist/index.html", b"site build")
+        self.commit()
+        with patch.object(builder, "scan_secrets"):
+            manifest = builder.build(self.repo, "HEAD", self.root / "package")
+        self.assertFalse(any(name.startswith("website/") for name in manifest["files"]))
+
     def test_forced_tracked_database_is_refused(self):
         self.write(f"{builder.SKILL}/assets/examples/synthetic-test/source.zolca", b"fictional\n")
         self.commit()

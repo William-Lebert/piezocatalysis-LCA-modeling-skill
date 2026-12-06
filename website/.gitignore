@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.astro/
+playwright-report/
+test-results/
+coverage/
+public/examples/
+.env*
+
+.local-evidence/
