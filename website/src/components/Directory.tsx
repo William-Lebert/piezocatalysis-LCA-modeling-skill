@@ -1,11 +1,19 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import resources from '../content/resources.json';
 import evidence from '../content/resource-checks.json';
 import { t, type Lang, type Pair } from '../lib/site';
 export default function Directory({ lang }: { lang: Lang }) {
   const tr = (a: string, b: string) => t(lang, [a, b]);
-  const [q, setQ] = useState(''),
-    [category, setCategory] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
+  const categorySelect = useRef<HTMLSelectElement>(null);
+  const [q, setQ] = useState('');
+  const [category, setCategory] = useState('');
+
+  // The server-rendered controls can already contain user input when React attaches.
+  useLayoutEffect(() => {
+    setQ(searchInput.current?.value ?? '');
+    setCategory(categorySelect.current?.value ?? '');
+  }, []);
   const cats: Record<string, Pair> = {
     software: ['Software', '软件'],
     data: ['Databases', '数据库'],
@@ -31,11 +39,11 @@ export default function Directory({ lang }: { lang: Lang }) {
       <div className="grid">
         <label>
           {tr('Search resources', '搜索资源')}
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input ref={searchInput} type="search" onChange={(e) => setQ(e.target.value)} />
         </label>
         <label>
           {tr('Category', '类别')}
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select ref={categorySelect} onChange={(e) => setCategory(e.target.value)}>
             <option value="">{tr('All categories', '全部类别')}</option>
             {Object.entries(cats).map(([id, pair]) => (
               <option key={id} value={id}>

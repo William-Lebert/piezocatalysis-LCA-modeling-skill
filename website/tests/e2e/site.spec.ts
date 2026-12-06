@@ -77,6 +77,40 @@ test('accessibility scan, software search and evidence limits', async ({ page })
   await page.getByLabel('Category').selectOption('data');
   await expect(page.getByRole('status')).toContainText('No matching');
 });
+
+for (const lang of ['en', 'zh'] as const) {
+  test(lang + ' resource directory keeps filters entered before hydration', async ({ page }) => {
+    const zh = lang === 'zh';
+    const search = page.getByRole('searchbox', { name: zh ? '搜索资源' : 'Search resources' });
+    const category = page.getByRole('combobox', { name: zh ? '类别' : 'Category' });
+    const cards = page.getByRole('article');
+    // Hold the site's scripts so both native controls receive real input before React starts.
+    const scripts = Promise.withResolvers<void>();
+    await page.route('**/_astro/*.js', async (route) => {
+      await scripts.promise;
+      await route.continue();
+    });
+    try {
+      await page.goto(zh ? 'zh/ecosystem/' : 'ecosystem/', { waitUntil: 'commit' });
+      await search.fill('Brightway');
+      await category.selectOption({ label: zh ? '数据库' : 'Databases' });
+    } finally {
+      scripts.resolve();
+    }
+
+    const status = page.getByRole('status');
+    await expect(status).toHaveText(zh ? '未找到匹配资源。' : 'No matching resources.');
+    await expect(cards).toHaveCount(0);
+    await expect(search).toHaveValue('Brightway');
+    await expect(category).toHaveValue('data');
+
+    await category.selectOption({ label: zh ? '软件' : 'Software' });
+    await expect(cards).toHaveCount(1);
+    await expect(cards.getByRole('heading')).toHaveText('Brightway');
+    await expect(status).toHaveCount(0);
+  });
+}
+
 test('developer entry points and legacy links open the corresponding language', async ({
   page,
   baseURL,
