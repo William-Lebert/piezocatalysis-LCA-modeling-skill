@@ -33,12 +33,10 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
     <header>
       <div class="mast wrap">
         <a class="brand" href={route(lang)}>
-          <span class="mark" aria-hidden="true">
-            ∿
-          </span>
+          <img class="mark" src={route('en') + 'mark.svg'} width="32" height="32" alt="" />
           PiezoLCA
         </a>
-        <span class="mastnote">{tr('Research workbench', '科研工作台')}</span>
+        <span class="mastnote">{tr('Life cycle assessment', '生命周期评价')}</span>
         <a
           class="language"
           lang={lang === 'en' ? 'zh' : 'en'}

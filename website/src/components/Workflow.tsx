@@ -46,7 +46,7 @@ export default function Workflow({ lang }: { lang: Lang }) {
   const fileName = path === 'quick' ? 'campaigns.json' : 'case.json';
   return (
     <section>
-      <label>
+      <label className="workflow-task">
         {tr('Research task', '研究任务')}
         <select value={path} onChange={(e) => select(e.target.value as Pathway)}>
           <option value="quick">Quick Audit · {tr('Evidence quality', '证据质量')}</option>
@@ -60,130 +60,137 @@ export default function Workflow({ lang }: { lang: Lang }) {
           '在本地 Skill 副本中新建名为 study 的空目录。保留原件，仅处理获准使用的输入。',
         )}
       </p>
-      {path === 'batch' ? (
-        <div className="box">
-          <h2>{tr('Public batch files', '公开批次文件')}</h2>
-          <p>
-            {tr(
-              'Save all four files together without renaming. The manifest binds each case by its original SHA-256. Choose a fresh output directory.',
-              '原名保存以下四份文件到同一目录。清单使用原始字节 SHA-256 绑定各例，输出须选新目录。',
-            )}
-          </p>
-          {batchFiles.map((name) => (
-            <p key={name}>
-              <a download={name} href={base + '/examples/' + name}>
-                {name}
-              </a>
-            </p>
-          ))}
-        </div>
-      ) : (
-        <>
-          <label>
-            {tr('Input JSON · editable synthetic template', '输入 JSON · 可编辑合成模板')}
-            <textarea
-              spellCheck={false}
-              value={raw}
-              onChange={(e) => {
-                clear();
-                setRaw(e.target.value);
-              }}
-            />
-          </label>
-          <label>
-            {tr('Use a local input instead', '选用本地输入')}
-            <input
-              type="file"
-              accept=".json"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (!file) return;
-                clear();
-                const id = version.current;
-                try {
-                  const s = validateSource(path, await localText(file));
-                  if (id === version.current) setRaw(s);
-                } catch {
-                  if (id === version.current) fail();
-                }
-              }}
-            />
-          </label>
-          {path === 'guided' && (
-            <label>
-              <input
-                type="checkbox"
-                checked={review}
-                onChange={(e) => {
-                  clear();
-                  setReview(e.target.checked);
-                }}
-              />{' '}
-              {tr(
-                'Require a local human workflow approval before resume',
-                '离线继续前要求人工流程审批',
+      <div className="workflow-columns">
+        <section>
+          <h2>{tr('Prepare inputs', '准备输入文件')}</h2>
+          {path === 'batch' ? (
+            <div className="box">
+              <h3>{tr('Public batch files', '公开批次文件')}</h3>
+              <p>
+                {tr(
+                  'Save all four files together without renaming. The manifest binds each case by its original SHA-256. Choose a fresh output directory.',
+                  '原名保存以下四份文件到同一目录。清单使用原始字节 SHA-256 绑定各例，输出须选新目录。',
+                )}
+              </p>
+              {batchFiles.map((name) => (
+                <p key={name}>
+                  <a download={name} href={base + '/examples/' + name}>
+                    {name}
+                  </a>
+                </p>
+              ))}
+            </div>
+          ) : (
+            <>
+              <label>
+                {tr('Input JSON · editable synthetic template', '输入 JSON · 可编辑合成模板')}
+                <textarea
+                  spellCheck={false}
+                  value={raw}
+                  onChange={(e) => {
+                    clear();
+                    setRaw(e.target.value);
+                  }}
+                />
+              </label>
+              <label>
+                {tr('Use a local input instead', '选用本地输入')}
+                <input
+                  type="file"
+                  accept=".json"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    clear();
+                    const id = version.current;
+                    try {
+                      const s = validateSource(path, await localText(file));
+                      if (id === version.current) setRaw(s);
+                    } catch {
+                      if (id === version.current) fail();
+                    }
+                  }}
+                />
+              </label>
+              {path === 'guided' && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={review}
+                    onChange={(e) => {
+                      clear();
+                      setReview(e.target.checked);
+                    }}
+                  />{' '}
+                  {tr(
+                    'Require a local human workflow approval before resume',
+                    '离线继续前要求人工流程审批',
+                  )}
+                </label>
               )}
-            </label>
+              <div className="actions">
+                {[fileName, ...(path === 'guided' ? ['workflow.json'] : [])].map((n) => (
+                  <button
+                    type="button"
+                    key={n}
+                    onClick={() => {
+                      try {
+                        validateSource(path, raw);
+                        setError('');
+                        download(n, n === fileName ? raw : jsonText(workflow(review)));
+                      } catch {
+                        fail();
+                      }
+                    }}
+                  >
+                    {tr('Download', '下载')} {n}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
-          <div className="actions">
-            {[fileName, ...(path === 'guided' ? ['workflow.json'] : [])].map((n) => (
-              <button
-                type="button"
-                key={n}
-                onClick={() => {
-                  try {
-                    validateSource(path, raw);
-                    setError('');
-                    download(n, n === fileName ? raw : jsonText(workflow(review)));
-                  } catch {
-                    fail();
-                  }
-                }}
-              >
-                {tr('Download', '下载')} {n}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      <h2>{tr('Run from the local Skill directory', '在本地 Skill 目录运行')}</h2>
-      <label>
-        {tr('Shell', '本地终端')}
-        <select
-          value={windows ? 'windows' : 'posix'}
-          onChange={(e) => {
-            setWindows(e.target.value === 'windows');
-            setCopied(false);
-          }}
-        >
-          <option value="posix">macOS / Linux</option>
-          <option value="windows">Windows PowerShell</option>
-        </select>
-      </label>
-      <pre>{lines}</pre>
-      <button
-        type="button"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(lines);
-            setCopied(true);
-          } catch {
-            setError(tr('Select and copy the commands above.', '请选中并复制上方命令。'));
-          }
-        }}
-      >
-        {copied ? tr('Copied', '已复制') : tr('Copy commands', '复制命令')}
-      </button>
-      {path === 'guided' && (
-        <p>
-          {tr(
-            'Plan may exit 2 (pending). After reviewing the inputs, resume creates runs/foreground-1. Import its workflow-state.json. With a gate, save the reviewer ID, stage and exact approval_request hash in study/approval.json first.',
-            'plan 待执行时退出 2。审核输入后，resume 创建 runs/foreground-1，请导入其中的 workflow-state.json。若设置审批门槛，先在 study/approval.json 填入审查者、阶段和本次 approval_request 摘要。',
-          )}{' '}
-          <a href={ref('workflow-portability')}>{tr('Approval format', '审批格式')} ↗</a>
-        </p>
-      )}
+        </section>
+        <section>
+          <h2>{tr('Run from the local Skill directory', '在本地 Skill 目录运行')}</h2>
+          <label>
+            {tr('Shell', '本地终端')}
+            <select
+              value={windows ? 'windows' : 'posix'}
+              onChange={(e) => {
+                setWindows(e.target.value === 'windows');
+                setCopied(false);
+              }}
+            >
+              <option value="posix">macOS / Linux</option>
+              <option value="windows">Windows PowerShell</option>
+            </select>
+          </label>
+          <pre>{lines}</pre>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(lines);
+                setCopied(true);
+              } catch {
+                setError(tr('Select and copy the commands above.', '请选中并复制上方命令。'));
+              }
+            }}
+          >
+            {copied ? tr('Copied', '已复制') : tr('Copy commands', '复制命令')}
+          </button>
+          {path === 'guided' && (
+            <p>
+              {tr(
+                'Plan may exit 2 (pending). After reviewing the inputs, resume creates runs/foreground-1. Import its workflow-state.json. With a gate, save the reviewer ID, stage and exact approval_request hash in study/approval.json first.',
+                'plan 待执行时退出 2。审核输入后，resume 创建 runs/foreground-1，请导入其中的 workflow-state.json。若设置审批门槛，先在 study/approval.json 填入审查者、阶段和本次 approval_request 摘要。',
+              )}{' '}
+              <a href={ref('workflow-portability')}>{tr('Approval format', '审批格式')} ↗</a>
+            </p>
+          )}
+        </section>
+      </div>
       {path !== 'batch' && (
         <>
           <p className="muted">

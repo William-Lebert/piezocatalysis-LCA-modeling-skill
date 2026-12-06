@@ -1,4 +1,16 @@
-# 网站第一阶段开发验收与交接
+# 网站开发验收与交接
+
+## 科研工作台视觉更新 · 2026-12-06
+
+生产基线为 main 合并提交 `764a22570bf5f6fb42ea498ad43c9ef05dd38fc8`，Pages 部署记录 8321558498 已成功。[已发布网站](https://william-lebert.github.io/piezocatalysis-LCA-modeling-skill/zh/) · [基线发布日志](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47614832648/job/145973779594)
+
+本地候选分支 `codex/web-research-design` 更新双语页面。首页用同一刻度比较合成进出水浓度，调用现有表观去除函数展示示例质量，并可直接进入同输入的计算器。工作流按输入文件与本地命令分栏，计算器突出公式、参数与结果单位。页面沿用静态构建和本地字体。
+
+本机验证通过 78 项网站单元测试，58 项科学一致性用例独立复验通过。项目子路径三浏览器 39 项端到端测试通过，根路径 Chromium 13 项通过，Python 核心测试 562 项通过。中英文首页、工作流和表观去除计算器覆盖 320 至 1440 像素的五个宽度及浅深两种主题。桌面、手机及与线上基线的对照图保存在 `website/.local-evidence/research-design/`。
+
+候选处于本地预览阶段。下一步为视觉审阅，获准后再推送候选并走 PR 与部署验收。
+
+## 第一阶段本地交付时的记录
 
 **TASK** WEB-000 至 WEB-601，M0–M5。**STATUS** 本地工程验收 DONE，远端 CI 与公开部署 NOT_RUN。**SCOPE** 同一科研项目中的静态工作台、科研契约适配、测试与部署候选。**BASELINE** main `25d94f7e0dcae4d88eed6c541f4af787676e1d6e`。**冻结实现 SHA** `109de861f8fed2c39e3abee3f4595b47f1152c4e`。分支 `codex/web-platform-mvp`。
 
