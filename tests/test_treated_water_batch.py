@@ -2,7 +2,7 @@ from collections import Counter
 from contextlib import redirect_stdout
 import copy
 from hashlib import sha256
-from io import StringIO
+from io import BytesIO, StringIO
 import json
 from pathlib import Path
 import shutil
@@ -223,6 +223,25 @@ class TreatedWaterBatchTests(unittest.TestCase):
         metadata = json.loads(artifacts['inventory.csv.manifest.json'])
         self.assertEqual(metadata['inventory_sha256'], digest)
         self.assertEqual(manifest['files']['artifacts/inventory.csv'], digest)
+
+    def test_v2_large_foreground_json_preserves_bytes_with_buffered_encoding(self):
+        data = {'records': [{'label': '合格净交付 m³\n"测量"', 'value': -0.0, 'confirmed': True, 'extra': None}
+                            for _ in range(512)]}
+        expected = encode(data)
+        writes = []
+
+        class RecordedBuffer(BytesIO):
+            def write(self, chunk):
+                writes.append(len(chunk))
+                return super().write(chunk)
+
+        with patch.object(treated_water_delivery.io, 'BytesIO', RecordedBuffer):
+            self.assertEqual(treated_water_delivery.render_json(data), expected)
+        self.assertEqual(sum(writes), len(expected))
+        self.assertGreater(len(writes), 2)
+        self.assertLess(max(writes), len(expected))
+        with self.assertRaises(ValueError):
+            treated_water_delivery.render_json({'records': [float('inf')]})
 
     def test_v2_case_summary_comparison_preserves_json_types_without_reencoding(self):
         pc_meter = self.routes['PC']['water_batches'][0]['attempts'][0]['activities'][0]

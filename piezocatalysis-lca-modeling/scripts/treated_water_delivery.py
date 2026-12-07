@@ -3,6 +3,7 @@
 import csv
 from hashlib import sha256
 import io
+from itertools import islice
 import json
 import math
 import os
@@ -21,7 +22,13 @@ DELIVERY_MANIFEST = 'delivery-manifest.json'
 
 
 def render_json(data):
-    return (json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
+    fragments = json.JSONEncoder(ensure_ascii=False, indent=2, allow_nan=False).iterencode(data)
+    output = io.BytesIO()
+    # Limit the temporary text buffer by encoding groups of fragments.
+    while group := list(islice(fragments, 8192)):
+        output.write(''.join(group).encode('utf-8'))
+    output.write(b'\n')
+    return output.getvalue()
 
 
 def inventory_csv(report):

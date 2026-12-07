@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.7 — 2026-12-08
+
+- Encode treated-water delivery JSON in groups to reduce peak allocation while preserving the saved bytes and existing verification checks.
+
 ## 2.4.6 — 2026-12-07
 
 - Compare verified treated-water case summaries without serializing them again. Preserve exact JSON number types, signed zero, and the existing artifact digest checks.
