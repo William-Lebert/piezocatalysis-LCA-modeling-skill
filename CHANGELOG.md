@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.5 — 2026-12-07
+
+- Compute the rebuilt inventory CSV digest once for treated-water inventory metadata and the delivery manifest. Verification still hashes the retained delivery CSV independently.
+
 ## 2.4.4 — 2026-12-07
 
 - Reuse the SHA-256 calculated from the retained foreground bytes when rebuilding a treated-water delivery. Batch verification still checks the separately stored delivery copy against that digest.

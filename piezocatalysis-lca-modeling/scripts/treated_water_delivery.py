@@ -45,6 +45,7 @@ def delivery_data(raw, input_name, identifier, license_note, *, foreground_sha25
     report = build(decode_json(raw))
     route = summarize_route(report)
     inventory = inventory_csv(report)
+    inventory_digest = sha256(inventory).hexdigest()
     warnings = []
     if report['normalization_unavailable_reason']:
         warnings.append(report['normalization_unavailable_reason'])
@@ -55,7 +56,7 @@ def delivery_data(raw, input_name, identifier, license_note, *, foreground_sha25
     metadata = {
         'schema_version': 'piezolca.inventory-manifest/1',
         'inventory_schema_version': INVENTORY_SCHEMA, 'amount_basis': 'per_functional_unit',
-        'inventory_sha256': sha256(inventory).hexdigest(), 'input_sha256': digest, 'input_name': input_name,
+        'inventory_sha256': inventory_digest, 'input_sha256': digest, 'input_name': input_name,
         'generator': 'treated_water_foreground', 'generator_version': '2.4.0',
         'system': report['system'], 'boundary': report['boundary'],
         'functional_unit_type': report['functional_unit']['kind'], 'functional_unit': report['functional_unit'],
@@ -79,10 +80,11 @@ def delivery_data(raw, input_name, identifier, license_note, *, foreground_sha25
     ).encode('utf-8')
     files = {INPUT_ARTIFACT: raw, **{f'artifacts/{name}': data for name, data in artifacts.items()},
              'methods.md': methods}
+    known_digests = {INPUT_ARTIFACT: digest, 'artifacts/inventory.csv': inventory_digest}
     manifest = {
         'schema_version': SCHEMA, 'case_id': identifier, 'license_note': license_note,
         'status': 'review_required', 'input_name': input_name, 'input_sha256': digest,
-        'files': {name: digest if name == INPUT_ARTIFACT else sha256(data).hexdigest()
+        'files': {name: known_digests[name] if name in known_digests else sha256(data).hexdigest()
                   for name, data in files.items()},
     }
     return artifacts, files, manifest, route

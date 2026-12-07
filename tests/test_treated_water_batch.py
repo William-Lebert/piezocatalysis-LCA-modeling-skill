@@ -10,7 +10,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from test_treated_water_accounting import reading
 from test_treated_water_foreground import FIXTURES, SCRIPTS, paired_input, read_fixture
@@ -185,6 +185,18 @@ class TreatedWaterBatchTests(unittest.TestCase):
                 self.assertEqual(hashed_inputs, Counter(expected_inputs))
                 self.assertEqual(hashed_copies, Counter(expected_copies))
 
+    def test_v2_rebuild_reuses_the_inventory_digest(self):
+        raw = encode(self.routes['PC'])
+        with patch.object(treated_water_delivery, 'sha256', wraps=sha256) as hash_bytes:
+            artifacts, _, manifest, _ = treated_water_delivery.delivery_data(raw, 'PC.json', 'PC', LICENSE_NOTE)
+
+        inventory = artifacts['inventory.csv']
+        self.assertEqual(hash_bytes.call_args_list.count(call(inventory)), 1)
+        digest = sha256(inventory).hexdigest()
+        metadata = json.loads(artifacts['inventory.csv.manifest.json'])
+        self.assertEqual(metadata['inventory_sha256'], digest)
+        self.assertEqual(manifest['files']['artifacts/inventory.csv'], digest)
+
     def test_a12_conflicting_context_withholds_operating_difference(self):
         alterations = [
             ('criterion_mg_per_l', 'criterion', {'value': 4}),
@@ -281,7 +293,8 @@ class TreatedWaterBatchTests(unittest.TestCase):
         result, code = run_batch(self.manifest, self.output)
         self.assertEqual(code, 0)
         for change in ('threshold', 'water', 'meter_coverage', 'pair_evidence', 'case_report', 'inventory',
-                       'delivery_missing', 'delivery_foreground_missing', 'delivery_foreground_changed',
+                       'delivery_missing', 'delivered_inventory_changed',
+                       'delivery_foreground_missing', 'delivery_foreground_changed',
                        'summary_delta', 'summary_lcia', 'summary_extra', 'delivery_digest', 'schema'):
             with self.subTest(change=change):
                 directory = self.root / change
@@ -308,6 +321,12 @@ class TreatedWaterBatchTests(unittest.TestCase):
                 elif change == 'delivery_missing':
                     (directory / 'PPC/delivery/artifacts/inventory.csv').unlink()
                     self.assertEqual(verify_delivery(directory / 'PC/delivery')['verified_files'], 5)
+                elif change == 'delivered_inventory_changed':
+                    delivery = directory / 'PPC/delivery'
+                    path = delivery / 'artifacts/inventory.csv'
+                    path.write_bytes(path.read_bytes() + b'\n')
+                    with self.assertRaisesRegex(ValueError, 'delivery file SHA-256 differs: artifacts/inventory.csv'):
+                        verify_delivery(delivery)
                 elif change in ('delivery_foreground_missing', 'delivery_foreground_changed'):
                     delivery = directory / 'PPC/delivery'
                     path = delivery / 'artifacts/foreground.json'
