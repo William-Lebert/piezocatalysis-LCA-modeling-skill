@@ -40,8 +40,8 @@ def inventory_csv(report):
     return output.getvalue().encode('utf-8')
 
 
-def delivery_data(raw, input_name, identifier, license_note):
-    digest = sha256(raw).hexdigest()
+def delivery_data(raw, input_name, identifier, license_note, *, foreground_sha256=None):
+    digest = foreground_sha256 if foreground_sha256 is not None else sha256(raw).hexdigest()
     report = build(decode_json(raw))
     route = summarize_route(report)
     inventory = inventory_csv(report)
@@ -82,7 +82,8 @@ def delivery_data(raw, input_name, identifier, license_note):
     manifest = {
         'schema_version': SCHEMA, 'case_id': identifier, 'license_note': license_note,
         'status': 'review_required', 'input_name': input_name, 'input_sha256': digest,
-        'files': {name: sha256(data).hexdigest() for name, data in files.items()},
+        'files': {name: digest if name == INPUT_ARTIFACT else sha256(data).hexdigest()
+                  for name, data in files.items()},
     }
     return artifacts, files, manifest, route
 
@@ -114,7 +115,8 @@ def verify_delivery(directory, *, recorded=None):
         raise ValueError('delivery foreground SHA-256 differs from delivery manifest')
     for field in ('input_name', 'case_id', 'license_note'):
         valid_text(recorded.get(field), field)
-    _, _, manifest, _ = delivery_data(raw, recorded['input_name'], recorded['case_id'], recorded['license_note'])
+    _, _, manifest, _ = delivery_data(
+        raw, recorded['input_name'], recorded['case_id'], recorded['license_note'], foreground_sha256=digest)
     return verify_package(directory, manifest, recorded=recorded, foreground_sha256=digest)
 
 
@@ -154,9 +156,10 @@ def verify_case(output, case, result):
     directory = output / identifier
     name = Path(case['input']).name
     raw = packaged_file(directory, f'input/{name}').read_bytes()
-    if sha256(raw).hexdigest() != case['sha256']:
+    digest = sha256(raw).hexdigest()
+    if digest != case['sha256']:
         raise ValueError('case input SHA-256 differs from batch-input.json')
-    artifacts, _, manifest, route = delivery_data(raw, name, identifier, case['license_note'])
+    artifacts, _, manifest, route = delivery_data(raw, name, identifier, case['license_note'], foreground_sha256=digest)
     for relative, expected in artifacts.items():
         if packaged_file(directory, relative).read_bytes() != expected:
             raise ValueError(f'{relative} differs from the verified case input')

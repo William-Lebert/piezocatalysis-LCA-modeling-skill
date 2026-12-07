@@ -18,6 +18,7 @@ from test_treated_water_foreground import FIXTURES, SCRIPTS, paired_input, read_
 from foreground_batch import run_batch, verify_batch
 from inventory_handoff import load_handoff
 from piezolca import main
+import treated_water_delivery
 from treated_water_delivery import verify_delivery
 
 LICENSE_NOTE = 'Synthetic teaching data distributed with this project.'
@@ -151,6 +152,39 @@ class TreatedWaterBatchTests(unittest.TestCase):
         self.assertEqual(opened, Counter(before.keys()))
         self.assertEqual(hashes(directory), before)
 
+    def test_v2_verifiers_hash_each_foreground_snapshot_once(self):
+        self.create()
+        self.assertEqual(run_batch(self.manifest, self.output)[1], 0)
+        inputs = {(self.output / case / 'input' / f'{case}.json').read_bytes(): case for case in self.routes}
+        copies = {self.output / case / 'delivery/artifacts/foreground.json': case for case in self.routes}
+        hash_file = treated_water_delivery.file_sha256
+        for operation, directory, expected_inputs, expected_copies in (
+            ('verify-delivery', self.output / 'PC/delivery', ['PC'], []),
+            ('verify-batch', self.output, ['PC', 'PPC'], ['PC', 'PPC']),
+        ):
+            with self.subTest(operation=operation):
+                hashed_inputs, hashed_copies = Counter(), Counter()
+
+                def count_input(raw):
+                    if raw in inputs:
+                        hashed_inputs[inputs[raw]] += 1
+                    return sha256(raw)
+
+                def count_copy(path):
+                    if path in copies:
+                        hashed_copies[copies[path]] += 1
+                    return hash_file(path)
+
+                with (
+                    patch.object(treated_water_delivery, 'sha256', count_input),
+                    patch.object(treated_water_delivery, 'file_sha256', count_copy),
+                    patch.object(sys, 'argv', ['piezolca.py', operation, str(directory)]),
+                    redirect_stdout(StringIO()),
+                ):
+                    self.assertEqual(main(), 0)
+                self.assertEqual(hashed_inputs, Counter(expected_inputs))
+                self.assertEqual(hashed_copies, Counter(expected_copies))
+
     def test_a12_conflicting_context_withholds_operating_difference(self):
         alterations = [
             ('criterion_mg_per_l', 'criterion', {'value': 4}),
@@ -246,7 +280,8 @@ class TreatedWaterBatchTests(unittest.TestCase):
         self.create()
         result, code = run_batch(self.manifest, self.output)
         self.assertEqual(code, 0)
-        for change in ('threshold', 'water', 'meter_coverage', 'pair_evidence', 'case_report', 'inventory', 'delivery_missing',
+        for change in ('threshold', 'water', 'meter_coverage', 'pair_evidence', 'case_report', 'inventory',
+                       'delivery_missing', 'delivery_foreground_missing', 'delivery_foreground_changed',
                        'summary_delta', 'summary_lcia', 'summary_extra', 'delivery_digest', 'schema'):
             with self.subTest(change=change):
                 directory = self.root / change
@@ -273,6 +308,15 @@ class TreatedWaterBatchTests(unittest.TestCase):
                 elif change == 'delivery_missing':
                     (directory / 'PPC/delivery/artifacts/inventory.csv').unlink()
                     self.assertEqual(verify_delivery(directory / 'PC/delivery')['verified_files'], 5)
+                elif change in ('delivery_foreground_missing', 'delivery_foreground_changed'):
+                    delivery = directory / 'PPC/delivery'
+                    path = delivery / 'artifacts/foreground.json'
+                    if change == 'delivery_foreground_missing':
+                        path.unlink()
+                    else:
+                        path.write_bytes(path.read_bytes() + b'\n')
+                    with self.assertRaisesRegex(ValueError, 'foreground'):
+                        verify_delivery(delivery)
                 elif change == 'delivery_digest':
                     path = directory / 'PPC/delivery/delivery-manifest.json'
                     manifest = json.loads(path.read_bytes())
