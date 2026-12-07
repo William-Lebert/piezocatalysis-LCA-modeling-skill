@@ -224,6 +224,48 @@ class TreatedWaterBatchTests(unittest.TestCase):
         self.assertEqual(metadata['inventory_sha256'], digest)
         self.assertEqual(manifest['files']['artifacts/inventory.csv'], digest)
 
+    def test_v2_case_summary_comparison_preserves_json_types_without_reencoding(self):
+        pc_meter = self.routes['PC']['water_batches'][0]['attempts'][0]['activities'][0]
+        pc_meter['quantity']['value'] = 0
+        self.create()
+        result, code = run_batch(self.manifest, self.output)
+        self.assertEqual(code, 0)
+        path = self.output / 'summary.json'
+        path.write_bytes(json.dumps(result, ensure_ascii=False, sort_keys=True).encode('utf-8'))
+        before = hashes(self.output)
+        with patch.object(treated_water_delivery, 'json_bytes', wraps=treated_water_delivery.json_bytes) as encode_json:
+            self.assertEqual(verify_batch(self.output)[1], 0)
+        self.assertEqual(hashes(self.output), before)
+
+        for field, value in (('qualifying_water_m3', 1), ('qualifying_water_m3', True),
+                             ('operating_electricity_kwh', -0.0)):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(result)
+                route = changed['cases'][0]['route']
+                self.assertEqual(route[field], value)
+                self.assertNotEqual(encode(route[field]), encode(value))
+                route[field] = value
+                path.write_bytes(encode(changed))
+                before = hashes(self.output)
+                with self.assertRaisesRegex(ValueError, 'case summary differs from the rebuilt delivery'):
+                    verify_batch(self.output)
+                self.assertEqual(hashes(self.output), before)
+
+        serialized_summaries = [args[0] for args, _ in encode_json.call_args_list if 'route' in args[0]]
+        self.assertEqual(len(serialized_summaries), 0)
+
+    def test_v2_verifies_deep_legacy_summary_context(self):
+        nested = 'synthetic declaration'
+        for _ in range(600):
+            nested = [nested]
+        self.routes = {'PC': self.routes['PC']}
+        self.routes['PC']['service']['influent_conditions'] = nested
+        self.create(pairs=[])
+        self.assertEqual(run_batch(self.manifest, self.output)[1], 0)
+        before = hashes(self.output)
+        self.assertEqual(verify_batch(self.output)[1], 0)
+        self.assertEqual(hashes(self.output), before)
+
     def test_a12_conflicting_context_withholds_operating_difference(self):
         alterations = [
             ('criterion_mg_per_l', 'criterion', {'value': 4}),

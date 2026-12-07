@@ -4,6 +4,7 @@ import csv
 from hashlib import sha256
 import io
 import json
+import math
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -129,6 +130,32 @@ def case_summary(case, manifest, route, verification):
     }
 
 
+def same_summary_value(actual, expected):
+    """Compare decoded JSON with a rebuilt summary, preserving number types and signed zero."""
+    pending = [(actual, expected)]
+    while pending:
+        left, right = pending.pop()
+        kind = type(right)
+        if type(left) is not kind:
+            return False
+        if kind is dict:
+            if left.keys() != right.keys():
+                return False
+            pending.extend((left[key], value) for key, value in right.items())
+        elif kind is list:
+            if len(left) != len(right):
+                return False
+            pending.extend(zip(left, right))
+        elif left != right:
+            return False
+        elif kind is float:
+            if not math.isfinite(right):
+                return False
+            if right == 0.0 and math.copysign(1.0, left) != math.copysign(1.0, right):
+                return False
+    return True
+
+
 def run_case(case, input_name, raw, output):
     artifacts, files, manifest, route = delivery_data(raw, input_name, case['id'], case['license_note'])
     with TemporaryDirectory(prefix='.case-', dir=output) as folder:
@@ -167,6 +194,6 @@ def verify_case(output, case, result):
             raise ValueError(f'{relative} differs from the verified case input')
     verification = verify_package(directory / 'delivery', manifest)
     expected = case_summary(case, manifest, route, verification)
-    if json_bytes(result) != json_bytes(expected):
+    if not same_summary_value(result, expected):
         raise ValueError('case summary differs from the rebuilt delivery')
     return expected

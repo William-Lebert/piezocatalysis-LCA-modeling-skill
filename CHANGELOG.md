@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.6 — 2026-12-07
+
+- Compare verified treated-water case summaries without serializing them again. Preserve exact JSON number types, signed zero, and the existing artifact digest checks.
+
 ## 2.4.5 — 2026-12-07
 
 - Compute the rebuilt inventory CSV digest once for treated-water inventory metadata and the delivery manifest. Verification still hashes the retained delivery CSV independently.
