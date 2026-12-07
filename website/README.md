@@ -52,7 +52,9 @@ The golden fixture records source SHA-256 values and public inputs. `python scri
 
 ## 开发者主页 / Developer profile
 
-`developer/` 和 `zh/developer/` 共享 [双语内容](src/content/developer.ts) 和 [静态页面组件](src/components/Developer.astro)。更新简介、兴趣或个人链接时，在同一条目中一起维护英文和中文。个人内容以本人授权为准；软件的归档版本、许可及 DOI 由构建时的仓库元数据提供。
+`developer/` 和 `zh/developer/` 展示双语团队名录。Xiaoyu Pu 以项目主导人身份排在首位，个人详情位于对应语言的 `developer/xiaoyu-pu/`。旧入口 `about/developer/` 仍跳转至同语言名录。
+
+在[成员资料](src/content/developer.ts)中维护 `teamMembers`，把新成员追加在主导人之后。为每人填写唯一、稳定的网址标识 `slug`、公开姓名、姓名缩写、双语角色及简介。名录与两种语言的详情页从同一条记录生成。学术链接、研究方向、跨尺度研究图和 PiezoLCA 软件介绍按本人授权选填。软件归档版本、许可及 DOI 由构建时的仓库元数据提供。
 
 ## 部署与回滚 / Pages operations
 

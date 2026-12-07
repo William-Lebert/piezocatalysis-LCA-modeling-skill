@@ -10,6 +10,7 @@ const pages = [
   'validation',
   'about',
   'developer',
+  'developer/xiaoyu-pu',
   'tools/removal',
   'tools/energy',
   'tools/preparation',
@@ -58,6 +59,8 @@ test('accessibility scan, software search and evidence limits', async ({ page })
     'zh/ecosystem/',
     'developer/',
     'zh/developer/',
+    'developer/xiaoyu-pu/',
+    'zh/developer/xiaoyu-pu/',
     'validation/',
   ]) {
     await page.goto(path);
@@ -111,14 +114,16 @@ for (const lang of ['en', 'zh'] as const) {
   });
 }
 
-test('developer entry points and legacy links open the corresponding language', async ({
+test('developer entry points open the team and its first member in the corresponding language', async ({
   page,
   baseURL,
 }) => {
   for (const zh of [false, true]) {
     const prefix = zh ? 'zh/' : '';
-    const label = zh ? '开发者' : 'Developer';
+    const label = zh ? '开发者' : 'Developers';
+    const teamTitle = zh ? '开发团队' : 'Development team';
     const url = new URL(prefix + 'developer/', baseURL).href;
+    const detail = new URL('xiaoyu-pu/', url).href;
     await page.goto(prefix + 'about/');
     const nav = page.getByRole('navigation');
     await expect(nav.getByRole('link').last()).toHaveText(label);
@@ -126,12 +131,26 @@ test('developer entry points and legacy links open the corresponding language', 
       'href',
       new URL(url).pathname,
     );
-    await page
-      .getByRole('main')
-      .getByRole('link', { name: zh ? '开发者主页' : 'Developer profile' })
-      .click();
+    await page.getByRole('main').getByRole('link', { name: teamTitle }).click();
     await expect(page).toHaveURL(url);
     await expect(nav.locator('a[aria-current="page"]')).toHaveText(label);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(teamTitle);
+    const roster = page.getByRole('list', { name: zh ? '团队成员' : 'Team members' });
+    const lead = roster.getByRole('link').first();
+    await expect(lead).toContainText('Xiaoyu Pu');
+    await expect(lead).toContainText(zh ? '项目主导人' : 'Project lead');
+    await expect(lead).toHaveAttribute('href', new URL(detail).pathname);
+    await expect(
+      page.getByRole('heading', { name: zh ? '研究方向' : 'Research Interests' }),
+    ).toHaveCount(0);
+    if (zh) {
+      await lead.focus();
+      await page.keyboard.press('Enter');
+    } else {
+      await lead.click({ position: { x: 4, y: 4 } });
+    }
+    await expect(page).toHaveURL(detail);
+    await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Xiaoyu Pu');
     const profiles = page.getByRole('list', { name: zh ? '学术联系' : 'Academic profiles' });
     await expect(profiles.getByRole('link')).toHaveCount(2);
@@ -147,6 +166,13 @@ test('developer entry points and legacy links open the corresponding language', 
     await expect(page.locator('.category dt')).toHaveCount(7);
     await expect(page.getByRole('figure')).toContainText(
       zh ? '概念性联系' : 'conceptual relationships',
+    );
+    await page.getByRole('link', { name: zh ? 'English' : '中文', exact: true }).click();
+    await expect(page).toHaveURL(new URL((zh ? '' : 'zh/') + 'developer/xiaoyu-pu/', baseURL).href);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Xiaoyu Pu');
+    await page.getByRole('link', { name: zh ? 'Back to the team' : '返回开发团队' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      zh ? 'Development team' : '开发团队',
     );
     await page.goto(prefix || './');
     await page.getByRole('contentinfo').getByRole('link', { name: label, exact: true }).click();

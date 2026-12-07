@@ -1,30 +1,41 @@
 ---
-import { developer } from '../content/developer';
+import type { TeamMember } from '../content/developer';
 import { meta } from '../lib/metadata';
 import { repo, route, source, t, type Lang, type Pair } from '../lib/site';
-const { lang } = Astro.props as { lang: Lang };
+interface Props {
+  lang: Lang;
+  developer: TeamMember;
+}
+const { lang, developer } = Astro.props;
 const local = (pair: Pair) => t(lang, pair);
 ---
 
 <article class="developer">
+  <a class="team-link" href={route(lang, 'developer')}>
+    <span aria-hidden="true">←</span> {local(['Back to the team', '返回开发团队'])}
+  </a>
   <div class="identity">
     <span class="monogram" aria-hidden="true">
-      XP
+      {developer.initials}
     </span>
     <div>
       <h1>{developer.name}</h1>
-      <p class="role">{local(developer.role)}</p>
+      <p class="role">
+        {local(developer.projectRole)} · {local(developer.role)}
+      </p>
     </div>
-    <ul class="profiles" aria-label={local(['Academic profiles', '学术联系'])}>
-      {developer.profiles.map(({ name, handle, href }) => (
-        <li>
-          <a href={href}>
-            <strong>{name}</strong>
-            <span>{handle}</span>
-          </a>
-        </li>
-      ))}
-    </ul>
+    {!!developer.profiles?.length && (
+      <ul class="profiles" aria-label={local(['Academic profiles', '学术联系'])}>
+        {developer.profiles.map(({ name, handle, href }) => (
+          <li>
+            <a href={href}>
+              <strong>{name}</strong>
+              <span>{handle}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
   </div>
 
   <section class="about">
@@ -36,69 +47,85 @@ const local = (pair: Pair) => t(lang, pair);
     </div>
   </section>
 
-  <section class="research">
-    <h2>{local(['Research Interests', '研究方向'])}</h2>
-    <div class="categories">
-      {developer.interests.map(({ category, topics }) => (
-        <section class="category">
-          <h3>{local(category)}</h3>
-          <dl>
-            {topics.map(({ title, detail }) => (
+  {(!!developer.interests?.length || developer.framework) && (
+    <section class="research">
+      <h2>{local(['Research Interests', '研究方向'])}</h2>
+      {!!developer.interests?.length && (
+        <div class="categories">
+          {developer.interests.map(({ category, topics }) => (
+            <section class="category">
+              <h3>{local(category)}</h3>
+              <dl>
+                {topics.map(({ title, detail }) => (
+                  <div>
+                    <dt>{local(title)}</dt>
+                    <dd>{local(detail)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+      )}
+      {developer.framework && (
+        <figure class="framework" aria-labelledby="framework-title">
+          <h3 id="framework-title">
+            {local(['Connections across scales', '研究兴趣的跨尺度联系'])}
+          </h3>
+          <dl class="scales">
+            {developer.framework.scales.map(({ title, detail }) => (
               <div>
                 <dt>{local(title)}</dt>
                 <dd>{local(detail)}</dd>
               </div>
             ))}
           </dl>
-        </section>
-      ))}
-    </div>
-    <figure class="framework" aria-labelledby="framework-title">
-      <h3 id="framework-title">{local(['Connections across scales', '研究兴趣的跨尺度联系'])}</h3>
-      <dl class="scales">
-        {developer.scales.map(({ title, detail }) => (
-          <div>
-            <dt>{local(title)}</dt>
-            <dd>{local(detail)}</dd>
-          </div>
-        ))}
-      </dl>
-      <p class="cross-cutting">
-        <strong>{local(['Across all scales', '贯穿各层'])}</strong>
-        {local(developer.crossCutting)}
-      </p>
-      <figcaption>{local(developer.caption)}</figcaption>
-    </figure>
-  </section>
+          <p class="cross-cutting">
+            <strong>{local(['Across all scales', '贯穿各层'])}</strong>
+            {local(developer.framework.crossCutting)}
+          </p>
+          <figcaption>{local(developer.framework.caption)}</figcaption>
+        </figure>
+      )}
+    </section>
+  )}
 
-  <section class="software">
-    <h2>{local(['Featured Research Software', '代表性开源科研软件'])}</h2>
-    <div class="software-record">
-      <h3>{meta.title} (PiezoLCA)</h3>
-      <p>{local(developer.software)}</p>
-      <p class="archive-meta">
-        {local(['Archived release', '归档版本'])} <b>v{meta.archive}</b>
-        <span aria-hidden="true"> · </span>
-        {meta.license}
-      </p>
-      <p>
-        <a href={'https://doi.org/' + meta.doi}>
-          {local(['Version DOI', '版本 DOI'])} <code>{meta.doi}</code>
-        </a>
-      </p>
-      <div class="actions">
-        <a href={repo}>{local(['Software repository', '软件仓库'])}</a>
-        <a href={source('USER_MANUAL_BILINGUAL.md')}>{local(['User manual', '使用手册'])}</a>
-        <a href={route(lang, 'about') + '#citation'}>{local(['Cite the software', '引用软件'])}</a>
+  {developer.software && (
+    <section class="software">
+      <h2>{local(['Featured Research Software', '代表性开源科研软件'])}</h2>
+      <div class="software-record">
+        <h3>{meta.title} (PiezoLCA)</h3>
+        <p>{local(developer.software)}</p>
+        <p class="archive-meta">
+          {local(['Archived release', '归档版本'])} <b>v{meta.archive}</b>
+          <span aria-hidden="true"> · </span>
+          {meta.license}
+        </p>
+        <p>
+          <a href={'https://doi.org/' + meta.doi}>
+            {local(['Version DOI', '版本 DOI'])} <code>{meta.doi}</code>
+          </a>
+        </p>
+        <div class="actions">
+          <a href={repo}>{local(['Software repository', '软件仓库'])}</a>
+          <a href={source('USER_MANUAL_BILINGUAL.md')}>{local(['User manual', '使用手册'])}</a>
+          <a href={route(lang, 'about') + '#citation'}>
+            {local(['Cite the software', '引用软件'])}
+          </a>
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
+  )}
 </article>
 
 <style>
   .developer {
     max-width: 70rem;
     margin-inline: auto;
+  }
+  .team-link {
+    display: inline-block;
+    margin-bottom: 1.25rem;
   }
   .identity {
     display: flex;

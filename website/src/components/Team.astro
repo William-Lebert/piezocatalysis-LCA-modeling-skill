@@ -1,0 +1,96 @@
+---
+import { teamMembers } from '../content/developer';
+import { route, t, type Lang } from '../lib/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+
+<h1>{t(lang, ['Development team', '开发团队'])}</h1>
+<ul class="roster" role="list" aria-label={t(lang, ['Team members', '团队成员'])}>
+  {teamMembers.map((member) => (
+    <li>
+      <a class="member" href={route(lang, 'developer/' + member.slug)}>
+        <span class="initials" aria-hidden="true">
+          {member.initials}
+        </span>
+        <span class="identity">
+          <strong>{member.name}</strong>
+          <span class="role">{t(lang, member.projectRole)}</span>
+          <span class="discipline">{t(lang, member.role)}</span>
+        </span>
+        <span class="details">
+          {t(lang, ['View profile', '查看详情'])} <span aria-hidden="true">→</span>
+        </span>
+      </a>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .roster {
+    list-style: none;
+    margin: 1.75rem 0 0;
+    padding: 0;
+    border-top: 2px solid var(--accent);
+  }
+  .member {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: clamp(0.75rem, 2vw, 1.5rem);
+    padding: clamp(1rem, 2.5vw, 1.8rem);
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .member:is(:hover, :focus-visible) {
+    background: var(--wash);
+    text-decoration: none;
+  }
+  .member:is(:hover, :focus-visible) .details {
+    text-decoration: underline;
+  }
+  .initials {
+    display: grid;
+    place-items: center;
+    width: clamp(2.75rem, 5vw, 4rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--inverse);
+    font: italic 1.65rem/1 var(--serif);
+  }
+  .identity {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.85rem;
+  }
+  .identity strong {
+    font: 600 clamp(1.35rem, 2.5vw, 1.9rem)/1.2 var(--serif);
+  }
+  .role {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .discipline {
+    flex-basis: 100%;
+    color: var(--muted);
+  }
+  .details {
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  @media (max-width: 36rem) {
+    .member {
+      grid-template-columns: auto 1fr;
+    }
+    .details {
+      grid-column: 2;
+    }
+  }
+</style>

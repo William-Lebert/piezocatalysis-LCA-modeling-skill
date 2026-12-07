@@ -1,5 +1,11 @@
 # 网站开发验收与交接
 
+## 双语开发团队名录 · 2026-12-07
+
+从 `main` 的 `39b053eeddd6` 建立本地分支 `codex/web-developer-team`。`developer/` 和 `zh/developer/` 现在显示团队名录。Xiaoyu Pu 以项目主导人身份列在首位，点击整行或用键盘可进入同语言的 `developer/xiaoyu-pu/`。详情支持直接访问、语言互切和返回名录。旧入口继续指向同语言名录。后续在 `website/src/content/developer.ts` 追加授权资料即可生成双语条目与详情页。
+
+本地根路径及项目子路径构建均生成 31 个 HTML 文件、15 对语言页面并通过链接检查。根路径 Chromium 25 项通过，项目子路径 Chromium、Firefox、WebKit 各 25 项通过。网站单测 79 项、科学一致性复验 59 项通过，Python 核心基线 564 项通过。两种语言在 360 和 1280 像素的浅色、深色下均已点测。在隔离副本添加第二位测试成员后，双语名录顺序、独立详情和链接检查通过。日志与截图位于本工作树 `website/.local-evidence/developer-team/`。本轮为本地候选。
+
 ## 资源目录快速筛选 · 2026-12-06
 
 从已上线的 `main` 提交 `3468ca02d9a9` 建立本地分支 `codex/web-resource-filter`。中英文资源目录在接管服务端渲染的控件时读取当前搜索词和类别，保留用户在脚本加载期间完成的操作。
