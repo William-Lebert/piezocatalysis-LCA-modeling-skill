@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.3 — 2026-12-07
+
+- Reuse the manifest already read by `verify-delivery` when verifying a legacy `/1` research delivery. Keep artifact and replay checks in the existing verifier.
+
 ## 2.4.2 — 2026-12-07
 
 - Verify a treated-water research delivery with one read per packaged file. Reuse the manifest selected by the CLI and the digest of the foreground input used to rebuild the delivery.

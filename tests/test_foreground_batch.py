@@ -1,4 +1,5 @@
 """Exercise the batch command through the installed script entry points."""
+from collections import Counter
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import csv
 import errno
@@ -329,6 +330,33 @@ class ForegroundBatchTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(verification['case_count'], 3)
         self.assertEqual(reads, dict.fromkeys(reads, 1))
+
+    def test_v1_delivery_cli_reads_each_packaged_file_once(self):
+        output = self.root / 'finished'
+        result = self.run_cli('piezolca.py', 'batch', EXAMPLE / 'batch.json', '--output-dir', output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        delivery = (output / 'constant/delivery').resolve()
+        files = {path for path in delivery.rglob('*') if path.is_file()}
+        manifest = json.loads((delivery / 'delivery-manifest.json').read_bytes())
+        opened = Counter()
+        open_file = Path.open
+
+        def count_open(path, *args, **kwargs):
+            if path.is_relative_to(delivery):
+                opened[path] += 1
+            return open_file(path, *args, **kwargs)
+
+        stdout = StringIO()
+        with (
+            patch.object(sys, 'path', [str(SCRIPTS), *sys.path]),
+            patch.object(sys, 'argv', ['piezolca.py', 'verify-delivery', str(delivery)]),
+            patch.object(Path, 'open', count_open),
+            redirect_stdout(stdout),
+        ):
+            from piezolca import main
+            self.assertEqual(main(), 0)
+        self.assertEqual(json.loads(stdout.getvalue())['verified_files'], len(manifest['files']))
+        self.assertEqual(opened, Counter(files))
 
     def test_verify_batch_rejects_missing_and_replaced_case_files(self):
         output = self.root / 'finished'

@@ -549,10 +549,10 @@ def packaged_file(directory, relative):
     return path
 
 
-def verify_delivery_files(directory):
+def verify_delivery_files(directory, *, recorded=None):
     """Return verified paths and digests by role, plus the recorded delivery status."""
     directory = directory.resolve()
-    manifest = json_read(packaged_file(directory, 'delivery-manifest.json'))
+    manifest = recorded if recorded is not None else json_read(packaged_file(directory, 'delivery-manifest.json'))
     if (not isinstance(manifest, dict) or manifest.get('schema_version') != SCHEMA
             or not isinstance(manifest.get('files'), list)):
         raise ValueError('unsupported delivery manifest')
@@ -600,8 +600,8 @@ def verification_summary(verified_files):
             'note': 'Hash consistency is not a digital signature or proof of scientific validity.'}
 
 
-def verify(directory):
-    paths, _, _ = verify_delivery_files(directory)
+def verify(directory, *, recorded=None):
+    paths, _, _ = verify_delivery_files(directory, recorded=recorded)
     return verification_summary(len(paths))
 
 def main():

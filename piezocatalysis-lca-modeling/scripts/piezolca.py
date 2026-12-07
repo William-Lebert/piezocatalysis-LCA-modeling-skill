@@ -75,7 +75,7 @@ def main():
             if isinstance(manifest, dict) and manifest.get('schema_version') == SCHEMA:
                 result = verify_delivery(directory, recorded=manifest)
             else:
-                result = verify(directory)
+                result = verify(directory, recorded=manifest)
             code = 0
         else:
             from foreground_batch import run_batch
