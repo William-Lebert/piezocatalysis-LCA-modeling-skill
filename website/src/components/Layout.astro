@@ -11,6 +11,8 @@ interface Props {
   description?: string;
 }
 const { lang, page, title, description } = Astro.props;
+const section = page.split('/')[0];
+const active = section === 'developer' && section !== page ? 'location' : 'page';
 const tr = (en: string, zh: string) => t(lang, [en, zh]);
 ---
 
@@ -32,6 +34,14 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
     />
     {page !== '404' && <link rel="canonical" href={new URL(route(lang, page), Astro.site)} />}
     <link rel="icon" href={import.meta.env.BASE_URL.replace(/\/$/, '') + '/mark.svg'} />
+    {section === 'developer' &&
+      (['en', 'zh'] as const).map((language) => (
+        <link
+          rel="alternate"
+          hreflang={language === 'zh' ? 'zh-CN' : 'en'}
+          href={new URL(route(language, page), Astro.site)}
+        />
+      ))}
     <slot name="head" />
   </head>
   <body>
@@ -55,12 +65,7 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
       </div>
       <nav class="wrap" aria-label={tr('Main navigation', '主导航')}>
         {Object.entries(sections).map(([slug, label]) => (
-          <a
-            aria-current={
-              slug === page || (slug === 'tools' && page.startsWith('tools/')) ? 'page' : undefined
-            }
-            href={route(lang, slug)}
-          >
+          <a aria-current={slug === section ? active : undefined} href={route(lang, slug)}>
             {t(lang, label)}
           </a>
         ))}
@@ -100,7 +105,7 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
           <li>
             <a
               href={route(lang, 'developer')}
-              aria-current={page === 'developer' ? 'page' : undefined}
+              aria-current={section === 'developer' ? active : undefined}
             >
               {t(lang, sections.developer)}
             </a>

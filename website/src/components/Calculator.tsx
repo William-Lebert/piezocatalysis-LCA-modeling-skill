@@ -159,7 +159,11 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
     [boundaryInput, setBoundary] = useState<string>();
   const source = sourceInput ?? tr('Synthetic example', '合成示例');
   const boundary = boundaryInput ?? tr('Laboratory batch', '实验室单批次');
-  const [calculation, setCalculation] = useState<Calculation>(),
+  // Editing hides the report, but the next successful submission still compares with it.
+  const lastRows = useRef<Row[]>([]);
+  const [calculation, setCalculation] = useState<
+      Calculation & { changed?: Set<string | number> }
+    >(),
     [invalid, setInvalid] = useState<InputError>(),
     [notice, setNotice] = useState<Pair>(),
     [copied, setCopied] = useState(false);
@@ -169,7 +173,9 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
       tool === 'removal' &&
       new URLSearchParams(window.location.search).get('example') === 'removal'
     ) {
-      setCalculation(removalCalculation(values, 'L', 'mg/L', 'exact'));
+      const example = removalCalculation(values, 'L', 'mg/L', 'exact');
+      lastRows.current = example.rows;
+      setCalculation(example);
     }
   }, [tool]);
 
@@ -200,6 +206,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
   }
   function reset(sample: boolean) {
     invalidate();
+    lastRows.current = [];
     const empty = { ...values };
     if (!sample) for (const k of Object.keys(empty) as (keyof typeof values)[]) empty[k] = '';
     setV(empty);
@@ -254,7 +261,21 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
         result = { rows: [{ quantity: 'quantity', value: convert(v.value, from, to), unit: to }] };
       if (!source.trim()) throw new InputError('source', 'required');
       if (!boundary.trim()) throw new InputError('boundary', 'required');
-      setCalculation(result);
+      const previous = new Map(lastRows.current.map((row) => [row.id ?? row.quantity, row.value]));
+      const changed = new Set<string | number>();
+      for (const row of result.rows) {
+        const key = row.id ?? row.quantity;
+        const before = previous.get(key);
+        if (
+          before !== undefined &&
+          row.value !== null &&
+          (before === null || displayValue(before) !== displayValue(row.value))
+        ) {
+          changed.add(key);
+        }
+      }
+      lastRows.current = result.rows;
+      setCalculation({ ...result, changed });
     } catch (e) {
       if (e instanceof InputError) setInvalid(e);
       else throw e;
@@ -594,7 +615,17 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
                       ? t(lang, keys[r.quantity as keyof typeof keys])
                       : r.quantity}
                   </td>
-                  <td>{r.value === null ? tr('Unavailable', '不可用') : displayValue(r.value)}</td>
+                  <td>
+                    <span
+                      className={
+                        calculation?.changed?.has(r.id ?? r.quantity)
+                          ? 'result-value changed'
+                          : 'result-value'
+                      }
+                    >
+                      {r.value === null ? tr('Unavailable', '不可用') : displayValue(r.value)}
+                    </span>
+                  </td>
                   <td>{r.unit}</td>
                 </tr>
               ))}

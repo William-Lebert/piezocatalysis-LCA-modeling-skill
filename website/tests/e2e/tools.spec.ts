@@ -36,6 +36,46 @@ for (const [tool, expected] of [
     await expect(page.getByRole('alert')).toContainText('BLOCKED');
     expect(requests.filter((url) => /^https?:/.test(url))).toEqual([]);
   });
+for (const zh of [false, true]) {
+  test(
+    (zh ? 'zh' : 'en') + ' recalculation highlights only changed displayed amounts',
+    async ({ page }) => {
+      await ready(page, (zh ? 'zh/' : '') + 'tools/removal/?example=removal');
+      const amount = (label: string) =>
+        page
+          .getByRole('row')
+          .filter({
+            has: page.getByRole('cell', { name: label, exact: true }),
+          })
+          .locator('.result-value');
+      const mass = amount(zh ? '表观去除量' : 'Apparent removed mass');
+      const percent = amount(zh ? '表观去除率' : 'Apparent removal');
+      const volume = page.getByLabel(zh ? '进出水共同体积' : 'Common volume');
+      const calculate = page.getByRole('button', { name: zh ? '计算' : 'Calculate', exact: true });
+      const highlights = page.locator('.result-value.changed');
+      await expect(mass).toHaveText('15');
+      await expect(highlights).toHaveCount(0);
+      await volume.fill('2');
+      await calculate.click();
+      await expect(mass).toHaveText('30');
+      await expect(mass).toHaveClass(/changed/);
+      await expect(percent).toHaveText('75');
+      await expect(percent).not.toHaveClass(/changed/);
+      await calculate.click();
+      await expect(highlights).toHaveCount(0);
+      await volume.fill('2.00000000001');
+      await calculate.click();
+      await expect(mass).toHaveText('30');
+      await expect(highlights).toHaveCount(0);
+      await page
+        .getByRole('button', { name: zh ? '载入合成示例' : 'Load synthetic example' })
+        .click();
+      await calculate.click();
+      await expect(mass).toHaveText('15');
+      await expect(highlights).toHaveCount(0);
+    },
+  );
+}
 for (const tool of ['energy', 'preparation', 'conversion']) {
   test(tool + ' keeps the draft and calculated report across languages', async ({ page }) => {
     await ready(page, 'tools/' + tool + '/');

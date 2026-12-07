@@ -46,7 +46,15 @@ for file in dist.rglob("*.html"):
     pages[file]=page
 english={p.relative_to(dist).as_posix() for p in pages if "zh" not in p.relative_to(dist).parts and p.name!="404.html"}
 chinese={p.relative_to(dist/"zh").as_posix() for p in pages if "zh" in p.relative_to(dist).parts}
-assert english==chinese and len(english)==14, (english,chinese)
+# Keep the existing site routes and require a bilingual detail page for every roster link.
+profiles={p for p in english if p.startswith("developer/") and p!="developer/index.html"}
+assert english==chinese and len(english-profiles)==14, (english,chinese)
+assert "developer/xiaoyu-pu/index.html" in profiles
+for prefix in ("","zh/"):
+    roster=pages[dist/prefix/"developer/index.html"]
+    member_links=[href.removeprefix(base+prefix)+"index.html" for href in roster.links
+                  if href.startswith(base+prefix+"developer/") and href!=base+prefix+"developer/"]
+    assert len(member_links)==len(profiles) and set(member_links)==profiles, (prefix,member_links,profiles)
 for relative in english:
     assert pages[dist/relative].controls == pages[dist/'zh'/relative].controls, relative
 external=set()

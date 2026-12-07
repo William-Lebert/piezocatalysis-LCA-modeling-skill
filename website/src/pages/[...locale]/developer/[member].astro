@@ -1,0 +1,25 @@
+---
+import Developer from '../../../components/Developer.astro';
+import Layout from '../../../components/Layout.astro';
+import { teamMembers } from '../../../content/developer';
+import { t } from '../../../lib/site';
+
+export function getStaticPaths() {
+  return teamMembers.flatMap((developer) =>
+    (['en', 'zh'] as const).map((lang) => ({
+      params: { locale: lang === 'zh' ? 'zh' : undefined, member: developer.slug },
+      props: { lang, developer },
+    })),
+  );
+}
+const { lang, developer } = Astro.props;
+---
+
+<Layout
+  {lang}
+  page={'developer/' + developer.slug}
+  title={developer.name + ' · ' + t(lang, developer.projectRole)}
+  description={t(lang, developer.about[0])}
+>
+  <Developer {lang} {developer} />
+</Layout>
