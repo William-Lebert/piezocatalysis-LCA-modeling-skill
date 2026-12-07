@@ -1,5 +1,13 @@
 # 网站开发验收与交接
 
+## 团队名录与计算器动效本地预览 · 2026-12-08
+
+本地分支 `codex/web-local-motion` 基于团队名录提交 `3d16cc772db0`。成员行在指针悬停、键盘聚焦或触屏按下时变色，箭头向右移动 3 像素。计算器按上次成功计算的显示值逐行比较，重算后给变化的数值短暂着色。启用系统“减少动态效果”后，两处均采用静态底色。
+
+本机预览位于 `http://127.0.0.1:4347/piezocatalysis-LCA-modeling-skill/`。打开 `zh/developer/` 试用团队成员行，打开 `zh/tools/removal/?example=removal` 后把共同体积从 1 L 改成 2 L，重算可见去除质量从 15 mg 变为 30 mg，去除率仍为 75%。英文使用相同路径并去掉 `zh/`。下一步由用户查看本机预览。
+
+项目子路径三浏览器共 81 项、根路径 Chromium 27 项均一次通过。网站单测 79 项、科学一致性用例 59 项及 Python 核心测试 564 项通过。测试记录位于本工作树的 `website/.local-evidence/motion-preview/`，包括双语回归、浏览器动效和 360 像素触屏模拟记录。
+
 ## 双语开发团队名录 · 2026-12-07
 
 从 `main` 的 `39b053eeddd6` 建立本地分支 `codex/web-developer-team`。`developer/` 和 `zh/developer/` 现在显示团队名录。Xiaoyu Pu 以项目主导人身份列在首位，点击整行或用键盘可进入同语言的 `developer/xiaoyu-pu/`。详情支持直接访问、语言互切和返回名录。旧入口继续指向同语言名录。后续在 `website/src/content/developer.ts` 追加授权资料即可生成双语条目与详情页。

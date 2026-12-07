@@ -578,6 +578,21 @@ legend {
 .result-sheet td:nth-child(2) {
   font-family: var(--mono);
 }
+.result-value {
+  border-radius: 3px;
+  padding-inline: 0.2em;
+}
+.result-value.changed {
+  background-color: color-mix(in srgb, var(--accent) 23%, var(--panel));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .result-value.changed {
+    animation: result-value-fade 180ms ease-out 650ms forwards;
+  }
+  @keyframes result-value-fade {
+    to { background-color: transparent; }
+  }
+}
 .result-sheet table {
   margin-block: 1rem;
 }

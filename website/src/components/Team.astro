@@ -22,12 +22,23 @@ const { lang } = Astro.props;
           <span class="discipline">{t(lang, member.role)}</span>
         </span>
         <span class="details">
-          {t(lang, ['View profile', '查看详情'])} <span aria-hidden="true">→</span>
+          {t(lang, ['View profile', '查看详情'])} <span class="arrow" aria-hidden="true">→</span>
         </span>
       </a>
     </li>
   ))}
 </ul>
+
+<script>
+  for (const row of document.querySelectorAll<HTMLAnchorElement>('.roster .member')) {
+    row.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'touch') row.dataset.pressed = '';
+    });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
+      row.addEventListener(type, () => delete row.dataset.pressed);
+    }
+  }
+</script>
 
 <style>
   .roster {
@@ -47,12 +58,27 @@ const { lang } = Astro.props;
     color: var(--ink);
     text-decoration: none;
   }
-  .member:is(:hover, :focus-visible) {
+  .member:is(:hover, :focus-visible, :active, [data-pressed]) {
     background: var(--wash);
     text-decoration: none;
   }
   .member:is(:hover, :focus-visible) .details {
     text-decoration: underline;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .member {
+      transition: background-color 160ms ease-out;
+    }
+    .member:is(:active, [data-pressed]) {
+      transition-duration: 0s;
+    }
+    .arrow {
+      display: inline-block;
+      transition: transform 160ms ease-out;
+    }
+    .member:is(:hover, :focus-visible, :active, [data-pressed]) .arrow {
+      transform: translateX(3px);
+    }
   }
   .initials {
     display: grid;
