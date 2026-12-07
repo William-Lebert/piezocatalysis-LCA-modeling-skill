@@ -49,6 +49,33 @@ def example_routes():
     return routes
 
 
+def terminal_noncompliance_routes(evidence_class, scope):
+    routes = example_routes()
+    for route in routes.values():
+        route['service']['evidence_scope'] = scope
+        terminal = route['terminal_deliveries'][0]
+        terminal['net_delivery']['evidence_class'] = 'measured'
+        terminal['sample']['evidence_class'] = 'measured'
+        meter = route['water_batches'][0]['attempts'][0]['activities'][0]
+        meter['quantity']['evidence_class'] = 'measured'
+
+    ppc = routes['PPC']
+    batch = copy.deepcopy(ppc['water_batches'][0])
+    batch['water_batch_id'] = 'SYN-WATER-PPC-02'
+    attempt = batch['attempts'][0]
+    attempt['attempt_id'] = 'SYN-PPC-02'
+    for sample in attempt['samples']:
+        sample['sample_id'] += '-second'
+    attempt['activities'][0]['activity_id'] = 'PPC-total-meter-second'
+    ppc['water_batches'].append(batch)
+    terminal = copy.deepcopy(ppc['terminal_deliveries'][0])
+    terminal.update(delivery_id='SYN-DELIVERY-PPC-02', water_batch_id=batch['water_batch_id'],
+                    terminal_attempt_id=attempt['attempt_id'])
+    terminal['sample'].update(value=4, evidence_class=evidence_class, sample_id='PPC-TERMINAL-02')
+    ppc['terminal_deliveries'].append(terminal)
+    return routes
+
+
 def encode(data):
     return (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
 
@@ -408,6 +435,34 @@ class TreatedWaterBatchTests(unittest.TestCase):
                     self.assertIsNone(pair['ppc_minus_pc_kwh_per_m3'])
                     self.assertIn(status, [x['status'] for x in pair['issues'] if x['field'] == 'ppc'])
                 self.assertEqual(verify_batch(self.root / control)[1], 0)
+
+    def test_observed_pair_requires_evidence_for_terminal_noncompliance(self):
+        for scope, evidence in (('observed', 'scenario'), ('observed', 'proxy'),
+                                ('observed', 'measured'), ('observed', 'reported'), ('scenario', 'scenario')):
+            with self.subTest(scope=scope, evidence=evidence):
+                self.routes = terminal_noncompliance_routes(evidence, scope)
+                self.create()
+                directory = self.root / f'{scope}-{evidence}'
+                result, code = run_batch(self.manifest, directory)
+                self.assertEqual(code, 0)
+                ppc = next(row['route'] for row in result['cases'] if row['id'] == 'PPC')
+                excluded = ppc['water_batches'][1]
+                self.assertEqual(excluded['terminal_reason'], 'terminal_criterion_not_met')
+                self.assertEqual(excluded['qualifying_water_m3'], 0)
+                self.assertEqual(ppc['qualifying_water_m3'], 0.8)
+                self.assertEqual(ppc['operating_electricity_kwh'], 2.0)
+                pair, = result['comparability']['pairs']
+                if scope == 'observed' and evidence in ('scenario', 'proxy'):
+                    self.assertEqual(pair['status'], 'not_evaluated')
+                    self.assertIsNone(pair['ppc_minus_pc_kwh_per_m3'])
+                    self.assertEqual(pair['issues'], [{
+                        'field': 'ppc', 'status': 'terminal_observation_unverified',
+                        'water_batch_id': 'SYN-WATER-PPC-02', 'evidence_class': evidence,
+                    }])
+                else:
+                    self.assertEqual(pair['status'], 'operating_difference_evaluated')
+                    self.assertAlmostEqual(pair['ppc_minus_pc_kwh_per_m3'], 2 / 0.8 - 1.2, delta=1e-12)
+                self.assertEqual(verify_batch(directory)[1], 0)
 
     def test_a15_missing_case_isolated_then_original_manifest_replayed(self):
         missing = copy.deepcopy(self.routes['PPC'])

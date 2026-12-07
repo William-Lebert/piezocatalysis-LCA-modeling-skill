@@ -3,6 +3,7 @@
 ## 2.4.5 — 2026-12-07
 
 - Compute the rebuilt inventory CSV digest once for treated-water inventory metadata and the delivery manifest. Verification still hashes the retained delivery CSV independently.
+- Withhold observed PC/PPC operating electricity differences when an unverified terminal sample excludes water from qualifying delivery. Retain route results and explicitly declared scenario comparisons.
 
 ## 2.4.4 — 2026-12-07
 

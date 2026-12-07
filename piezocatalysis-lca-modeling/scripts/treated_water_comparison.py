@@ -7,6 +7,7 @@ from treated_water_foreground import concentration
 
 EVIDENCE_SCOPES = ('synthetic', 'scenario', 'observed', 'fitted')
 ASSUMPTION_EVIDENCE = ('proxy', 'scenario')
+OBSERVED_SAMPLE_EVIDENCE = ('measured', 'reported')
 
 
 def validate_pairs(pairs, case_ids):
@@ -54,6 +55,11 @@ def summarize_route(report):
             if delivery_class in ASSUMPTION_EVIDENCE:
                 evidence_issues.append({'status': 'observed_delivery_evidence_unverified',
                                         'water_batch_id': batch['water_batch_id'], 'evidence_class': delivery_class})
+            if terminal['reason'] == 'terminal_criterion_not_met':
+                sample_class = terminal['sample']['observation']['evidence_class']
+                if sample_class not in OBSERVED_SAMPLE_EVIDENCE:
+                    evidence_issues.append({'status': 'terminal_observation_unverified',
+                                            'water_batch_id': batch['water_batch_id'], 'evidence_class': sample_class})
         water_batches.append({
             'water_batch_id': batch['water_batch_id'],
             'qualifying_water_m3': terminal['qualifying_water_m3'], 'terminal_reason': terminal['reason'],
@@ -132,7 +138,7 @@ def compare_pair(pair, results):
                 issues.append({'field': mode, 'status': 'qualification_outside_observation_window',
                                'water_batch_id': batch['water_batch_id']})
             if (elapsed is not None and report['evidence_scope'] == 'observed'
-                    and batch['qualified_sample_evidence_class'] not in ('measured', 'reported')):
+                    and batch['qualified_sample_evidence_class'] not in OBSERVED_SAMPLE_EVIDENCE):
                 issues.append({'field': mode, 'status': 'terminal_observation_unverified',
                                'water_batch_id': batch['water_batch_id']})
         if (result['operating_metering_status'] != 'complete'
