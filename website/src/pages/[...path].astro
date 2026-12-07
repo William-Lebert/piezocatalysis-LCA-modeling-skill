@@ -6,8 +6,7 @@ import DataDesk from '../components/DataDesk';
 import Workflow from '../components/Workflow';
 import Stages from '../components/Stages.astro';
 import Software from '../components/Software.astro';
-import Developer from '../components/Developer.astro';
-import { developer } from '../content/developer';
+import Team from '../components/Team.astro';
 import Home from '../components/Home.astro';
 import { sections, route, instruments, t, ref, source, type Lang } from '../lib/site';
 export function getStaticPaths() {
@@ -19,11 +18,14 @@ export function getStaticPaths() {
   );
 }
 const { lang, page } = Astro.props as { lang: Lang; page: keyof typeof sections };
-const isDeveloper = page === 'developer';
-const title = isDeveloper
-  ? developer.name + ' · ' + t(lang, sections.developer)
-  : t(lang, sections[page]);
-const description = isDeveloper ? t(lang, developer.about[0]) : undefined;
+const title = t(lang, sections[page]);
+const description =
+  page === 'developer'
+    ? t(lang, [
+        'PiezoLCA team members and their research profiles.',
+        'PiezoLCA 项目团队成员及其研究简介。',
+      ])
+    : undefined;
 const tr = (a: string, b: string) => t(lang, [a, b]);
 const sources = {
   workflows: ref('task-routing'),
@@ -37,20 +39,10 @@ const sources = {
 ---
 
 <Layout {lang} {page} {title} {description}>
-  <Fragment slot="head">
-    {isDeveloper &&
-      (['en', 'zh'] as const).map((language) => (
-        <link
-          rel="alternate"
-          hreflang={language === 'zh' ? 'zh-CN' : 'en'}
-          href={new URL(route(language, page), Astro.site)}
-        />
-      ))}
-  </Fragment>
   {page === '' ? (
     <Home {lang} />
   ) : page === 'developer' ? (
-    <Developer {lang} />
+    <Team {lang} />
   ) : (
     <>
       <h1>{title}</h1>

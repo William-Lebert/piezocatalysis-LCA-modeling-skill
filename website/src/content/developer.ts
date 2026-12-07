@@ -1,4 +1,23 @@
-export const developer = {
+import type { Pair } from '../lib/site';
+
+type Topic = { title: Pair; detail: Pair };
+export interface TeamMember {
+  slug: string;
+  name: string;
+  initials: string;
+  projectRole: Pair;
+  role: Pair;
+  about: readonly [Pair, ...Pair[]];
+  profiles?: readonly { name: string; handle: string; href: string }[];
+  interests?: readonly { category: Pair; topics: readonly Topic[] }[];
+  framework?: { scales: readonly Topic[]; crossCutting: Pair; caption: Pair };
+  software?: Pair;
+}
+
+const projectLead: TeamMember = {
+  slug: 'xiaoyu-pu',
+  initials: 'XP',
+  projectRole: ['Project lead', '项目主导人'],
   name: 'Xiaoyu Pu',
   role: ['Researcher & Open-source Developer', '科研人员 · 开源开发者'],
   profiles: [
@@ -90,34 +109,38 @@ export const developer = {
       ],
     },
   ],
-  scales: [
-    {
-      title: ['Microscopic mechanisms', '微观机制'],
-      detail: ['First-principles calculations (DFT)', '第一性原理计算（DFT）'],
-    },
-    {
-      title: ['Physical processes', '物理过程'],
-      detail: ['Finite element and multiphysics simulation', '有限元与多物理场模拟'],
-    },
-    {
-      title: ['Material functions & environmental applications', '材料功能与环境应用'],
-      detail: [
-        'Piezocatalysis, piezo-photocatalysis, functional materials and pollution remediation',
-        '压电催化、压电光催化、环境功能材料与污染治理',
-      ],
-    },
-    {
-      title: ['System-level assessment', '系统评价'],
-      detail: ['Life cycle assessment (LCA)', '生命周期评价（LCA）'],
-    },
-  ],
-  crossCutting: ['Research software and AI', '科研软件与人工智能'],
-  caption: [
-    'This framework illustrates conceptual relationships among research interests. It does not represent an established or validated coupled multiscale model.',
-    '该框架展示不同研究兴趣之间的概念性联系，不代表已经建立或验证的多尺度耦合模型。',
-  ],
+  framework: {
+    scales: [
+      {
+        title: ['Microscopic mechanisms', '微观机制'],
+        detail: ['First-principles calculations (DFT)', '第一性原理计算（DFT）'],
+      },
+      {
+        title: ['Physical processes', '物理过程'],
+        detail: ['Finite element and multiphysics simulation', '有限元与多物理场模拟'],
+      },
+      {
+        title: ['Material functions & environmental applications', '材料功能与环境应用'],
+        detail: [
+          'Piezocatalysis, piezo-photocatalysis, functional materials and pollution remediation',
+          '压电催化、压电光催化、环境功能材料与污染治理',
+        ],
+      },
+      {
+        title: ['System-level assessment', '系统评价'],
+        detail: ['Life cycle assessment (LCA)', '生命周期评价（LCA）'],
+      },
+    ],
+    crossCutting: ['Research software and AI', '科研软件与人工智能'],
+    caption: [
+      'This framework illustrates conceptual relationships among research interests. It does not represent an established or validated coupled multiscale model.',
+      '该框架展示不同研究兴趣之间的概念性联系，不代表已经建立或验证的多尺度耦合模型。',
+    ],
+  },
   software: [
     'An open-source research modeling tool for the life cycle assessment of piezocatalytic, photocatalytic, and piezo-photocatalytic systems, designed to support transparent, standardized, and reproducible research workflows.',
     '面向压电催化、光催化及压电光催化体系的生命周期评价开源科研建模工具，旨在支持透明、规范且可复现的科研工作流。',
   ],
-} as const;
+};
+
+export const teamMembers: readonly TeamMember[] = [projectLead];
