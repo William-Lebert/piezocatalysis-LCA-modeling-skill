@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import quick from '../../../piezocatalysis-lca-modeling/assets/examples/synthetic-quality/synthetic-campaigns.json?raw';
 import guided from '../../../piezocatalysis-lca-modeling/assets/examples/synthetic-foreground/case-b.json?raw';
 import { base, ref, t, type Lang } from '../lib/site';
+import { workflowMessage } from '../lib/workflows/messages';
 import { digest, download, jsonText, localText } from '../lib/io/files';
 import {
   batchFiles,
@@ -12,43 +13,67 @@ import {
   type Pathway,
 } from '../lib/workflows/handoff';
 
+type Target = 'source' | 'file' | 'evidence' | 'clipboard';
+const templates = { quick, guided, batch: '' };
 export default function Workflow({ lang }: { lang: Lang }) {
   const tr = (a: string, b: string) => t(lang, [a, b]);
-  const [path, setPath] = useState<Pathway>('quick'),
-    [raw, setRaw] = useState(quick),
-    [review, setReview] = useState(false);
-  const [windows, setWindows] = useState(false),
-    [result, setResult] = useState(''),
-    [error, setError] = useState(''),
-    [copied, setCopied] = useState(false);
+  const [path, setPath] = useState<Pathway>('quick');
+  const [drafts, setDrafts] = useState(templates);
+  const [reports, setReports] = useState<Partial<Record<Pathway, string>>>({});
+  const [review, setReview] = useState(false);
+  const [windows, setWindows] = useState(false);
+  const [error, setError] = useState<{ target: Target; reason: string }>();
+  const [copied, setCopied] = useState(false);
   const version = useRef(0);
-  function clear() {
+  const raw = drafts[path];
+  const result = reports[path];
+  function dismiss() {
     version.current++;
-    setError('');
-    setResult('');
+    setError(undefined);
     setCopied(false);
   }
-  function select(p: Pathway) {
-    clear();
-    setPath(p);
-    setReview(false);
-    setRaw(p === 'quick' ? quick : p === 'guided' ? guided : '');
+  function invalidate() {
+    dismiss();
+    setReports((previous) => ({ ...previous, [path]: undefined }));
   }
-  function fail() {
-    setError(
-      tr(
-        'BLOCKED · Check file size (1 MiB), UTF-8, required fields, schema version and matching input bytes.',
-        'BLOCKED · 请核对文件大小（1 MiB）、UTF-8、必填字段、格式版本与输入字节。',
-      ),
+  function setRaw(value: string) {
+    setDrafts((previous) => ({ ...previous, [path]: value }));
+  }
+  function fail(target: Target, cause: unknown) {
+    setError({ target, reason: cause instanceof Error ? cause.message : 'read' });
+  }
+  function inputProps(target: Target) {
+    return {
+      id: 'workflow-' + target,
+      'aria-invalid': error?.target === target || undefined,
+      'aria-describedby': error?.target === target ? 'workflow-error' : undefined,
+    };
+  }
+  function feedback(target: Target) {
+    return (
+      error?.target === target && (
+        <p id="workflow-error" role="alert">
+          {workflowMessage(lang, error.reason)}
+        </p>
+      )
     );
   }
+  useEffect(() => {
+    if (error) document.getElementById('workflow-' + error.target)?.focus();
+  }, [error]);
   const lines = commands(path, windows, review).join('\n');
   const fileName = path === 'quick' ? 'campaigns.json' : 'case.json';
   return (
     <section>
       <label className="workflow-task">
         {tr('Research task', '研究任务')}
-        <select value={path} onChange={(e) => select(e.target.value as Pathway)}>
+        <select
+          value={path}
+          onChange={(e) => {
+            dismiss();
+            setPath(e.target.value as Pathway);
+          }}
+        >
           <option value="quick">Quick Audit · {tr('Evidence quality', '证据质量')}</option>
           <option value="guided">Guided LCA · {tr('Foreground handoff', '前景交接')}</option>
           <option value="batch">{tr('Batch delivery and verification', '批次交付与复验')}</option>
@@ -94,41 +119,45 @@ export default function Workflow({ lang }: { lang: Lang }) {
               <label>
                 {tr('Input JSON · editable synthetic template', '输入 JSON · 可编辑合成模板')}
                 <textarea
+                  {...inputProps('source')}
                   spellCheck={false}
                   value={raw}
                   onChange={(e) => {
-                    clear();
+                    invalidate();
                     setRaw(e.target.value);
                   }}
                 />
               </label>
+              {feedback('source')}
               <label>
                 {tr('Use a local input instead', '选用本地输入')}
                 <input
+                  {...inputProps('file')}
                   type="file"
                   accept=".json"
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
                     e.target.value = '';
                     if (!file) return;
-                    clear();
+                    invalidate();
                     const id = version.current;
                     try {
                       const s = validateSource(path, await localText(file));
                       if (id === version.current) setRaw(s);
-                    } catch {
-                      if (id === version.current) fail();
+                    } catch (cause) {
+                      if (id === version.current) fail('file', cause);
                     }
                   }}
                 />
               </label>
+              {feedback('file')}
               {path === 'guided' && (
                 <label>
                   <input
                     type="checkbox"
                     checked={review}
                     onChange={(e) => {
-                      clear();
+                      invalidate();
                       setReview(e.target.checked);
                     }}
                   />{' '}
@@ -146,10 +175,10 @@ export default function Workflow({ lang }: { lang: Lang }) {
                     onClick={() => {
                       try {
                         validateSource(path, raw);
-                        setError('');
+                        setError(undefined);
                         download(n, n === fileName ? raw : jsonText(workflow(review)));
-                      } catch {
-                        fail();
+                      } catch (cause) {
+                        fail('source', cause);
                       }
                     }}
                   >
@@ -177,18 +206,20 @@ export default function Workflow({ lang }: { lang: Lang }) {
           </label>
           <pre>{lines}</pre>
           <button
+            id="workflow-clipboard"
             type="button"
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(lines);
                 setCopied(true);
               } catch {
-                setError(tr('Select and copy the commands above.', '请选中并复制上方命令。'));
+                setError({ target: 'clipboard', reason: 'clipboard' });
               }
             }}
           >
             {copied ? tr('Copied', '已复制') : tr('Copy commands', '复制命令')}
           </button>
+          {feedback('clipboard')}
           {path === 'guided' && (
             <p>
               {tr(
@@ -211,29 +242,37 @@ export default function Workflow({ lang }: { lang: Lang }) {
           <label>
             {tr('Import local execution evidence', '导入本地执行证据')}
             <input
+              {...inputProps('evidence')}
               type="file"
               accept=".json"
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 e.target.value = '';
                 if (!file) return;
-                clear();
+                invalidate();
                 const id = version.current;
                 try {
                   validateSource(path, raw);
+                } catch (cause) {
+                  fail('source', cause);
+                  return;
+                }
+                try {
                   const record = inspectResult(
                     path,
                     await localText(file),
                     await digest(raw),
                     review,
                   );
-                  if (id === version.current) setResult(jsonText(record));
-                } catch {
-                  if (id === version.current) fail();
+                  if (id === version.current)
+                    setReports((previous) => ({ ...previous, [path]: jsonText(record) }));
+                } catch (cause) {
+                  if (id === version.current) fail('evidence', cause);
                 }
               }}
             />
           </label>
+          {feedback('evidence')}
           <p>
             {result
               ? tr(
@@ -263,20 +302,27 @@ export default function Workflow({ lang }: { lang: Lang }) {
           )}
         </>
       )}
-      {error && <p role="alert">{error}</p>}
       <div className="actions">
         <button
           type="button"
           onClick={() => {
-            clear();
-            setRaw('');
+            dismiss();
+            setDrafts({ quick: '', guided: '', batch: '' });
+            setReports({});
             setReview(false);
           }}
         >
-          {tr('Clear workspace', '清空工作台')}
+          {tr('Clear workspace (all tasks)', '清空工作台（全部任务）')}
         </button>
         {path !== 'batch' && (
-          <button type="button" onClick={() => select(path)}>
+          <button
+            type="button"
+            onClick={() => {
+              invalidate();
+              setRaw(templates[path]);
+              if (path === 'guided') setReview(false);
+            }}
+          >
             {tr('Load synthetic example', '载入合成示例')}
           </button>
         )}

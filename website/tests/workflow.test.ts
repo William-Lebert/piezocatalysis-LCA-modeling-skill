@@ -24,3 +24,32 @@ test('unsupported or unbound evidence cannot advance a route', () => {
     for (const body of [{}, { schema_version: 'future/3', status: 'PASS' }])
       expect(() => inspectResult(route, JSON.stringify(body), 'abc', false)).toThrow();
 });
+
+test('guided evidence distinguishes an incomplete report, an approval conflict and different input bytes', () => {
+  const dep = {
+    stage: 'foreground',
+    mode: 'foreground',
+    run: 'runs/foreground-1',
+    review_required: false,
+    inputs: [{ ref: 'case.json', sha256: 'abc' }],
+  };
+  const report = {
+    schema_version: 'piezolca.workflow-state/2',
+    stage: 'foreground',
+    status: 'FAILED',
+    dependencies: dep,
+    outputs: [],
+  };
+  const inspect = (body: unknown, hash = 'abc', review = false) =>
+    inspectResult('guided', JSON.stringify(body), hash, review);
+  expect(inspect(report)).toEqual(report);
+  expect(() => inspect({ ...report, outputs: undefined })).toThrow('missing outputs');
+  expect(() => inspect({ ...report, schema_version: 'future/3' })).toThrow(
+    'schema piezolca.workflow-state/2',
+  );
+  expect(() => inspect(report, 'abc', true)).toThrow('review');
+  expect(() => inspect(report, 'different')).toThrow('hash dependencies.inputs[0].sha256');
+  expect(() =>
+    inspect({ ...report, dependencies: { ...dep, inputs: [{ ref: 'case.json' }] } }),
+  ).toThrow('missing dependencies.inputs[0].sha256');
+});
