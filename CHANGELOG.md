@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.0 — Unreleased
+
+- Assemble local cyclic or treated-water cases in the bilingual workbench. Export the existing batch formats with SHA-256 digests of the original input bytes and explicit PC/PPC pairs.
+- Preflight batch inputs without writing results. Import locally verified evidence to review case failures and comparability against the exported manifest.
+- Document contribution, conduct, accessibility, and private security reporting. Add GitHub issue and pull request templates.
+
 ## 2.4.10 — 2026-12-08
 
 - Reject duplicate JSON keys in model specifications and backend requests. Report the ambiguous field and retain SHA-256 digests of the original input bytes.

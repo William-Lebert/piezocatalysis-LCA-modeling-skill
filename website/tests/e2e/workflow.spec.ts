@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -22,7 +22,95 @@ async function save(page: Page, folder: string, name: string, button = true) {
   expect(file.suggestedFilename()).toBe(name);
   await file.saveAs(join(folder, name));
 }
-for (const path of ['quick', 'guided', 'batch'] as const)
+
+test('own PC/PPC batch · preflight, case isolation, comparability and recovery', async ({ page }) => {
+  const temp = await mkdtemp(join(tmpdir(), 'own-paired-batch-'));
+  const files = ['pc', 'ppc'].map((route) => 'paired-batch-' + route + '.json');
+  try {
+    const originals = await Promise.all(files.map((file) =>
+      readFile(join(skill, 'assets/examples/synthetic-paired-water-service', file))));
+    await page.goto('workflows/');
+    await page.locator('astro-island[ssr]').first().waitFor({ state: 'detached' });
+    await page.getByLabel('Research task').selectOption('batch');
+    const input = page.getByLabel('Choose local case JSON files');
+    const evidence = page.getByLabel('Import batch preflight or verification JSON');
+    async function exportInputs(folder: string, sources: Buffer[], paired = true) {
+      await input.setInputFiles(sources.map((buffer, index) => ({
+        buffer, name: files[index], mimeType: 'application/json',
+      })));
+      for (const id of ['case-1', 'case-2']) {
+        await page.getByLabel('Source and permission for ' + id).fill('Public synthetic case');
+        await save(page, folder, id + '-input.json');
+      }
+      if (paired) {
+        await page.getByRole('button', { name: 'Add a PC/PPC pair' }).click();
+        await page.getByRole('combobox', { name: 'PC · pair-1', exact: true }).selectOption('case-1');
+        await page.getByRole('combobox', { name: 'PPC · pair-1', exact: true }).selectOption('case-2');
+      }
+      await save(page, folder, 'batch.json');
+      return join(folder, 'batch.json');
+    }
+    async function importJson(raw: string) {
+      await evidence.setInputFiles({ name: 'evidence.json', mimeType: 'application/json', buffer: Buffer.from(raw) });
+    }
+    function run(manifest: string, name: string, code = 0) {
+      const output = join(temp, name);
+      cli('piezolca.py', ['batch', manifest, '--output-dir', output], code);
+      return cli('piezolca.py', ['verify-batch', output, '--evidence'], code);
+    }
+
+    const manifest = await exportInputs(temp, originals);
+    for (const [index, original] of originals.entries()) {
+      expect(await readFile(join(temp, 'case-' + (index + 1) + '-input.json'))).toEqual(original);
+    }
+    await importJson(cli('piezolca.py', ['preflight-batch', manifest]));
+    await expect(page.getByText('Imported input preflight')).toBeVisible();
+    const normal = run(manifest, 'normal');
+    await importJson(normal);
+    await expect(page.getByText('PPC minus PC 0.05 kWh/m³', { exact: false })).toBeVisible();
+    await expect(page.getByText('NOT_RUN / NOT_EVALUATED', { exact: false })).toBeVisible();
+
+    const missing = join(temp, 'case-2-input.json');
+    await unlink(missing);
+    const failed = JSON.parse(cli('piezolca.py', ['preflight-batch', manifest], 2));
+    expect(failed.cases.map((item: { status: string }) => item.status)).toEqual(['pass', 'failed']);
+    await importJson(run(manifest, 'partial', 2));
+    await expect(page.getByText('case-2 · Failed', { exact: false })).toBeVisible();
+    await expect(page.getByText('PPC minus PC 0.05 kWh/m³', { exact: false })).toHaveCount(0);
+
+    await writeFile(missing, originals[1]);
+    const recovered = run(manifest, 'recovered');
+    expect(recovered).toBe(normal);
+    await importJson(recovered);
+    await expect(page.getByText('PPC minus PC 0.05 kWh/m³', { exact: false })).toBeVisible();
+
+    const conflicting = JSON.parse(originals[1].toString('utf8'));
+    conflicting.service.observation_window_min = 135;
+    const changed = join(temp, 'changed');
+    await mkdir(changed);
+    const newManifest = await exportInputs(changed, [originals[0], Buffer.from(JSON.stringify(conflicting))]);
+    await importJson(normal);
+    await expect(page.getByRole('alert')).toContainText('SHA-256');
+    const incompatible = run(newManifest, 'incompatible');
+    expect(JSON.parse(incompatible).summary.comparability.pairs[0].ppc_minus_pc_kwh_per_m3).toBeNull();
+    await importJson(incompatible);
+    await expect(page.getByText('pair-1 · not_comparable', { exact: true })).toBeVisible();
+
+    const legacy = join(temp, 'legacy');
+    await mkdir(legacy);
+    const cyclic = await Promise.all(['constant.json', 'variable-exact.json'].map((file) =>
+      readFile(join(skill, 'assets/examples/synthetic-cycles', file))));
+    await page.getByRole('combobox', { name: 'Batch format' }).selectOption('1');
+    const legacyManifest = await exportInputs(legacy, cyclic, false);
+    const legacyEvidence = run(legacyManifest, 'cyclic-result');
+    expect(JSON.parse(legacyEvidence).summary.schema_version).toBe('piezolca.foreground-batch-result/1');
+    await importJson(legacyEvidence);
+    await expect(page.getByText('Imported local verification')).toBeVisible();
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+  for (const path of ['quick', 'guided', 'batch'] as const)
   test('browser to local CLI · ' + path, async ({ page }) => {
     const temp = await mkdtemp(join(tmpdir(), '合成 LCA '));
     try {
