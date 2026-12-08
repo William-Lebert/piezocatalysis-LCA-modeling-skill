@@ -2,10 +2,48 @@
 import { removalExample } from '../content/removal-example';
 import { removal } from '../lib/science/inventory';
 import { meta } from '../lib/metadata';
-import { t, route, sections, type Lang } from '../lib/site';
+import { t, route, instruments, type Instrument, type Pair, type Lang } from '../lib/site';
 const { lang } = Astro.props as { lang: Lang };
 const tr = (a: string, b: string) => t(lang, [a, b]);
 const { volume, cin, cout } = removalExample;
+const toolUse: Record<Instrument, Pair> = {
+  removal: [
+    'Calculate removed mass from paired concentrations and volume.',
+    '用进出水浓度和体积计算表观去除量。',
+  ],
+  energy: [
+    'Sum electricity use across timed power measurements.',
+    '按各时段的功率与时长汇总耗电量。',
+  ],
+  preparation: ['Scale material inputs to a target dry yield.', '按目标干产量换算制备投入。'],
+  conversion: [
+    'Convert between compatible mass, volume and energy units.',
+    '换算同量纲的质量、体积或能量单位。',
+  ],
+};
+const resources = [
+  [
+    'data',
+    'Inspect experimental data',
+    '核对实验数据',
+    'Map columns in a local CSV or JSON file.',
+    '映射本地 CSV 或 JSON 文件的列名。',
+  ],
+  [
+    'workflows',
+    'Prepare a local workflow',
+    '准备本地工作流',
+    'Prepare inputs for an audit, inventory or batch run.',
+    '准备质量审查、前景清单或批次处理的输入。',
+  ],
+  [
+    'validation',
+    'Check validation evidence',
+    '核对验证证据',
+    'Review tested environments and the limits of each claim.',
+    '查看已验证的环境与结论的适用范围。',
+  ],
+] as const;
 const { mass } = removal(volume, cin, cout, '', true);
 const maximum = Math.max(Number(cin), Number(cout));
 const samples = [
@@ -22,16 +60,16 @@ const samples = [
     </h1>
     <p>
       {tr(
-        'Prepare a local LCA workflow, inspect experimental records and calculate foreground inventories for catalytic systems.',
-        '核对实验记录，计算前景清单，准备本地 LCA 工作流。',
+        'Turn experimental records into foreground inventories for life cycle assessment of piezocatalytic systems.',
+        '从进出水浓度、实测用电与制备投入出发，整理压电催化生命周期评价所需的前景清单。',
       )}
     </p>
     <div class="actions">
       <a class="button" href={route(lang, 'workflows')}>
         {tr('Start a workflow', '开始工作流')} →
       </a>
-      <a class="button secondary" href={route(lang, 'tools')}>
-        {t(lang, sections.tools)}
+      <a class="button secondary" href="#calculators">
+        {tr('Choose a calculator', '选择计算器')} <span aria-hidden="true">↓</span>
       </a>
     </div>
   </div>
@@ -69,7 +107,7 @@ const samples = [
       <div>
         <span>{tr('Apparent removed mass', '表观去除量')}</span>
         <small>
-          <i>V</i> = {volume} L
+          {volume} L × ({cin} − {cout}) mg/L
         </small>
       </div>
       <strong>
@@ -81,48 +119,61 @@ const samples = [
     </a>
   </figure>
 </section>
-<h2 class="section-heading">{tr('Research workspace', '科研工具')}</h2>
-<div class="cards workspace-links">
-  {(
-    [
-      [
-        'workflows',
-        'Prepare a handoff',
-        '准备工作流交接',
-        'Select a route and carry the required inputs into the local Skill.',
-        '选择任务路径，把所需输入交给本地 Skill。',
-      ],
-      [
-        'data',
-        'Inspect a dataset',
-        '检查数据集',
-        'Map fields in a local file and export a reviewed copy.',
-        '映射本地文件的字段，导出核对后的副本。',
-      ],
-      [
-        'validation',
-        'Read the evidence',
-        '查阅验证证据',
-        'Check which environments, datasets and claims have been reviewed.',
-        '核对验证环境、数据范围与待审结论。',
-      ],
-    ] as const
-  ).map(([slug, en, zh, desc, cn]) => (
-    <a class="card" href={route(lang, slug)}>
-      <b>
-        {tr(en, zh)} <span aria-hidden="true">→</span>
-      </b>
-      <p>{tr(desc, cn)}</p>
-    </a>
-  ))}
+<div class="research-index">
+  <section class="calculator-index" aria-labelledby="calculators">
+    <h2 id="calculators" tabindex="-1">
+      {tr('Calculators', '计算器')}
+    </h2>
+    <ul class="instrument-list" role="list">
+      {(Object.keys(instruments) as Instrument[]).map((id) => (
+        <li>
+          <a href={route(lang, 'tools/' + id)}>
+            <strong>{t(lang, instruments[id])}</strong>
+            <span aria-hidden="true">→</span>
+            <small>{t(lang, toolUse[id])}</small>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+  <section class="resource-index" aria-labelledby="research-resources">
+    <h2 id="research-resources">{tr('Data and workflows', '数据与工作流')}</h2>
+    <ul class="resource-list" role="list">
+      {resources.map(([slug, en, zh, desc, cn]) => (
+        <li>
+          <a href={route(lang, slug)}>
+            <strong>{tr(en, zh)}</strong>
+            <small>{tr(desc, cn)}</small>
+            <span aria-hidden="true">→</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
 </div>
 
-<div class="reference-strip">
-  <p>
-    Web {meta.web} <span>·</span> {tr('Core development', '核心开发版')} {meta.development}{' '}
-    <span>·</span> {tr('Archive', '归档版')} {meta.archive}
-  </p>
-  <a href={'https://doi.org/' + meta.doi}>
-    {tr('Cite the archived Skill', '引用归档版 Skill')} <span>DOI {meta.doi}</span> ↗
-  </a>
-</div>
+<section class="citation-panel" aria-labelledby="citation">
+  <div>
+    <h2 id="citation">{tr('Cite the archived software', '引用归档软件')}</h2>
+    <p>
+      {meta.author}. <cite>{meta.title}</cite> (v{meta.archive}). Zenodo.
+    </p>
+    <a href={'https://doi.org/' + meta.doi}>
+      DOI {meta.doi} <span aria-hidden="true">↗</span>
+    </a>
+  </div>
+  <dl class="release-versions">
+    <div>
+      <dt>{tr('Website', '网站')}</dt>
+      <dd>{meta.web}</dd>
+    </div>
+    <div>
+      <dt>{tr('Core development', '核心开发版')}</dt>
+      <dd>{meta.development}</dd>
+    </div>
+    <div>
+      <dt>{tr('Archived release', '归档版')}</dt>
+      <dd>{meta.archive}</dd>
+    </div>
+  </dl>
+</section>

@@ -58,7 +58,12 @@ export function readJson(text: string): unknown {
 }
 export async function localText(file: File) {
   if (file.size > maxBytes) throw Error('limit');
-  return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw Error('encoding');
+  }
 }
 export const jsonText = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
 export function download(name: string, text: string, mime = 'application/json') {

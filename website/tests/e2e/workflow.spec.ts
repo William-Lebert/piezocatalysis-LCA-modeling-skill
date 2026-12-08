@@ -155,3 +155,101 @@ for (const lang of ['zh', 'en']) {
     }
   });
 }
+
+
+for (const zh of [false, true]) {
+  const prefix = zh ? 'zh/' : '';
+  const lang = zh ? 'zh' : 'en';
+  test(
+    lang + ' workflow keeps independent in-memory drafts across tasks and languages',
+    async ({ page, context, baseURL }) => {
+      const url = new URL(prefix + 'workflows/', baseURL).href;
+      await page.goto(url);
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      const task = page.locator('.workflow-task select');
+      const shell = page.getByRole('combobox', { name: /^(Shell|本地终端)$/ });
+      const source = page.getByRole('textbox');
+      await source.fill('{"quick":"private draft"}');
+      await task.selectOption('guided');
+      const initial = await source.inputValue();
+      await source.fill(initial + '\n ');
+      await page.getByRole('checkbox').check();
+      await shell.selectOption('windows');
+      await task.selectOption('batch');
+      await page.locator('a.language').click();
+      await expect(page).toHaveURL(new URL((zh ? '' : 'zh/') + 'workflows/', baseURL).href);
+      await expect(task).toHaveValue('batch');
+      await expect(shell).toHaveValue('windows');
+      await task.selectOption('guided');
+      await expect(source).toHaveValue(initial + '\n ');
+      await expect(page.getByRole('checkbox')).toBeChecked();
+      await page.goBack();
+      await expect(page).toHaveURL(url);
+      await expect(task).toHaveValue('guided');
+      await expect(source).toHaveValue(initial + '\n ');
+      await task.selectOption('quick');
+      await expect(source).toHaveValue('{"quick":"private draft"}');
+      const fresh = await context.newPage();
+      await fresh.goto(url);
+      await expect(fresh.getByRole('textbox')).not.toHaveValue('{"quick":"private draft"}');
+      await fresh.close();
+      await page.getByRole('button', { name: zh ? '清空工作台' : 'Clear workspace' }).click();
+      await expect(source).toHaveValue('');
+      await task.selectOption('guided');
+      await expect(source).toHaveValue('');
+      await expect(page.getByRole('checkbox')).not.toBeChecked();
+    },
+  );
+  test(lang + ' workflow locates syntax, field, file and evidence errors', async ({ page }) => {
+    await page.goto(prefix + 'workflows/');
+    await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+    const source = page.getByRole('textbox');
+    const download = page.getByRole('button', { name: /campaigns\.json/ });
+    const alert = page.getByRole('alert');
+    await source.fill('{\n "campaigns": ]}');
+    await download.click();
+    await expect(source).toBeFocused();
+    await expect(source).toHaveAccessibleDescription(
+      zh ? /第 2 行，第 15 列/ : /line 2, column 15/,
+    );
+    await source.fill('{"campaigns":[{"id":"a","record":{"cycles":[]}}]}');
+    await download.click();
+    await expect(alert).toContainText('campaigns[0].record.preparation_activities');
+    await expect(alert).not.toContainText('SHA-256');
+    const upload = page.getByLabel(zh ? '选用本地输入' : 'Use a local input instead');
+    await upload.setInputFiles({
+      name: 'input.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from([255]),
+    });
+    await expect(upload).toHaveAccessibleDescription(/UTF-8/);
+    await expect(upload).toBeFocused();
+    await page
+      .getByRole('button', { name: zh ? '载入合成示例' : 'Load synthetic example' })
+      .click();
+    const original = await source.inputValue();
+    const evidence = page.getByLabel(zh ? '导入本地执行证据' : 'Import local execution evidence');
+    const data = {
+      schema_version: 'piezolca.experimental-quality/1',
+      status: 'evidence_gaps',
+      issues: [],
+      campaigns: [],
+      variables: [],
+      input_sha256: createHash('sha256').update(original).digest('hex'),
+    };
+    const report = {
+      name: 'quality.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(data)),
+    };
+    await evidence.setInputFiles(report);
+    await expect(page.locator('details[open] pre')).toContainText('evidence_gaps');
+    await source.fill(original + ' ');
+    await expect(page.locator('details[open] pre')).toHaveCount(0);
+    await evidence.setInputFiles(report);
+    await expect(evidence).toBeFocused();
+    await expect(evidence).toHaveAccessibleDescription(/SHA-256/);
+    await page.locator('a.language').click();
+    await expect(alert).toContainText(zh ? 'current input' : '当前输入');
+  });
+}

@@ -1,4 +1,5 @@
 ---
+import { ClientRouter } from 'astro:transitions';
 import Layout from '../components/Layout.astro';
 import Directory from '../components/Directory';
 import References from '../components/References.astro';
@@ -39,6 +40,7 @@ const sources = {
 ---
 
 <Layout {lang} {page} {title} {description}>
+  <Fragment slot="head">{page === 'workflows' && <ClientRouter fallback="swap" />}</Fragment>
   {page === '' ? (
     <Home {lang} />
   ) : page === 'developer' ? (
@@ -62,7 +64,7 @@ const sources = {
       )}
       {page === 'workflows' && (
         <>
-          <Workflow client:load {lang} />
+          <Workflow client:load {lang} transition:persist="workflow-drafts" />
           <Stages {lang} />
           <Software {lang} />
         </>
