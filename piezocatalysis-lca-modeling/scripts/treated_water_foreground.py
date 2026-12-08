@@ -9,7 +9,6 @@ import sys
 
 from audit_and_scale_inventory import UNITS, finite, number, scaled_product, unit_factor
 from cycle_service_review import (
-    _effluent_criterion,
     _scaled_concentration,
     _upper_threshold_status,
     read,
@@ -77,18 +76,23 @@ def sample_result(sample, criterion, sample_ids, start, end):
         if rule != 'interval':
             outcome, reason = INDETERMINATE, 'declared rule requires a direct observation'
     elif qualifier in ('below_lod', 'below_loq'):
-        # The criterion check performs the exact conversion after quantity validation.
-        limit = quantity({**sample, 'value': sample['limit']}, identifier, CONCENTRATION)
+        limit = concentration(sample, 'limit', identifier)
         if limit == 0:
             raise ValueError(f'{identifier}: censoring limit must be positive')
-        outcome, reason = _effluent_criterion(sample, threshold)
+        outcome = _upper_threshold_status(0, limit, threshold)
+        reason = ('censoring limit above threshold' if outcome == INDETERMINATE
+                  else 'censoring limit at or below threshold')
         if sample.get('limit_applies_to_original') is not True:
             outcome, reason = INDETERMINATE, 'limit applicability to the original sample is unverified'
     else:
-        quantity(sample, identifier, CONCENTRATION, allow_missing=qualifier == 'missing')
-        outcome, reason = _effluent_criterion(sample, threshold)
-        if qualifier == 'exact' and rule == 'interval':
+        value = concentration(sample, 'value', identifier, allow_missing=qualifier == 'missing')
+        if value is None:
+            outcome, reason = INDETERMINATE, 'effluent concentration missing'
+        elif rule == 'interval':
             outcome, reason = INDETERMINATE, 'declared rule requires a measurement interval'
+        else:
+            outcome = _upper_threshold_status(value, value, threshold)
+            reason = 'exact effluent concentration compared with declared threshold'
     if qc != 'valid':
         outcome, reason = INDETERMINATE, f'sample quality control {qc}'
     return {'observation': sample, 'time_min': when, 'status': outcome, 'reason': reason}

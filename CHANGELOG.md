@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.9 — 2026-12-08
+
+- Use the existing concentration unit factors for treated-water threshold checks. Avoid rebuilding the general unit table for each exact or censored sample while preserving exact comparisons and delivery output.
+
 ## 2.4.8 — 2026-12-08
 
 - Convert each treated-water sample concentration or censoring limit exactly once after validating its quantity and evidence. Preserve threshold decisions and saved delivery bytes.

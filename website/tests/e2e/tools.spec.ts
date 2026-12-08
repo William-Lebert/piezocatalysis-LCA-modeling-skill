@@ -121,6 +121,71 @@ for (const tool of ['energy', 'preparation', 'conversion']) {
   });
 }
 
+test('preparation keeps edits entered before hydration when switching languages', async ({
+  page,
+}) => {
+  const calculator = Promise.withResolvers<void>();
+  await page.route('**/_astro/Calculator.*.js', async (route) => {
+    await calculator.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto('tools/preparation/', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('astro-island[ssr]')).toHaveCount(1);
+    await page.getByLabel('Source and assumptions').fill('Bench α');
+    await page.getByLabel('System boundary').fill('Pilot B');
+    await page.getByLabel('Effective dry yield (g)').fill('8');
+    await page.getByLabel('Target catalyst mass (g)').fill('125');
+    await page.getByLabel('Flow name').fill('substrate');
+    await page.getByLabel('Amount (blank = unknown)').fill('12');
+    await page.getByLabel('Flow unit').selectOption('mL');
+    await page.getByLabel('Linear scaling supported').uncheck();
+  } finally {
+    calculator.resolve();
+  }
+  await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add flow' }).click();
+  await page.getByLabel('Flow name').last().fill('water');
+  await page.getByLabel('Flow unit').last().selectOption('mL');
+  await page.getByRole('link', { name: '中文', exact: true }).click();
+  await expect(page.getByLabel('来源与假设')).toHaveValue('Bench α');
+  await expect(page.getByLabel('系统边界')).toHaveValue('Pilot B');
+  await expect(page.getByLabel('有效干产量 (g)')).toHaveValue('8');
+  await expect(page.getByLabel('目标催化剂质量 (g)')).toHaveValue('125');
+  await expect(page.getByLabel('流名称').first()).toHaveValue('substrate');
+  await expect(page.getByLabel('用量（空白为未知）').first()).toHaveValue('12');
+  await expect(page.getByLabel('流单位').first()).toHaveValue('mL');
+  await expect(page.getByLabel('已确认可线性缩放').first()).not.toBeChecked();
+  await expect(page.getByLabel('流名称').last()).toHaveValue('water');
+  await expect(page.locator('.result-sheet')).toHaveCount(0);
+
+  await page.getByRole('button', { name: '计算', exact: true }).click();
+  const before = JSON.parse(await output(page, 'JSON'));
+  expect(before).toMatchObject({
+    source: 'Bench α',
+    boundary: 'Pilot B',
+    inputs: {
+      dry_yield_g: '8',
+      target_g: '125',
+      flows: [
+        { name: 'substrate', amount: '12', unit: 'mL', linear: false },
+        { name: 'water', amount: '', unit: 'mL', linear: false },
+      ],
+    },
+    rows: [
+      { quantity: 'factor', value: 15.625, unit: '1' },
+      { quantity: 'substrate', value: null, unit: 'mL' },
+      { quantity: 'water', value: null, unit: 'mL' },
+    ],
+  });
+  await page.getByRole('link', { name: 'English', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Result', exact: true })).toBeVisible();
+  expect(JSON.parse(await output(page, 'JSON'))).toEqual({
+    ...before,
+    warning: expect.any(String),
+  });
+});
+
 test('invalid removal draft stays local to the current calculator tab', async ({
   page,
   context,

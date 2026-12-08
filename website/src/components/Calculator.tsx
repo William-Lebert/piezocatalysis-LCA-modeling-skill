@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { removalExample } from '../content/removal-example';
 import { instruments, t, type Instrument, type Lang, type Pair } from '../lib/site';
 import {
@@ -159,6 +166,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
     [boundaryInput, setBoundary] = useState<string>();
   const source = sourceInput ?? tr('Synthetic example', '合成示例');
   const boundary = boundaryInput ?? tr('Laboratory batch', '实验室单批次');
+  const form = useRef<HTMLFormElement>(null);
   // Editing hides the report, but the next successful submission still compares with it.
   const lastRows = useRef<Row[]>([]);
   const [calculation, setCalculation] = useState<
@@ -168,6 +176,45 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
     [notice, setNotice] = useState<Pair>(),
     [copied, setCopied] = useState(false);
   const rows = calculation?.rows;
+  const adoptPreparationDraft = useEffectEvent(() => {
+    const controls = form.current?.elements;
+    if (tool !== 'preparation' || !controls) return;
+    const control = (name: string) => controls.namedItem('calc-' + name);
+    const read = (name: string, fallback: string) => {
+      const element = control(name);
+      return element instanceof HTMLInputElement || element instanceof HTMLSelectElement
+        ? element.value
+        : fallback;
+    };
+
+    const draftSource = read('source', source);
+    const draftBoundary = read('boundary', boundary);
+    if (draftSource !== source) setSource(draftSource);
+    if (draftBoundary !== boundary) setBoundary(draftBoundary);
+
+    const dryYield = read('yield', v.yield);
+    const target = read('target', v.target);
+    if (dryYield !== v.yield || target !== v.target) setV({ ...v, yield: dryYield, target });
+
+    const [first, ...rest] = flows;
+    const name = read('flow-0-name', first.name);
+    const amount = read('flow-0-amount', first.amount);
+    const unit = read('flow-0-unit', first.unit) as Unit;
+    const checkbox = control('flow-0-linear');
+    const linear = checkbox instanceof HTMLInputElement ? checkbox.checked : first.linear;
+    if (
+      name !== first.name ||
+      amount !== first.amount ||
+      unit !== first.unit ||
+      linear !== first.linear
+    ) {
+      setFlows([{ ...first, name, amount, unit, linear }, ...rest]);
+    }
+  });
+  useLayoutEffect(() => {
+    // Native controls can take edits before the calculator's script attaches.
+    adoptPreparationDraft();
+  }, []);
   useEffect(() => {
     if (
       tool === 'removal' &&
@@ -388,6 +435,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
         </button>
       </div>
       <form
+        ref={form}
         className="parameter-sheet"
         onChange={invalidate}
         onSubmit={(e) => {
@@ -535,6 +583,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
                   </div>
                   <label>
                     <input
+                      id={`calc-flow-${i}-linear`}
                       type="checkbox"
                       checked={f.linear}
                       onChange={(e) => upd({ linear: e.target.checked })}
