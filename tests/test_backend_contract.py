@@ -1,8 +1,10 @@
 """Contract regressions for neutral planning and the read-only openLCA binding."""
 import json
+from hashlib import sha256
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 SKILL = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling'
@@ -98,6 +100,30 @@ class BackendContractTests(unittest.TestCase):
         for invalid in ({'software_version': '2.6.0'}, {'source_sha256': 'not-a-digest'}, {'put': True}):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 validate_binding(plan, dict(binding, database=dict(binding['database'], **invalid)))
+
+    def test_plan_cli_rejects_duplicate_model_and_request_keys(self):
+        duplicate_model = json.dumps(self.model).replace(
+            '"schema_version": "1.0"', '"schema_version": "0.9", "schema_version": "1.0"', 1
+        ).encode("utf-8")
+        valid_model = self.template.read_bytes()
+        with tempfile.TemporaryDirectory() as directory:
+            model = Path(directory) / "model.json"
+            request = Path(directory) / "request.json"
+            for raw, duplicate_key in ((duplicate_model, "schema_version"), (valid_model, "backend")):
+                with self.subTest(duplicate_key=duplicate_key):
+                    model.write_bytes(raw)
+                    payload = json.dumps(dict(self.request, model_spec_sha256=sha256(raw).hexdigest()))
+                    if duplicate_key == "backend":
+                        payload = payload.replace('"backend": "openlca"', '"backend": "brightway", "backend": "openlca"')
+                    request.write_text(payload, encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, str(SKILL / "scripts/backend_contract.py"), "plan",
+                         "--model", str(model), "--request", str(request)],
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"duplicate JSON key {duplicate_key!r}", result.stderr)
+                    self.assertEqual(result.stdout, "")
 
     def test_new_cli_parses_without_running_an_engine(self):
         command = [sys.executable, str(SKILL / 'scripts/backend_contract.py'), 'capabilities']
