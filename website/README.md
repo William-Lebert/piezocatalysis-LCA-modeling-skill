@@ -32,7 +32,7 @@ The default build mounts at `/piezocatalysis-LCA-modeling-skill/`. To test domai
 - **Guided LCA** · Download `case.json` and `workflow.json` into an empty `study` folder in the Skill copy. The initial read-only plan normally exits 2. Offline resume writes a fresh foreground run. If the optional gate is set, the human reviewer must supply the current approval hash and identity locally. Import `runs/foreground-1/workflow-state.json`. Run local status again before reusing saved outputs.
 - **Batch** · Save all four original sample files together. The CLI verifies the manifest digests, refuses a reused output directory, and can verify the saved batch. The verification command takes the output directory as its positional argument. Preserve its terminal report.
 - **计算工具** · 同体积且浓度精确时计算表观去除，并可按目标表观去除量缩放运行次数与电耗。电耗工具按实测电输入时段求和；制备工具仅对明确线性、已知数量的投入缩放。换算限同量纲。网页不推断矿化、未知电耗或废物去向。循环、取样稀释、H₂O₂ 及合格净交付水量应使用对应的核心 CLI。
-- **数据工作台** · UTF-8 CSV（含 BOM）或下述网站 JSON 上限为 1 MiB、10,000 行、128 列。映射逐列确认，预览最多 20 行，导出包含全表。CSV 单元格保持文本；表格软件导出会给公式型文本加单引号。JSON 支持标量和 null，适合保留类型与原始列名。字段的原始小数精度要求高于二进制浮点或含长标识符时，请用文本单元格。清空或关闭标签页可释放内存中的研究数据。
+- **数据工作台** · UTF-8 CSV（含 BOM）或下述网站 JSON 上限为 1 MiB、10,000 行、128 列。映射逐列确认，预览每页 20 行，行号从第一条数据起算，可翻至末页核对；确认映射后两种格式均导出全表。CSV 单元格保持文本；表格软件导出会给公式型文本加单引号。JSON 支持标量和 null，适合保留类型与原始列名。字段的原始小数精度要求高于二进制浮点或含长标识符时，请用文本单元格。清空或关闭标签页可释放内存中的研究数据。
 
 ```json
 {"schemaVersion":"piezolca.web-table/1","headers":["amount","unit","qualifier"],"rows":[[null,"mg/L","below_loq"]]}

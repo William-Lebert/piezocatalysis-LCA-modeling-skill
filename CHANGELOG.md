@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.10 — 2026-12-08
+
+- Reject duplicate JSON keys in model specifications and backend requests. Report the ambiguous field and retain SHA-256 digests of the original input bytes.
+- Keep browser checks for local calculators and data import focused on unexpected HTTP requests. Exclude only the declared same-origin favicon when the browser retrieves it as a resource.
+
 ## 2.4.9 — 2026-12-08
 
 - Use the existing concentration unit factors for treated-water threshold checks. Avoid rebuilding the general unit table for each exact or censored sample while preserving exact comparisons and delivery output.

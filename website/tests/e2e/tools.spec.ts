@@ -6,6 +6,28 @@ async function ready(page: Page, path: string) {
   await page.goto(path);
   await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 }
+async function recordUnexpectedHttpRequests(page: Page) {
+  const iconUrl = await page
+    .locator('link[rel="icon"]')
+    .evaluate((icon) => (icon as HTMLLinkElement).href);
+  const pageOrigin = new URL(page.url()).origin;
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+    // Chromium may fetch the page icon after Astro hydration.
+    if (
+      url.href === iconUrl &&
+      url.origin === pageOrigin &&
+      request.method() === 'GET' &&
+      ['image', 'other'].includes(request.resourceType())
+    ) {
+      return;
+    }
+    requests.push(url.href);
+  });
+  return requests;
+}
 async function output(page: Page, type: 'CSV' | 'JSON') {
   const next = page.waitForEvent('download');
   await page.getByRole('button', { name: type + ' ↓' }).click();
@@ -21,8 +43,7 @@ for (const [tool, expected] of [
 ])
   test(tool + ' exports, errors and reset', async ({ page }) => {
     await ready(page, 'tools/' + tool + '/');
-    const requests: string[] = [];
-    page.on('request', (r) => requests.push(r.url()));
+    const requests = await recordUnexpectedHttpRequests(page);
     await page.getByRole('button', { name: 'Calculate', exact: true }).click();
     const section = page
       .locator('section')
@@ -36,7 +57,7 @@ for (const [tool, expected] of [
     await expect(section).toHaveCount(0);
     await page.getByRole('button', { name: 'Calculate', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('BLOCKED');
-    expect(requests.filter((url) => /^https?:/.test(url))).toEqual([]);
+    expect(requests).toEqual([]);
   });
 for (const zh of [false, true]) {
   test(
@@ -229,8 +250,7 @@ test('local data, inert text, preview, mapping confirmation, downloads and reset
   page,
 }) => {
   await ready(page, 'zh/data/');
-  const requests: string[] = [];
-  page.on('request', (r) => requests.push(r.url()));
+  const requests = await recordUnexpectedHttpRequests(page);
   await page.getByLabel('本地数据文件').setInputFiles({
     name: '合成.csv',
     mimeType: 'text/csv',
@@ -259,7 +279,7 @@ test('local data, inert text, preview, mapping confirmation, downloads and reset
       .setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(data) });
     await expect(page.getByRole('alert')).toBeVisible();
   }
-  expect(requests.filter((url) => /^https?:/.test(url))).toEqual([]);
+  expect(requests).toEqual([]);
 });
 
 for (const lang of ['en', 'zh'] as const) {
@@ -351,5 +371,60 @@ for (const lang of ['en', 'zh']) {
       expect(table.rows).toHaveLength(report.rows.length);
       for (const row of table.rows) expect(row.at(-1)).toBe(sha);
     }
+  });
+}
+
+for (const lang of ['en', 'zh']) {
+  test(lang + ' data preview pages preserve the complete mapped export', async ({ page }) => {
+    const zh = lang === 'zh';
+    await page.setViewportSize({ width: 360, height: 800 });
+    await ready(page, zh ? 'zh/data/' : 'data/');
+    const rows = Array.from({ length: 41 }, (_, i) => ['sample-' + (i + 1), String(i)]);
+    const file = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+    const upload = (records: string[][]) =>
+      file.setInputFiles({
+        name: 'samples.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(['sample,amount', ...records.map((r) => r.join(','))].join('\n')),
+      });
+    await upload(rows);
+    const preview = page.getByRole('region', { name: zh ? '数据预览' : 'Data preview' });
+    const next = page.getByRole('button', { name: zh ? '下一页' : 'Next page', exact: true });
+    const previous = page.getByRole('button', {
+      name: zh ? '上一页' : 'Previous page',
+      exact: true,
+    });
+    const first = page.getByRole('button', { name: zh ? '第一页' : 'First page', exact: true });
+    const last = page.getByRole('button', { name: zh ? '最后一页' : 'Last page', exact: true });
+    await expect(previous).toBeDisabled();
+    await expect(preview.locator('tbody tr')).toHaveCount(20);
+    await page.getByLabel('sample', { exact: true }).fill('specimen');
+    await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+    await next.click();
+    await expect(preview.getByRole('rowheader', { name: '21', exact: true })).toBeVisible();
+    await expect(preview.getByRole('cell', { name: 'sample-40', exact: true })).toBeVisible();
+    await previous.click();
+    await expect(first).toBeDisabled();
+    await last.click();
+    await expect(page.getByRole('status')).toHaveText(zh ? '第 41–41 行，共 41 行' : 'Rows 41–41 of 41');
+    await expect(next).toBeDisabled();
+    await expect(preview.locator('tbody tr')).toHaveCount(1);
+    await expect(preview.getByRole('cell', { name: 'sample-41' })).toBeVisible();
+    await expect(preview.getByRole('columnheader', { name: 'specimen' })).toBeVisible();
+    const json = JSON.parse(await output(page, 'JSON'));
+    expect(json.headers).toEqual(['specimen', 'amount']);
+    expect(json.rows).toEqual(rows);
+    const csv = readTable(await output(page, 'CSV'), 'csv');
+    expect(csv.headers).toEqual(json.headers);
+    expect(csv.rows).toEqual(rows);
+    await first.click();
+    await expect(preview.getByRole('rowheader', { name: '1', exact: true })).toBeVisible();
+    await last.click();
+    await upload(rows.slice(0, 20));
+    await expect(preview.locator('tbody tr')).toHaveCount(20);
+    await expect(next).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'JSON ↓' })).toBeDisabled();
+    await page.getByRole('button', { name: zh ? '重置' : 'Reset', exact: true }).click();
+    await expect(preview).toHaveCount(0);
   });
 }

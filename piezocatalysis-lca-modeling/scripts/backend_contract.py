@@ -6,9 +6,9 @@ import json
 from pathlib import Path
 import sys
 
-from evidence_chain import read_json
+from evidence_chain import digest
 from sensitivity_report import num, text
-from validate_model_spec import SUPPORTED_SCHEMA_VERSION, placeholders, validate
+from validate_model_spec import SUPPORTED_SCHEMA_VERSION, parse_json, placeholders, validate
 
 
 CAPABILITIES = 'piezolca.backend-capabilities/1'
@@ -123,10 +123,12 @@ def main():
         if args.command == 'capabilities':
             output = capability_report()
         else:
-            model, model_hash = read_json(args.model)
-            request, request_hash = read_json(args.request)
-            plan = plan_request(model, model_hash, request)
-            plan['request_sha256'] = request_hash
+            model_raw = args.model.read_bytes()
+            model = parse_json(model_raw)
+            request_raw = args.request.read_bytes()
+            request = parse_json(request_raw)
+            plan = plan_request(model, digest(model_raw), request)
+            plan['request_sha256'] = digest(request_raw)
             if args.command == 'plan':
                 output = plan
             else:
@@ -136,7 +138,7 @@ def main():
                 output = {'schema_version': RESULT, **execute(plan, args)}
         print(json.dumps(output, ensure_ascii=False, indent=2, allow_nan=False))
         return 0
-    except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError) as exc:
         print(f'ERROR: {exc}', file=sys.stderr)
         return 1
 

@@ -106,26 +106,35 @@ def placeholders(data: object, path: str = "$") -> list[str]:
     return []
 
 
+def parse_json(raw: str | bytes) -> object:
+    def reject_constant(value: str) -> None:
+        raise ValueError(f"non-standard JSON numeric constant {value}")
+
+    def parse_finite_float(value: str) -> float:
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError(f"non-finite JSON number {value}")
+        return number
+
+    def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        fields: dict[str, object] = {}
+        for key, value in pairs:
+            if key in fields:
+                raise ValueError(f"duplicate JSON key {key!r}")
+            fields[key] = value
+        return fields
+
+    return json.loads(raw, parse_constant=reject_constant, parse_float=parse_finite_float,
+                      object_pairs_hook=unique_fields)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model_spec", type=Path)
     parser.add_argument("--reject-placeholders", action="store_true", help="reject recognized placeholder strings")
     args = parser.parse_args()
     try:
-        def reject_constant(value: str) -> None:
-            raise ValueError(f"non-standard JSON numeric constant {value}")
-
-        def parse_finite_float(value: str) -> float:
-            number = float(value)
-            if not math.isfinite(number):
-                raise ValueError(f"non-finite JSON number {value}")
-            return number
-
-        data = json.loads(
-            args.model_spec.read_text(encoding="utf-8"),
-            parse_constant=reject_constant,
-            parse_float=parse_finite_float,
-        )
+        data = parse_json(args.model_spec.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         print(f"ERROR: cannot read model specification: {exc}", file=sys.stderr)
         return 1

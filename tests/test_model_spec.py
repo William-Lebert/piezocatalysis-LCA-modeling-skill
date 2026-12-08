@@ -56,6 +56,19 @@ class ModelSpecTests(unittest.TestCase):
                     self.assertNotIn("Traceback", result.stderr)
                     self.assertEqual(result.stdout, "")
 
+    def test_cli_rejects_duplicate_keys_in_nested_model_objects(self):
+        self.data["functional_unit"]["amount"] = 73
+        raw = json.dumps(self.data).replace('"amount": 73', '"amount": 12, "amount": 73', 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.json"
+            path.write_text(raw, encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(path)], capture_output=True, text=True
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("duplicate JSON key 'amount'", result.stderr)
+        self.assertEqual(result.stdout, "")
+
     def test_bad_types_do_not_crash_and_are_rejected(self):
         for key in ('study', 'functional_unit', 'system_boundary', 'lcia', 'data_policy'):
             data = copy.deepcopy(self.data); data[key] = []
