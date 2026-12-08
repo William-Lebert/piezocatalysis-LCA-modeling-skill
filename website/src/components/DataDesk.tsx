@@ -2,18 +2,26 @@ import { useRef, useState } from 'react';
 import { t, type Lang } from '../lib/site';
 import { download, jsonText, localText } from '../lib/io/files';
 import { mapFields, readTable, safeCSV, type Table } from '../lib/io/table';
+const pageSize = 20;
+
 export default function DataDesk({ lang }: { lang: Lang }) {
   const tr = (a: string, b: string) => t(lang, [a, b]);
   const [table, setTable] = useState<Table>(),
+    [page, setPage] = useState(0),
     [names, setNames] = useState<string[]>([]),
     [confirmed, setConfirmed] = useState(false),
     [error, setError] = useState(''),
     [rejected, setRejected] = useState('');
   const revision = useRef(0);
+  const start = page * pageSize;
+  const rowCount = table?.rows.length ?? 0;
+  const lastPage = Math.ceil(rowCount / pageSize) - 1;
+  const end = Math.min(start + pageSize, rowCount);
   function clear() {
     revision.current++;
     setRejected('');
     setTable(undefined);
+    setPage(0);
     setNames([]);
     setConfirmed(false);
     setError('');
@@ -123,9 +131,38 @@ export default function DataDesk({ lang }: { lang: Lang }) {
             ))}
           </div>
           <h2>{tr('Mapped preview', '映射预览')}</h2>
-          <p>
-            {table.rows.length} {tr('rows · first 20 shown', '行 · 显示前 20 行')}
-          </p>
+          <div className="preview-controls">
+            <p role="status">
+              {tr(
+                `Rows ${start + 1}–${end} of ${rowCount}`,
+                `第 ${start + 1}–${end} 行，共 ${rowCount} 行`,
+              )}
+            </p>
+            {lastPage > 0 && (
+              <nav className="actions" aria-label={tr('Preview pages', '预览分页')}>
+                <button type="button" disabled={page === 0} onClick={() => setPage(0)}>
+                  {tr('First page', '第一页')}
+                </button>
+                <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>
+                  {tr('Previous page', '上一页')}
+                </button>
+                <button
+                  type="button"
+                  disabled={page === lastPage}
+                  onClick={() => setPage(page + 1)}
+                >
+                  {tr('Next page', '下一页')}
+                </button>
+                <button
+                  type="button"
+                  disabled={page === lastPage}
+                  onClick={() => setPage(lastPage)}
+                >
+                  {tr('Last page', '最后一页')}
+                </button>
+              </nav>
+            )}
+          </div>
           <section
             className="scroll"
             aria-label={tr('Data preview', '数据预览')}
@@ -135,15 +172,19 @@ export default function DataDesk({ lang }: { lang: Lang }) {
             <table>
               <thead>
                 <tr>
+                  <th scope="col">{tr('Row', '行号')}</th>
                   {names.map((h, i) => (
-                    <th key={table.headers[i]}>{h}</th>
+                    <th scope="col" key={table.headers[i]}>
+                      {h}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {table.rows.slice(0, 20).map((r, i) => (
+                {table.rows.slice(start, end).map((r, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: immutable source row order identifies records even when values repeat.
-                  <tr key={i}>
+                  <tr key={start + i}>
+                    <th scope="row">{start + i + 1}</th>
                     {r.map((v, j) => (
                       <td key={table.headers[j]}>{v === null ? 'null' : String(v)}</td>
                     ))}

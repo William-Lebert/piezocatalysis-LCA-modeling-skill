@@ -666,6 +666,21 @@ legend {
 .result-sheet table {
   margin-block: 1rem;
 }
+.preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-block: 1rem;
+}
+.preview-controls p,
+.preview-controls .actions {
+  margin: 0;
+}
+.preview-controls p {
+  font-variant-numeric: tabular-nums;
+}
 .scroll,
 pre {
   overflow: auto;
