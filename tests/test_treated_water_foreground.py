@@ -167,13 +167,18 @@ class TreatedWaterForegroundTests(unittest.TestCase):
             with self.subTest(fields=fields):
                 observation = sample('terminal', 2, None) | {'unit': 'μg/L'} | fields
                 rule = 'interval' if fields['qualifier'] == 'interval' else 'direct'
-                with patch.object(cycle_service_review, '_scaled_concentration',
-                                  wraps=cycle_service_review._scaled_concentration) as normalize:
-                    with patch('treated_water_foreground._scaled_concentration', normalize):
-                        result = sample_result(observation, (Fraction(3), rule), set(), 0, 3)
+                with (
+                    patch.object(cycle_service_review, '_scaled_concentration',
+                                 wraps=cycle_service_review._scaled_concentration) as normalize,
+                    patch('treated_water_foreground._scaled_concentration', normalize),
+                    patch.object(cycle_service_review, 'conversion',
+                                 wraps=cycle_service_review.conversion) as general_conversion,
+                ):
+                    result = sample_result(observation, (Fraction(3), rule), set(), 0, 3)
                 self.assertEqual(result['status'], expected)
                 self.assertEqual(result['observation'], observation)
                 self.assertEqual(normalize.call_count, conversions)
+                general_conversion.assert_not_called()
 
     def test_a6_a7_paired_hand_anchors_and_cli_input(self):
         observed = read_fixture('observations.json')
