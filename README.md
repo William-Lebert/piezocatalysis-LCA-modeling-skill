@@ -14,6 +14,8 @@ An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and p
 
 ## 文档 / Documentation
 
+协作者及其编码模型从[仓库指令 / Agent instructions](AGENTS.md)和[协作开发规范 / Contributor guide](docs/development/CONTRIBUTING.md)开始。
+
 - **研究流程 / Research workflow** · [审查、建模和交付的任务入口](piezocatalysis-lca-modeling/references/task-routing.md) · [真实案例复现流程](docs/real-case-validation-protocol.md) · [工具索引](piezocatalysis-lca-modeling/references/tool-index.md)
 - **开发与验证 / Development and validation** · [升级与回退 / Upgrade and rollback](docs/migration-notes.md) · [复算基准与回归检查](docs/openlca-regression-benchmark.md) · [开发状态](docs/development/DEVELOPMENT_STATUS.md)
 - **版本与许可 / Changes and licensing** · [更新记录](CHANGELOG.md) · [源码归档](docs/source-archive.md) · [许可证](LICENSE) · [第三方数据与许可说明](NOTICE.md)
