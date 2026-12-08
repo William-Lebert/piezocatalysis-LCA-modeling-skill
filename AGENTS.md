@@ -1,5 +1,9 @@
-# Project development workflow
+# 仓库协作指令 / Repository instructions
 
-Follow the [project execution plan](docs/development/CODEX_PROJECT_EXECUTION_PLAN_v1.8.0_to_v2.0.0.txt). Consult the [roadmap](docs/development/ROADMAP.md) and [development status](docs/development/DEVELOPMENT_STATUS.md) before choosing work. Establish the Phase 0 baseline each round, stay within the user-authorized task, and record the results using the plan's reporting format.
+本文件适用于整个仓库，包括核心 Skill、科研工具、网站和文档。无论使用哪种模型，开始任务前先阅读[统一协作开发规范](docs/development/CONTRIBUTING.md)。该规范把项目执行计划落实到日常协作；任务涉及的详细科学契约、测试入口和发布条件以其中链接的项目文件为准。
 
-Keep local diagnostics and private research data outside tracked files. Remote pushes, formal releases, archival publication and database writes require explicit user authorization.
+1. **确认任务与基线。** 阅读[路线图](docs/development/ROADMAP.md)、[开发状态](docs/development/DEVELOPMENT_STATUS.md)和[主执行计划](docs/development/CODEX_PROJECT_EXECUTION_PLAN_v1.8.0_to_v2.0.0.txt)。网站任务另读[网站任务书](docs/development/CODEX_WEBSITE_EXECUTION_PLAN_zh.txt)及[网站状态](docs/development/WEB_DEVELOPMENT_STATUS.md)。按 Phase 0 核对实际仓库、分支、完整提交、已有修改和测试基线。历史规划、附件和旧交接提供背景，本轮任务和授权以维护者当前指令为准。
+2. **保护他人的工作。** 一个任务使用一个独立分支；基线目录有他人修改时使用独立工作树。先核对相关分支和未合并工作，再修改源文件。保留原始数据、历史交付和现有接口。
+3. **守住科研契约。** 复用已验证的计算入口，明确功能单位、边界、来源和缺测语义。遇到契约冲突、数据许可不清或重大架构变更，报告具体分歧和影响，继续可独立完成的部分。
+4. **按授权推进。** 本地实现、推送与草案 PR、转正式并合并、Pages 部署、Release 与 Zenodo 归档分别核对授权范围。真实数据库写入须单独批准。已明确授权的步骤无需重复确认。密钥、个人路径、真实实验材料和私有诊断留在本地。
+5. **按证据交付。** 按影响范围运行验证，区分本地、CI、真实引擎和独立科学审查。远端验收逐作业核对实际 checkout 的完整 SHA。按主执行计划第 12 节记录改动、实际测试、证据位置和缺口；长任务及时更新交接，下一任务按维护者指令启动。
