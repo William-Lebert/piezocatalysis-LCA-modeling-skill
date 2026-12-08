@@ -1,16 +1,19 @@
 import hashlib
+from fractions import Fraction
 import json
 from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling'
 SCRIPTS = ROOT / 'scripts'
 FIXTURES = ROOT / 'assets/examples/synthetic-paired-water-service'
 sys.path.insert(0, str(SCRIPTS))
 
-from treated_water_foreground import build, DOES_NOT_MEET, INDETERMINATE, MEETS
+import cycle_service_review
+from treated_water_foreground import build, sample_result, DOES_NOT_MEET, INDETERMINATE, MEETS
 
 
 def read_fixture(name):
@@ -149,6 +152,28 @@ class TreatedWaterForegroundTests(unittest.TestCase):
                 self.assertEqual(terminal['sample']['status'], outcome)
                 amount = {MEETS: 0.000085, DOES_NOT_MEET: 0, INDETERMINATE: None}[outcome]
                 self.assert_quantity(result['qualifying_water_m3'], amount)
+
+    def test_threshold_converts_each_concentration_once(self):
+        cases = (
+            ({'value': 3000, 'qualifier': 'exact'}, MEETS, 1),
+            ({'value': 3001, 'qualifier': 'exact'}, DOES_NOT_MEET, 1),
+            ({'value': 0, 'qualifier': 'exact'}, MEETS, 1),
+            ({'limit': 3000, 'qualifier': 'below_lod', 'limit_applies_to_original': True}, MEETS, 1),
+            ({'limit': 3001, 'qualifier': 'below_loq', 'limit_applies_to_original': True}, INDETERMINATE, 1),
+            ({'lower': 2999, 'upper': 3001, 'qualifier': 'interval'}, INDETERMINATE, 2),
+            ({'qualifier': 'missing'}, INDETERMINATE, 0),
+        )
+        for fields, expected, conversions in cases:
+            with self.subTest(fields=fields):
+                observation = sample('terminal', 2, None) | {'unit': 'μg/L'} | fields
+                rule = 'interval' if fields['qualifier'] == 'interval' else 'direct'
+                with patch.object(cycle_service_review, '_scaled_concentration',
+                                  wraps=cycle_service_review._scaled_concentration) as normalize:
+                    with patch('treated_water_foreground._scaled_concentration', normalize):
+                        result = sample_result(observation, (Fraction(3), rule), set(), 0, 3)
+                self.assertEqual(result['status'], expected)
+                self.assertEqual(result['observation'], observation)
+                self.assertEqual(normalize.call_count, conversions)
 
     def test_a6_a7_paired_hand_anchors_and_cli_input(self):
         observed = read_fixture('observations.json')

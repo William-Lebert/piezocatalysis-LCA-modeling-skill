@@ -67,7 +67,6 @@ def sample_result(sample, criterion, sample_ids, start, end):
     if supplied != OBSERVATION_FIELDS[qualifier]:
         raise ValueError(f'{identifier}: concentration fields disagree with qualifier {qualifier}')
 
-    concentration(sample, 'value', identifier, allow_missing=qualifier != 'exact')
     threshold, rule = criterion
     if qualifier == 'interval':
         lower = concentration(sample, 'lower', identifier)
@@ -78,12 +77,15 @@ def sample_result(sample, criterion, sample_ids, start, end):
         if rule != 'interval':
             outcome, reason = INDETERMINATE, 'declared rule requires a direct observation'
     elif qualifier in ('below_lod', 'below_loq'):
-        if concentration(sample, 'limit', identifier) == 0:
+        # The criterion check performs the exact conversion after quantity validation.
+        limit = quantity({**sample, 'value': sample['limit']}, identifier, CONCENTRATION)
+        if limit == 0:
             raise ValueError(f'{identifier}: censoring limit must be positive')
         outcome, reason = _effluent_criterion(sample, threshold)
         if sample.get('limit_applies_to_original') is not True:
             outcome, reason = INDETERMINATE, 'limit applicability to the original sample is unverified'
     else:
+        quantity(sample, identifier, CONCENTRATION, allow_missing=qualifier == 'missing')
         outcome, reason = _effluent_criterion(sample, threshold)
         if qualifier == 'exact' and rule == 'interval':
             outcome, reason = INDETERMINATE, 'declared rule requires a measurement interval'

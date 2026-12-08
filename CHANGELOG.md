@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.8 — 2026-12-08
+
+- Convert each treated-water sample concentration or censoring limit exactly once after validating its quantity and evidence. Preserve threshold decisions and saved delivery bytes.
+
 ## 2.4.7 — 2026-12-08
 
 - Encode treated-water delivery JSON in groups to reduce peak allocation while preserving the saved bytes and existing verification checks.
