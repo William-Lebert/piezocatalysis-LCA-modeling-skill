@@ -1,5 +1,11 @@
 # 网站开发验收与交接
 
+## 计算器导出记录构建提交 · 2026-12-08
+
+本地分支 `codex/web-calculator-build-sha` 基于已上线的 `a2d8d282f89a`。中英文计算器共用构建元数据中的完整 Git SHA。JSON 在顶层追加 `build_git_sha`，CSV 在每条结果的最后一列写入相同值。JSON 保持 `piezolca.web-calculation/1`，既有列和字段沿用原有含义与顺序。
+
+中英文四个计算器在 Chromium 中各下载 JSON 与 CSV，与改动前的 16 份同输入导出逐字段、逐单元格对比。新增的浏览器回归同时核对 JSON 和每条 CSV 记录的构建提交。提交后复验的文件、构建 SHA、对比清单和日志保存在本工作树 `website/.local-evidence/calculator-build-sha/`。本轮授权截至本地提交。
+
 ## 双语科研工作台首页 · 2026-12-08
 
 `codex/web-research-homepage` 基于本地工作流草稿提交 `9932f9019fae`。首页按研究任务直达四个现有计算器及数据核对、工作流、验证证据三个页面。合成示例将体积与浓度差的代入式放在表观去除量旁。引用区使用仓库元数据呈现归档版本与专属 DOI，另列网站和核心开发版本。

@@ -38,7 +38,7 @@ The default build mounts at `/piezocatalysis-LCA-modeling-skill/`. To test domai
 {"schemaVersion":"piezolca.web-table/1","headers":["amount","unit","qualifier"],"rows":[[null,"mg/L","below_loq"]]}
 ```
 
-The table and calculation exports have website schemas. CLI-compatible files are specifically named in the workflow instructions. Result import compares SHA-256 against the UTF-8 bytes of the exported source input and displays the local file's reported status. The CLI remains the verifier for output hashes and the approval record. A workflow approval does not establish independent scientific review.
+The table and calculation exports have website schemas. Calculator JSON reports include the full build commit in the top-level `build_git_sha` field. Calculator CSV files append the same field to every result row. CLI-compatible files are specifically named in the workflow instructions. Result import compares SHA-256 against the UTF-8 bytes of the exported source input and displays the local file's reported status. The CLI remains the verifier for output hashes and the approval record. A workflow approval does not establish independent scientific review.
 
 ## 科学依据与维护 / Scientific maintenance
 
