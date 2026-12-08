@@ -6,6 +6,28 @@ async function ready(page: Page, path: string) {
   await page.goto(path);
   await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
 }
+async function recordUnexpectedHttpRequests(page: Page) {
+  const iconUrl = await page
+    .locator('link[rel="icon"]')
+    .evaluate((icon) => (icon as HTMLLinkElement).href);
+  const pageOrigin = new URL(page.url()).origin;
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+    // Chromium may fetch the page icon after Astro hydration.
+    if (
+      url.href === iconUrl &&
+      url.origin === pageOrigin &&
+      request.method() === 'GET' &&
+      ['image', 'other'].includes(request.resourceType())
+    ) {
+      return;
+    }
+    requests.push(url.href);
+  });
+  return requests;
+}
 async function output(page: Page, type: 'CSV' | 'JSON') {
   const next = page.waitForEvent('download');
   await page.getByRole('button', { name: type + ' ↓' }).click();
@@ -21,8 +43,7 @@ for (const [tool, expected] of [
 ])
   test(tool + ' exports, errors and reset', async ({ page }) => {
     await ready(page, 'tools/' + tool + '/');
-    const requests: string[] = [];
-    page.on('request', (r) => requests.push(r.url()));
+    const requests = await recordUnexpectedHttpRequests(page);
     await page.getByRole('button', { name: 'Calculate', exact: true }).click();
     const section = page
       .locator('section')
@@ -36,7 +57,7 @@ for (const [tool, expected] of [
     await expect(section).toHaveCount(0);
     await page.getByRole('button', { name: 'Calculate', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('BLOCKED');
-    expect(requests.filter((url) => /^https?:/.test(url))).toEqual([]);
+    expect(requests).toEqual([]);
   });
 for (const zh of [false, true]) {
   test(
@@ -229,8 +250,7 @@ test('local data, inert text, preview, mapping confirmation, downloads and reset
   page,
 }) => {
   await ready(page, 'zh/data/');
-  const requests: string[] = [];
-  page.on('request', (r) => requests.push(r.url()));
+  const requests = await recordUnexpectedHttpRequests(page);
   await page.getByLabel('本地数据文件').setInputFiles({
     name: '合成.csv',
     mimeType: 'text/csv',
@@ -259,7 +279,7 @@ test('local data, inert text, preview, mapping confirmation, downloads and reset
       .setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(data) });
     await expect(page.getByRole('alert')).toBeVisible();
   }
-  expect(requests.filter((url) => /^https?:/.test(url))).toEqual([]);
+  expect(requests).toEqual([]);
 });
 
 for (const lang of ['en', 'zh'] as const) {
