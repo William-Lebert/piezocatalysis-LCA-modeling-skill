@@ -2,6 +2,7 @@
 import { ClientRouter } from 'astro:transitions';
 import Layout from '../../components/Layout.astro';
 import Calculator from '../../components/Calculator';
+import { meta } from '../../lib/metadata';
 import { instruments, t, type Instrument } from '../../lib/site';
 export const getStaticPaths = () => Object.keys(instruments).map((tool) => ({ params: { tool } }));
 const tool = Astro.params.tool as Instrument;
@@ -13,5 +14,5 @@ const title = t(lang, instruments[tool]);
 <Layout {lang} {page} {title}>
   <ClientRouter slot="head" fallback="swap" />
   <h1>{title}</h1>
-  <Calculator transition:persist={tool} client:load {lang} {tool} />
+  <Calculator transition:persist={tool} client:load {lang} {tool} buildSha={meta.sha} />
 </Layout>

@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { readTable } from '../../src/lib/io/table';
 import { readFile } from 'node:fs/promises';
 async function ready(page: Page, path: string) {
   await page.goto(path);
@@ -262,5 +264,27 @@ for (const lang of ['en', 'zh'] as const) {
     await page.locator('#calc-boundary').fill('Lab');
     await calculate();
     await expect(page.getByRole('cell', { name: '1000', exact: true })).toBeVisible();
+  });
+}
+
+for (const lang of ['en', 'zh']) {
+  test(lang + ' calculator downloads identify the build commit', async ({ page }) => {
+    const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    for (const tool of ['removal', 'energy', 'preparation', 'conversion']) {
+      await ready(page, (lang === 'zh' ? 'zh/' : '') + 'tools/' + tool + '/');
+      await page
+        .getByRole('button', { name: lang === 'zh' ? '计算' : 'Calculate', exact: true })
+        .click();
+      const report = JSON.parse(await output(page, 'JSON'));
+      expect(report).toMatchObject({
+        schemaVersion: 'piezolca.web-calculation/1',
+        tool,
+        build_git_sha: sha,
+      });
+      const table = readTable(await output(page, 'CSV'), 'csv');
+      expect(table.headers.at(-1)).toBe('build_git_sha');
+      expect(table.rows).toHaveLength(report.rows.length);
+      for (const row of table.rows) expect(row.at(-1)).toBe(sha);
+    }
   });
 }

@@ -140,7 +140,15 @@ function Field({
     </div>
   );
 }
-export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrument }) {
+export default function Calculator({
+  lang,
+  tool,
+  buildSha,
+}: {
+  lang: Lang;
+  tool: Instrument;
+  buildSha: string;
+}) {
   const tr = (a: string, b: string) => t(lang, [a, b]);
   const [volumeUnit, setVolumeUnit] = useState<Unit>('L'),
     [concentrationUnit, setConcentrationUnit] = useState<Unit>('mg/L');
@@ -348,6 +356,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
     formula: formula[tool],
     warning,
     rows: rows?.map(({ quantity, value, unit }) => ({ quantity, value, unit })),
+    build_git_sha: buildSha,
   };
   const unitSelect = (
     name: string,
@@ -660,6 +669,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
                       'formula',
                       'warning',
                       'inputs',
+                      'build_git_sha',
                     ],
                     rows: rows.map((r) => [
                       r.quantity,
@@ -673,6 +683,7 @@ export default function Calculator({ lang, tool }: { lang: Lang; tool: Instrumen
                       formula[tool],
                       warning,
                       JSON.stringify(inputs),
+                      report.build_git_sha,
                     ]),
                   }),
                   'text/csv;charset=utf-8',
