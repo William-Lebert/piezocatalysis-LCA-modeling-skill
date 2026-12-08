@@ -1,5 +1,13 @@
 # 网站开发验收与交接
 
+## 双语科研工作台首页 · 2026-12-08
+
+`codex/web-research-homepage` 基于本地工作流草稿提交 `9932f9019fae`。首页按研究任务直达四个现有计算器及数据核对、工作流、验证证据三个页面。合成示例将体积与浓度差的代入式放在表观去除量旁。引用区使用仓库元数据呈现归档版本与专属 DOI，另列网站和核心开发版本。
+
+参考了 RCSB PDB 按任务列出工具、Federal LCA Commons 首屏提供主要操作入口和 ChEMBL 明列引用信息的做法。图表沿用本项目的合成数据和计算函数。[RCSB PDB](https://www.rcsb.org/) · [Federal LCA Commons](https://www.lcacommons.gov/) · [ChEMBL](https://www.ebi.ac.uk/chembl/)
+
+本地预览端口 4349。中英文各覆盖 360 与 1280 像素的深、浅色布局，检查键盘锚点、入口目标、横向溢出和自动无障碍扫描。根路径 Chromium 31/31，项目子路径 Chromium、Firefox、WebKit 共 93/93，网站单测 80 项及科学一致性复验 59 项通过。首页初始 JavaScript 为 0 字节。截图与日志位于本工作树 `website/.local-evidence/research-homepage/`。下一步为用户审阅本地首页。
+
 ## 工作流草稿和输入诊断 · 2026-12-08
 
 本地分支 `codex/web-workflow-drafts` 以 `main` 的 `8471df9466a8` 为基线。中英文工作流沿用计算器的页面切换机制，在当前标签页内存中保留任务、终端、独立的 Quick Audit 和 Guided LCA 输入，以及 Guided LCA 的审批选项。切回同一任务可继续查看已导入的证据，编辑输入或审批条件后须重新核对证据。载入示例只替换当前任务，清空工作台会清除所有任务草稿和报告。
