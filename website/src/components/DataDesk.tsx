@@ -27,7 +27,10 @@ export default function DataDesk({ lang }: { lang: Lang }) {
     setError('');
   }
   function problem(e: unknown) {
-    const [key, row, col] = (e instanceof Error ? e.message : '').split(' ');
+    setError(e instanceof Error && e.message ? e.message : 'format');
+  }
+  function errorMessage(reason: string) {
+    const [key, row, col] = reason.split(' ');
     const messages: Record<string, string> = {
       limit: tr('File or row limit exceeded, or table is empty.', '文件或行数超限，或表为空。'),
       headers: tr(
@@ -48,10 +51,10 @@ export default function DataDesk({ lang }: { lang: Lang }) {
       cell: tr('Expected a scalar value', '字段须为标量'),
       ext: tr('Choose a CSV or JSON file.', '请选择 CSV 或 JSON 文件。'),
     };
-    setError(
+    return (
       (messages[key] || tr('Invalid UTF-8 or JSON.', 'UTF-8 或 JSON 格式错误。')) +
-        (row ? ' · ' + tr('row ', '行 ') + row : '') +
-        (col ? ' · ' + tr('column ', '列 ') + col : ''),
+      (row ? ' · ' + tr('row ', '行 ') + row : '') +
+      (col ? ' · ' + tr('column ', '列 ') + col : '')
     );
   }
   function load(value: Table) {
@@ -246,7 +249,7 @@ export default function DataDesk({ lang }: { lang: Lang }) {
           </div>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{errorMessage(error)}</p>}
       {rejected && (
         <details>
           <summary>{tr('Inspect original file text', '查看原始文件文本')}</summary>

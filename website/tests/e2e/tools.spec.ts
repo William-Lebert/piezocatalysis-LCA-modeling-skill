@@ -428,3 +428,62 @@ for (const lang of ['en', 'zh']) {
     await expect(preview).toHaveCount(0);
   });
 }
+
+for (const lang of ['en', 'zh']) {
+  test(
+    lang + ' data workbench keeps its last page, mapping and exports across languages',
+    async ({ page, baseURL }) => {
+      const zh = lang === 'zh';
+      const from = new URL(zh ? 'zh/data/' : 'data/', baseURL).href;
+      const to = new URL(zh ? 'data/' : 'zh/data/', baseURL).href;
+      const inputHeaders = ['sample', 'volume', 'source'];
+      const mappedHeaders = ['specimen_id', 'volume_mL', 'source'];
+      const rows = Array.from({ length: 41 }, (_, i) => [
+        'S-' + String(i + 1).padStart(3, '0'),
+        String((i + 1) * 10),
+        '合成数据',
+      ]);
+      await page.setViewportSize({ width: 360, height: 800 });
+      await ready(page, from);
+      await page.getByLabel(zh ? '本地数据文件' : 'Local data file').setInputFiles({
+        name: 'samples.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from([inputHeaders, ...rows].map((row) => row.join(',')).join('\r\n')),
+      });
+      await page.getByLabel('sample', { exact: true }).fill(mappedHeaders[0]);
+      await page.getByLabel('volume', { exact: true }).fill(mappedHeaders[1]);
+      await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+      await page.getByRole('button', { name: zh ? '最后一页' : 'Last page' }).click();
+      await expect(page.getByRole('rowheader', { name: '41', exact: true })).toBeVisible();
+
+      await page.locator('a.language').click();
+      await expect(page).toHaveURL(to);
+      const preview = page.getByRole('region', { name: zh ? 'Data preview' : '数据预览' });
+      await expect(preview.locator('tbody tr')).toHaveCount(1);
+      await expect(preview.getByRole('rowheader')).toHaveText('41');
+      await expect(preview.getByRole('cell')).toHaveText(rows[40]);
+      await expect(page.getByLabel('sample', { exact: true })).toHaveValue(mappedHeaders[0]);
+      await expect(page.getByLabel('volume', { exact: true })).toHaveValue(mappedHeaders[1]);
+      const json = JSON.parse(await output(page, 'JSON'));
+      expect(json.originalHeaders).toEqual(inputHeaders);
+      expect(json.headers).toEqual(mappedHeaders);
+      expect(json.rows).toEqual(rows);
+      const csv = readTable(await output(page, 'CSV'), 'csv');
+      expect(csv.headers).toEqual(mappedHeaders);
+      expect(csv.rows).toEqual(rows);
+
+      // An invalid edit stays unconfirmed when returning to the original language.
+      await page.getByLabel('sample', { exact: true }).fill(mappedHeaders[1]);
+      await page.getByRole('button', { name: zh ? 'Confirm mapping' : '确认映射' }).click();
+      await page.locator('a.language').click();
+      await expect(page).toHaveURL(from);
+      await expect(page.getByRole('alert')).toContainText(
+        zh ? '列名须安全' : 'Column names must be safe',
+      );
+      await expect(page.getByLabel('sample', { exact: true })).toHaveValue(mappedHeaders[1]);
+      await expect(page.getByRole('rowheader')).toHaveText('41');
+      await expect(page.getByRole('button', { name: 'JSON ↓' })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'CSV ↓' })).toBeDisabled();
+    },
+  );
+}

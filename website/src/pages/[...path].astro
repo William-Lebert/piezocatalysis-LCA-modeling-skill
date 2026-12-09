@@ -40,7 +40,9 @@ const sources = {
 ---
 
 <Layout {lang} {page} {title} {description}>
-  <Fragment slot="head">{page === 'workflows' && <ClientRouter fallback="swap" />}</Fragment>
+  <Fragment slot="head">
+    {(page === 'workflows' || page === 'data') && <ClientRouter fallback="swap" />}
+  </Fragment>
   {page === '' ? (
     <Home {lang} />
   ) : page === 'developer' ? (
@@ -52,7 +54,7 @@ const sources = {
       {(page === 'learn' || page === 'validation' || page === 'about') && (
         <References {lang} {page} />
       )}
-      {page === 'data' && <DataDesk client:load {lang} />}
+      {page === 'data' && <DataDesk client:load {lang} transition:persist="data-workbench" />}
       {page === 'tools' && (
         <div class="cards">
           {Object.entries(instruments).map(([id, name]) => (
