@@ -158,6 +158,83 @@ class TreatedWaterBatchTests(unittest.TestCase):
             self.assertEqual(handoff['functional_unit_type'], 'treated_water_to_threshold')
         self.assertEqual(hashes(self.output), before)
 
+    def test_v2_rejects_duplicate_fields_in_foreground_and_delivery_json(self):
+        self.create()
+        baseline = self.cli('batch', 'batch.json', '--output-dir', 'results')
+        self.assertEqual(baseline.returncode, 0, baseline.stderr)
+        delivery = self.output / 'PC/delivery/delivery-manifest.json'
+        original = delivery.read_bytes()
+        delivery.write_bytes(original.replace(b'"case_id": "PC"', b'"case_id": "wrong", "case_id": "PC"', 1))
+        for command, target in (('verify-delivery', 'results/PC/delivery'), ('verify-batch', 'results')):
+            with self.subTest(command=command):
+                process = self.cli(command, target)
+                self.assertEqual(process.returncode, 1, process.stdout)
+                self.assertIn(b"duplicate JSON key 'case_id'", process.stderr)
+
+        path = self.root / 'PC.json'
+        raw = path.read_bytes().replace(b'"value": 1.2', b'"value": 9, "value": 1.2', 1)
+        self.assertNotEqual(raw, path.read_bytes())
+        path.write_bytes(raw)
+        manifest = json.loads(self.manifest.read_bytes())
+        manifest['cases'][0]['sha256'] = sha256(raw).hexdigest()
+        self.manifest.write_bytes(encode(manifest))
+        foreground = subprocess.run(
+            [sys.executable, str(SCRIPTS / 'treated_water_foreground.py'), str(path)],
+            capture_output=True,
+        )
+        self.assertEqual(foreground.returncode, 1, foreground.stdout)
+        self.assertIn(b"duplicate JSON key 'value'", foreground.stderr)
+        batch = self.cli('batch', 'batch.json', '--output-dir', 'duplicate')
+        self.assertEqual(batch.returncode, 2, batch.stderr)
+        case, unaffected = json.loads(batch.stdout)['cases']
+        self.assertEqual(case['status'], 'failed')
+        self.assertIn("duplicate JSON key 'value'", case['reason'])
+        self.assertFalse((self.root / 'duplicate/PC').exists())
+        self.assertEqual(unaffected['status'], 'pass')
+
+    def test_deep_json_reports_input_error_and_keeps_later_cases(self):
+        for name in (*BATCH_FILES.values(), 'paired-batch.json'):
+            source = FIXTURES / name
+            target = self.manifest if name == 'paired-batch.json' else self.root / name
+            shutil.copyfile(source, target)
+
+        path = self.root / BATCH_FILES['PC']
+        # The JSON parser can allow more nesting than Python's recursion limit.
+        depth = 10_000
+        raw = (path.read_bytes().rstrip()[:-1] + b',"synthetic_extension":' +
+               b'{"level":' * depth + b'null' + b'}' * (depth + 1))
+        path.write_bytes(raw)
+        digest = sha256(raw).hexdigest()
+        manifest = json.loads(self.manifest.read_bytes())
+        manifest['cases'][0]['sha256'] = digest
+        self.manifest.write_bytes(encode(manifest))
+
+        reason = 'JSON nesting exceeds the parser recursion limit'
+        single = subprocess.run(
+            [sys.executable, '-X', 'utf8', str(SCRIPTS / 'treated_water_foreground.py'), str(path)],
+            capture_output=True,
+        )
+        self.assertEqual(single.returncode, 1, single.stderr)
+        self.assertEqual(single.stdout, b'')
+        self.assertEqual(single.stderr.decode().strip(), f'ERROR: {reason}')
+
+        batch = self.cli('batch', 'batch.json', '--output-dir', 'results')
+        self.assertEqual(batch.returncode, 2, batch.stderr)
+        self.assertNotIn(b'Traceback', batch.stderr)
+        result = json.loads(batch.stdout)
+        failed, ppc = result['cases']
+        self.assertEqual((failed['id'], failed['status'], failed['reason']), ('PC', 'failed', reason))
+        self.assertEqual(failed['input_sha256'], digest)
+        self.assertEqual((ppc['id'], ppc['status']), ('PPC', 'pass'))
+        self.assertAlmostEqual(ppc['route']['operating_electricity_kwh_per_m3'], 1.25)
+        self.assertFalse((self.output / 'PC').exists())
+        self.assertTrue((self.output / 'PPC' / 'foreground-report.json').is_file())
+        self.assertIsNone(result['comparability']['pairs'][0]['ppc_minus_pc_kwh_per_m3'])
+
+        checked = self.cli('verify-batch', 'results')
+        self.assertEqual(checked.returncode, 2, checked.stderr)
+        self.assertEqual(json.loads(checked.stdout)['status'], 'complete_with_failures')
+
     def test_v2_delivery_cli_reads_each_packaged_file_once(self):
         self.create()
         self.assertEqual(run_batch(self.manifest, self.output)[1], 0)

@@ -124,8 +124,13 @@ def parse_json(raw: str | bytes) -> object:
             fields[key] = value
         return fields
 
-    return json.loads(raw, parse_constant=reject_constant, parse_float=parse_finite_float,
-                      object_pairs_hook=unique_fields)
+    try:
+        return json.loads(
+            raw, parse_constant=reject_constant, parse_float=parse_finite_float,
+            object_pairs_hook=unique_fields,
+        )
+    except RecursionError as exc:
+        raise ValueError("JSON nesting exceeds the parser recursion limit") from exc
 
 
 def main() -> int:

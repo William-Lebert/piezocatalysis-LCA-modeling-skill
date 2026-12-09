@@ -2,6 +2,7 @@
 """Build a foreground per cubic metre of qualifying delivered water."""
 
 import argparse
+from hashlib import sha256
 import json
 import math
 from pathlib import Path
@@ -11,7 +12,6 @@ from audit_and_scale_inventory import UNITS, finite, number, scaled_product, uni
 from cycle_service_review import (
     _scaled_concentration,
     _upper_threshold_status,
-    read,
 )
 from cyclic_foreground import activity, finite_sum
 from experimental_foreground import CANONICAL, CONCENTRATION, quantity, units_for
@@ -24,6 +24,7 @@ from treated_water_accounting import (
     required_text,
     scaled_activity,
 )
+from validate_model_spec import parse_json
 
 INPUT_SCHEMA = 'piezolca.treated-water-foreground/1'
 FUNCTIONAL_UNIT_TYPE = 'treated_water_to_threshold'
@@ -309,9 +310,9 @@ def main():
     parser.add_argument('input', type=Path)
     args = parser.parse_args()
     try:
-        spec, digest = read(args.input)
-        result = build(spec)
-        result['input_sha256'] = digest
+        raw = args.input.read_bytes()
+        result = build(parse_json(raw))
+        result['input_sha256'] = sha256(raw).hexdigest()
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
     except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
         print(f'ERROR: {exc}', file=sys.stderr)
