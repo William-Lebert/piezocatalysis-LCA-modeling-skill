@@ -11,6 +11,7 @@ from cyclic_foreground import build
 from openlca_readonly import IPCError, numeric
 from parameter_sensitivity import compare_impacts
 from scenario_comparability import assess
+from validate_model_spec import parse_json
 
 
 def activity_rows(source):
@@ -111,12 +112,12 @@ def main():
     try:
         paths={k:getattr(args,k.replace('-','_')) for k in ('baseline-input','scenario-input','baseline-plan','baseline-result','scenario-result','contexts')}
         raw={k:v.read_bytes() for k,v in paths.items()}
-        data={k:json.loads(v,parse_constant=lambda x: (_ for _ in ()).throw(ValueError('invalid JSON number '+x))) for k,v in raw.items()}
+        data={k:parse_json(v) for k,v in raw.items()}
         report=compare(data['baseline-input'],data['scenario-input'],data['baseline-plan'],data['baseline-result'],data['scenario-result'],data['contexts'])
         report['input_sha256']={k:hashlib.sha256(v).hexdigest() for k,v in raw.items()}
         report['code_sha256']={name:hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() for name in ('cycle_scenario_compare.py','cyclic_foreground.py','scenario_comparability.py','parameter_sensitivity.py')}
         print(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False));return 0
-    except (OSError,ValueError,TypeError,KeyError,OverflowError,IPCError) as exc:
+    except (OSError,ValueError,TypeError,KeyError,OverflowError,RecursionError,IPCError) as exc:
         print('ERROR:',exc,file=sys.stderr);return 1
 
 if __name__=='__main__':sys.exit(main())

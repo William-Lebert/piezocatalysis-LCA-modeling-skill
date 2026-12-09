@@ -18,6 +18,7 @@ from mapping_coverage import ident,read_entity
 from result_coverage import analyze
 from parameter_sensitivity import compare_impacts
 from cycle_scenario_compare import compare
+from validate_model_spec import parse_json
 
 
 def digest(obj):
@@ -224,7 +225,7 @@ def check_fixed_foreground(processes, binding):
 
 
 def capture(client,source_path,inventory,manifest,mapping,assignments,binding,args,category_id,flow_ids,*,strict_basis=False):
-    raw=source_path.read_bytes();source=json.loads(raw,parse_constant=lambda x: (_ for _ in ()).throw(ValueError('invalid JSON number '+x)));model,service=build_foreground(source)
+    raw=source_path.read_bytes();source=parse_json(raw);model,service=build_foreground(source)
     h=load_handoff(inventory,manifest,mapping,assignments)
     foreground_sha256 = hashlib.sha256(raw).hexdigest()
     if h['input_sha256']!=foreground_sha256 or h['functional_unit']!=model['functional_unit'] or h['boundary']!=model['boundary'] or h['functional_unit_type']!=service:raise ValueError('inventory manifest differs from foreground')
@@ -312,7 +313,7 @@ def main():
     a=sub.add_parser('compare');a.add_argument('--baseline',type=Path,required=True);a.add_argument('--scenario',type=Path,required=True);a.add_argument('--baseline-input',type=Path,required=True);a.add_argument('--scenario-input',type=Path,required=True);a.add_argument('--contexts',type=Path,required=True);a.add_argument('--output',type=Path,required=True)
     opt=p.parse_args()
     try:
-        def read(path):return json.loads(Path(path).read_text(encoding='utf-8'),parse_constant=lambda x: (_ for _ in ()).throw(ValueError('invalid JSON number '+x)))
+        def read(path):return parse_json(path.read_text(encoding='utf-8'))
         if opt.command=='capture':
             spec=read(opt.spec);base=opt.spec.resolve().parent
             def path(key):return (base/Path(spec[key])).resolve()
@@ -324,11 +325,14 @@ def main():
                     lc=spec['start_local'];port=stack.enter_context(launch(Path(lc['app']),Path(lc['workspace']),lc['database']))
                 else:port=spec['port']
                 result=capture(Client(port,120),path('foreground'),path('inventory'),path('manifest'),path('mapping'),path('assignments'),read(path('binding')),args,spec['category_id'],spec.get('flow_ids',[]))
-            result['foreground_semantic_sha256']=digest(read(path('foreground')))
         else:
-            result=compare_bound(read(opt.baseline),read(opt.scenario),read(opt.baseline_input),read(opt.scenario_input),read(opt.contexts))
-            result['input_sha256']={key:hashlib.sha256(path.read_bytes()).hexdigest() for key,path in [('baseline',opt.baseline),('scenario',opt.scenario),('baseline-input',opt.baseline_input),('scenario-input',opt.scenario_input),('contexts',opt.contexts)]}
+            paths={'baseline':opt.baseline,'scenario':opt.scenario,'baseline-input':opt.baseline_input,
+                   'scenario-input':opt.scenario_input,'contexts':opt.contexts}
+            raw={key:path.read_bytes() for key,path in paths.items()}
+            data={key:parse_json(value.decode('utf-8')) for key,value in raw.items()}
+            result=compare_bound(data['baseline'],data['scenario'],data['baseline-input'],data['scenario-input'],data['contexts'])
+            result['input_sha256']={key:hashlib.sha256(value).hexdigest() for key,value in raw.items()}
         with opt.output.open('x',encoding='utf-8') as f:json.dump(result,f,ensure_ascii=False,indent=2,allow_nan=False);f.write('\n')
         print(json.dumps({'output':str(opt.output),'status':result.get('status',result.get('context_check',{}).get('status'))},ensure_ascii=False));return 0
-    except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError,IPCError) as exc:print('ERROR:',exc,file=sys.stderr);return 1
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError,RecursionError,IPCError) as exc:print('ERROR:',exc,file=sys.stderr);return 1
 if __name__=='__main__':sys.exit(main())

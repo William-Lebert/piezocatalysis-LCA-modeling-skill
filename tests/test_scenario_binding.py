@@ -1,5 +1,9 @@
 import copy,sys,unittest
+from hashlib import sha256
+import json
 from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'piezocatalysis-lca-modeling/scripts'));sys.path.insert(0,str(ROOT/'tests'))
 from scenario_binding import check_system_reference,check_links,check_parameter_overrides,compare_bound,digest
 from test_plot_data import fixture
@@ -80,6 +84,46 @@ class BindingTests(unittest.TestCase):
   a={'schema_version':'piezolca.bound-scenario/2','status':'observed_in_session_review_required','foreground_semantic_sha256':digest(t.source),'inventory_sha256':'inv','manifest_sha256':'man','mapping_sha256':'map','assignments_sha256':'assign','binding':binding,'system_reference':{'ref_process':'root','target_unit':'unit','target_flow_property':'property','reference_exchange_id':1,'reference_flow':'ref-flow'},'binding_sha256':digest(binding),'provider_snapshots_sha256':'providers','parameter_overrides':[],'parameters_at_calculation':[],'plan':t.plan,'coverage':coverage,'link_check':check_links(t.plan,coverage,binding)}
   a.update(plan_sha256=digest(t.plan),coverage_sha256=digest(coverage),calculation_sha256=digest(t.calc),parameters_sha256=digest([]))
   return t, a,copy.deepcopy(a)
+ def test_comparison_clis_reject_duplicate_boundaries(self):
+  t, left, right = self.bound_pair()
+  scripts = ROOT / 'piezocatalysis-lca-modeling/scripts'
+  with TemporaryDirectory() as directory:
+   root = Path(directory)
+   payloads = {'baseline': left, 'scenario': right, 'baseline-input': t.source,
+               'scenario-input': t.source, 'baseline-plan': t.plan, 'baseline-result': t.calc,
+               'scenario-result': t.calc, 'contexts': t.contexts}
+   paths = {}
+   for name, payload in payloads.items():
+    paths[name] = root / f'{name}.json'
+    paths[name].write_text(json.dumps(payload), encoding='utf-8')
+   original = paths['contexts'].read_bytes()
+   changed = original.replace(b'"system_boundary":', b'"system_boundary": "conflicting", "system_boundary":', 1)
+   self.assertNotEqual(changed, original)
+   output = root / 'report.json'
+   for script, prefix, names in (
+       ('scenario_binding.py', ['compare'], ['baseline', 'scenario', 'baseline-input', 'scenario-input', 'contexts']),
+       ('cycle_scenario_compare.py', [], ['baseline-input', 'scenario-input', 'baseline-plan',
+                                          'baseline-result', 'scenario-result', 'contexts']),
+   ):
+    with self.subTest(script=script):
+     command = [sys.executable, str(scripts / script), *prefix]
+     for name in names:
+      command.extend((f'--{name}', str(paths[name])))
+     if prefix:
+      command.extend(('--output', str(output)))
+     paths['contexts'].write_bytes(original)
+     valid = subprocess.run(command, capture_output=True, check=True)
+     report = json.loads(output.read_bytes() if prefix else valid.stdout)
+     self.assertEqual(report['input_sha256']['contexts'], sha256(original).hexdigest())
+     if prefix:
+      output.unlink()
+     paths['contexts'].write_bytes(changed)
+     invalid = subprocess.run(command, capture_output=True)
+     self.assertEqual(invalid.returncode, 1)
+     self.assertIn(b"duplicate JSON key 'system_boundary'", invalid.stderr)
+     self.assertEqual(invalid.stdout, b'')
+     self.assertFalse(output.exists())
+
  def test_old_captures_and_wrong_recorded_reference_require_recapture(self):
   t,a,b=self.bound_pair();b['schema_version']='piezolca.bound-scenario/1'
   with self.assertRaisesRegex(ValueError,'recapture'):compare_bound(a,b,t.source,t.source,t.contexts)
