@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.11 — 2026-12-09
+
+- Reject duplicate JSON keys in bound and cycle scenario comparisons. Hash the same input bytes used for comparison and retain the foreground digest recorded during capture.
+
 ## 2.4.10 — 2026-12-08
 
 - Reject duplicate JSON keys in model specifications and backend requests. Report the ambiguous field and retain SHA-256 digests of the original input bytes.
