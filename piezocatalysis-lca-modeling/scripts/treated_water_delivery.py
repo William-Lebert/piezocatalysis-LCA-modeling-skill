@@ -11,9 +11,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from experimental_foreground import CSV_FIELDS
-from research_delivery import decode_json, file_sha256, json_bytes, packaged_file, valid_text, verification_summary
+from research_delivery import file_sha256, json_bytes, packaged_file, valid_text, verification_summary
 from treated_water_comparison import summarize_route
 from treated_water_foreground import build
+from validate_model_spec import parse_json
 
 SCHEMA = 'piezolca.research-delivery/2'
 INVENTORY_SCHEMA = 'piezolca.inventory/2'
@@ -50,7 +51,7 @@ def inventory_csv(report):
 
 def delivery_data(raw, input_name, identifier, license_note, *, foreground_sha256=None):
     digest = foreground_sha256 if foreground_sha256 is not None else sha256(raw).hexdigest()
-    report = build(decode_json(raw))
+    report = build(parse_json(raw))
     route = summarize_route(report)
     inventory = inventory_csv(report)
     inventory_digest = sha256(inventory).hexdigest()
@@ -100,7 +101,7 @@ def delivery_data(raw, input_name, identifier, license_note, *, foreground_sha25
 
 def verify_package(directory, manifest, *, recorded=None, foreground_sha256=None):
     if recorded is None:
-        recorded = decode_json(packaged_file(directory, DELIVERY_MANIFEST).read_bytes())
+        recorded = parse_json(packaged_file(directory, DELIVERY_MANIFEST).read_bytes())
     if json_bytes(recorded) != json_bytes(manifest):
         raise ValueError('delivery manifest differs from rebuilt case and retained input')
     for name, digest in manifest['files'].items():
@@ -116,7 +117,7 @@ def verify_package(directory, manifest, *, recorded=None, foreground_sha256=None
 def verify_delivery(directory, *, recorded=None):
     directory = directory.resolve()
     if recorded is None:
-        recorded = decode_json(packaged_file(directory, DELIVERY_MANIFEST).read_bytes())
+        recorded = parse_json(packaged_file(directory, DELIVERY_MANIFEST).read_bytes())
     if not isinstance(recorded, dict) or recorded.get('schema_version') != SCHEMA:
         raise ValueError(f'expected {SCHEMA} delivery manifest')
     raw = packaged_file(directory, INPUT_ARTIFACT).read_bytes()

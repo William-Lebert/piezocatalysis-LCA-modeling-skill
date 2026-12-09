@@ -68,10 +68,11 @@ def main():
             from foreground_batch import verify_batch
             result, code = verify_batch(args.directory)
         elif args.command == 'verify-delivery':
-            from research_delivery import json_read, packaged_file, verify
+            from research_delivery import packaged_file, verify
             from treated_water_delivery import DELIVERY_MANIFEST, SCHEMA, verify_delivery
+            from validate_model_spec import parse_json
             directory = args.directory.resolve()
-            manifest = json_read(packaged_file(directory, DELIVERY_MANIFEST))
+            manifest = parse_json(packaged_file(directory, DELIVERY_MANIFEST).read_bytes())
             if isinstance(manifest, dict) and manifest.get('schema_version') == SCHEMA:
                 result = verify_delivery(directory, recorded=manifest)
             else:

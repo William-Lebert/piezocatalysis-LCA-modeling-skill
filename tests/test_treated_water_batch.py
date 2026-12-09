@@ -158,6 +158,40 @@ class TreatedWaterBatchTests(unittest.TestCase):
             self.assertEqual(handoff['functional_unit_type'], 'treated_water_to_threshold')
         self.assertEqual(hashes(self.output), before)
 
+    def test_v2_rejects_duplicate_fields_in_foreground_and_delivery_json(self):
+        self.create()
+        baseline = self.cli('batch', 'batch.json', '--output-dir', 'results')
+        self.assertEqual(baseline.returncode, 0, baseline.stderr)
+        delivery = self.output / 'PC/delivery/delivery-manifest.json'
+        original = delivery.read_bytes()
+        delivery.write_bytes(original.replace(b'"case_id": "PC"', b'"case_id": "wrong", "case_id": "PC"', 1))
+        for command, target in (('verify-delivery', 'results/PC/delivery'), ('verify-batch', 'results')):
+            with self.subTest(command=command):
+                process = self.cli(command, target)
+                self.assertEqual(process.returncode, 1, process.stdout)
+                self.assertIn(b"duplicate JSON key 'case_id'", process.stderr)
+
+        path = self.root / 'PC.json'
+        raw = path.read_bytes().replace(b'"value": 1.2', b'"value": 9, "value": 1.2', 1)
+        self.assertNotEqual(raw, path.read_bytes())
+        path.write_bytes(raw)
+        manifest = json.loads(self.manifest.read_bytes())
+        manifest['cases'][0]['sha256'] = sha256(raw).hexdigest()
+        self.manifest.write_bytes(encode(manifest))
+        foreground = subprocess.run(
+            [sys.executable, str(SCRIPTS / 'treated_water_foreground.py'), str(path)],
+            capture_output=True,
+        )
+        self.assertEqual(foreground.returncode, 1, foreground.stdout)
+        self.assertIn(b"duplicate JSON key 'value'", foreground.stderr)
+        batch = self.cli('batch', 'batch.json', '--output-dir', 'duplicate')
+        self.assertEqual(batch.returncode, 2, batch.stderr)
+        case, unaffected = json.loads(batch.stdout)['cases']
+        self.assertEqual(case['status'], 'failed')
+        self.assertIn("duplicate JSON key 'value'", case['reason'])
+        self.assertFalse((self.root / 'duplicate/PC').exists())
+        self.assertEqual(unaffected['status'], 'pass')
+
     def test_v2_delivery_cli_reads_each_packaged_file_once(self):
         self.create()
         self.assertEqual(run_batch(self.manifest, self.output)[1], 0)
