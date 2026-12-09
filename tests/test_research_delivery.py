@@ -31,6 +31,33 @@ class DeliveryTests(unittest.TestCase):
    spawn.assert_not_called()
   self.assertIn('不会重新运行 openLCA',(out/'README.md').read_text());self.assertIn('100 mg 水相表观污染物去除',(out/'methods.md').read_text())
 
+ def test_cli_rejects_duplicate_delivery_spec_and_manifest_fields(self):
+  script = str(SCRIPTS / 'research_delivery.py')
+  spec = self.dir / 'spec.json'
+  spec.write_text(json.dumps(self.spec).replace(
+      '"title": "Synthetic test"', '"title": "Different study", "title": "Synthetic test"', 1),
+      encoding='utf-8')
+  out = self.dir / 'rejected'
+  result = subprocess.run([sys.executable, script, 'assemble', str(spec), '--output-dir', str(out)],
+                          capture_output=True)
+  with self.subTest(command='assemble'):
+   self.assertEqual(result.returncode, 1)
+   self.assertIn(b"duplicate JSON key 'title'", result.stderr)
+   self.assertFalse(out.exists())
+
+  out = self.dir / 'bundle'
+  assemble(self.spec, self.dir, out)
+  manifest = out / 'delivery-manifest.json'
+  raw = manifest.read_bytes()
+  changed = raw.replace(b'"status": "review_required"', b'"status": "blocked", "status": "review_required"', 1)
+  self.assertNotEqual(changed, raw)
+  manifest.write_bytes(changed)
+  result = subprocess.run([sys.executable, script, 'verify', str(out)], capture_output=True)
+  with self.subTest(command='verify'):
+   self.assertEqual(result.returncode, 1)
+   self.assertIn(b"duplicate JSON key 'status'", result.stderr)
+   self.assertEqual(manifest.read_bytes(), changed)
+
  def test_delivery_with_missing_required_artifact_stays_blocked(self):
   del self.spec['artifacts']['inventory_manifest']
   out = self.dir / 'missing-required'

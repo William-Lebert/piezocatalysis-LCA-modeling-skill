@@ -11,9 +11,10 @@ import math
 from pathlib import Path
 import sys
 
-from audit_and_scale_inventory import UNITS, finite, scaled_product, unit_factor
+from audit_and_scale_inventory import UNITS, scaled_product, unit_factor
 from experimental_foreground import CANONICAL, CONCENTRATION, CSV_FIELDS, POWER, TIME, quantity, units_for
 from validate_inventory import EVIDENCE
+from validate_model_spec import parse_json
 
 TERMINAL_CATALYST_ACTIVITY = 'final-recovered-catalyst'
 
@@ -281,17 +282,14 @@ def main():
     parser.add_argument('--inventory-csv', type=Path, help='write a new functional-unit inventory CSV')
     args = parser.parse_args()
     try:
-        def bad(value): raise ValueError('invalid JSON number: ' + value)
         raw = args.input.read_bytes()
-        result = build(json.loads(
-            raw, parse_constant=bad, parse_float=lambda value: finite(float(value), 'JSON number'),
-        ))
+        result = build(parse_json(raw))
         report = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)
         if args.inventory_csv:
             write_inventory(result, raw, args.input.name, args.inventory_csv)
         print(report)
         return 0
-    except (OSError, UnicodeError, ValueError, TypeError, KeyError, OverflowError, ZeroDivisionError) as exc:
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError, OverflowError, RecursionError, ZeroDivisionError) as exc:
         print('ERROR:', exc, file=sys.stderr); return 1
 
 

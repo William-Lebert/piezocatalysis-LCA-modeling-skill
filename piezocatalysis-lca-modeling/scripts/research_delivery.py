@@ -9,6 +9,7 @@ from inventory_handoff import load_handoff
 from mapping_review import finalize, parse_decisions
 from plot_data import stage_contributions,cycles,scenarios,sensitivity
 from result_coverage import contribution_summary
+from validate_model_spec import parse_json
 
 SCHEMA='piezolca.research-delivery/1'
 ROLES={'foreground','evidence_spec','evidence_report','domain_protocol','domain_input','domain_report','inventory','inventory_manifest','mapping','assignments',
@@ -22,10 +23,7 @@ GENERATED_FILES=('methods.md','README.md','source-spec.json','replay-spec.json')
 
 def sha(raw):return hashlib.sha256(raw).hexdigest()
 def decode_json(raw):
-    def invalid_number(value):
-        raise ValueError('invalid JSON number ' + value)
-
-    return json.loads(raw, parse_constant=invalid_number)
+    return parse_json(raw)
 
 
 def json_read(path):
@@ -614,5 +612,5 @@ def main():
    report=assemble(spec,args.spec.resolve().parent,args.output_dir,raw);print(json.dumps({'output':str(args.output_dir),'status':report['status'],'warnings':len(report['warnings'])},ensure_ascii=False))
   else:print(json.dumps(verify(args.directory),ensure_ascii=False))
   return 0
- except (OSError,UnicodeError,ValueError,KeyError,TypeError,OverflowError,csv.Error) as exc:print('ERROR:',exc,file=sys.stderr);return 1
+ except (OSError,UnicodeError,ValueError,KeyError,TypeError,OverflowError,RecursionError,csv.Error) as exc:print('ERROR:',exc,file=sys.stderr);return 1
 if __name__=='__main__':sys.exit(main())

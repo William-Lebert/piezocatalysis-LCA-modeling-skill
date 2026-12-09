@@ -10,6 +10,7 @@ import sys
 
 from cyclic_foreground import build
 from evidence_chain import conversion, EVIDENCE
+from validate_model_spec import parse_json
 
 
 def present(value):
@@ -138,7 +139,8 @@ def review(spec,foreground,foreground_hash,evidence=None):
 
 
 def read(path):
-    raw=path.read_bytes();return json.loads(raw,parse_constant=lambda v: (_ for _ in ()).throw(ValueError('invalid JSON number '+v))),hashlib.sha256(raw).hexdigest()
+    raw = path.read_bytes()
+    return parse_json(raw), hashlib.sha256(raw).hexdigest()
 
 
 def main():
@@ -148,6 +150,6 @@ def main():
         result=review(spec,fg,fh,ev);result.update(spec_sha256=sh,evidence_report_sha256=eh)
         result['code_sha256']={n:hashlib.sha256(Path(__file__).with_name(n).read_bytes()).hexdigest() for n in ('cycle_service_review.py','cyclic_foreground.py','evidence_chain.py')}
         print(json.dumps(result,ensure_ascii=False,indent=2,allow_nan=False));return 0
-    except (OSError,UnicodeError,ValueError,TypeError,KeyError,OverflowError) as exc:print('ERROR:',exc,file=sys.stderr);return 1
+    except (OSError,UnicodeError,ValueError,TypeError,KeyError,OverflowError,RecursionError) as exc:print('ERROR:',exc,file=sys.stderr);return 1
 
 if __name__=='__main__':sys.exit(main())
