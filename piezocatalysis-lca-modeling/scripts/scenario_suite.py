@@ -19,6 +19,7 @@ from mapping_coverage import ident
 from openlca_readonly import Client, IPCError, valid_uuid
 from parameter_sensitivity import compare_impacts, require_text
 from scenario_binding import capture, check_links, check_plan_source, digest
+from validate_model_spec import parse_json
 
 SCHEMA = 'piezolca.scenario-suite/1'
 FILES = {'foreground': 'foreground.json', 'inventory': 'inventory.csv',
@@ -28,12 +29,6 @@ HASH_KEYS = dict(foreground='foreground_sha256', inventory='inventory_sha256',
                  manifest='manifest_sha256', mapping='mapping_sha256', assignments='assignments_sha256')
 CONTEXT = ('database', 'software', 'functional_unit_user_asserted',
            'unit_label_user_asserted', 'impact_method')
-
-
-def read_json(raw):
-    def invalid(value):
-        raise ValueError('invalid JSON number: ' + value)
-    return json.loads(raw, parse_constant=invalid)
 
 
 def without_changes(source, pointers):
@@ -76,7 +71,7 @@ def captured_case(case):
     if any(record['plan'].get(key) != record[key] for key in
            ('inventory_sha256', 'manifest_sha256', 'mapping_sha256', 'assignments_sha256')):
         raise ValueError(case['id'] + ': capture plan does not match the archived inputs')
-    source = read_json(inputs['foreground'].encode('utf-8'))
+    source = parse_json(inputs['foreground'])
     calc = record['coverage']['calculation']
     for key, value in (('foreground_semantic', source), ('plan', record['plan']),
                        ('coverage', record['coverage']), ('calculation', calc),
@@ -389,7 +384,7 @@ def main():
             cmd.add_argument('--openlca-app', type=Path, default=Path('/Applications/openLCA.app'))
     args = parser.parse_args()
     try:
-        data = read_json(args.input.read_bytes())
+        data = parse_json(args.input.read_bytes())
         if args.action == 'summarize':
             result = summarize(data)
         else:
@@ -402,7 +397,7 @@ def main():
                     base = args.input.resolve().parent
                     inputs = {k: (base / case['files'][k]).read_bytes().decode('utf-8') for k in FILES}
                     cases.append({'id': case['id'], 'change': case.get('change'), 'inputs': inputs,
-                                  'binding': read_json((base / case['binding']).read_bytes())})
+                                  'binding': parse_json((base / case['binding']).read_bytes())})
             else:
                 prior = summarize(data)
                 cases = [{k: c[k] for k in ('id', 'change', 'inputs', 'binding')} for c in data['cases']]
@@ -423,7 +418,8 @@ def main():
             stream.write(payload)
         print(args.output)
         return 0
-    except (OSError, ValueError, TypeError, KeyError, IndexError, IPCError, argparse.ArgumentTypeError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, IndexError, RecursionError, IPCError,
+            argparse.ArgumentTypeError) as exc:
         print(f'ERROR: {exc}', file=sys.stderr)
         return 1
 

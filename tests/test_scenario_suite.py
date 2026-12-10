@@ -1,13 +1,19 @@
 """Exercise scenario changes independently of the openLCA integration."""
 from copy import deepcopy
+from hashlib import sha256
 from pathlib import Path
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling/scripts'))
 from scenario_binding import check_fixed_foreground, check_links
-from scenario_suite import _CloneEntityReads, activity_changes, check_recalculation, run, without_changes
+from scenario_suite import (
+    FILES, HASH_KEYS, SCHEMA, _CloneEntityReads, activity_changes, captured_case,
+    check_recalculation, run, without_changes,
+)
 
 
 def activity():
@@ -27,6 +33,34 @@ def case(row, **change):
 
 
 class ScenarioSuiteTests(unittest.TestCase):
+    def test_archive_commands_reject_duplicate_settings_before_processing(self):
+        script = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling/scripts/scenario_suite.py'
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'archive.json'
+            output = Path(folder) / 'result.json'
+            source.write_text(
+                '{"schema_version":"' + SCHEMA + '","cases":[],"configuration":'
+                '{"wait_seconds":1,"wait_seconds":30}}', encoding='utf-8',
+            )
+            for action in ('capture', 'rerun', 'summarize'):
+                with self.subTest(action=action):
+                    command = [sys.executable, str(script), action, str(source), '--output', str(output)]
+                    if action != 'summarize':
+                        command.extend(('--port', '1'))
+                    result = subprocess.run(command, capture_output=True)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(b"duplicate JSON key 'wait_seconds'", result.stderr)
+                    self.assertFalse(output.exists())
+
+    def test_archived_foreground_rejects_duplicate_keys_even_with_matching_digest(self):
+        inputs = dict.fromkeys(FILES, '')
+        inputs['foreground'] = '{"boundary":"first","boundary":"second"}'
+        hashes = {HASH_KEYS[name]: sha256(text.encode('utf-8')).hexdigest() for name, text in inputs.items()}
+        record = {**hashes, 'schema_version': 'piezolca.bound-scenario/2',
+                  'strict_exchange_basis': True, 'plan': hashes}
+        with self.assertRaisesRegex(ValueError, "duplicate JSON key 'boundary'"):
+            captured_case({'id': 'baseline', 'capture': record, 'inputs': inputs})
+
     def test_clone_reuses_only_successful_entity_reads_and_keeps_snapshots_live(self):
         client = Mock()
         client.call.side_effect = lambda method, params: {**params, 'items': []}
