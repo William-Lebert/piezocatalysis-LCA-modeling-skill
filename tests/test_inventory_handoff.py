@@ -8,10 +8,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1];SKILL=ROOT/'piezocatalysis-lca-modeling';SCRIPTS=SKILL/'scripts';EXAMPLES=SKILL/'assets/examples'
 sys.path.insert(0,str(SCRIPTS))
 from inventory_handoff import load_handoff
+from audit_and_scale_inventory import csv_rows
 
 
 class HandoffTests(unittest.TestCase):
@@ -69,6 +71,47 @@ class HandoffTests(unittest.TestCase):
     def test_manifest_hash_detects_csv_change(self):
         path,_=self.generate('constant');path.write_bytes(path.read_bytes()+b'\n')
         with self.assertRaisesRegex(ValueError,'SHA-256'):self.report(path,self.assignments('constant'))
+
+    def test_cli_rejects_duplicate_functional_units(self):
+        path, _ = self.generate('constant')
+        manifest = path.with_name(path.name + '.manifest.json')
+        original = manifest.read_bytes()
+        ambiguous = original.replace(b'"functional_unit":', b'"functional_unit": {}, "functional_unit":', 1)
+        self.assertNotEqual(original, ambiguous)
+        manifest.write_bytes(ambiguous)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / 'inventory_handoff.py'), '--inventory', str(path)],
+            capture_output=True,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"duplicate JSON key 'functional_unit'", result.stderr)
+        self.assertEqual(result.stdout, b'')
+
+    def test_digest_uses_the_manifest_bytes_that_were_parsed(self):
+        path, _ = self.generate('constant')
+        manifest = path.with_name(path.name + '.manifest.json')
+        original = manifest.read_bytes()
+
+        def read_inventory_and_replace_manifest(*args):
+            manifest.write_bytes(original + b'\n')
+            return csv_rows(*args)
+
+        with patch('inventory_handoff.csv_rows', side_effect=read_inventory_and_replace_manifest):
+            result = load_handoff(path, manifest)
+        self.assertEqual(result['manifest_sha256'], hashlib.sha256(original).hexdigest())
+        self.assertNotEqual(result['manifest_sha256'], hashlib.sha256(manifest.read_bytes()).hexdigest())
+
+    def test_bom_manifest_uses_the_original_byte_digest(self):
+        path, _ = self.generate('constant')
+        manifest = path.with_name(path.name + '.manifest.json')
+        original = manifest.read_bytes()
+        expected = load_handoff(path, manifest)
+        raw = b'\xef\xbb\xbf' + original
+        manifest.write_bytes(raw)
+        actual = load_handoff(path, manifest)
+        expected['manifest_sha256'] = hashlib.sha256(raw).hexdigest()
+        self.assertEqual(actual, expected)
+
     def test_censored_and_missing_values_never_become_zero(self):
         path,_=self.generate('variable-censored');r=self.report(path,self.assignments('variable'))
         self.assertTrue(all(x['amount_per_functional_unit'] is None for x in r['rows']))
