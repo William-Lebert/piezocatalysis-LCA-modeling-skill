@@ -91,6 +91,28 @@ class HandoffTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"duplicate JSON key '{field}'"):
                     self.report(inventory, self.assignments('constant'))
 
+    def test_inventory_manifest_accepts_utf8_bom_without_expanding_encodings(self):
+        inventory, _ = self.generate('constant')
+        path = inventory.with_name(inventory.name + '.manifest.json')
+        original = path.read_bytes()
+        expected = self.report(inventory, self.assignments('constant'))
+        bom = b'\xef\xbb\xbf'
+        path.write_bytes(bom + original)
+        expected['manifest_sha256'] = hashlib.sha256(bom + original).hexdigest()
+        self.assertEqual(self.report(inventory, self.assignments('constant')), expected)
+
+        duplicate = original.replace(b'"functional_unit":', b'"functional_unit": {}, "functional_unit":', 1)
+        self.assertNotEqual(duplicate, original)
+        path.write_bytes(bom + duplicate)
+        with self.assertRaisesRegex(ValueError, "duplicate JSON key 'functional_unit'"):
+            self.report(inventory, self.assignments('constant'))
+
+        for encoding in ('utf-16', 'utf-32'):
+            with self.subTest(encoding=encoding):
+                path.write_bytes(original.decode('utf-8').encode(encoding))
+                with self.assertRaises(UnicodeDecodeError):
+                    self.report(inventory, self.assignments('constant'))
+
     def test_censored_and_missing_values_never_become_zero(self):
         path,_=self.generate('variable-censored');r=self.report(path,self.assignments('variable'))
         self.assertTrue(all(x['amount_per_functional_unit'] is None for x in r['rows']))

@@ -2,7 +2,7 @@
 
 ## 2.4.13 — 2026-12-10
 
-- Reject duplicate keys in inventory manifests used by scenario workflows. Record the SHA-256 of the original bytes used to parse each manifest.
+- Reject duplicate keys in inventory manifests used by scenario workflows. Accept UTF-8 with or without a BOM and record the SHA-256 of the original bytes used to parse each manifest.
 
 ## 2.4.12 — 2026-12-10
 
