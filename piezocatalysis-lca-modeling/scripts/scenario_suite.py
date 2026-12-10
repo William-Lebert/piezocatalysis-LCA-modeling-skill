@@ -71,7 +71,7 @@ def captured_case(case):
     if any(record['plan'].get(key) != record[key] for key in
            ('inventory_sha256', 'manifest_sha256', 'mapping_sha256', 'assignments_sha256')):
         raise ValueError(case['id'] + ': capture plan does not match the archived inputs')
-    source = parse_json(inputs['foreground'])
+    source = parse_json(inputs['foreground'].encode('utf-8'))
     calc = record['coverage']['calculation']
     for key, value in (('foreground_semantic', source), ('plan', record['plan']),
                        ('coverage', record['coverage']), ('calculation', calc),

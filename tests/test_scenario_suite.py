@@ -1,6 +1,7 @@
 """Exercise scenario changes independently of the openLCA integration."""
 from copy import deepcopy
 from hashlib import sha256
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -12,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'piezocatalysis-lca
 from scenario_binding import check_fixed_foreground, check_links
 from scenario_suite import (
     FILES, HASH_KEYS, SCHEMA, _CloneEntityReads, activity_changes, captured_case,
-    check_recalculation, run, without_changes,
+    check_recalculation, digest, run, without_changes,
 )
 
 
@@ -53,13 +54,44 @@ class ScenarioSuiteTests(unittest.TestCase):
                     self.assertFalse(output.exists())
 
     def test_archived_foreground_rejects_duplicate_keys_even_with_matching_digest(self):
+        for bom in ('', '\ufeff'):
+            with self.subTest(bom=bool(bom)):
+                inputs = dict.fromkeys(FILES, '')
+                inputs['foreground'] = bom + '{"boundary":"first","boundary":"second"}'
+                hashes = {HASH_KEYS[name]: sha256(text.encode('utf-8')).hexdigest()
+                          for name, text in inputs.items()}
+                record = {**hashes, 'schema_version': 'piezolca.bound-scenario/2',
+                          'strict_exchange_basis': True, 'plan': hashes}
+                with self.assertRaisesRegex(ValueError, "duplicate JSON key 'boundary'"):
+                    captured_case({'id': 'baseline', 'capture': record, 'inputs': inputs})
+
+    def test_archived_bom_is_parsed_and_included_in_the_raw_digest(self):
+        source = {'boundary': 'synthetic'}
         inputs = dict.fromkeys(FILES, '')
-        inputs['foreground'] = '{"boundary":"first","boundary":"second"}'
-        hashes = {HASH_KEYS[name]: sha256(text.encode('utf-8')).hexdigest() for name, text in inputs.items()}
-        record = {**hashes, 'schema_version': 'piezolca.bound-scenario/2',
-                  'strict_exchange_basis': True, 'plan': hashes}
-        with self.assertRaisesRegex(ValueError, "duplicate JSON key 'boundary'"):
-            captured_case({'id': 'baseline', 'capture': record, 'inputs': inputs})
+        inputs['foreground'] = '\ufeff' + json.dumps(source)
+        hashes = {HASH_KEYS[name]: sha256(text.encode('utf-8')).hexdigest()
+                  for name, text in inputs.items()}
+        binding = {'root_uuid': 'root', 'unit_uuid': 'unit', 'property_uuid': 'property'}
+        basis = {'ref_process': 'root', 'target_unit': 'unit', 'target_flow_property': 'property',
+                 'reference_flow': 'flow', 'reference_exchange_id': 1}
+        scope = {'functional_unit': {'value': 1, 'unit': 'kg'}, 'boundary': source['boundary'],
+                 'product_basis': None, 'product_definition': None, 'functional_unit_type': 'synthetic'}
+        plan = {**hashes, **scope, 'database_name_user_asserted': 'synthetic'}
+        calculation = {'setup': {}}
+        coverage = {'calculation': calculation}
+        record = {**hashes, 'schema_version': 'piezolca.bound-scenario/2', 'strict_exchange_basis': True,
+                  'plan': plan, 'binding': binding, 'system_reference': basis, 'coverage': coverage,
+                  'parameters_at_calculation': [], 'parameter_overrides': [], 'link_check': {}}
+        for key, value in (('foreground_semantic', source), ('plan', plan), ('coverage', coverage),
+                           ('calculation', calculation), ('binding', binding), ('parameters', [])):
+            record[key + '_sha256'] = digest(value)
+        archived = {'id': 'baseline', 'capture': record, 'inputs': inputs, 'binding': binding}
+        with patch('scenario_suite.check_links', return_value={}), patch('scenario_suite.check_plan_source'), \
+             patch('scenario_suite.build_foreground', return_value=(scope, 'synthetic')):
+            self.assertEqual(captured_case(archived), (source, calculation, scope))
+        inputs['foreground'] = inputs['foreground'].removeprefix('\ufeff')
+        with self.assertRaisesRegex(ValueError, 'input hash changed: foreground'):
+            captured_case(archived)
 
     def test_clone_reuses_only_successful_entity_reads_and_keeps_snapshots_live(self):
         client = Mock()
