@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.12 — 2026-12-10
+
+- Reject duplicate JSON keys in scenario suite capture, replay, and summaries. Preserve support for archived foregrounds with a UTF-8 BOM and continue checking the SHA-256 of the original bytes.
+
 ## 2.4.11 — 2026-12-09
 
 - Reject duplicate JSON keys in bound and cycle scenario comparisons. Hash the same input bytes used for comparison and retain the foreground digest recorded during capture.
