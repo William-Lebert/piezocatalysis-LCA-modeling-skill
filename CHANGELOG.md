@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.13 — 2026-12-10
+
+- Reject duplicate keys in inventory manifests used by scenario workflows. Record the SHA-256 of the original bytes used to parse each manifest.
+
 ## 2.4.12 — 2026-12-10
 
 - Reject duplicate JSON keys in scenario suite capture, replay, and summaries. Preserve support for archived foregrounds with a UTF-8 BOM and continue checking the SHA-256 of the original bytes.

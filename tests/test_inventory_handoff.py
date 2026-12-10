@@ -69,6 +69,28 @@ class HandoffTests(unittest.TestCase):
     def test_manifest_hash_detects_csv_change(self):
         path,_=self.generate('constant');path.write_bytes(path.read_bytes()+b'\n')
         with self.assertRaisesRegex(ValueError,'SHA-256'):self.report(path,self.assignments('constant'))
+
+    def test_manifest_preserves_raw_digest_and_rejects_duplicate_functional_units(self):
+        inventory, _ = self.generate('constant')
+        path = inventory.with_name(inventory.name + '.manifest.json')
+        manifest = json.loads(path.read_bytes())
+        raw = json.dumps(manifest, ensure_ascii=False, indent=2).replace('\n', '\r\n').encode('utf-8') + b'\r\n'
+        path.write_bytes(raw)
+        report = self.report(inventory, self.assignments('constant'))
+        self.assertEqual(report['functional_unit'], manifest['functional_unit'])
+        self.assertEqual(report['manifest_sha256'], hashlib.sha256(raw).hexdigest())
+
+        duplicates = [
+            ('functional_unit', raw.replace(b'"functional_unit":', b'"functional_unit": {}, "functional_unit":', 1)),
+            ('unit', raw.replace(b'"functional_unit": {', b'"functional_unit": {"unit": "kg",', 1)),
+        ]
+        for field, changed in duplicates:
+            with self.subTest(field=field):
+                self.assertNotEqual(changed, raw)
+                path.write_bytes(changed)
+                with self.assertRaisesRegex(ValueError, f"duplicate JSON key '{field}'"):
+                    self.report(inventory, self.assignments('constant'))
+
     def test_censored_and_missing_values_never_become_zero(self):
         path,_=self.generate('variable-censored');r=self.report(path,self.assignments('variable'))
         self.assertTrue(all(x['amount_per_functional_unit'] is None for x in r['rows']))

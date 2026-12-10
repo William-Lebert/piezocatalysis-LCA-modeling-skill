@@ -14,6 +14,7 @@ from audit_and_scale_inventory import (
 )
 from validate_inventory import REQUIRED, EVIDENCE
 from cyclic_foreground import TERMINAL_CATALYST_ACTIVITY
+from validate_model_spec import parse_json
 
 
 def sha(path):
@@ -21,8 +22,9 @@ def sha(path):
 
 
 def load_handoff(inventory_path, manifest_path, mapping_path=None, assignments_path=None):
-    def bad(v): raise ValueError('invalid JSON constant: ' + v)
-    manifest = json.loads(manifest_path.read_text(encoding='utf-8'), parse_constant=bad)
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = parse_json(manifest_bytes.decode('utf-8'))
+    manifest_hash = hashlib.sha256(manifest_bytes).hexdigest()
     if not isinstance(manifest, dict) or manifest.get('schema_version') != 'piezolca.inventory-manifest/1':
         raise ValueError('unsupported inventory manifest schema')
     if manifest.get('inventory_schema_version') != 'piezolca.inventory/2' or manifest.get('amount_basis') != 'per_functional_unit':
@@ -143,7 +145,7 @@ def load_handoff(inventory_path, manifest_path, mapping_path=None, assignments_p
             'system': manifest['system'], 'boundary': manifest.get('boundary'),
             'functional_unit': manifest['functional_unit'], 'functional_unit_type': manifest.get('functional_unit_type'),
             'product_basis': manifest.get('product_basis'), 'product_definition': manifest.get('product_definition'), 'amount_basis': manifest['amount_basis'],
-            'inventory_sha256': inventory_hash, 'manifest_sha256': sha(manifest_path), 'input_sha256': manifest.get('input_sha256'),
+            'inventory_sha256': inventory_hash, 'manifest_sha256': manifest_hash, 'input_sha256': manifest.get('input_sha256'),
             'generator': manifest.get('generator'), 'generator_version': manifest.get('generator_version'), 'scaling': manifest.get('scaling'),
             'code_sha256': manifest.get('code_sha256'), 'handoff_code_sha256': sha(Path(__file__)),
             'mapping_sha256': sha(mapping_path) if mapping_path else None,
