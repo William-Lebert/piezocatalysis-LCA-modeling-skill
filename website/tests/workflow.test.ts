@@ -13,7 +13,8 @@ test('native templates and gate', () => {
   expect(workflow(true).stages.foreground.review_required).toBe(true);
   expect(commands('guided', false, true)[2]).toContain('--approval "approval.json"');
   expect(commands('quick', true, false)[0]).toContain('NoClobber');
-  expect(commands('batch', false, false)[1]).toContain('verify-batch "study/new-batch"');
+  expect(commands('batch', false, false)[0]).toContain('preflight-batch "study/batch.json"');
+  expect(commands('batch', false, false)[2]).toContain('verify-batch "study/new-batch" --evidence');
 });
 test.each(['{}', 'null', '[]', '{', '{"campaigns":[{}]}'])('reject an incomplete input %s', (s) => {
   for (const route of ['quick', 'guided'] as const)

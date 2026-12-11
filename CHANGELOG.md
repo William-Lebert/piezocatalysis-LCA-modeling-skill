@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.0 — Unreleased
+
+- Assemble local cyclic or treated-water cases in the bilingual workbench. Export the existing batch formats with SHA-256 digests of the original input bytes and explicit PC/PPC pairs.
+- Preflight batch inputs without writing results. Import locally verified evidence to review case failures and comparability against the exported manifest.
+- Document contribution, conduct, accessibility, and private security reporting. Add GitHub issue and pull request templates.
+
 ## 2.4.17 — 2026-12-11
 
 - Reject duplicate fields and unsupported encodings in mapping coverage requests before starting openLCA or creating an IPC client. Accept UTF-8 with an optional BOM. Thanks to jia1ovo.

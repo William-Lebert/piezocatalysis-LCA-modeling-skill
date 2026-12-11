@@ -27,6 +27,7 @@ GUARD_JAR = GUARD_DIR + "localhost-agent.jar"
 ROOT_FILES = {
     ".gitattributes", ".gitignore", ".zenodo.json", "AGENTS.md", "CHANGELOG.md",
     "CITATION.cff", "LICENSE", "NOTICE.md", "README.md", "USER_MANUAL_BILINGUAL.md",
+    "ACCESSIBILITY.md", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "SECURITY.md",
 }
 REQUIRED = {
     "LICENSE", "NOTICE.md", "CITATION.cff", "README.md", f"{SKILL}/SKILL.md",
@@ -34,6 +35,8 @@ REQUIRED = {
 }
 SOURCE_PATHS = (
     r"\.github/workflows/[^/]+\.yml",
+    r"\.github/pull_request_template\.md",
+    r"\.github/ISSUE_TEMPLATE/(?:bug_report|accessibility)\.md",
     r"docs/(?:development/)?[^/]+\.(?:md|txt)",
     r"platforms/(?:[^/]+/)?README\.md",
     r"tests/(?:fixtures/)?[^/]+\.py",

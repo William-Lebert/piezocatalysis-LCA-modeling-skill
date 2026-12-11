@@ -25,6 +25,7 @@ SCHEMA = 'piezolca.foreground-batch/1'
 RESULT_SCHEMA = 'piezolca.foreground-batch-result/1'
 WATER_SCHEMA = 'piezolca.foreground-batch/2'
 WATER_RESULT_SCHEMA = 'piezolca.foreground-batch-result/2'
+PREFLIGHT_SCHEMA = 'piezolca.foreground-batch-preflight/1'
 FAILURE_RECORDS = 'batch-failures.json'
 CASE_FIELDS = {'id', 'input', 'sha256', 'license_note'}
 WATER_SUMMARY_FIELDS = {'schema_version', 'manifest_sha256', 'lcia_status', 'failure_count', 'cases', 'comparability'}
@@ -69,7 +70,48 @@ def read_batch(manifest, raw):
     return data
 
 
-def verify_batch(output):
+def check_case_input(case, root):
+    """Read the input once and retain its actual digest even on a mismatch."""
+    try:
+        raw = (root / case['input']).read_bytes()
+    except (OSError, ValueError, TypeError, OverflowError) as exc:
+        return None, None, str(exc)
+    digest = sha256(raw).hexdigest()
+    if digest != case['sha256']:
+        return None, digest, 'input SHA-256 differs from the batch manifest'
+    return raw, digest, None
+
+
+def case_failure(case, reason, observed_sha256):
+    failure = {'id': case['id'], 'status': 'failed', 'expected_input_sha256': case['sha256'],
+               'reason': reason}
+    if observed_sha256 is not None:
+        failure['input_sha256'] = observed_sha256
+    return failure
+
+
+def preflight_batch(manifest):
+    """Check the manifest and input bytes without building foregrounds or writing artifacts."""
+    manifest_bytes = manifest.read_bytes()
+    batch = read_batch(manifest, manifest_bytes)
+    results, failures = [], 0
+    for case in batch['cases']:
+        _, digest, error = check_case_input(case, manifest.parent)
+        if error is None:
+            results.append({'id': case['id'], 'status': 'pass', 'input_sha256': digest})
+        else:
+            results.append(case_failure(case, error, digest))
+            failures += 1
+    return {
+        'schema_version': PREFLIGHT_SCHEMA,
+        'manifest_sha256': sha256(manifest_bytes).hexdigest(),
+        'case_count': len(results),
+        'failure_count': failures,
+        'cases': results,
+    }, 2 if failures else 0
+
+
+def verify_batch(output, *, include_summary=False):
     """Check the saved summary, case files and deliveries without rewriting the batch."""
     output = output.resolve()
     summary = load_json(output / 'summary.json')
@@ -122,12 +164,15 @@ def verify_batch(output):
         if summary.keys() != expected_fields:
             raise ValueError('treated-water batch summary fields differ from the expected layout')
         verify_summary_field(summary, 'lcia_status', 'NOT_RUN')
-    return {
+    result = {
         'status': 'complete_with_failures' if failures else 'complete',
         'manifest_sha256': digest,
         'case_count': len(cases),
         'failure_count': failures,
-    }, 2 if failures else 0
+    }
+    if include_summary:
+        result['summary'] = summary
+    return result, 2 if failures else 0
 
 
 def verify_failure_records(output, summary, failed, required=False):
@@ -353,19 +398,16 @@ def write_batch(batch, root, manifest_bytes, output, on_rollback):
         from treated_water_delivery import run_case as process_case
     results, successful, failed = [], [], []
     for case in batch['cases']:
-        source = root / case['input']
-        observed_sha256 = None
+        input_bytes, observed_sha256, error = check_case_input(case, root)
+        if error is not None:
+            failure = case_failure(case, error, observed_sha256)
+            results.append(failure)
+            failed.append(failure)
+            continue
         try:
-            input_bytes = source.read_bytes()
-            observed_sha256 = sha256(input_bytes).hexdigest()
-            if observed_sha256 != case['sha256']:
-                raise ValueError('input SHA-256 differs from the batch manifest')
-            result = process_case(case, source.name, input_bytes, output)
+            result = process_case(case, Path(case['input']).name, input_bytes, output)
         except (OSError, ValueError, TypeError, KeyError, OverflowError, csv.Error) as exc:
-            failure = {'id': case['id'], 'status': 'failed', 'expected_input_sha256': case['sha256'],
-                       'reason': str(exc)}
-            if observed_sha256 is not None:
-                failure['input_sha256'] = observed_sha256
+            failure = case_failure(case, str(exc), observed_sha256)
             results.append(failure)
             failed.append(failure)
             continue
