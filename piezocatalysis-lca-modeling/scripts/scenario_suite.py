@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from evidence_chain import build_foreground
+from inventory_handoff import parse_inventory_manifest
 from mapping_coverage import ident
 from openlca_readonly import Client, IPCError, valid_uuid
 from parameter_sensitivity import compare_impacts, require_text
@@ -66,8 +67,11 @@ def captured_case(case):
     if set(inputs) != set(FILES):
         raise ValueError('case input files are incomplete')
     for name, text in inputs.items():
-        if hashlib.sha256(text.encode('utf-8')).hexdigest() != record[HASH_KEYS[name]]:
+        raw = text.encode('utf-8')
+        if hashlib.sha256(raw).hexdigest() != record[HASH_KEYS[name]]:
             raise ValueError(case['id'] + ': input hash changed: ' + name)
+        if name == 'manifest':
+            parse_inventory_manifest(raw)
     if any(record['plan'].get(key) != record[key] for key in
            ('inventory_sha256', 'manifest_sha256', 'mapping_sha256', 'assignments_sha256')):
         raise ValueError(case['id'] + ': capture plan does not match the archived inputs')

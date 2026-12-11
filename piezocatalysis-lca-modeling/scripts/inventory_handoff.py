@@ -21,9 +21,13 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def parse_inventory_manifest(raw: bytes) -> object:
+    return parse_json(raw.decode('utf-8-sig'))
+
+
 def load_handoff(inventory_path, manifest_path, mapping_path=None, assignments_path=None):
     manifest_bytes = manifest_path.read_bytes()
-    manifest = parse_json(manifest_bytes.decode('utf-8-sig'))
+    manifest = parse_inventory_manifest(manifest_bytes)
     manifest_hash = hashlib.sha256(manifest_bytes).hexdigest()
     if not isinstance(manifest, dict) or manifest.get('schema_version') != 'piezolca.inventory-manifest/1':
         raise ValueError('unsupported inventory manifest schema')
