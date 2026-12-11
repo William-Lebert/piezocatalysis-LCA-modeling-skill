@@ -635,6 +635,25 @@ legend {
 .workflow-task {
   max-width: 40rem;
 }
+.actions .clear-all-tasks {
+  border-color: transparent;
+  background: transparent;
+  text-decoration: underline;
+}
+.workflow-clear-dialog {
+  max-width: min(32rem, calc(100% - 2rem));
+  padding: 1.5rem;
+  border: 1px solid var(--control);
+  border-top: 3px solid var(--accent);
+  color: var(--ink);
+  background: var(--panel);
+}
+.workflow-clear-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.workflow-clear-dialog h2 {
+  margin-top: 0;
+}
 .parameter-sheet > button[type='submit'] {
   margin-top: 0.8rem;
 }
