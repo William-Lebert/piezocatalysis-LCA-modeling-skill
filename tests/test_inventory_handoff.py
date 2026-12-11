@@ -8,10 +8,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1];SKILL=ROOT/'piezocatalysis-lca-modeling';SCRIPTS=SKILL/'scripts';EXAMPLES=SKILL/'assets/examples'
 sys.path.insert(0,str(SCRIPTS))
 from inventory_handoff import load_handoff
+from audit_and_scale_inventory import csv_rows
 
 
 class HandoffTests(unittest.TestCase):
@@ -70,6 +72,58 @@ class HandoffTests(unittest.TestCase):
         path,_=self.generate('constant');path.write_bytes(path.read_bytes()+b'\n')
         with self.assertRaisesRegex(ValueError,'SHA-256'):self.report(path,self.assignments('constant'))
 
+    def test_cli_rejects_duplicate_functional_units(self):
+        path, _ = self.generate('constant')
+        manifest = path.with_name(path.name + '.manifest.json')
+        original = manifest.read_bytes()
+        ambiguous = original.replace(b'"functional_unit":', b'"functional_unit": {}, "functional_unit":', 1)
+        self.assertNotEqual(original, ambiguous)
+        manifest.write_bytes(ambiguous)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / 'inventory_handoff.py'), '--inventory', str(path)],
+            capture_output=True,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"duplicate JSON key 'functional_unit'", result.stderr)
+        self.assertEqual(result.stdout, b'')
+
+    def test_digest_uses_the_manifest_bytes_that_were_parsed(self):
+        path, _ = self.generate('constant')
+        manifest = path.with_name(path.name + '.manifest.json')
+        original = manifest.read_bytes()
+
+        def read_inventory_and_replace_manifest(*args, **kwargs):
+            manifest.write_bytes(original + b'\n')
+            return csv_rows(*args, **kwargs)
+
+        with patch('inventory_handoff.csv_rows', side_effect=read_inventory_and_replace_manifest):
+            result = load_handoff(path, manifest)
+        self.assertEqual(result['manifest_sha256'], hashlib.sha256(original).hexdigest())
+        self.assertNotEqual(result['manifest_sha256'], hashlib.sha256(manifest.read_bytes()).hexdigest())
+
+    def test_bom_manifest_uses_the_original_byte_digest(self):
+        path, _ = self.generate('constant')
+        manifest = path.with_name(path.name + '.manifest.json')
+        original = manifest.read_bytes()
+        expected = load_handoff(path, manifest)
+        raw = b'\xef\xbb\xbf' + original
+        manifest.write_bytes(raw)
+        actual = load_handoff(path, manifest)
+        expected['manifest_sha256'] = hashlib.sha256(raw).hexdigest()
+        self.assertEqual(actual, expected)
+
+        duplicate = original.replace(b'"functional_unit":', b'"functional_unit": {}, "functional_unit":', 1)
+        self.assertNotEqual(duplicate, original)
+        manifest.write_bytes(b'\xef\xbb\xbf' + duplicate)
+        with self.assertRaisesRegex(ValueError, "duplicate JSON key 'functional_unit'"):
+            load_handoff(path, manifest)
+
+        for encoding in ('utf-16', 'utf-32'):
+            with self.subTest(encoding=encoding):
+                manifest.write_bytes(original.decode('utf-8').encode(encoding))
+                with self.assertRaises(UnicodeDecodeError):
+                    load_handoff(path, manifest)
+
     def test_manifest_preserves_raw_digest_and_rejects_duplicate_functional_units(self):
         inventory, _ = self.generate('constant')
         path = inventory.with_name(inventory.name + '.manifest.json')
@@ -91,27 +145,31 @@ class HandoffTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"duplicate JSON key '{field}'"):
                     self.report(inventory, self.assignments('constant'))
 
-    def test_inventory_manifest_accepts_utf8_bom_without_expanding_encodings(self):
+    def test_csv_digests_describe_the_rows_parsed_during_replacement(self):
         inventory, _ = self.generate('constant')
-        path = inventory.with_name(inventory.name + '.manifest.json')
-        original = path.read_bytes()
-        expected = self.report(inventory, self.assignments('constant'))
-        bom = b'\xef\xbb\xbf'
-        path.write_bytes(bom + original)
-        expected['manifest_sha256'] = hashlib.sha256(bom + original).hexdigest()
-        self.assertEqual(self.report(inventory, self.assignments('constant')), expected)
+        manifest = inventory.with_name(inventory.name + '.manifest.json')
+        assignments = self.path / 'assignments.csv'
+        shutil.copyfile(self.assignments('constant'), assignments)
+        inputs = {'inventory_sha256': inventory, 'mapping_sha256': self.mapping,
+                  'assignments_sha256': assignments}
+        original = {path: path.read_bytes() for path in inputs.values()}
+        expected = load_handoff(inventory, manifest, self.mapping, assignments)
 
-        duplicate = original.replace(b'"functional_unit":', b'"functional_unit": {}, "functional_unit":', 1)
-        self.assertNotEqual(duplicate, original)
-        path.write_bytes(bom + duplicate)
-        with self.assertRaisesRegex(ValueError, "duplicate JSON key 'functional_unit'"):
-            self.report(inventory, self.assignments('constant'))
+        for field, target in inputs.items():
+            with self.subTest(field=field):
+                def replace_during_parse(path, required, **kwargs):
+                    if path == target:
+                        path.write_bytes(b'replacement\r\n')
+                    return csv_rows(path, required, **kwargs)
 
-        for encoding in ('utf-16', 'utf-32'):
-            with self.subTest(encoding=encoding):
-                path.write_bytes(original.decode('utf-8').encode(encoding))
-                with self.assertRaises(UnicodeDecodeError):
-                    self.report(inventory, self.assignments('constant'))
+                try:
+                    with patch('inventory_handoff.csv_rows', side_effect=replace_during_parse):
+                        actual = load_handoff(inventory, manifest, self.mapping, assignments)
+                    self.assertEqual(actual, expected)
+                    self.assertEqual(actual[field], hashlib.sha256(original[target]).hexdigest())
+                    self.assertNotEqual(actual[field], hashlib.sha256(target.read_bytes()).hexdigest())
+                finally:
+                    target.write_bytes(original[target])
 
     def test_censored_and_missing_values_never_become_zero(self):
         path,_=self.generate('variable-censored');r=self.report(path,self.assignments('variable'))
