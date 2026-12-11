@@ -14,21 +14,40 @@ function cli(script: string, args: string[], code = 0) {
   expect(r.status, r.stderr + ' ' + r.stdout.slice(0, 300)).toBe(code);
   return r.stdout;
 }
-async function save(page: Page, folder: string, name: string, button = true) {
+async function save(
+  page: Page,
+  folder: string,
+  name: string,
+  downloadLabel: string | false = 'Download',
+) {
   const waiting = page.waitForEvent('download');
-  if (button) await page.getByRole('button', { name: 'Download ' + name, exact: true }).click();
+  if (downloadLabel)
+    await page.getByRole('button', { name: downloadLabel + ' ' + name, exact: true }).click();
   else await page.getByRole('link', { name, exact: true }).click();
   const file = await waiting;
   expect(file.suggestedFilename()).toBe(name);
   await file.saveAs(join(folder, name));
 }
-for (const path of ['quick', 'guided', 'batch'] as const)
-  test('browser to local CLI · ' + path, async ({ page }) => {
+for (const [lang, path] of [
+  ['en', 'quick'],
+  ['zh', 'quick'],
+  ['en', 'guided'],
+  ['zh', 'guided'],
+  ['en', 'batch'],
+] as const)
+  test(lang + ' browser to local CLI · ' + path, async ({ page }) => {
+    const zh = lang === 'zh';
+    const downloadLabel = zh ? '下载' : 'Download';
     const temp = await mkdtemp(join(tmpdir(), '合成 LCA '));
     try {
-      await page.goto('workflows/');
+      await page.goto((zh ? 'zh/' : '') + 'workflows/');
       await page.locator('astro-island[ssr]').first().waitFor({ state: 'detached' });
-      await page.getByLabel('Research task').selectOption(path);
+      const task = page.getByLabel(zh ? '研究任务' : 'Research task');
+      if (path === 'quick') {
+        await task.selectOption('guided');
+        await page.getByRole('checkbox').check();
+      }
+      await task.selectOption(path);
       if (path === 'batch') {
         for (const file of [
           'batch.json',
@@ -48,15 +67,15 @@ for (const path of ['quick', 'guided', 'batch'] as const)
         return;
       }
       const filename = path === 'quick' ? 'campaigns.json' : 'case.json';
-      await save(page, temp, filename);
+      await save(page, temp, filename, downloadLabel);
       let report: string;
       if (path === 'quick') {
         report = join(temp, 'report.json');
         await writeFile(report, cli('experimental_quality.py', [join(temp, filename)]));
       } else {
         const manifest = join(temp, 'workflow.json');
-        await page.getByLabel('Require a local').check();
-        await save(page, temp, 'workflow.json');
+        await page.getByRole('checkbox').check();
+        await save(page, temp, 'workflow.json', downloadLabel);
         const planned = JSON.parse(cli('piezolca.py', ['plan', manifest], 2));
         expect(planned.stages.foreground.status).toBe('PENDING');
         cli('workflow_state.py', ['resume', manifest, 'foreground'], 1);
@@ -76,19 +95,70 @@ for (const path of ['quick', 'guided', 'batch'] as const)
         );
         report = join(temp, 'runs/foreground-1/workflow-state.json');
       }
-      await page.getByLabel('Import local execution evidence').setInputFiles(report);
+      const evidence = page.getByLabel(zh ? '导入本地执行证据' : 'Import local execution evidence');
+      await evidence.setInputFiles(report);
       await expect(
-        page.getByText('Imported file · reported local status.', { exact: false }),
+        page.getByText(zh ? '已导入文件中的本地状态。' : 'Imported file · reported local status.', {
+          exact: false,
+        }),
       ).toBeVisible();
       const result = page.locator('details[open] pre');
       await expect(result).toContainText(path === 'quick' ? 'evidence_gaps' : 'workflow-state/2');
-      const raw = page.getByLabel('Input JSON');
+      const raw = page.getByRole('textbox');
+      const original = await raw.inputValue();
+      const verifiedReport = await result.textContent();
+      const inputFile = page.getByLabel(zh ? '选用本地输入' : 'Use a local input instead');
+      for (const [invalid, message] of [
+        ['{', zh ? 'JSON 语法错误' : 'Invalid JSON syntax'],
+        ['{}', zh ? '缺少必填字段' : 'Required field is missing'],
+      ]) {
+        await inputFile.setInputFiles({
+          name: 'invalid.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(invalid),
+        });
+        await expect(page.getByRole('alert')).toContainText(message);
+        await expect(inputFile).toBeFocused();
+        await expect(raw).toHaveValue(original);
+        await expect(result).toBeVisible();
+        expect(await result.textContent()).toBe(verifiedReport);
+        if (path === 'guided') await expect(page.getByRole('checkbox')).toBeChecked();
+      }
+      if (path === 'quick') {
+        await task.selectOption('guided');
+        await expect(page.getByRole('checkbox')).toBeChecked();
+        await task.selectOption('quick');
+        expect(await result.textContent()).toBe(verifiedReport);
+      }
+      await inputFile.setInputFiles(join(temp, filename));
+      await expect(page.getByRole('alert')).toHaveCount(0);
+      expect(await result.textContent()).toBe(verifiedReport);
+
+      const changed = JSON.parse(original);
+      if (path === 'quick') changed.campaigns[0].id += '-replacement';
+      else changed.system += ' (replacement)';
+      const replacement = JSON.stringify(changed);
+      await inputFile.setInputFiles({
+        name: filename,
+        mimeType: 'application/json',
+        buffer: Buffer.from(replacement),
+      });
+      await expect(raw).toHaveValue(replacement);
+      await expect(result).toHaveCount(0);
+      await expect(page.getByRole('alert')).toHaveCount(0);
+      if (path === 'guided') await expect(page.getByRole('checkbox')).toBeChecked();
+      await evidence.setInputFiles(report);
+      await expect(page.getByRole('alert')).toContainText('SHA-256');
+
+      await raw.fill(original);
+      await evidence.setInputFiles(report);
+      await expect(result).toBeVisible();
       await raw.fill((await raw.inputValue()) + ' ');
-      await page.getByLabel('Import local execution evidence').setInputFiles(report);
+      await evidence.setInputFiles(report);
       await expect(page.getByRole('alert')).toContainText('BLOCKED');
-      await page.getByRole('button', { name: 'Clear current task' }).click();
+      await page.getByRole('button', { name: zh ? '清空当前任务' : 'Clear current task' }).click();
       await expect(raw).toHaveValue('');
-      await page.getByRole('button', { name: 'Download ' + filename, exact: true }).click();
+      await page.getByRole('button', { name: downloadLabel + ' ' + filename, exact: true }).click();
       await expect(page.getByRole('alert')).toBeVisible();
     } finally {
       await rm(temp, { recursive: true, force: true });
