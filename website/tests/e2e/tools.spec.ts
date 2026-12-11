@@ -633,3 +633,116 @@ for (const lang of ['en', 'zh']) {
     },
   );
 }
+
+for (const lang of ['en', 'zh']) {
+  const zh = lang === 'zh';
+  const energy = zh ? '未填写用电量。' : 'Electricity use was not entered.';
+  const mass = zh
+    ? '表观去除量为零，无法按质量归一化。'
+    : 'Apparent removed mass is zero, so electricity cannot be normalized by mass.';
+  const scale = zh
+    ? '每批表观去除量为零，无法折算达到目标所需的运行次数。'
+    : 'Apparent removed mass per batch is zero, so the runs needed to reach the target cannot be calculated.';
+  const target = zh ? '未填写目标表观去除量。' : 'Target apparent removal was not entered.';
+  const influent = zh
+    ? '进水浓度为零，无法计算表观去除率。'
+    : 'Influent concentration is zero, so the apparent removal percentage is undefined.';
+  const quantities = ['mass', 'percent', 'intensity', 'runs', 'serviceEnergy'];
+  const units = ['mg', '%', 'kWh/g', '1', 'kWh/FU'];
+  const cases = [
+    {
+      name: 'missing-electricity',
+      cin: '20',
+      cout: '5',
+      electricity: '',
+      goal: '150',
+      values: [15, 75, null, 10, null],
+      reasons: [[], [], [energy], [], [energy]],
+    },
+    {
+      name: 'zero-removal',
+      cin: '20',
+      cout: '20',
+      electricity: '0.1',
+      goal: '150',
+      values: [0, 0, null, null, null],
+      reasons: [[], [], [mass], [scale], [scale]],
+    },
+    {
+      name: 'both',
+      cin: '20',
+      cout: '20',
+      electricity: '',
+      goal: '150',
+      values: [0, 0, null, null, null],
+      reasons: [[], [], [energy, mass], [scale], [energy, scale]],
+    },
+    {
+      name: 'zero-influent',
+      cin: '0',
+      cout: '0',
+      electricity: '0.1',
+      goal: '150',
+      values: [0, null, null, null, null],
+      reasons: [[], [influent], [mass], [scale], [scale]],
+    },
+    {
+      name: 'missing-target',
+      cin: '20',
+      cout: '5',
+      electricity: '0',
+      goal: '',
+      values: [15, 75, 0, null, null],
+      reasons: [[], [], [], [target], [target]],
+    },
+    {
+      name: 'measured-zero',
+      cin: '20',
+      cout: '5',
+      electricity: '0',
+      goal: '150',
+      values: [15, 75, 0, 10, 0],
+      reasons: [[], [], [], [], []],
+    },
+  ];
+  for (const item of cases) {
+    test(
+      lang + ' removal explains unavailable results and preserves exported values · ' + item.name,
+      async ({ page }, testInfo) => {
+        await page.setViewportSize({ width: 360, height: 800 });
+        await ready(page, zh ? 'zh/tools/removal/' : 'tools/removal/');
+        await page.locator('#calc-cin').fill(item.cin);
+        await page.locator('#calc-cout').fill(item.cout);
+        await page.locator('#calc-energy').fill(item.electricity);
+        await page.locator('#calc-goal').fill(item.goal);
+        await page.getByRole('button', { name: zh ? '计算' : 'Calculate', exact: true }).click();
+        const rows = page.locator('.result-sheet tbody tr');
+        await expect(rows).toHaveCount(5);
+        for (const [index, value] of item.values.entries()) {
+          const cell = rows.nth(index).getByRole('cell').nth(1);
+          await expect(cell.locator('.result-value')).toHaveText(
+            value === null ? (zh ? '不可用' : 'Unavailable') : String(value),
+          );
+          await expect(cell.locator('small')).toHaveText(item.reasons[index]);
+        }
+        const json = await output(page, 'JSON');
+        const csv = await output(page, 'CSV');
+        const report = JSON.parse(json);
+        expect(report.rows).toEqual(
+          quantities.map((quantity, i) => ({ quantity, value: item.values[i], unit: units[i] })),
+        );
+        const table = readTable(csv, 'csv');
+        expect(table.headers.slice(0, 3)).toEqual(['quantity', 'value', 'unit']);
+        expect(table.rows.map((row) => row.slice(0, 3))).toEqual(
+          quantities.map((q, i) => [
+            q,
+            item.values[i] === null ? '' : String(item.values[i]),
+            units[i],
+          ]),
+        );
+        await testInfo.attach(item.name + '.json', { body: json, contentType: 'application/json' });
+        await testInfo.attach(item.name + '.csv', { body: csv, contentType: 'text/csv' });
+      },
+    );
+  }
+}

@@ -47,7 +47,13 @@ const keys = {
   factor: ['Batch scaling factor', '批次缩放因子'],
   quantity: ['Converted quantity', '换算量'],
 } satisfies Record<string, Pair>;
-type Row = { id?: number; quantity: string; value: number | null; unit: string };
+type Row = {
+  id?: number;
+  quantity: string;
+  value: number | null;
+  unit: string;
+  unavailableReasons?: Pair[];
+};
 type Calculation = { rows: Row[]; substitution?: string };
 function displayValue(value: number) {
   return Number(value.toPrecision(9)).toString();
@@ -69,16 +75,53 @@ function removalCalculation(
     basis === 'exact',
     input.goal,
   );
+  const electricityReasons: Pair[] = input.energy.trim()
+    ? []
+    : [['Electricity use was not entered.', '未填写用电量。']];
+  const intensityReasons = [...electricityReasons];
+  const runReasons: Pair[] = input.goal.trim()
+    ? []
+    : [['Target apparent removal was not entered.', '未填写目标表观去除量。']];
+  if (r.mass === 0) {
+    intensityReasons.push([
+      'Apparent removed mass is zero, so electricity cannot be normalized by mass.',
+      '表观去除量为零，无法按质量归一化。',
+    ]);
+    runReasons.push([
+      'Apparent removed mass per batch is zero, so the runs needed to reach the target cannot be calculated.',
+      '每批表观去除量为零，无法折算达到目标所需的运行次数。',
+    ]);
+  }
   const massText = displayValue(r.mass);
   const sign = Number(massText) === r.mass ? '=' : '≈';
   return {
     substitution: `${volume} L × (${cin} − ${cout}) mg/L ${sign} ${massText} mg`,
     rows: [
       { quantity: 'mass', value: r.mass, unit: 'mg' },
-      { quantity: 'percent', value: r.percent, unit: '%' },
-      { quantity: 'intensity', value: r.intensity, unit: 'kWh/g' },
-      { quantity: 'runs', value: r.runs, unit: '1' },
-      { quantity: 'serviceEnergy', value: r.serviceEnergy, unit: 'kWh/FU' },
+      {
+        quantity: 'percent',
+        value: r.percent,
+        unit: '%',
+        unavailableReasons: [
+          [
+            'Influent concentration is zero, so the apparent removal percentage is undefined.',
+            '进水浓度为零，无法计算表观去除率。',
+          ],
+        ],
+      },
+      {
+        quantity: 'intensity',
+        value: r.intensity,
+        unit: 'kWh/g',
+        unavailableReasons: intensityReasons,
+      },
+      { quantity: 'runs', value: r.runs, unit: '1', unavailableReasons: runReasons },
+      {
+        quantity: 'serviceEnergy',
+        value: r.serviceEnergy,
+        unit: 'kWh/FU',
+        unavailableReasons: [...electricityReasons, ...runReasons],
+      },
     ],
   };
 }
@@ -683,6 +726,12 @@ export default function Calculator({
                     >
                       {r.value === null ? tr('Unavailable', '不可用') : displayValue(r.value)}
                     </span>
+                    {r.value === null &&
+                      r.unavailableReasons?.map((reason) => (
+                        <small className="result-reason" key={reason[0]}>
+                          {t(lang, reason)}
+                        </small>
+                      ))}
                   </td>
                   <td>{r.unit}</td>
                 </tr>
