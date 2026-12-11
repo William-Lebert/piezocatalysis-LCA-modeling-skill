@@ -14,13 +14,13 @@ function validHeaders(columns: unknown[]): asserts columns is string[] {
   )
     throw Error('headers');
 }
-export function readTable(raw: string, format: 'csv' | 'json'): Table {
+export function readTable(raw: string, format: 'csv' | 'json', delimiter: ',' | ';' = ','): Table {
   if (new TextEncoder().encode(raw).length > maxBytes) throw Error('limit');
   const text = raw.replace(/^\uFEFF/, '');
   let headers: unknown[], rows: Cell[][];
   let originalHeaders: string[] | undefined;
   if (format === 'csv') {
-    const result = Papa.parse<string[]>(text, { delimiter: ',', skipEmptyLines: false });
+    const result = Papa.parse<string[]>(text, { delimiter, skipEmptyLines: false });
     if (result.errors.length) throw Error('csv ' + ((result.errors[0].row ?? 0) + 1));
     const lines = result.data;
     if (/[\r\n]$/.test(text) && lines.at(-1)?.length === 1 && lines.at(-1)?.[0] === '') lines.pop();
@@ -60,6 +60,28 @@ export function readTable(raw: string, format: 'csv' | 'json'): Table {
     });
   });
   return originalHeaders ? { originalHeaders, headers, rows } : { headers, rows };
+}
+export type CsvPreview = { table: Table } | { error: string };
+export function inspectCsv(raw: string): { table: Table } | { choices: [CsvPreview, CsvPreview] } {
+  if (new TextEncoder().encode(raw).length > maxBytes) throw Error('limit');
+  // Inspect the first logical record, respecting quotes and embedded newlines.
+  const header = Papa.parse<string[]>(raw, { delimiter: ';', preview: 1 }).data[0];
+  if (!header || header.length < 2) return { table: readTable(raw, 'csv') };
+  function preview(delimiter: ',' | ';'): CsvPreview {
+    try {
+      return { table: readTable(raw, 'csv', delimiter) };
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      return { error: error.message };
+    }
+  }
+  const comma = preview(',');
+  const semicolon = preview(';');
+  if ('error' in semicolon) {
+    if ('error' in comma) throw Error(comma.error);
+    if (comma.table.headers.length > 1) return comma;
+  }
+  return { choices: [comma, semicolon] };
 }
 export function mapFields(table: Table, names: string[]): Table {
   validHeaders(names);

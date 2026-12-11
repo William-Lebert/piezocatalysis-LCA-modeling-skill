@@ -1,7 +1,14 @@
 import { useRef, useState } from 'react';
 import { t, type Lang } from '../lib/site';
 import { download, jsonText, localText } from '../lib/io/files';
-import { mapFields, readTable, safeCSV, type Table } from '../lib/io/table';
+import {
+  inspectCsv,
+  type CsvPreview,
+  mapFields,
+  readTable,
+  safeCSV,
+  type Table,
+} from '../lib/io/table';
 const pageSize = 20;
 
 export default function DataDesk({ lang }: { lang: Lang }) {
@@ -11,7 +18,9 @@ export default function DataDesk({ lang }: { lang: Lang }) {
     [names, setNames] = useState<string[]>([]),
     [confirmed, setConfirmed] = useState(false),
     [error, setError] = useState(''),
-    [rejected, setRejected] = useState('');
+    [rejected, setRejected] = useState<{ name: string; reason: string; raw: string }>(),
+    [pending, setPending] = useState<{ name: string; choices: CsvPreview[] }>(),
+    [activeName, setActiveName] = useState('');
   const revision = useRef(0);
   const start = page * pageSize;
   const rowCount = table?.rows.length ?? 0;
@@ -19,7 +28,9 @@ export default function DataDesk({ lang }: { lang: Lang }) {
   const end = Math.min(start + pageSize, rowCount);
   function clear() {
     revision.current++;
-    setRejected('');
+    setRejected(undefined);
+    setPending(undefined);
+    setActiveName('');
     setTable(undefined);
     setPage(0);
     setNames([]);
@@ -57,7 +68,9 @@ export default function DataDesk({ lang }: { lang: Lang }) {
       (col ? ' · ' + tr('column ', '列 ') + col : '')
     );
   }
-  function load(value: Table) {
+  function load(value: Table, name = '') {
+    clear();
+    setActiveName(name);
     setTable(value);
     setNames([...value.headers]);
   }
@@ -78,19 +91,26 @@ export default function DataDesk({ lang }: { lang: Lang }) {
             const f = e.target.files?.[0];
             e.target.value = '';
             if (!f) return;
-            clear();
-            const id = revision.current;
+            const id = ++revision.current;
+            setPending(undefined);
+            setRejected(undefined);
             let original = '';
             try {
               const ext = f.name.split('.').pop()?.toLowerCase();
               if (ext !== 'csv' && ext !== 'json') throw Error('ext');
               original = await localText(f);
-              const parsed = readTable(original, ext);
-              if (id === revision.current) load(parsed);
+              if (id !== revision.current) return;
+              const parsed =
+                ext === 'csv' ? inspectCsv(original) : { table: readTable(original, ext) };
+              if ('choices' in parsed) setPending({ name: f.name, choices: parsed.choices });
+              else load(parsed.table, f.name);
             } catch (e) {
               if (id === revision.current) {
-                problem(e);
-                setRejected(original);
+                setRejected({
+                  name: f.name,
+                  reason: e instanceof Error ? e.message : 'format',
+                  raw: original,
+                });
               }
             }
           }}
@@ -100,7 +120,6 @@ export default function DataDesk({ lang }: { lang: Lang }) {
         <button
           type="button"
           onClick={() => {
-            clear();
             load(
               readTable(
                 'flow,amount,unit,source,qualifier\nwash,12,mL,synthetic,exact\neffluent,,mg/L,synthetic,below_loq',
@@ -115,9 +134,87 @@ export default function DataDesk({ lang }: { lang: Lang }) {
           {tr('Reset', '重置')}
         </button>
       </div>
+      {rejected && (
+        <>
+          <p role="alert">
+            {tr('Import failed', '导入失败')} · {rejected.name} · {errorMessage(rejected.reason)}
+          </p>
+          {rejected.raw && (
+            <details>
+              <summary>{tr('Inspect original file text', '查看原始文件文本')}</summary>
+              <pre>{rejected.raw}</pre>
+            </details>
+          )}
+        </>
+      )}
+      {pending && (
+        <section aria-labelledby="delimiter-title">
+          <h2 id="delimiter-title">{tr('Choose the CSV separator', '选择 CSV 分隔符')}</h2>
+          <p>
+            {pending.name} ·{' '}
+            {tr(
+              'Compare the header and first data row before importing.',
+              '对照表头和首行数据后选择导入方式。',
+            )}
+          </p>
+          {pending.choices.map((choice, i) => {
+            const label = i === 0 ? tr('Comma', '逗号') : tr('Semicolon', '分号');
+            return (
+              <div key={label} className="box">
+                <h3>{label}</h3>
+                {'table' in choice ? (
+                  <>
+                    <p>
+                      {tr(
+                        choice.table.headers.length === 1
+                          ? '1 column'
+                          : `${choice.table.headers.length} columns`,
+                        `${choice.table.headers.length} 列`,
+                      )}
+                    </p>
+                    <div className="scroll">
+                      <table aria-label={label}>
+                        <thead>
+                          <tr>
+                            {choice.table.headers.map((h) => (
+                              <th scope="col" key={h}>
+                                {h}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            {choice.table.headers.map((h, col) => (
+                              <td key={h}>{choice.table.rows[0][col]}</td>
+                            ))}
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <button type="button" onClick={() => load(choice.table, pending.name)}>
+                      {i === 0
+                        ? tr('Import with comma', '按逗号导入')
+                        : tr('Import with semicolon', '按分号导入')}
+                    </button>
+                  </>
+                ) : (
+                  <p>{errorMessage(choice.error)}</p>
+                )}
+              </div>
+            );
+          })}
+          <button type="button" onClick={() => setPending(undefined)}>
+            {tr('Cancel import', '取消导入')}
+          </button>
+        </section>
+      )}
       {table && (
         <>
           <h2>{tr('Map columns', '映射列名')}</h2>
+          <p>
+            {tr('Current table', '当前表格')} · {activeName || tr('Synthetic example', '合成示例')}
+          </p>
           <div className="grid">
             {table.headers.map((h, i) => (
               <label key={h}>
@@ -250,12 +347,6 @@ export default function DataDesk({ lang }: { lang: Lang }) {
         </>
       )}
       {error && <p role="alert">{errorMessage(error)}</p>}
-      {rejected && (
-        <details>
-          <summary>{tr('Inspect original file text', '查看原始文件文本')}</summary>
-          <pre>{rejected}</pre>
-        </details>
-      )}
       <p className="muted">
         {tr(
           'File contents stay in this tab’s memory. Hosting providers may log ordinary page visits.',
