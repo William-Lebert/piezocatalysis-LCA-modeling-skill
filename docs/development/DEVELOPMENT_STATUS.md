@@ -28,6 +28,8 @@
 
 Windows / CPython 3.12.10 全量回归发现 581 项，570 项通过、11 项跳过，退出码 0。
 
+首次网站 CI 在科学一致性步骤因夹具记录的 Python 文件摘要过期而中止。按生成脚本刷新夹具后，仅变更 `audit_and_scale_inventory.py` 的 SHA-256，重新运行本地一致性检查通过。
+
 ## T-803 · 库存清单的严格解析和字节摘要
 
 从远端主分支 `0795e935768ad040d8f1acae730e1620c8add84f` 建立独立分支 `codex/strict-inventory-manifest`，保留既有版本记录和已合入的 BOM 兼容修复。旧版会放行重复的 `functional_unit`，并可能在文件被替换后把新版本的 SHA-256 写入报告。库存交接现对同一份字节做严格 JSON 解析及 SHA-256，UTF-8 BOM 计入摘要。
