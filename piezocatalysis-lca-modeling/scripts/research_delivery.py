@@ -131,7 +131,7 @@ def candidate_conversion_matches_plan(reviewed, planned):
 def assemble(spec, root, outdir, spec_raw=None):
     if not isinstance(spec, dict) or spec.get('schema_version') != SCHEMA:
         raise ValueError('unsupported delivery schema')
-    if spec_raw is not None and decode_json(spec_raw) != spec:
+    if spec_raw is not None and parse_json(spec_raw) != spec:
         raise ValueError('original source specification differs from the assembly input')
     title = valid_text(spec.get('title'), 'title')
     license_note = valid_text(spec.get('license_note'), 'license_note')
@@ -216,8 +216,8 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
   if row['included'] and row['mapping_type'] in ('proxy','constructed'):warnings.append('Proxy or constructed mapping: '+row['activity_id'])
  warnings.extend(handoff.get('model_warnings',[]))
  checks.append('Foreground, functional unit, boundary and per-functional-unit inventory rebuilt and checked.')
- data={k:json_read(p) for k,p in paths.items() if k in ('evidence_spec','evidence_report','domain_protocol','domain_input','domain_report','model_plan','calculation','coverage','binding','plot_data','cycle_plot_data','cycle_service_spec','cycle_service_report','scenario_baseline_bound','scenario_bound','scenario_source','scenario_contexts','scenario_comparison','scenario_plot_data','sensitivity_spec','sensitivity_report','sensitivity_plot_data','scenario_suite','suite_plot_data')}
- for role in ('candidate_review', 'candidate_record'):
+ data={k:json_read(p) for k,p in paths.items() if k in ('evidence_spec','evidence_report','domain_protocol','domain_input','domain_report','calculation','coverage','binding','plot_data','cycle_plot_data','cycle_service_spec','cycle_service_report','scenario_baseline_bound','scenario_bound','scenario_source','scenario_contexts','scenario_comparison','scenario_plot_data','sensitivity_spec','sensitivity_report','sensitivity_plot_data','scenario_suite','suite_plot_data')}
+ for role in ('candidate_review', 'candidate_record', 'model_plan'):
   if role in paths:
    data[role] = parse_json(paths[role].read_bytes())
  for role,value in data.items():
@@ -556,7 +556,10 @@ def packaged_file(directory, relative):
 def verify_delivery_files(directory, *, recorded=None):
     """Return verified paths and digests by role, plus the recorded delivery status."""
     directory = directory.resolve()
-    manifest = recorded if recorded is not None else json_read(packaged_file(directory, 'delivery-manifest.json'))
+    manifest = recorded
+    if manifest is None:
+        raw = packaged_file(directory, 'delivery-manifest.json').read_bytes()
+        manifest = parse_json(raw)
     if (not isinstance(manifest, dict) or manifest.get('schema_version') != SCHEMA
             or not isinstance(manifest.get('files'), list)):
         raise ValueError('unsupported delivery manifest')
@@ -583,7 +586,7 @@ def verify_delivery_files(directory, *, recorded=None):
         raw = packaged_file(directory, name).read_bytes()
         if sha(raw) != hashes[role]:
             raise ValueError('delivery file missing or changed: ' + name)
-        specs.append(decode_json(raw))
+        specs.append(parse_json(raw))
     source, replay = specs
     expected = replay_files(replay)
     if paths != expected:
@@ -614,7 +617,7 @@ def main():
  v=sub.add_parser('verify');v.add_argument('directory',type=Path);args=p.parse_args()
  try:
   if args.command=='assemble':
-   raw=args.spec.read_bytes();spec=decode_json(raw)
+   raw=args.spec.read_bytes();spec=parse_json(raw)
    report=assemble(spec,args.spec.resolve().parent,args.output_dir,raw);print(json.dumps({'output':str(args.output_dir),'status':report['status'],'warnings':len(report['warnings'])},ensure_ascii=False))
   else:print(json.dumps(verify(args.directory),ensure_ascii=False))
   return 0
