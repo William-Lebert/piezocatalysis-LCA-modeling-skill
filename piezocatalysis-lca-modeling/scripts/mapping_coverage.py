@@ -9,6 +9,7 @@ import sys
 
 from audit_and_scale_inventory import unit_factor
 from openlca_readonly import Client, EntityNotFound, IPCError, valid_uuid
+from validate_model_spec import parse_json
 
 
 def ident(obj):
@@ -196,8 +197,7 @@ def main():
     args = parser.parse_args()
     if args.start_local != bool(args.workspace and args.database): parser.error('--start-local requires --workspace and --database')
     try:
-        def bad(v): raise ValueError('invalid JSON constant: ' + v)
-        request = json.loads(args.request.read_text(encoding='utf-8'), parse_constant=bad)
+        request = parse_json(args.request.read_bytes())
         with ExitStack() as stack:
             if args.start_local:
                 from openlca_local_launch import launch
@@ -206,7 +206,7 @@ def main():
             report = audit(Client(port, timeout=120), request)
         print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
         return 0
-    except (OSError, ValueError, TypeError, KeyError, IPCError, argparse.ArgumentTypeError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, IPCError, argparse.ArgumentTypeError) as exc:
         print('ERROR:', exc, file=sys.stderr); return 1
 
 

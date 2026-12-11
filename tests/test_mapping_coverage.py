@@ -1,10 +1,15 @@
 """Independent synthetic reference exchange and characterization coverage cases."""
 import copy
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+import json
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling/scripts'))
-from mapping_coverage import review_process, review_method, review_link
+from mapping_coverage import main, review_process, review_method, review_link
 
 
 class MappingCoverageTests(unittest.TestCase):
@@ -18,6 +23,41 @@ class MappingCoverageTests(unittest.TestCase):
         self.category = {'@id':'c','name':'climate','version':'1','impactFactors':[{'flow':{'@id':'co2'},'unit':{'@id':'kg'},'flowProperty':{'@id':'mass'},'value':1.0}]}
         self.mreq = {'method_name':'method','method_version':'2','categories':[{'category_uuid':'c','category_name':'climate','category_version':'1',
             'flows':[{'flow_uuid':'co2','unit_uuid':'kg','flow_property_uuid':'mass'}, {'flow_uuid':'other','unit_uuid':'kg','flow_property_uuid':'mass'}]}]}
+
+    def test_cli_rejects_duplicate_process_and_category_fields_before_ipc(self):
+        request = {'process': {'process_uuid': 'selected'},
+                   'method': {'categories': [{'category_uuid': 'selected'}]}}
+        original = json.dumps(request).encode('utf-8')
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'mapping.json'
+            args = ['mapping_coverage.py', '--request', str(path), '--port', '1']
+            for field in ('process_uuid', 'category_uuid'):
+                with self.subTest(field=field):
+                    key = f'"{field}":'.encode('ascii')
+                    path.write_bytes(original.replace(key, key + b' "conflicting", ' + key, 1))
+                    errors, output = StringIO(), StringIO()
+                    with patch.object(sys, 'argv', args), patch('mapping_coverage.Client') as client, \
+                         patch('mapping_coverage.audit', return_value={}), \
+                         redirect_stderr(errors), redirect_stdout(output):
+                        status = main()
+                    self.assertEqual(status, 1)
+                    self.assertIn(f"duplicate JSON key '{field}'", errors.getvalue())
+                    self.assertEqual(output.getvalue(), '')
+                    client.assert_not_called()
+
+    def test_cli_accepts_utf8_bom_with_valid_request(self):
+        request = {'process': self.request, 'method': self.mreq}
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'mapping.json'
+            path.write_bytes(b'\xef\xbb\xbf' + json.dumps(request).encode('utf-8'))
+            output = StringIO()
+            with patch.object(sys, 'argv', ['mapping_coverage.py', '--request', str(path), '--port', '1']), \
+                 patch('mapping_coverage.Client') as client, \
+                 patch('mapping_coverage.audit', return_value={'status': 'checked'}) as audit, \
+                 redirect_stdout(output), redirect_stderr(StringIO()):
+                self.assertEqual(main(), 0)
+            audit.assert_called_once_with(client.return_value, request)
+            self.assertEqual(json.loads(output.getvalue()), {'status': 'checked'})
 
     def test_conversion_and_metadata_with_no_inferred_provider(self):
         r=review_process(self.request,self.process)
