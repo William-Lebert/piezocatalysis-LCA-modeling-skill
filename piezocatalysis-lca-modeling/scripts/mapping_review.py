@@ -8,6 +8,7 @@ from audit_and_scale_inventory import mapping_conversion_factor, unit_factor
 from inventory_handoff import load_handoff
 from mapping_coverage import read_entity
 from openlca_readonly import Client,IPCError,descriptors
+from validate_model_spec import parse_json
 
 SCHEMA='piezolca.mapping-review/1'
 DECISION_FIELDS=['activity_id','process_uuid','candidate_name','process_version','process_type','geography','geography_name','location_code','location_verification','reference_product','dataset_unit','reference_is_input','candidate_issues',
@@ -20,7 +21,8 @@ MAPPING_FIELDS=['mapping_id','foreground_flow','foreground_unit','database','dat
 
 def sha(raw):return hashlib.sha256(raw).hexdigest()
 def read(path):
- raw=path.read_bytes();return json.loads(raw,parse_constant=lambda x: (_ for _ in ()).throw(ValueError('invalid number '+x))),sha(raw)
+ raw = path.read_bytes()
+ return parse_json(raw), sha(raw)
 def txt(value,label):
  if not isinstance(value,str) or not value.strip() or 'replace-me' in value.lower():raise ValueError(label+' is required')
  return value.strip()

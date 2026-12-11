@@ -1,7 +1,7 @@
-import copy,csv,io,json,subprocess,sys,tempfile,unittest
+import copy,csv,hashlib,io,json,subprocess,sys,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'piezocatalysis-lca-modeling/scripts'))
-from mapping_review import collect,decision_rows,finalize,MAPPING_FIELDS,write_csv
+from mapping_review import collect,decision_rows,finalize,MAPPING_FIELDS,read,write_csv
 from inventory_handoff import load_handoff
 A='11111111-1111-4111-8111-111111111111';B='22222222-2222-4222-8222-222222222222';C='33333333-3333-4333-8333-333333333333'
 class FakeClient:
@@ -28,6 +28,23 @@ def decisions(report):
 class MappingReviewTests(unittest.TestCase):
  def setUp(self):
   self.h=handoff();self.q={'queries':[{'activity_id':'power','name_contains':'fictional electricity'}]};self.c=FakeClient();self.report=collect(self.h,self.q,self.c,context())
+ def test_review_json_rejects_duplicate_keys_and_hashes_original_bytes(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   for name, data, key in (
+       ('queries', self.q, 'activity_id'),
+       ('review', self.report, 'database'),
+   ):
+    path = Path(tmp) / (name + '.json')
+    raw = json.dumps(data, indent=2).replace('\n', '\r\n').encode('utf-8-sig')
+    path.write_bytes(raw)
+    self.assertEqual(read(path), (data, hashlib.sha256(raw).hexdigest()))
+    with self.subTest(input=name):
+     field = f'"{key}":'.encode()
+     duplicate = raw.replace(field, field + b'"different", ' + field, 1)
+     self.assertNotEqual(duplicate, raw)
+     path.write_bytes(duplicate)
+     with self.assertRaisesRegex(ValueError, f"duplicate JSON key '{key}'"):
+      read(path)
  def test_collect_and_explicit_pending_handoff(self):
   r=self.report;self.assertEqual(r['rows'][0]['matched_count'],2);self.assertEqual(r['unqueried_activity_ids'],['waste'])
   self.assertEqual(r['rows'][0]['candidates'][0]['actual_reference']['reference_product'],'electricity')

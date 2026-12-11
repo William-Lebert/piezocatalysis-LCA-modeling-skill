@@ -344,6 +344,33 @@ class DeliveryTests(unittest.TestCase):
       assemble(self.spec, self.dir, output)
      self.assertFalse(output.exists())
 
+ def test_candidate_review_and_record_reject_duplicate_json_keys(self):
+  self._reviewed_delivery_mapping('L')
+  artifacts = self.spec['artifacts']
+  for role, key, first_value in (
+      ('candidate_review', 'database', 'different database'),
+      ('candidate_record', 'decision', 'rejected'),
+  ):
+   with self.subTest(role=role):
+    spec = {**self.spec, 'artifacts': dict(artifacts)}
+    raw = Path(artifacts[role]).read_bytes()
+    field = f'"{key}":'.encode()
+    duplicate = raw.replace(field, field + json.dumps(first_value).encode() + b', ' + field, 1)
+    self.assertNotEqual(duplicate, raw)
+    changed = self.dir / (role + '-duplicate.json')
+    changed.write_bytes(duplicate)
+    spec['artifacts'][role] = str(changed)
+    if role == 'candidate_review':
+     record = json.loads(Path(artifacts['candidate_record']).read_bytes())
+     record['review_sha256'] = hashlib.sha256(duplicate).hexdigest()
+     record_path = self.dir / 'record-with-matching-digest.json'
+     record_path.write_text(json.dumps(record), encoding='utf-8')
+     spec['artifacts']['candidate_record'] = str(record_path)
+    output = self.dir / (role + '-delivery')
+    with self.assertRaisesRegex(ValueError, f"duplicate JSON key '{key}'"):
+     assemble(spec, self.dir, output)
+    self.assertFalse(output.exists())
+
  def test_candidate_record_database_context_must_match_the_review(self):
   self._reviewed_delivery_mapping('L')
   output = self.dir / 'matched-review-without-plan'

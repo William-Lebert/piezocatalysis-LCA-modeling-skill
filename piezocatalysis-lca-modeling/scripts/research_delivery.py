@@ -9,6 +9,7 @@ from inventory_handoff import load_handoff
 from mapping_review import finalize, parse_decisions
 from plot_data import stage_contributions,cycles,scenarios,sensitivity
 from result_coverage import contribution_summary
+from validate_model_spec import parse_json
 
 SCHEMA='piezolca.research-delivery/1'
 ROLES={'foreground','evidence_spec','evidence_report','domain_protocol','domain_input','domain_report','inventory','inventory_manifest','mapping','assignments',
@@ -215,7 +216,10 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
   if row['included'] and row['mapping_type'] in ('proxy','constructed'):warnings.append('Proxy or constructed mapping: '+row['activity_id'])
  warnings.extend(handoff.get('model_warnings',[]))
  checks.append('Foreground, functional unit, boundary and per-functional-unit inventory rebuilt and checked.')
- data={k:json_read(p) for k,p in paths.items() if k in ('evidence_spec','evidence_report','domain_protocol','domain_input','domain_report','candidate_review','candidate_record','model_plan','calculation','coverage','binding','plot_data','cycle_plot_data','cycle_service_spec','cycle_service_report','scenario_baseline_bound','scenario_bound','scenario_source','scenario_contexts','scenario_comparison','scenario_plot_data','sensitivity_spec','sensitivity_report','sensitivity_plot_data','scenario_suite','suite_plot_data')}
+ data={k:json_read(p) for k,p in paths.items() if k in ('evidence_spec','evidence_report','domain_protocol','domain_input','domain_report','model_plan','calculation','coverage','binding','plot_data','cycle_plot_data','cycle_service_spec','cycle_service_report','scenario_baseline_bound','scenario_bound','scenario_source','scenario_contexts','scenario_comparison','scenario_plot_data','sensitivity_spec','sensitivity_report','sensitivity_plot_data','scenario_suite','suite_plot_data')}
+ for role in ('candidate_review', 'candidate_record'):
+  if role in paths:
+   data[role] = parse_json(paths[role].read_bytes())
  for role,value in data.items():
   if not isinstance(value,dict) or not value:raise ValueError(role+' must be a nonempty JSON object')
  if ('evidence_spec' in paths)!=('evidence_report' in paths):raise ValueError('evidence_spec and evidence_report must be supplied together')
