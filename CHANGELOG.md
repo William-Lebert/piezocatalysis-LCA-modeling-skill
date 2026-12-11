@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.17 — 2026-12-11
+
+- Reject duplicate fields and unsupported encodings in mapping coverage requests before starting openLCA or creating an IPC client. Accept UTF-8 with an optional BOM. Thanks to jia1ovo.
+
 ## 2.4.16 — 2026-12-11
 
 - Reject duplicate JSON keys in model plans used for delivery and stage plots, and in research delivery specifications and verification manifests. Keep SHA-256 digests tied to the original bytes.
