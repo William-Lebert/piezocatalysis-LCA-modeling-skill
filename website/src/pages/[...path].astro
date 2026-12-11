@@ -30,13 +30,13 @@ const description =
     : undefined;
 const tr = (a: string, b: string) => t(lang, [a, b]);
 const sources = {
-  workflows: ref('task-routing'),
-  tools: ref('tool-index'),
-  data: ref('model-spec-schema'),
-  ecosystem: source('platforms/README.md'),
+  workflows: ref('task-routing', meta.sha),
+  tools: ref('tool-index', meta.sha),
+  data: ref('model-spec-schema', meta.sha),
+  ecosystem: source('platforms/README.md', meta.sha),
   learn: source('USER_MANUAL_BILINGUAL.md', meta.sha),
-  validation: source('platforms/README.md'),
-  about: source('README.md'),
+  validation: source('platforms/README.md', meta.sha),
+  about: source('README.md', meta.sha),
 };
 ---
 
@@ -67,7 +67,7 @@ const sources = {
       )}
       {page === 'workflows' && (
         <>
-          <Workflow client:load {lang} transition:persist="workflow-drafts" />
+          <Workflow client:load {lang} buildSha={meta.sha} transition:persist="workflow-drafts" />
           <Stages {lang} />
           <Software {lang} />
         </>

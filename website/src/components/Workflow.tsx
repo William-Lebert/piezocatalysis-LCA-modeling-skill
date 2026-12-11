@@ -15,7 +15,7 @@ import {
 
 type Target = 'source' | 'file' | 'evidence' | 'clipboard';
 const templates = { quick, guided, batch: '' };
-export default function Workflow({ lang }: { lang: Lang }) {
+export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: string }) {
   const tr = (a: string, b: string) => t(lang, [a, b]);
   const [path, setPath] = useState<Pathway>('quick');
   const [drafts, setDrafts] = useState(templates);
@@ -72,6 +72,9 @@ export default function Workflow({ lang }: { lang: Lang }) {
       error?.target === target && (
         <p id="workflow-error" role="alert">
           {workflowMessage(lang, error.reason)}
+          {target === 'evidence' &&
+            result &&
+            ' ' + tr('The previous verified report is still shown.', '仍显示上一份已核验的报告。')}
         </p>
       )
     );
@@ -246,7 +249,9 @@ export default function Workflow({ lang }: { lang: Lang }) {
                 'Plan may exit 2 (pending). After reviewing the inputs, resume creates runs/foreground-1. Import its workflow-state.json. With a gate, save the reviewer ID, stage and exact approval_request hash in study/approval.json first.',
                 'plan 待执行时退出 2。审核输入后，resume 创建 runs/foreground-1，请导入其中的 workflow-state.json。若设置审批门槛，先在 study/approval.json 填入审查者、阶段和本次 approval_request 摘要。',
               )}{' '}
-              <a href={ref('workflow-portability')}>{tr('Approval format', '审批格式')} ↗</a>
+              <a href={ref('workflow-portability', buildSha)}>
+                {tr('Approval format', '审批格式')} ↗
+              </a>
             </p>
           )}
         </section>
@@ -269,7 +274,7 @@ export default function Workflow({ lang }: { lang: Lang }) {
                 const file = e.target.files?.[0];
                 e.target.value = '';
                 if (!file) return;
-                invalidate();
+                dismiss();
                 const id = version.current;
                 try {
                   validateSource(path, raw);

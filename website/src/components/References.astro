@@ -1,6 +1,6 @@
 ---
 import { meta } from '../lib/metadata';
-import { base, t, source, repo, ref, route, type Lang } from '../lib/site';
+import { base, t, source, evidenceRevision, repo, ref, route, type Lang } from '../lib/site';
 import Software from './Software.astro';
 const { lang, page } = Astro.props as { lang: Lang; page: 'learn' | 'validation' | 'about' };
 const tr = (a: string, b: string) => t(lang, [a, b]);
@@ -18,42 +18,42 @@ const lessons = [
     '界定研究问题',
     'Describe the service, its functional unit and exclusions. A catalyst production unit and a treated-water service answer different questions.',
     '说明服务、功能单位与排除项。催化剂生产和处理水服务回答不同研究问题。',
-    ref('piezocatalysis-methodology'),
+    ref('piezocatalysis-methodology', meta.sha),
   ],
   [
     'Build the foreground',
     '建立前景清单',
     'Preserve the dry synthesis yield, losses, solvents, washing and electricity as separate flows. Trace each amount to a source and unit.',
     '分项保留合成干产量、损耗、溶剂、洗涤及用电，逐项追溯数量来源和单位。',
-    ref('evidence-and-data-quality'),
+    ref('evidence-and-data-quality', meta.sha),
   ],
   [
     'Represent treatment and reuse',
     '表达处理服务与循环',
     'Check influent and effluent volumes, qualifiers and recovery per cycle. Document net delivered water and service quality when that is the function.',
     '逐循环核对进出水量、删失和回收。以处理水为功能时，需记录净交付水量和服务质量。',
-    ref('cycle-lifetime'),
+    ref('cycle-lifetime', meta.sha),
   ],
   [
     'Separate LCI and LCIA',
     '区分清单与影响评价',
     'An LCI lists physical flows. LCIA uses a specified method and characterization factors. Check background providers, geography and coverage in the licensed local model.',
     'LCI 列出物理流。LCIA 使用指定方法和表征因子。在授权本地模型中核对背景供应过程、地域和覆盖。',
-    ref('calculation-and-qa'),
+    ref('calculation-and-qa', meta.sha),
   ],
   [
     'Compare like services',
     '比较相同服务',
     'Align functional units, boundaries, performance and data quality before comparing scenarios. Record parameter assumptions, dependencies and missing distributions.',
     '比较情景前对齐功能单位、边界、服务性能和数据质量。记录参数假设、依赖关系及缺失分布。',
-    ref('global-sensitivity'),
+    ref('global-sensitivity', meta.sha),
   ],
   [
     'Replay a synthetic study',
     '复跑合成研究',
     'Start with the public example, preserve the inputs, and verify new outputs in a fresh directory. Document software versions and unresolved scientific gates.',
     '从公开算例开始，保留输入并在新目录核对输出，记录软件版本和待审科学问题。',
-    ref('quick-start'),
+    ref('quick-start', meta.sha),
   ],
 ];
 const records = [
@@ -63,7 +63,7 @@ const records = [
     '2026-12-06 · 25d94f7 · macOS arm64 · Python 3.11.15',
     '561 tests passed locally on this baseline.',
     '该基线在本地通过 561 项测试。',
-    source('docs/development/DEVELOPMENT_STATUS.md'),
+    source('docs/development/DEVELOPMENT_STATUS.md', evidenceRevision),
   ],
   [
     'Public synthetic fixtures',
@@ -71,7 +71,7 @@ const records = [
     '2026-12-06 · web 0.1.0 · TypeScript / Python',
     'At 1 L and 20 → 5 mg/L the example gives 15 mg apparent removal and 75%. Input and output file checks cover the local route.',
     '1 L、20 → 5 mg/L 对应 15 mg 表观去除和 75%。本地工作流另核对输入输出文件。',
-    source('piezocatalysis-lca-modeling/scripts/experimental_foreground.py'),
+    source('piezocatalysis-lca-modeling/scripts/experimental_foreground.py', evidenceRevision),
   ],
   [
     'Historical live-engine runs',
@@ -79,7 +79,7 @@ const records = [
     '2026-12-03 · e85c2a5 · openLCA 2.7.0',
     'One synthetic database, 120 samples, on macOS arm64, Windows ARM64 VM (x64 build) and native Debian x86_64. No engine was run by this website.',
     '单一合成库、120 个样本。覆盖 macOS arm64、Windows ARM64 虚拟机（x64 软件）和原生 Debian x86_64。网页不执行该引擎。',
-    source('platforms/README.md'),
+    source('platforms/README.md', evidenceRevision),
   ],
   [
     'Real case · PARTIAL',
@@ -87,7 +87,7 @@ const records = [
     '2026-12-06 · v2.4.1 · T-902',
     'Local frozen model reproduced. Matched original measurements, disposal boundaries and independent scientific review remain open.',
     '冻结模型已在本地复现，仍待同批原始计量、处置边界及独立科研签审。',
-    source('docs/real-case-validation-protocol.md'),
+    source('docs/real-case-validation-protocol.md', evidenceRevision),
   ],
   [
     'Independent replay · NOT_EVALUATED',
@@ -95,7 +95,7 @@ const records = [
     '2026-12-06 · v2.4.1 · T-905',
     'Independent environment and signed original results pending. Project-authored synthetic tests establish software behaviour only.',
     '待独立环境的原始复验结果及签审。项目方合成测试仅验证相应软件行为。',
-    source('docs/development/DEVELOPMENT_STATUS.md'),
+    source('docs/development/DEVELOPMENT_STATUS.md', evidenceRevision),
   ],
 ];
 ---
@@ -190,7 +190,7 @@ const records = [
       <a href={'https://doi.org/' + meta.concept}>
         {tr('Concept DOI', '概念 DOI')} · {meta.concept} ↗
       </a>
-      <a href={source('CITATION.cff')}>CITATION.cff ↗</a>
+      <a href={source('CITATION.cff', evidenceRevision)}>CITATION.cff ↗</a>
     </div>
     <h2>{tr('Licence and data', '许可与数据')}</h2>
     <p>
@@ -201,8 +201,8 @@ const records = [
     </p>
     <div class="actions">
       <a href={base + '/third-party.txt'}>{tr('Bundled licences', '依赖许可清单')}</a>
-      <a href={source('NOTICE.md')}>NOTICE ↗</a>
-      <a href={source('LICENSE')}>MIT ↗</a>
+      <a href={source('NOTICE.md', evidenceRevision)}>NOTICE ↗</a>
+      <a href={source('LICENSE', evidenceRevision)}>MIT ↗</a>
       <a href={source('CHANGELOG.md', meta.sha)}>{tr('Core changelog', '核心变更记录')} ↗</a>
     </div>
   </>

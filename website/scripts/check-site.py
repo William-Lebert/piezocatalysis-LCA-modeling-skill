@@ -73,7 +73,33 @@ changelog = f"{repo}/blob/{sha}/CHANGELOG.md"
 version_doi = re.search(r"^doi: (\S+)$", Path("../CITATION.cff").read_text(), re.M)[1]
 concept_doi = re.search(r"badge/DOI/(10\.\d+/zenodo\.\d+)\.svg", Path("../README.md").read_text())[1]
 historical = f"{repo}/blob/25d94f7e0dcae4d88eed6c541f4af787676e1d6e/"
+build_source = f"{repo}/blob/{sha}/"
+references = "piezocatalysis-lca-modeling/references/"
+scripts = "piezocatalysis-lca-modeling/scripts/"
+software_guides = [
+    references + "backend-contract.md",
+    references + "simapro-workflow.md",
+    "piezocatalysis-lca-modeling/assets/examples/synthetic-brightway/README.md",
+]
+current_guides = {
+    "learn": [references + name + ".md" for name in (
+        "piezocatalysis-methodology", "evidence-and-data-quality", "cycle-lifetime",
+        "calculation-and-qa", "global-sensitivity", "quick-start")],
+    "workflows": [references + "task-routing.md", *software_guides, *(scripts + name + ".py" for name in (
+        "real_case_intake", "evidence_chain", "domain_review", "experimental_foreground",
+        "mapping_review", "mapping_coverage", "openlca_readonly", "lcia_coverage_matrix",
+        "sensitivity_report", "research_delivery"))],
+    "validation": ["platforms/README.md", *software_guides],
+    "tools": [references + "tool-index.md"],
+    "data": [references + "model-spec-schema.md"],
+    "ecosystem": ["platforms/README.md"],
+    "about": ["README.md"],
+}
 for prefix in ("", "zh/"):
+    for route, paths in current_guides.items():
+        links = pages[dist / prefix / route / "index.html"].links
+        for path in paths:
+            assert build_source + path in links, (prefix, route, path)
     validation = pages[dist / prefix / "validation/index.html"]
     assert (sha, f"{repo}/commit/{sha}") in validation.anchors, (prefix, sha)
     for label, workflow, variable in [
@@ -85,10 +111,11 @@ for prefix in ("", "zh/"):
                     f"https://api.github.com/repos/{repository}/actions/workflows/{workflow}/runs?head_sha={sha}")
         assert (label + " ↗", expected) in validation.anchors, (prefix, workflow, expected)
     evidence_label = "依据与范围 ↗" if prefix else "Evidence and scope ↗"
-    for path in ["docs/development/DEVELOPMENT_STATUS.md", "platforms/README.md",
-                 "piezocatalysis-lca-modeling/scripts/experimental_foreground.py",
-                 "docs/real-case-validation-protocol.md"]:
-        assert (evidence_label, historical + path) in validation.anchors, (prefix, path)
+    evidence_links = [href for label, href in validation.anchors if label == evidence_label]
+    assert evidence_links == [historical + path for path in (
+        "docs/development/DEVELOPMENT_STATUS.md", scripts + "experimental_foreground.py",
+        "platforms/README.md", "docs/real-case-validation-protocol.md",
+        "docs/development/DEVELOPMENT_STATUS.md")], (prefix, evidence_links)
     for route in ["about", "learn", "ecosystem", "developer/xiaoyu-pu"]:
         assert manual in pages[dist / prefix / route / "index.html"].links, (prefix, route, manual)
     about = pages[dist / prefix / "about/index.html"]
