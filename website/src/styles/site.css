@@ -652,6 +652,13 @@ legend {
   border-radius: 3px;
   padding-inline: 0.2em;
 }
+.result-reason {
+  display: block;
+  margin-top: 0.25em;
+  color: var(--muted);
+  font-family: var(--sans);
+  text-align: start;
+}
 .result-value.changed {
   background-color: color-mix(in srgb, var(--accent) 23%, var(--panel));
 }
