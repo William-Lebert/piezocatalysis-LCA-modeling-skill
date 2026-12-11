@@ -1,4 +1,4 @@
-import copy,json,math,sys,unittest
+import copy,hashlib,json,math,subprocess,sys,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'piezocatalysis-lca-modeling/scripts'))
 from plot_data import cycles,stage_contributions,scenarios,sensitivity
@@ -28,6 +28,32 @@ class PlotDataTests(unittest.TestCase):
   self.assertIsNone(c['apparent_removal_mg']);self.assertIsNotNone(c['removal_upper_mg'])
  def test_signed_offset_preserved_without_percent(self):
   r,p,b=fixture();d=stage_contributions(r,p,b);self.assertEqual(d['total'],0);self.assertEqual([x['contribution'] for x in d['rows']],[3,-3])
+ def test_stage_plot_rejects_duplicate_model_plan_keys(self):
+  report, plan, binding = fixture()
+  with tempfile.TemporaryDirectory() as tmp:
+   root = Path(tmp)
+   for name, value in (('report', report), ('binding', binding)):
+    (root / (name + '.json')).write_text(json.dumps(value), encoding='utf-8')
+   plan_path = root / 'plan.json'
+   raw = json.dumps(plan).encode('utf-8-sig') + b'\r\n'
+   plan_path.write_bytes(raw)
+   cmd = [sys.executable, str(ROOT / 'piezocatalysis-lca-modeling/scripts/plot_data.py'),
+          '--kind', 'stages', '--report', str(root / 'report.json'), '--plan', str(plan_path),
+          '--binding', str(root / 'binding.json'), '--license-note', 'synthetic', '--output']
+   output = root / 'plot.json'
+   run = subprocess.run([*cmd, str(output)], capture_output=True, text=True)
+   self.assertEqual(run.returncode, 0, run.stderr)
+   result = json.loads(output.read_bytes())
+   self.assertEqual(result['provenance']['inputs']['plan']['sha256'], hashlib.sha256(raw).hexdigest())
+   self.assertEqual([x['contribution'] for x in result['rows']], [3, -3])
+   changed = raw.replace(b'"process_uuid":', b'"process_uuid": "conflicting", "process_uuid":', 1)
+   self.assertNotEqual(changed, raw)
+   plan_path.write_bytes(changed)
+   output = root / 'duplicate-plan-plot.json'
+   run = subprocess.run([*cmd, str(output)], capture_output=True, text=True)
+   self.assertEqual(run.returncode, 1, run.stdout)
+   self.assertIn("duplicate JSON key 'process_uuid'", run.stderr)
+   self.assertFalse(output.exists())
  def test_true_zero_background_is_not_missing(self):
   r,p,b=fixture();r['hotspots']['contributions_by_absolute_amount'][0]['amount']=0;r['hotspots']['contributions_by_absolute_amount'][1]['amount']=0
   d=stage_contributions(r,p,b);self.assertEqual([x['contribution'] for x in d['rows']],[0,0])

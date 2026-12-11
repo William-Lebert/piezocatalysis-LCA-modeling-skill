@@ -121,6 +121,39 @@ class DeliveryTests(unittest.TestCase):
     item['sha256']=hashlib.sha256(raw).hexdigest()
   (out/'delivery-manifest.json').write_text(json.dumps(manifest),encoding='utf-8')
   with self.assertRaisesRegex(ValueError,'source and replay'):verify(out)
+
+ def test_assembly_spec_rejects_duplicate_artifact_paths(self):
+  raw = json.dumps(self.spec).encode().replace(
+      b'"inventory":', b'"inventory": "different.csv", "inventory":', 1)
+  self.assertEqual(json.loads(raw), self.spec)
+  output = self.dir / 'duplicate-spec-delivery'
+  with self.assertRaisesRegex(ValueError, "duplicate JSON key 'inventory'"):
+   assemble(self.spec, self.dir, output, spec_raw=raw)
+  self.assertFalse(output.exists())
+
+ def test_delivery_verification_rejects_duplicate_control_keys(self):
+  for name, key in (('source-spec.json', 'inventory'), ('replay-spec.json', 'inventory'),
+                    ('delivery-manifest.json', 'status')):
+   with self.subTest(file=name):
+    out = self.dir / name
+    manifest = assemble(self.spec, self.dir, out)
+    path = out / name
+    raw = path.read_bytes()
+    field = f'"{key}":'.encode()
+    changed = raw.replace(field, field + b'"conflicting value", ' + field, 1)
+    self.assertNotEqual(raw, changed)
+    self.assertEqual(json.loads(raw), json.loads(changed))
+    if name != 'delivery-manifest.json':
+     entry = next(item for item in manifest['files'] if item['path'] == name)
+     entry['sha256'] = hashlib.sha256(changed).hexdigest()
+     (out / 'delivery-manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+    path.write_bytes(changed)
+    with self.assertRaisesRegex(ValueError, f"duplicate JSON key '{key}'"):
+     verify(out)
+    cli = subprocess.run([sys.executable, str(SCRIPTS / 'piezolca.py'), 'verify-delivery', str(out)],
+                         capture_output=True, text=True)
+    self.assertEqual(cli.returncode, 1, cli.stdout)
+    self.assertIn(f"duplicate JSON key '{key}'", cli.stderr)
  def test_case_only_evidence_source_ids_are_rejected_before_copying(self):
   spec=dict(self.spec,evidence_sources={'Data':str(self.inv),'data':str(self.inv)})
   out=self.dir/'bundle'
@@ -261,6 +294,26 @@ class DeliveryTests(unittest.TestCase):
   selected, = (row for row in plan['rows'] if row['activity_id'] == 'clean-water-1')
   self.assertEqual(selected['status'], 'preflight_matches_review_still_required')
   return selected
+
+ def test_delivered_model_plan_rejects_duplicate_database(self):
+  client, mapping, assignments_path = self._reviewed_delivery_mapping('L')
+  self._delivery_plan('reviewed', client, mapping, assignments_path)
+  path = Path(self.spec['artifacts']['model_plan'])
+  raw = b'\xef\xbb\xbf' + path.read_bytes() + b'\r\n'
+  path.write_bytes(raw)
+  valid = self.dir / 'reviewed-delivery'
+  manifest = assemble(self.spec, self.dir, valid)
+  entry = next(item for item in manifest['files'] if item['role'] == 'model_plan')
+  self.assertEqual(entry['sha256'], hashlib.sha256(raw).hexdigest())
+  self.assertEqual((valid / entry['path']).read_bytes(), raw)
+  changed = raw.replace(b'"database":', b'"database": "different database", "database":', 1)
+  self.assertNotEqual(changed, raw)
+  self.assertEqual(json.loads(changed), json.loads(raw))
+  path.write_bytes(changed)
+  output = self.dir / 'duplicate-plan-delivery'
+  with self.assertRaisesRegex(ValueError, "duplicate JSON key 'database'"):
+   assemble(self.spec, self.dir, output)
+  self.assertFalse(output.exists())
 
  def test_selected_density_and_provenance_must_match_the_delivered_plan(self):
   client, mapping, assignments_path = self._reviewed_delivery_mapping('kg')

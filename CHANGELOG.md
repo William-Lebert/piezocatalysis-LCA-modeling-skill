@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.16 — 2026-12-11
+
+- Reject duplicate JSON keys in model plans used for delivery and stage plots, and in research delivery specifications and verification manifests. Keep SHA-256 digests tied to the original bytes.
+
 ## 2.4.15 — 2026-12-11
 
 - Reject duplicate JSON keys in mapping review queries, collected reports, and decision records used for research delivery. Preserve SHA-256 digests of the original input bytes.

@@ -4,6 +4,7 @@ import argparse,hashlib,json,math,sys
 from pathlib import Path
 from cyclic_foreground import build
 from audit_and_scale_inventory import unit_factor
+from validate_model_spec import parse_json
 
 SCHEMA='piezolca.plot-data/1'
 
@@ -183,7 +184,9 @@ def main():
         if a.kind=='cycles':out=cycles(data)
         elif a.kind=='stages':
             if not a.plan or not a.binding:raise ValueError('stages require --plan and --binding')
-            paths.update(plan=a.plan,binding=a.binding);out=stage_contributions(data,read(a.plan),read(a.binding))
+            paths.update(plan=a.plan,binding=a.binding)
+            plan = parse_json(a.plan.read_bytes())
+            out = stage_contributions(data, plan, read(a.binding))
         elif a.kind=='scenarios':
             if not a.baseline_input or not a.scenario_input or not a.category:raise ValueError('scenarios require baseline input, scenario input and category')
             paths.update(baseline_input=a.baseline_input,scenario_input=a.scenario_input)
