@@ -119,6 +119,29 @@ class DatasetCandidateTests(unittest.TestCase):
         self.assertEqual(sum(r['foreground_flow'] == 'electricity' for r in table), 2)
         self.assertTrue(any(r['status'] == 'not_found' and not r['candidate_uuid'] for r in table))
 
+    def test_cli_rejects_duplicate_offline_descriptor_keys(self):
+        skill = ROOT / 'piezocatalysis-lca-modeling'
+        example = skill / 'assets/examples/synthetic-mapping'
+        raw = (example / 'processes.json').read_bytes()
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'descriptors.json'
+            command = [sys.executable, str(skill / 'scripts/dataset_candidates.py'),
+                       '--inventory', str(example / 'inventory.csv'),
+                       '--mapping', str(example / 'mapping.csv'),
+                       '--descriptors', str(path), '--database', 'Synthetic DB',
+                       '--database-version', '1.0', '--system-model', 'synthetic']
+            for key, value in (('@id', '00000000-0000-4000-8000-000000000099'),
+                               ('name', 'different dataset')):
+                with self.subTest(key=key):
+                    field = f'"{key}":'.encode()
+                    ambiguous = raw.replace(field, field + json.dumps(value).encode() + b',' + field, 1)
+                    self.assertNotEqual(ambiguous, raw)
+                    path.write_bytes(ambiguous)
+                    run = subprocess.run(command, capture_output=True, text=True)
+                    self.assertEqual(run.returncode, 1, run.stdout)
+                    self.assertIn(f"duplicate JSON key '{key}'", run.stderr)
+                    self.assertEqual(run.stdout, '')
+
 
 if __name__ == '__main__':
     unittest.main()

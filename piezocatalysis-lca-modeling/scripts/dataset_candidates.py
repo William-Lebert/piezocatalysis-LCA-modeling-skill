@@ -12,6 +12,7 @@ import uuid
 from audit_and_scale_inventory import MAPPING_FIELDS, csv_rows, mapping_conversion_factor, number
 from openlca_readonly import Client, IPCError, descriptors
 from validate_inventory import BOOLEAN, REQUIRED
+from validate_model_spec import parse_json
 
 
 def find_candidates(request, processes):
@@ -106,7 +107,7 @@ def main():
         mappings = csv_rows(args.mapping, MAPPING_FIELDS)
         with ExitStack() as stack:
             if args.descriptors:
-                data = json.loads(args.descriptors.read_text(encoding='utf-8'))
+                data = parse_json(args.descriptors.read_text(encoding='utf-8'))
                 if not isinstance(data, dict) or data.get('type') != 'Process':
                     raise ValueError('descriptors file must contain a Process descriptor list')
                 processes = data.get('descriptors')
