@@ -92,9 +92,9 @@ class HandoffTests(unittest.TestCase):
         manifest = path.with_name(path.name + '.manifest.json')
         original = manifest.read_bytes()
 
-        def read_inventory_and_replace_manifest(*args):
+        def read_inventory_and_replace_manifest(*args, **kwargs):
             manifest.write_bytes(original + b'\n')
-            return csv_rows(*args)
+            return csv_rows(*args, **kwargs)
 
         with patch('inventory_handoff.csv_rows', side_effect=read_inventory_and_replace_manifest):
             result = load_handoff(path, manifest)
@@ -111,6 +111,32 @@ class HandoffTests(unittest.TestCase):
         actual = load_handoff(path, manifest)
         expected['manifest_sha256'] = hashlib.sha256(raw).hexdigest()
         self.assertEqual(actual, expected)
+
+    def test_csv_digests_describe_the_rows_parsed_during_replacement(self):
+        inventory, _ = self.generate('constant')
+        manifest = inventory.with_name(inventory.name + '.manifest.json')
+        assignments = self.path / 'assignments.csv'
+        shutil.copyfile(self.assignments('constant'), assignments)
+        inputs = {'inventory_sha256': inventory, 'mapping_sha256': self.mapping,
+                  'assignments_sha256': assignments}
+        original = {path: path.read_bytes() for path in inputs.values()}
+        expected = load_handoff(inventory, manifest, self.mapping, assignments)
+
+        for field, target in inputs.items():
+            with self.subTest(field=field):
+                def replace_during_parse(path, required, **kwargs):
+                    if path == target:
+                        path.write_bytes(b'replacement\r\n')
+                    return csv_rows(path, required, **kwargs)
+
+                try:
+                    with patch('inventory_handoff.csv_rows', side_effect=replace_during_parse):
+                        actual = load_handoff(inventory, manifest, self.mapping, assignments)
+                    self.assertEqual(actual, expected)
+                    self.assertEqual(actual[field], hashlib.sha256(original[target]).hexdigest())
+                    self.assertNotEqual(actual[field], hashlib.sha256(target.read_bytes()).hexdigest())
+                finally:
+                    target.write_bytes(original[target])
 
     def test_censored_and_missing_values_never_become_zero(self):
         path,_=self.generate('variable-censored');r=self.report(path,self.assignments('variable'))

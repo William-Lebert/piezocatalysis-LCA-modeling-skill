@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import math
 import sys
@@ -28,8 +29,12 @@ TRUE = {'true', '1', 'yes'}
 FALSE = {'false', '0', 'no'}
 
 
-def csv_rows(path: Path, required: set[str]) -> list[dict[str, str]]:
-    with path.open(encoding='utf-8-sig', newline='') as f:
+def csv_rows(path: Path, required: set[str], *, raw: bytes | None = None) -> list[dict[str, str]]:
+    if raw is None:
+        stream = path.open(encoding='utf-8-sig', newline='')
+    else:
+        stream = io.TextIOWrapper(io.BytesIO(raw), encoding='utf-8-sig', newline='')
+    with stream as f:
         reader = csv.DictReader(f, strict=True)
         fields = reader.fieldnames or []
         if len(fields) != len(set(fields)):

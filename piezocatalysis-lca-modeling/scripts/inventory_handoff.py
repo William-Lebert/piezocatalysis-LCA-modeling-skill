@@ -29,12 +29,14 @@ def load_handoff(inventory_path, manifest_path, mapping_path=None, assignments_p
         raise ValueError('unsupported inventory manifest schema')
     if manifest.get('inventory_schema_version') != 'piezolca.inventory/2' or manifest.get('amount_basis') != 'per_functional_unit':
         raise ValueError('manifest must declare a functional-unit inventory')
-    inventory_hash = sha(inventory_path)
+    inventory_bytes = inventory_path.read_bytes()
+    inventory_hash = hashlib.sha256(inventory_bytes).hexdigest()
     if manifest.get('inventory_sha256') != inventory_hash:
         raise ValueError('inventory does not match manifest SHA-256; regenerate or restore the paired files')
     if not isinstance(manifest.get('functional_unit'), dict) or not manifest.get('system'):
         raise ValueError('manifest lacks functional unit or system')
-    rows = csv_rows(inventory_path, REQUIRED | {'activity_id', 'cycle_id', 'inventory_schema_version', 'amount_basis'})
+    rows = csv_rows(inventory_path, REQUIRED | {'activity_id', 'cycle_id', 'inventory_schema_version', 'amount_basis'},
+                    raw=inventory_bytes)
     if not rows: raise ValueError('inventory is empty')
     ids = set()
     for row in rows:
@@ -44,14 +46,20 @@ def load_handoff(inventory_path, manifest_path, mapping_path=None, assignments_p
             raise ValueError('inventory system mismatch or duplicate/empty activity_id')
         ids.add(row['activity_id'])
     maps = {}
+    mapping_hash = None
     if mapping_path:
-        for row in csv_rows(mapping_path, MAPPING_FIELDS):
+        mapping_bytes = mapping_path.read_bytes()
+        mapping_hash = hashlib.sha256(mapping_bytes).hexdigest()
+        for row in csv_rows(mapping_path, MAPPING_FIELDS, raw=mapping_bytes):
             key = row['mapping_id']
             if not key or key in maps: raise ValueError('mapping_id must be unique and nonempty')
             maps[key] = row
     assignments = {}
+    assignments_hash = None
     if assignments_path:
-        for a in csv_rows(assignments_path, {'activity_id', 'mapping_id'}):
+        assignments_bytes = assignments_path.read_bytes()
+        assignments_hash = hashlib.sha256(assignments_bytes).hexdigest()
+        for a in csv_rows(assignments_path, {'activity_id', 'mapping_id'}, raw=assignments_bytes):
             if a['activity_id'] not in ids or a['activity_id'] in assignments:
                 raise ValueError('assignment contains an unknown or duplicate activity_id')
             assignments[a['activity_id']] = a['mapping_id']
@@ -148,8 +156,8 @@ def load_handoff(inventory_path, manifest_path, mapping_path=None, assignments_p
             'inventory_sha256': inventory_hash, 'manifest_sha256': manifest_hash, 'input_sha256': manifest.get('input_sha256'),
             'generator': manifest.get('generator'), 'generator_version': manifest.get('generator_version'), 'scaling': manifest.get('scaling'),
             'code_sha256': manifest.get('code_sha256'), 'handoff_code_sha256': sha(Path(__file__)),
-            'mapping_sha256': sha(mapping_path) if mapping_path else None,
-            'assignments_sha256': sha(assignments_path) if assignments_path else None,
+            'mapping_sha256': mapping_hash,
+            'assignments_sha256': assignments_hash,
             'model_warnings': warnings, 'campaign': manifest.get('campaign'), 'rows': output,
             'summary': {'total_rows': len(output), 'included_rows': sum(r['included'] for r in output),
                         'included_needing_review': len(pending), 'excluded_rows': sum(not r['included'] for r in output),
