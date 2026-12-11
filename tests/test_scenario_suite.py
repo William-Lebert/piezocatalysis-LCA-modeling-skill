@@ -1,6 +1,8 @@
 """Exercise scenario changes independently of the openLCA integration."""
+from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
@@ -13,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'piezocatalysis-lca
 from scenario_binding import check_fixed_foreground, check_links
 from scenario_suite import (
     FILES, HASH_KEYS, SCHEMA, _CloneEntityReads, activity_changes, captured_case,
-    check_recalculation, digest, run, without_changes,
+    check_recalculation, digest, main, run, without_changes,
 )
 
 
@@ -58,6 +60,7 @@ class ScenarioSuiteTests(unittest.TestCase):
             with self.subTest(bom=bool(bom)):
                 inputs = dict.fromkeys(FILES, '')
                 inputs['foreground'] = bom + '{"boundary":"first","boundary":"second"}'
+                inputs['manifest'] = '{}'
                 hashes = {HASH_KEYS[name]: sha256(text.encode('utf-8')).hexdigest()
                           for name, text in inputs.items()}
                 record = {**hashes, 'schema_version': 'piezolca.bound-scenario/2',
@@ -65,10 +68,39 @@ class ScenarioSuiteTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "duplicate JSON key 'boundary'"):
                     captured_case({'id': 'baseline', 'capture': record, 'inputs': inputs})
 
+    def test_archive_commands_reject_duplicate_inventory_manifest_before_ipc(self):
+        inputs = dict.fromkeys(FILES, '')
+        inputs['foreground'] = '{}'
+        inputs['manifest'] = '\ufeff{"functional_unit": {"unit": "kg"}, "functional_unit": {"unit": "g"}}'
+        hashes = {HASH_KEYS[name]: sha256(text.encode('utf-8')).hexdigest()
+                  for name, text in inputs.items()}
+        record = {**hashes, 'schema_version': 'piezolca.bound-scenario/2',
+                  'strict_exchange_basis': True, 'plan': hashes}
+        bundle = {'schema_version': SCHEMA, 'cases': [
+            {'id': 'baseline', 'inputs': inputs, 'capture': record},
+            {'id': 'alternative'},
+        ]}
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'archive.json'
+            source.write_text(json.dumps(bundle), encoding='utf-8')
+            for action, extra in (('summarize', []), ('rerun', ['--port', '1'])):
+                with self.subTest(action=action):
+                    output = Path(folder) / f'{action}.json'
+                    argv = ['scenario_suite.py', action, str(source), '--output', str(output), *extra]
+                    stderr, stdout = StringIO(), StringIO()
+                    with (patch.object(sys, 'argv', argv), patch('scenario_suite.Client') as client,
+                          redirect_stderr(stderr), redirect_stdout(stdout)):
+                        self.assertEqual(main(), 1)
+                    client.assert_not_called()
+                    self.assertIn("duplicate JSON key 'functional_unit'", stderr.getvalue())
+                    self.assertFalse(output.exists())
+                    self.assertEqual(stdout.getvalue(), '')
+
     def test_archived_bom_is_parsed_and_included_in_the_raw_digest(self):
         source = {'boundary': 'synthetic'}
         inputs = dict.fromkeys(FILES, '')
         inputs['foreground'] = '\ufeff' + json.dumps(source)
+        inputs['manifest'] = '\ufeff{}'
         hashes = {HASH_KEYS[name]: sha256(text.encode('utf-8')).hexdigest()
                   for name, text in inputs.items()}
         binding = {'root_uuid': 'root', 'unit_uuid': 'unit', 'property_uuid': 'property'}

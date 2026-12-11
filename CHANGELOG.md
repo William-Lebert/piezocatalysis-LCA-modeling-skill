@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.14 — 2026-12-11
+
+- Reject duplicate keys in archived inventory manifests during scenario suite summaries and replay preflight. Keep UTF-8 BOM compatibility and verify the original byte digest.
+
 ## 2.4.13 — 2026-12-10
 
 - Reject duplicate keys in inventory manifests used by scenario workflows. Accept UTF-8 with or without a BOM and record the SHA-256 of the original bytes used to parse each manifest.
