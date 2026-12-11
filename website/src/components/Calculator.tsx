@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { removalExample } from '../content/removal-example';
+import { exampleEffluent, removalExample } from '../content/removal-example';
 import { instruments, t, type Instrument, type Lang, type Pair } from '../lib/site';
 import {
   InputError,
@@ -267,11 +267,11 @@ export default function Calculator({
     adoptPreparationDraft();
   }, []);
   useEffect(() => {
-    if (
-      tool === 'removal' &&
-      new URLSearchParams(window.location.search).get('example') === 'removal'
-    ) {
-      const example = removalCalculation(values, 'L', 'mg/L', 'exact');
+    const query = new URLSearchParams(window.location.search);
+    if (tool === 'removal' && query.get('example') === 'removal') {
+      const input = { ...values, cout: exampleEffluent(query.get('cout')) };
+      const example = removalCalculation(input, 'L', 'mg/L', 'exact');
+      setV(input);
       lastRows.current = example.rows;
       setCalculation(example);
     }

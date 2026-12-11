@@ -329,6 +329,35 @@ button:disabled {
 .plot-row:nth-child(2) .track span {
   background: #efbc7b;
 }
+removal-demo {
+  display: block;
+}
+.effluent-control[hidden] {
+  display: none;
+}
+.profile .effluent-control {
+  margin: 0.9rem 0 0;
+  color: #c9dcd7;
+  font-size: 0.84rem;
+}
+.effluent-control input {
+  margin: 0;
+  padding: 0;
+  min-height: 1.85rem;
+  background: transparent;
+  border: 0;
+  accent-color: #efbc7b;
+  cursor: pointer;
+}
+.effluent-control input:focus-visible {
+  outline: 2px solid #efbc7b;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .plot-row:nth-child(2) .track span {
+    transition: width 160ms ease-out;
+  }
+}
 .plot-row strong {
   font-size: 0.9rem;
   font-weight: 600;

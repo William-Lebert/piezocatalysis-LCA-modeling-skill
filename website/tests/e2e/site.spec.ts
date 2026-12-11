@@ -227,3 +227,38 @@ for (const language of ['en', 'zh']) {
     await expect(equation).toHaveText('2 L × (20 − 5) mg/L = 30 mg');
   });
 }
+
+for (const zh of [false, true]) {
+  test(
+    (zh ? 'zh' : 'en') + ' home effluent demo carries its value into the calculator',
+    async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(zh ? 'zh/' : './');
+      const slider = page.getByRole('slider');
+      const figure = page.getByRole('figure');
+      await expect(slider).toHaveValue('5');
+      await slider.focus();
+      await slider.press('Home');
+      await expect(figure.locator('[data-mass]')).toHaveText('20');
+      await slider.press('End');
+      await expect(figure.locator('[data-mass]')).toHaveText('0');
+      await slider.press('ArrowLeft');
+      await expect(slider).toHaveAttribute('aria-valuetext', '19 mg/L');
+      await expect(figure.locator('[data-mass]')).toHaveText('1');
+      await expect(figure.locator('.plot-row').last().locator('.track span')).toHaveCSS(
+        'transition-duration',
+        '0s',
+      );
+      await page.getByRole('link', { name: zh ? 'English' : '中文', exact: true }).click();
+      await expect(slider).toHaveValue('19');
+      await expect(figure.locator('[data-cout]')).toHaveText('19');
+      await figure.getByRole('link').click();
+      await expect(page.locator('#calc-cout')).toHaveValue('19');
+      await expect(page.locator('.formula code').last()).toHaveText('1 L × (20 − 19) mg/L = 1 mg');
+      await page.locator('#calc-cout').fill('10');
+      await page.getByRole('button', { name: zh ? 'Calculate' : '计算', exact: true }).click();
+      await expect(page.locator('.formula code').last()).toHaveText('1 L × (20 − 10) mg/L = 10 mg');
+    },
+  );
+}

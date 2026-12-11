@@ -78,47 +78,91 @@ const samples = [
       <span class="sample-label">{tr('Synthetic example', '合成示例')}</span>
       <strong>{tr('Influent and effluent', '进出水浓度对照')}</strong>
     </figcaption>
-    <div class="plot-heading">
-      <span>{tr('Concentration', '浓度')}</span>
-      <span>mg/L</span>
-    </div>
-    <div class="plot">
-      {samples.map(({ label, symbol, value }) => (
-        <div class="plot-row">
-          <span class="sample-name">
-            {label}{' '}
-            <i>
-              C<sub>{symbol}</sub>
-            </i>
-          </span>
-          <span class="track" aria-hidden="true">
-            <span style={{ width: (Number(value) / maximum) * 100 + '%' }}></span>
-          </span>
-          <strong>{value}</strong>
-        </div>
-      ))}
-      <div class="axis" aria-hidden="true">
-        {[0, 1, 2, 3, 4].map((step) => (
-          <span>{(step * maximum) / 4}</span>
+    <removal-demo>
+      <div class="plot-heading">
+        <span>{tr('Concentration', '浓度')}</span>
+        <span>mg/L</span>
+      </div>
+      <div class="plot">
+        {samples.map(({ label, symbol, value }) => (
+          <div class="plot-row">
+            <span class="sample-name">
+              {label}{' '}
+              <i>
+                C<sub>{symbol}</sub>
+              </i>
+            </span>
+            <span class="track" aria-hidden="true">
+              <span style={{ width: (Number(value) / maximum) * 100 + '%' }}></span>
+            </span>
+            <strong data-concentration={symbol}>{value}</strong>
+          </div>
         ))}
+        <div class="axis" aria-hidden="true">
+          {[0, 1, 2, 3, 4].map((step) => (
+            <span>{(step * maximum) / 4}</span>
+          ))}
+        </div>
       </div>
-    </div>
-    <div class="figure-result">
-      <div>
-        <span>{tr('Apparent removed mass', '表观去除量')}</span>
-        <small>
-          {volume} L × ({cin} − {cout}) mg/L
-        </small>
+      <label class="effluent-control" hidden>
+        {tr('Adjust effluent concentration (mg/L)', '调节出水浓度（mg/L）')}
+        <input type="range" min="0" max={cin} step="1" value={cout} />
+      </label>
+      <div class="figure-result" aria-live="polite" aria-atomic="true">
+        <div>
+          <span>{tr('Apparent removed mass', '表观去除量')}</span>
+          <small>
+            {volume} L × ({cin} − <span data-cout>{cout}</span>) mg/L
+          </small>
+        </div>
+        <strong>
+          <span data-mass>{mass}</span> <small>mg</small>
+        </strong>
       </div>
-      <strong>
-        {mass} <small>mg</small>
-      </strong>
-    </div>
-    <a href={route(lang, 'tools/removal') + '?example=removal'}>
-      {tr('Inspect the calculation', '查看计算过程')} <span aria-hidden="true">→</span>
-    </a>
+      <a href={route(lang, 'tools/removal') + '?example=removal'}>
+        {tr('Inspect the calculation', '查看计算过程')} <span aria-hidden="true">→</span>
+      </a>
+    </removal-demo>
   </figure>
 </section>
+
+<script>
+  import { exampleEffluent, removalExample } from '../content/removal-example';
+  import { removal } from '../lib/science/inventory';
+
+  class RemovalDemo extends HTMLElement {
+    connectedCallback() {
+      const control = this.querySelector('label')!;
+      const slider = control.querySelector('input')!;
+      const reading = this.querySelector('[data-concentration="out"]')!;
+      const bar = reading.parentElement!.querySelector<HTMLElement>('.track span')!;
+      const cout = this.querySelector('[data-cout]')!;
+      const mass = this.querySelector('[data-mass]')!;
+      const link = this.querySelector('a')!;
+      const language = document.querySelector<HTMLAnchorElement>('a.language')!;
+      const { cin, volume } = removalExample;
+      const update = () => {
+        const value = slider.value;
+        const result = removal(volume, cin, value, '', true);
+        reading.textContent = cout.textContent = value;
+        mass.textContent = String(result.mass);
+        bar.style.width = (100 * Number(value)) / Number(cin) + '%';
+        slider.setAttribute('aria-valuetext', value + ' mg/L');
+        for (const anchor of [language, link]) {
+          const url = new URL(anchor.href);
+          if (value === removalExample.cout) url.searchParams.delete('cout');
+          else url.searchParams.set('cout', value);
+          anchor.href = url.href;
+        }
+      };
+      slider.value = exampleEffluent(new URLSearchParams(location.search).get('cout'));
+      slider.oninput = update;
+      update();
+      control.hidden = false;
+    }
+  }
+  if (!customElements.get('removal-demo')) customElements.define('removal-demo', RemovalDemo);
+</script>
 <div class="research-index">
   <section class="calculator-index" aria-labelledby="calculators">
     <h2 id="calculators" tabindex="-1">
