@@ -4,6 +4,14 @@ import { base, t, source, repo, ref, route, type Lang } from '../lib/site';
 import Software from './Software.astro';
 const { lang, page } = Astro.props as { lang: Lang; page: 'learn' | 'validation' | 'about' };
 const tr = (a: string, b: string) => t(lang, [a, b]);
+function ciLink(workflow: string, runId: string | undefined) {
+  if (runId) {
+    if (!/^\d+$/.test(runId)) throw Error('Invalid CI run ID');
+    return repo + '/actions/runs/' + runId;
+  }
+  const api = repo.replace('https://github.com/', 'https://api.github.com/repos/');
+  return api + '/actions/workflows/' + workflow + '/runs?head_sha=' + meta.sha;
+}
 const lessons = [
   [
     'Define the study',
@@ -53,8 +61,8 @@ const records = [
     'Core automated tests',
     '核心自动测试',
     '2026-12-06 · 25d94f7 · macOS arm64 · Python 3.11.15',
-    '561 baseline tests passed locally. The website candidate needs its own remote CI run.',
-    '基线 561 项本地通过。网站候选仍需同提交远端 CI。',
+    '561 tests passed locally on this baseline.',
+    '该基线在本地通过 561 项测试。',
     source('docs/development/DEVELOPMENT_STATUS.md'),
   ],
   [
@@ -108,9 +116,35 @@ const records = [
 )}
 {page === 'validation' && (
   <>
+    <section class="box" aria-labelledby="current-build">
+      <h2 id="current-build">{tr('Current build', '当前构建')}</h2>
+      <p>
+        Git SHA ·{' '}
+        <a href={repo + '/commit/' + meta.sha}>
+          <code>{meta.sha}</code>
+        </a>
+      </p>
+      <div class="actions">
+        <a href={ciLink('platform-tests.yml', process.env.CORE_CI_RUN_ID)}>
+          {tr('Core CI', '核心 CI')} ↗
+        </a>
+        <a href={ciLink('website-ci.yml', process.env.WEBSITE_CI_RUN_ID)}>
+          {tr('Website CI', '网站 CI')} ↗
+        </a>
+      </div>
+      {!process.env.CORE_CI_RUN_ID && !process.env.WEBSITE_CI_RUN_ID && (
+        <small>
+          {tr(
+            'GitHub lists runs for this commit once they are recorded.',
+            'GitHub 收录此提交的运行记录后，可在链接中查看。',
+          )}
+        </small>
+      )}
+    </section>
+    <h2>{tr('Historical validation evidence', '历史验证证据')}</h2>
     {records.map(([en, zh, context, desc, cn, url]) => (
       <article class="box">
-        <h2>{tr(en, zh)}</h2>
+        <h3>{tr(en, zh)}</h3>
         <small>{context}</small>
         <p>{tr(desc, cn)}</p>
         <a href={url}>{tr('Evidence and scope', '依据与范围')} ↗</a>
@@ -128,7 +162,7 @@ const records = [
       )}
     </p>
     <div class="actions">
-      <a href={source('USER_MANUAL_BILINGUAL.md')}>
+      <a href={source('USER_MANUAL_BILINGUAL.md', meta.sha)}>
         {tr('Installation and bilingual manual', '安装与双语手册')} ↗
       </a>
       <a href={route(lang, 'developer')}>{tr('Development team', '开发团队')}</a>
@@ -169,7 +203,7 @@ const records = [
       <a href={base + '/third-party.txt'}>{tr('Bundled licences', '依赖许可清单')}</a>
       <a href={source('NOTICE.md')}>NOTICE ↗</a>
       <a href={source('LICENSE')}>MIT ↗</a>
-      <a href={source('CHANGELOG.md')}>{tr('Core changelog', '核心变更记录')} ↗</a>
+      <a href={source('CHANGELOG.md', meta.sha)}>{tr('Core changelog', '核心变更记录')} ↗</a>
     </div>
   </>
 )}

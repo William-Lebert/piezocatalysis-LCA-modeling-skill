@@ -1,5 +1,6 @@
 ---
 import { ClientRouter } from 'astro:transitions';
+import { meta } from '../lib/metadata';
 import Layout from '../components/Layout.astro';
 import Directory from '../components/Directory';
 import References from '../components/References.astro';
@@ -33,7 +34,7 @@ const sources = {
   tools: ref('tool-index'),
   data: ref('model-spec-schema'),
   ecosystem: source('platforms/README.md'),
-  learn: source('USER_MANUAL_BILINGUAL.md'),
+  learn: source('USER_MANUAL_BILINGUAL.md', meta.sha),
   validation: source('platforms/README.md'),
   about: source('README.md'),
 };
@@ -50,7 +51,7 @@ const sources = {
   ) : (
     <>
       <h1>{title}</h1>
-      {page === 'ecosystem' && <Directory client:load {lang} />}
+      {page === 'ecosystem' && <Directory client:load {lang} buildSha={meta.sha} />}
       {(page === 'learn' || page === 'validation' || page === 'about') && (
         <References {lang} {page} />
       )}

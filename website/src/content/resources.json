@@ -80,7 +80,8 @@
     "name": "Piezocatalysis LCA Modeling Skill",
     "category": "project",
     "url": "https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill",
-    "docs": "https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/25d94f7e0dcae4d88eed6c541f4af787676e1d6e/USER_MANUAL_BILINGUAL.md",
+    "docs": "",
+    "docsPath": "USER_MANUAL_BILINGUAL.md",
     "github": "",
     "description": [
       "MIT research workflow, bilingual manual and public synthetic examples.",
