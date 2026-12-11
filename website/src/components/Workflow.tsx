@@ -157,11 +157,13 @@ export default function Workflow({ lang }: { lang: Lang }) {
                     const file = e.target.files?.[0];
                     e.target.value = '';
                     if (!file) return;
-                    invalidate();
+                    dismiss();
                     const id = version.current;
                     try {
-                      const s = validateSource(path, await localText(file));
-                      if (id === version.current) setRaw(s);
+                      const input = validateSource(path, await localText(file));
+                      if (id !== version.current || input === raw) return;
+                      invalidate();
+                      setRaw(input);
                     } catch (cause) {
                       if (id === version.current) fail('file', cause);
                     }

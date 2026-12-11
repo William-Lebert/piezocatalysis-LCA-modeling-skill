@@ -1,5 +1,11 @@
 # 网站开发验收与交接
 
+## 工作流替换输入时保留已核验报告
+
+本地分支 `codex/web-workflow-import` 基于 `main` 的 `af119a3a5c655b5dfb5c4d51d59f965af0754e3f`。Quick Audit 和 Guided LCA 在候选输入读取、校验成功且内容发生变化后，才替换当前输入并移除旧报告。坏文件保留原输入、已核验报告及 Guided LCA 的审批勾选；重新选择相同输入也保留报告。
+
+[双语浏览器回归](../../website/tests/e2e/workflow.spec.ts)使用本地 CLI 生成的合成报告，核对语法错误、缺必填字段、相同输入、有效替换和旧报告 SHA-256 不匹配。验收证据保存在工作树的 `website/.local-evidence/workflow-import/`。本轮交付为本地提交。
+
 ## 工作流按任务清空草稿
 
 本地分支 `codex/web-workflow-clear` 从 `main` 的 `17c7378767e5b7621ec110dcd2791ed96a135d69` 建立。Quick Audit 与 Guided LCA 的首个清空操作仅处理当前任务的输入、导入报告和所属审批选项。“清空全部任务”遇到有草稿修改、导入报告或已勾选审批选项的任务时，在确认框列出任务名称。取消或按 Esc 可返回原草稿；确认才执行全量清空。未编辑的合成模板可直接清空。批次任务提供静态文件下载。
