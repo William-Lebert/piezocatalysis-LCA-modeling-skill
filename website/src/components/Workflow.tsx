@@ -25,8 +25,15 @@ export default function Workflow({ lang }: { lang: Lang }) {
   const [error, setError] = useState<{ target: Target; reason: string }>();
   const [copied, setCopied] = useState(false);
   const version = useRef(0);
+  const clearDialog = useRef<HTMLDialogElement>(null);
   const raw = drafts[path];
   const result = reports[path];
+  const affectedTasks = (['quick', 'guided'] as const).filter(
+    (task) =>
+      (drafts[task] !== '' && drafts[task] !== templates[task]) ||
+      reports[task] ||
+      (task === 'guided' && review),
+  );
   function dismiss() {
     version.current++;
     setError(undefined);
@@ -38,6 +45,17 @@ export default function Workflow({ lang }: { lang: Lang }) {
   }
   function setRaw(value: string) {
     setDrafts((previous) => ({ ...previous, [path]: value }));
+  }
+  function resetCurrent(input: string) {
+    invalidate();
+    setRaw(input);
+    if (path === 'guided') setReview(false);
+  }
+  function clearAll() {
+    dismiss();
+    setDrafts({ quick: '', guided: '', batch: '' });
+    setReports({});
+    setReview(false);
   }
   function fail(target: Target, cause: unknown) {
     setError({ target, reason: cause instanceof Error ? cause.message : 'read' });
@@ -303,30 +321,60 @@ export default function Workflow({ lang }: { lang: Lang }) {
         </>
       )}
       <div className="actions">
+        {path !== 'batch' && (
+          <>
+            <button type="button" onClick={() => resetCurrent('')}>
+              {tr('Clear current task', '清空当前任务')}
+            </button>
+            <button type="button" onClick={() => resetCurrent(templates[path])}>
+              {tr('Load synthetic example', '载入合成示例')}
+            </button>
+          </>
+        )}
         <button
           type="button"
+          className="clear-all-tasks"
           onClick={() => {
-            dismiss();
-            setDrafts({ quick: '', guided: '', batch: '' });
-            setReports({});
-            setReview(false);
+            if (affectedTasks.length) clearDialog.current?.showModal();
+            else clearAll();
           }}
         >
-          {tr('Clear workspace (all tasks)', '清空工作台（全部任务）')}
+          {tr('Clear all tasks', '清空全部任务')}
         </button>
-        {path !== 'batch' && (
+      </div>
+      <dialog
+        ref={clearDialog}
+        className="workflow-clear-dialog"
+        aria-labelledby="clear-tasks-title"
+        aria-describedby="clear-tasks-description clear-tasks-list"
+      >
+        <h2 id="clear-tasks-title">{tr('Clear all tasks?', '清空全部任务？')}</h2>
+        <p id="clear-tasks-description">
+          {tr(
+            'This clears all task inputs, imported reports and the approval setting. The following tasks contain edited or imported work.',
+            '将清空全部任务的输入、已导入的报告和审批选项。以下任务有已修改或导入的内容。',
+          )}
+        </p>
+        <ul id="clear-tasks-list">
+          {affectedTasks.map((task) => (
+            <li key={task}>{task === 'quick' ? 'Quick Audit' : 'Guided LCA'}</li>
+          ))}
+        </ul>
+        <div className="actions">
+          <button type="button" onClick={() => clearDialog.current?.close()}>
+            {tr('Cancel', '取消')}
+          </button>
           <button
             type="button"
             onClick={() => {
-              invalidate();
-              setRaw(templates[path]);
-              if (path === 'guided') setReview(false);
+              clearDialog.current?.close();
+              clearAll();
             }}
           >
-            {tr('Load synthetic example', '载入合成示例')}
+            {tr('Confirm clearing all tasks', '确认清空全部任务')}
           </button>
-        )}
-      </div>
+        </div>
+      </dialog>
     </section>
   );
 }

@@ -86,7 +86,7 @@ for (const path of ['quick', 'guided', 'batch'] as const)
       await raw.fill((await raw.inputValue()) + ' ');
       await page.getByLabel('Import local execution evidence').setInputFiles(report);
       await expect(page.getByRole('alert')).toContainText('BLOCKED');
-      await page.getByRole('button', { name: 'Clear workspace' }).click();
+      await page.getByRole('button', { name: 'Clear current task' }).click();
       await expect(raw).toHaveValue('');
       await page.getByRole('button', { name: 'Download ' + filename, exact: true }).click();
       await expect(page.getByRole('alert')).toBeVisible();
@@ -193,7 +193,11 @@ for (const zh of [false, true]) {
       await fresh.goto(url);
       await expect(fresh.getByRole('textbox')).not.toHaveValue('{"quick":"private draft"}');
       await fresh.close();
-      await page.getByRole('button', { name: zh ? '清空工作台' : 'Clear workspace' }).click();
+      await page.getByRole('button', { name: zh ? '清空全部任务' : 'Clear all tasks' }).click();
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: zh ? '确认清空全部任务' : 'Confirm clearing all tasks' })
+        .click();
       await expect(source).toHaveValue('');
       await task.selectOption('guided');
       await expect(source).toHaveValue('');
@@ -244,6 +248,11 @@ for (const zh of [false, true]) {
     };
     await evidence.setInputFiles(report);
     await expect(page.locator('details[open] pre')).toContainText('evidence_gaps');
+    await page.getByRole('button', { name: zh ? '清空全部任务' : 'Clear all tasks' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('listitem')).toHaveText(['Quick Audit']);
+    await dialog.getByRole('button', { name: zh ? '取消' : 'Cancel' }).click();
+    await expect(page.locator('details[open] pre')).toContainText('evidence_gaps');
     await source.fill(original + ' ');
     await expect(page.locator('details[open] pre')).toHaveCount(0);
     await evidence.setInputFiles(report);
@@ -252,4 +261,87 @@ for (const zh of [false, true]) {
     await page.locator('a.language').click();
     await expect(alert).toContainText(zh ? 'current input' : '当前输入');
   });
+}
+
+for (const zh of [false, true]) {
+  test(
+    (zh ? 'zh' : 'en') + ' workflow clears current task and confirms affected drafts',
+    async ({ page }) => {
+      await page.goto((zh ? 'zh/' : '') + 'workflows/');
+      await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
+      const task = page.getByLabel(zh ? '研究任务' : 'Research task');
+      const source = page.getByRole('textbox');
+      const review = page.getByRole('checkbox');
+      const current = page.getByRole('button', {
+        name: zh ? '清空当前任务' : 'Clear current task',
+        exact: true,
+      });
+      const all = page.getByRole('button', {
+        name: zh ? '清空全部任务' : 'Clear all tasks',
+        exact: true,
+      });
+      const dialog = page.getByRole('dialog');
+      const cancel = dialog.getByRole('button', { name: zh ? '取消' : 'Cancel', exact: true });
+      const first = '{"sample":"Quick A"}';
+      const second = '{"sample":"Guided B"}';
+
+      await source.fill(first);
+      await task.selectOption('guided');
+      await source.fill(second);
+      await review.check();
+      await task.selectOption('quick');
+      await expect(current).toBeVisible();
+      await current.click();
+      await expect(source).toHaveValue('');
+      await expect(dialog).toHaveCount(0);
+      await task.selectOption('guided');
+      await expect(source).toHaveValue(second);
+      await expect(review).toBeChecked();
+      await all.click();
+      await expect(dialog.getByRole('listitem')).toHaveText(['Guided LCA']);
+      await page.keyboard.press('Escape');
+
+      await task.selectOption('quick');
+      await source.fill(first);
+      await task.selectOption('guided');
+      await current.click();
+      await expect(source).toHaveValue('');
+      await expect(review).not.toBeChecked();
+      await task.selectOption('quick');
+      await expect(source).toHaveValue(first);
+      await task.selectOption('guided');
+      await source.fill(second);
+      await review.check();
+
+      await task.selectOption('batch');
+      await all.click();
+      await expect(dialog.getByRole('listitem')).toHaveText(['Quick Audit', 'Guided LCA']);
+      await expect(cancel).toBeFocused();
+      await cancel.click();
+      await expect(dialog).toHaveCount(0);
+      await task.selectOption('quick');
+      await expect(source).toHaveValue(first);
+      await task.selectOption('guided');
+      await expect(source).toHaveValue(second);
+      await expect(review).toBeChecked();
+
+      await all.click();
+      await expect(dialog.getByRole('listitem')).toHaveText(['Quick Audit', 'Guided LCA']);
+      await dialog
+        .getByRole('button', { name: zh ? '确认清空全部任务' : 'Confirm clearing all tasks' })
+        .click();
+      await expect(dialog).toHaveCount(0);
+      await expect(source).toHaveValue('');
+      await expect(review).not.toBeChecked();
+      await task.selectOption('quick');
+      await expect(source).toHaveValue('');
+
+      await page
+        .getByRole('button', { name: zh ? '载入合成示例' : 'Load synthetic example' })
+        .click();
+      await all.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(source).toHaveValue('');
+    },
+  );
 }
