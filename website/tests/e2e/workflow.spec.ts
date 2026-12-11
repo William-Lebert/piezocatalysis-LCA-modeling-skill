@@ -73,6 +73,15 @@ for (const [lang, path] of [
         report = join(temp, 'report.json');
         await writeFile(report, cli('experimental_quality.py', [join(temp, filename)]));
       } else {
+        const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+        await expect(
+          page.getByRole('link', { name: zh ? '审批格式' : 'Approval format' }),
+        ).toHaveAttribute(
+          'href',
+          'https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/' +
+            sha +
+            '/piezocatalysis-lca-modeling/references/workflow-portability.md',
+        );
         const manifest = join(temp, 'workflow.json');
         await page.getByRole('checkbox').check();
         await save(page, temp, 'workflow.json', downloadLabel);
@@ -134,6 +143,39 @@ for (const [lang, path] of [
       await expect(page.getByRole('alert')).toHaveCount(0);
       expect(await result.textContent()).toBe(verifiedReport);
 
+      const record = JSON.parse(await readFile(report, 'utf8'));
+      const mismatched = structuredClone(record);
+      if (path === 'quick') mismatched.input_sha256 = '0'.repeat(64);
+      else mismatched.dependencies.inputs[0].sha256 = '0'.repeat(64);
+      const retained = zh
+        ? '仍显示上一份已核验的报告'
+        : 'The previous verified report is still shown';
+      for (const [body, reason] of [
+        ['{', zh ? 'JSON 语法错误' : 'Invalid JSON syntax'],
+        [JSON.stringify(mismatched), 'SHA-256'],
+      ]) {
+        await evidence.setInputFiles({
+          name: 'invalid-report.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(body),
+        });
+        await expect(evidence).toBeFocused();
+        await expect(evidence).toHaveAccessibleDescription(new RegExp(reason));
+        await expect(page.getByRole('alert')).toContainText(retained);
+        await expect(raw).toHaveValue(original);
+        expect(await result.textContent()).toBe(verifiedReport);
+        if (path === 'guided') await expect(page.getByRole('checkbox')).toBeChecked();
+      }
+      // Reorder the same CLI fields to distinguish the second file without changing its meaning.
+      const second = Object.fromEntries(Object.entries(record).reverse());
+      await evidence.setInputFiles({
+        name: 'second-report.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(second)),
+      });
+      await expect(page.getByRole('alert')).toHaveCount(0);
+      await expect(result).toHaveText(JSON.stringify(second, null, 2));
+
       const changed = JSON.parse(original);
       if (path === 'quick') changed.campaigns[0].id += '-replacement';
       else changed.system += ' (replacement)';
@@ -149,6 +191,7 @@ for (const [lang, path] of [
       if (path === 'guided') await expect(page.getByRole('checkbox')).toBeChecked();
       await evidence.setInputFiles(report);
       await expect(page.getByRole('alert')).toContainText('SHA-256');
+      await expect(page.getByRole('alert')).not.toContainText(retained);
 
       await raw.fill(original);
       await evidence.setInputFiles(report);

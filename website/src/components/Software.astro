@@ -1,4 +1,5 @@
 ---
+import { meta } from '../lib/metadata';
 import { t, ref, source, type Lang } from '../lib/site';
 const { lang } = Astro.props as { lang: Lang };
 const tr = (en: string, zh: string) => t(lang, [en, zh]);
@@ -14,7 +15,7 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
         '只读核算已绑定产品系统。准备授权数据库、方法、原生 ID 及一致的功能单位，核对后在本地启动 IPC。',
       )}
     </p>
-    <a href={ref('backend-contract')}>
+    <a href={ref('backend-contract', meta.sha)}>
       {tr('Binding and calculation commands', '绑定与核算命令')} ↗
     </a>
   </article>
@@ -26,7 +27,7 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
         '在隔离项目中复验独立单过程合成示例，按样例固定依赖安装。统一后端支持离线计划。',
       )}
     </p>
-    <a href={source('piezocatalysis-lca-modeling/assets/examples/synthetic-brightway/README.md')}>
+    <a href={source('piezocatalysis-lca-modeling/assets/examples/synthetic-brightway/README.md', meta.sha)}>
       {tr('Example and tested versions', '算例与验证版本')} ↗
     </a>
   </article>
@@ -38,6 +39,6 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
         '在授权桌面软件中进行手动导入和 Excel 交接。COM 自动化与 LCIA 等价性待授权验证。',
       )}
     </p>
-    <a href={ref('simapro-workflow')}>{tr('Manual import guide', '手动导入指南')} ↗</a>
+    <a href={ref('simapro-workflow', meta.sha)}>{tr('Manual import guide', '手动导入指南')} ↗</a>
   </article>
 </div>

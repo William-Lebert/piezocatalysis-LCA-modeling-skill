@@ -1,4 +1,5 @@
 ---
+import { meta } from '../lib/metadata';
 import { t, ref, source, type Lang } from '../lib/site';
 const { lang } = Astro.props as { lang: Lang };
 const tr = (a: string, b: string) => t(lang, [a, b]);
@@ -120,9 +121,9 @@ const stages = [
     </summary>
     <p>{tr(input, cn)}</p>
     <p>{tr(gate, gateZh)}</p>
-    <a href={source('piezocatalysis-lca-modeling/scripts/' + script)}>{script} ↗</a>
+    <a href={source('piezocatalysis-lca-modeling/scripts/' + script, meta.sha)}>{script} ↗</a>
   </details>
 ))}
-<a href={ref('task-routing')}>
+<a href={ref('task-routing', meta.sha)}>
   {tr('Stage definitions and status meanings', '阶段定义与状态含义')} ↗
 </a>
