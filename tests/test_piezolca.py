@@ -25,7 +25,7 @@ class PiezolcaTests(unittest.TestCase):
     def test_help_lists_diagnostics_planning_and_explicit_batch_commands(self):
         run = self.run_cli('--help')
         self.assertEqual(run.returncode, 0)
-        self.assertIn(b'{doctor,plan,batch,verify-batch,verify-delivery}', run.stdout)
+        self.assertIn(b'{doctor,plan,batch,preflight-batch,verify-batch,verify-delivery}', run.stdout)
         for command in ('doctor', 'plan', 'batch', 'verify-batch', 'verify-delivery'):
             self.assertEqual(self.run_cli(command, '--help').returncode, 0)
         self.assertEqual(self.run_cli('run').returncode, 2)

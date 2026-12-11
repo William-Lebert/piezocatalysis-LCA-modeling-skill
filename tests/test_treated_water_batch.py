@@ -158,6 +158,40 @@ class TreatedWaterBatchTests(unittest.TestCase):
             self.assertEqual(handoff['functional_unit_type'], 'treated_water_to_threshold')
         self.assertEqual(hashes(self.output), before)
 
+    def test_preflight_and_opt_in_verification_evidence_are_read_only(self):
+        self.create()
+        before = hashes(self.root)
+        checked = self.cli('preflight-batch', 'batch.json')
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        preflight = json.loads(checked.stdout)
+        self.assertEqual(preflight['manifest_sha256'], before[Path('batch.json')])
+        self.assertEqual([row['status'] for row in preflight['cases']], ['pass', 'pass'])
+        self.assertEqual(hashes(self.root), before)
+
+        changed = self.root / 'PC.json'
+        changed.write_bytes(changed.read_bytes() + b' ')
+        (self.root / 'PPC.json').unlink()
+        before = hashes(self.root)
+        checked = self.cli('preflight-batch', 'batch.json')
+        self.assertEqual(checked.returncode, 2, checked.stderr)
+        mismatch, missing = json.loads(checked.stdout)['cases']
+        self.assertEqual(mismatch['input_sha256'], before[Path('PC.json')])
+        self.assertNotEqual(mismatch['input_sha256'], mismatch['expected_input_sha256'])
+        self.assertEqual(missing['status'], 'failed')
+        self.assertNotIn('input_sha256', missing)
+        self.assertEqual(hashes(self.root), before)
+
+        self.create()
+        self.assertEqual(self.cli('batch', 'batch.json', '--output-dir', 'results').returncode, 0)
+        before = hashes(self.root)
+        legacy = self.cli('verify-batch', 'results')
+        evidence = self.cli('verify-batch', 'results', '--evidence')
+        self.assertEqual((legacy.returncode, evidence.returncode), (0, 0), evidence.stderr)
+        report = json.loads(evidence.stdout)
+        self.assertEqual(report.pop('summary'), json.loads((self.output / 'summary.json').read_bytes()))
+        self.assertEqual(report, json.loads(legacy.stdout))
+        self.assertEqual(hashes(self.root), before)
+
     def test_v2_delivery_cli_reads_each_packaged_file_once(self):
         self.create()
         self.assertEqual(run_batch(self.manifest, self.output)[1], 0)
