@@ -197,7 +197,7 @@ def main():
     args = parser.parse_args()
     if args.start_local != bool(args.workspace and args.database): parser.error('--start-local requires --workspace and --database')
     try:
-        request = parse_json(args.request.read_bytes())
+        request = parse_json(args.request.read_bytes().decode('utf-8-sig'))
         with ExitStack() as stack:
             if args.start_local:
                 from openlca_local_launch import launch

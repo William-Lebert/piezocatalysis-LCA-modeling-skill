@@ -8,7 +8,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling/scripts'))
+SKILL = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling'
+REQUEST = SKILL / 'assets/examples/synthetic-coverage/request.json'
+sys.path.insert(0, str(SKILL / 'scripts'))
 from mapping_coverage import main, review_process, review_method, review_link
 
 
@@ -45,19 +47,88 @@ class MappingCoverageTests(unittest.TestCase):
                     self.assertEqual(output.getvalue(), '')
                     client.assert_not_called()
 
-    def test_cli_accepts_utf8_bom_with_valid_request(self):
-        request = {'process': self.request, 'method': self.mreq}
+    def test_cli_rejects_utf16_and_utf32_before_starting_ipc(self):
+        request = REQUEST.read_text(encoding='utf-8')
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / 'mapping.json'
+            args = ['mapping_coverage.py', '--request', str(path), '--start-local',
+                    '--workspace', str(root), '--database', 'synthetic']
+            for encoding in ('utf-16', 'utf-32'):
+                with self.subTest(encoding=encoding):
+                    path.write_bytes(request.encode(encoding))
+                    errors, output = StringIO(), StringIO()
+                    with patch.object(sys, 'argv', args), \
+                         patch('openlca_local_launch.launch') as launch, \
+                         patch('mapping_coverage.Client') as client, \
+                         redirect_stdout(output), redirect_stderr(errors):
+                        status = main()
+                    launch.assert_not_called()
+                    client.assert_not_called()
+                    self.assertEqual(status, 1)
+                    self.assertIn('utf-8', errors.getvalue())
+                    self.assertEqual(output.getvalue(), '')
+
+    def test_cli_reports_match_for_utf8_and_utf8_bom(self):
+        raw = REQUEST.read_bytes()
+        request = json.loads(raw)
+        process, method, link = (request[key] for key in ('process', 'method', 'link'))
+        category = method['categories'][0]
+        factor = category['flows'][0]
+        entities = {
+            ('Process', process['process_uuid']): {
+                'name': process['name'], 'version': process['process_version'],
+                'location': {'name': process['geography']},
+                'exchanges': [{
+                    'isQuantitativeReference': True, 'isInput': process['reference_is_input'],
+                    'flow': {'@id': process['reference_flow_uuid'], 'name': process['reference_product']},
+                    'flowProperty': {'@id': process['flow_property_uuid']},
+                    'unit': {'@id': process['unit_uuid'], 'name': 'kWh'},
+                }],
+            },
+            ('ImpactMethod', method['method_uuid']): {
+                'name': method['method_name'], 'version': method['method_version'],
+                'impactCategories': [{'@id': category['category_uuid']}],
+            },
+            ('ImpactCategory', category['category_uuid']): {
+                'name': category['category_name'], 'version': category['category_version'],
+                'impactFactors': [{
+                    'flow': {'@id': factor['flow_uuid']}, 'flowProperty': {'@id': factor['flow_property_uuid']},
+                    'unit': {'@id': factor['unit_uuid']}, 'value': 1.6,
+                }],
+            },
+            ('ProductSystem', link['system_uuid']): {'processLinks': [{
+                'process': {'@id': link['consumer_uuid']}, 'provider': {'@id': process['process_uuid']},
+                'flow': {'@id': link['flow_uuid']}, 'exchange': {'internalId': link['exchange_internal_id']},
+            }]},
+            ('Process', link['consumer_uuid']): {'exchanges': [{
+                'internalId': link['exchange_internal_id'], 'flow': {'@id': link['flow_uuid']},
+                'isInput': link['is_input'],
+            }]},
+        }
+
+        def respond(operation, params):
+            self.assertEqual(operation, 'data/get')
+            kind, uid = params['@type'], params['@id']
+            return {'@type': kind, '@id': uid, **entities[kind, uid]}
+
+        reports = []
         with TemporaryDirectory() as directory:
             path = Path(directory) / 'mapping.json'
-            path.write_bytes(b'\xef\xbb\xbf' + json.dumps(request).encode('utf-8'))
-            output = StringIO()
-            with patch.object(sys, 'argv', ['mapping_coverage.py', '--request', str(path), '--port', '1']), \
-                 patch('mapping_coverage.Client') as client, \
-                 patch('mapping_coverage.audit', return_value={'status': 'checked'}) as audit, \
-                 redirect_stdout(output), redirect_stderr(StringIO()):
-                self.assertEqual(main(), 0)
-            audit.assert_called_once_with(client.return_value, request)
-            self.assertEqual(json.loads(output.getvalue()), {'status': 'checked'})
+            args = ['mapping_coverage.py', '--request', str(path), '--port', '1']
+            for content in (raw, b'\xef\xbb\xbf' + raw):
+                path.write_bytes(content)
+                output, errors = StringIO(), StringIO()
+                with patch.object(sys, 'argv', args), \
+                     patch('mapping_coverage.Client.call', side_effect=respond), \
+                     redirect_stdout(output), redirect_stderr(errors):
+                    self.assertEqual(main(), 0, errors.getvalue())
+                reports.append(output.getvalue().encode('utf-8'))
+        self.assertEqual(reports[0], reports[1])
+        report = json.loads(reports[0])
+        self.assertEqual(report['link']['status'], 'linked_to_selected_provider')
+        flow = report['method']['categories'][0]['flows'][0]
+        self.assertEqual((flow['status'], flow['factor_value']), ('factor_present', 1.6))
 
     def test_conversion_and_metadata_with_no_inferred_provider(self):
         r=review_process(self.request,self.process)
