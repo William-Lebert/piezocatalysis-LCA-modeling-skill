@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import BatchWorkspace from './BatchWorkspace';
 import quick from '../../../piezocatalysis-lca-modeling/assets/examples/synthetic-quality/synthetic-campaigns.json?raw';
 import guided from '../../../piezocatalysis-lca-modeling/assets/examples/synthetic-foreground/case-b.json?raw';
 import { base, ref, t, type Lang } from '../lib/site';
@@ -24,6 +25,7 @@ export default function Workflow({ lang }: { lang: Lang }) {
   const [windows, setWindows] = useState(false);
   const [error, setError] = useState<{ target: Target; reason: string }>();
   const [copied, setCopied] = useState(false);
+  const [batchReset, setBatchReset] = useState(0);
   const version = useRef(0);
   const raw = drafts[path];
   const result = reports[path];
@@ -231,6 +233,13 @@ export default function Workflow({ lang }: { lang: Lang }) {
           )}
         </section>
       </div>
+      <div hidden={path !== 'batch'}><BatchWorkspace key={batchReset} lang={lang} /></div>
+      {path === 'batch' && (
+        <p>{tr(
+          'Preflight checks input bytes. Exit 2 records case failures while retaining other cases. After restoring missing files, reuse batch.json with a fresh output directory and new evidence filenames.',
+          '预检核对输入字节。退出 2 会记录失败案例，保留其他案例。补回缺件后可用原 batch.json 换新输出目录，并保存为新的证据文件名。',
+        )}</p>
+      )}
       {path !== 'batch' && (
         <>
           <p className="muted">
@@ -310,6 +319,7 @@ export default function Workflow({ lang }: { lang: Lang }) {
             setDrafts({ quick: '', guided: '', batch: '' });
             setReports({});
             setReview(false);
+            setBatchReset((value) => value + 1);
           }}
         >
           {tr('Clear workspace (all tasks)', '清空工作台（全部任务）')}
