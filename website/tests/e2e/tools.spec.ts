@@ -477,8 +477,10 @@ for (const lang of ['en', 'zh']) {
       await page.getByRole('button', { name: zh ? 'Confirm mapping' : '确认映射' }).click();
       await page.locator('a.language').click();
       await expect(page).toHaveURL(from);
-      await expect(page.getByRole('alert')).toContainText(
-        zh ? '列名须安全' : 'Column names must be safe',
+      await expect(page.getByLabel('sample', { exact: true })).toHaveAccessibleDescription(
+        zh
+          ? '原列“sample”、“volume”均映射为“volume_mL”。'
+          : 'Source columns “sample”, “volume” map to “volume_mL”.',
       );
       await expect(page.getByLabel('sample', { exact: true })).toHaveValue(mappedHeaders[1]);
       await expect(page.getByRole('rowheader')).toHaveText('41');
@@ -555,6 +557,79 @@ for (const lang of ['en', 'zh']) {
         headers: ['sample', 'volume', 'note'],
         rows: [['S1', '10', 'quoted;value']],
       });
+    },
+  );
+}
+
+for (const lang of ['en', 'zh']) {
+  test(
+    lang + ' duplicate mappings identify the columns, focus the edited field and recover',
+    async ({ page }, testInfo) => {
+      const zh = lang === 'zh';
+      await page.setViewportSize({ width: 360, height: 800 });
+      await ready(page, zh ? 'zh/data/' : 'data/');
+      const rows = Array.from({ length: 41 }, (_, i) => [
+        'S' + (i + 1),
+        String((i + 1) * 10),
+        '合成,示例',
+      ]);
+      const headers = ['sample', 'volume', 'note'];
+      const source = { schemaVersion: 'piezolca.web-table/1', headers, rows };
+      await page
+        .locator('input[type=file]')
+        .setInputFiles({
+          name: 'study.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(source)),
+        });
+      const confirm = page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' });
+      const fields = headers.map((name) => page.getByRole('textbox', { name, exact: true }));
+      const jsonButton = page.getByRole('button', { name: 'JSON ↓' });
+      const csvButton = page.getByRole('button', { name: 'CSV ↓' });
+      const corrected = ['specimen_id', 'volume_mL', 'note'];
+      await fields[0].fill(corrected[0]);
+      await fields[1].fill(corrected[1]);
+      await confirm.click();
+      await page.getByRole('button', { name: zh ? '最后一页' : 'Last page' }).click();
+      for (const index of [1, 0]) {
+        const destination = corrected[1 - index];
+        const message = zh
+          ? '原列“sample”、“volume”均映射为“' + destination + '”。'
+          : 'Source columns “sample”, “volume” map to “' + destination + '”.';
+        await fields[index].fill(' ' + destination + ' ');
+        await confirm.click();
+        await expect(fields[index]).toBeFocused();
+        for (const field of fields.slice(0, 2)) {
+          await expect(field).toHaveAttribute('aria-invalid', 'true');
+          await expect(field).toHaveAccessibleDescription(message);
+          const errorId = await field.getAttribute('aria-describedby');
+          await expect(page.locator('[id="' + errorId + '"]')).toBeVisible();
+        }
+        await expect(fields[2]).not.toHaveAttribute('aria-invalid', 'true');
+        await expect(jsonButton).toBeDisabled();
+        await expect(csvButton).toBeDisabled();
+        await fields[index].fill(corrected[index]);
+        await expect(page.locator('input[aria-invalid=true]')).toHaveCount(0);
+        await expect(jsonButton).toBeDisabled();
+        await confirm.click();
+        await expect(page.getByRole('rowheader')).toHaveText('41');
+        const json = await output(page, 'JSON');
+        const csv = await output(page, 'CSV');
+        expect(JSON.parse(json)).toMatchObject({
+          headers: corrected,
+          originalHeaders: headers,
+          rows,
+        });
+        expect(readTable(csv, 'csv')).toEqual({ headers: corrected, rows });
+        await testInfo.attach('corrected-' + headers[index] + '.json', {
+          body: json,
+          contentType: 'application/json',
+        });
+        await testInfo.attach('corrected-' + headers[index] + '.csv', {
+          body: csv,
+          contentType: 'text/csv',
+        });
+      }
     },
   );
 }

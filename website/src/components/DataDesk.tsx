@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { t, type Lang } from '../lib/site';
 import { download, jsonText, localText } from '../lib/io/files';
 import {
+  duplicateColumns,
   inspectCsv,
   type CsvPreview,
   mapFields,
@@ -22,12 +23,16 @@ export default function DataDesk({ lang }: { lang: Lang }) {
     [pending, setPending] = useState<{ name: string; choices: CsvPreview[] }>(),
     [activeName, setActiveName] = useState('');
   const revision = useRef(0);
+  const lastEdited = useRef(0);
+  const mappingId = useId();
+  const duplicates = duplicateColumns(names);
   const start = page * pageSize;
   const rowCount = table?.rows.length ?? 0;
   const lastPage = Math.ceil(rowCount / pageSize) - 1;
   const end = Math.min(start + pageSize, rowCount);
   function clear() {
     revision.current++;
+    lastEdited.current = 0;
     setRejected(undefined);
     setPending(undefined);
     setActiveName('');
@@ -36,9 +41,6 @@ export default function DataDesk({ lang }: { lang: Lang }) {
     setNames([]);
     setConfirmed(false);
     setError('');
-  }
-  function problem(e: unknown) {
-    setError(e instanceof Error && e.message ? e.message : 'format');
   }
   function errorMessage(reason: string) {
     const [key, row, col] = reason.split(' ');
@@ -216,19 +218,41 @@ export default function DataDesk({ lang }: { lang: Lang }) {
             {tr('Current table', '当前表格')} · {activeName || tr('Synthetic example', '合成示例')}
           </p>
           <div className="grid">
-            {table.headers.map((h, i) => (
-              <label key={h}>
-                {h}
-                <input
-                  value={names[i]}
-                  onChange={(e) => {
-                    setNames(names.map((n, j) => (j === i ? e.target.value : n)));
-                    setConfirmed(false);
-                    setError('');
-                  }}
-                />
-              </label>
-            ))}
+            {table.headers.map((h, i) => {
+              const id = mappingId + '-' + i;
+              const target = names[i].trim();
+              const group = duplicates.get(target);
+              const sources = group
+                ?.map((index) => '“' + table.headers[index] + '”')
+                .join(tr(', ', '、'));
+              return (
+                <div key={h}>
+                  <label htmlFor={id}>
+                    {h}
+                    <input
+                      id={id}
+                      value={names[i]}
+                      aria-invalid={group ? true : undefined}
+                      aria-describedby={group ? id + '-error' : undefined}
+                      onChange={(e) => {
+                        lastEdited.current = i;
+                        setNames(names.map((n, j) => (j === i ? e.target.value : n)));
+                        setConfirmed(false);
+                        setError('');
+                      }}
+                    />
+                  </label>
+                  {group && (
+                    <p className="field-error issue" id={id + '-error'}>
+                      {tr(
+                        `Source columns ${sources} map to “${target}”.`,
+                        `原列${sources}均映射为“${target}”。`,
+                      )}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
           </div>
           <h2>{tr('Mapped preview', '映射预览')}</h2>
           <div className="preview-controls">
@@ -308,7 +332,14 @@ export default function DataDesk({ lang }: { lang: Lang }) {
                   setConfirmed(true);
                   setError('');
                 } catch (e) {
-                  problem(e);
+                  const firstConflict = duplicates.values().next().value;
+                  if (firstConflict) {
+                    const edited = lastEdited.current;
+                    const index = duplicates.has(names[edited].trim()) ? edited : firstConflict[0];
+                    document.getElementById(mappingId + '-' + index)?.focus();
+                  } else {
+                    setError(e instanceof Error ? e.message : 'format');
+                  }
                 }
               }}
             >

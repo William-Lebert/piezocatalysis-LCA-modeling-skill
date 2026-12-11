@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { inspectCsv, readTable, mapFields, safeCSV } from '../src/lib/io/table';
+import { duplicateColumns, inspectCsv, readTable, mapFields, safeCSV } from '../src/lib/io/table';
 import { readJson, maxRows, maxBytes } from '../src/lib/io/files';
 test('BOM, quotes, newline, Chinese, blank and censored rows', () => {
   const table = readTable('\uFEFF源,量,备注\r\n"甲,乙",,"below_loq\n第二行 ""引用"""\r\n', 'csv');
@@ -120,4 +120,14 @@ test('ambiguous CSV keeps its valid single-column option and validates both inte
     choices: [{ table: { headers: ['sample;sample'] } }, { error: 'headers' }],
   });
   expect(() => inspectCsv('x'.repeat(maxBytes + 1))).toThrow('limit');
+});
+
+test('column conflicts preserve source positions across groups and use the mapping validation rule', () => {
+  const names = [' id ', 'ID', 'mass', 'id', 'mass ', 'id'];
+  expect([...duplicateColumns(names)]).toEqual([
+    ['id', [0, 3, 5]],
+    ['mass', [2, 4]],
+  ]);
+  expect(() => mapFields({ headers: ['a', 'b'], rows: [] }, [' id', 'id '])).toThrow('headers');
+  expect(duplicateColumns(['id', 'ID']).size).toBe(0);
 });

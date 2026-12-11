@@ -5,12 +5,25 @@ export interface Table {
   headers: string[];
   rows: Cell[][];
 }
+export function duplicateColumns(names: string[]): Map<string, number[]> {
+  const groups = new Map<string, number[]>();
+  names.forEach((name, index) => {
+    const key = name.trim();
+    const group = groups.get(key);
+    if (group) group.push(index);
+    else groups.set(key, [index]);
+  });
+  for (const [name, group] of groups) {
+    if (!name || group.length < 2) groups.delete(name);
+  }
+  return groups;
+}
 function validHeaders(columns: unknown[]): asserts columns is string[] {
   if (
     !columns.length ||
     columns.length > 128 ||
-    !columns.every((h) => typeof h === 'string' && safeKey(h)) ||
-    new Set(columns.map((h) => String(h).trim())).size !== columns.length
+    !columns.every((h): h is string => typeof h === 'string' && safeKey(h)) ||
+    duplicateColumns(columns).size > 0
   )
     throw Error('headers');
 }
