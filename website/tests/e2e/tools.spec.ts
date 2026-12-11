@@ -487,3 +487,74 @@ for (const lang of ['en', 'zh']) {
     },
   );
 }
+
+for (const lang of ['en', 'zh']) {
+  test(
+    lang + ' failed replacements keep the confirmed last page; delimiter choices are explicit',
+    async ({ page }) => {
+      const zh = lang === 'zh';
+      await page.setViewportSize({ width: 360, height: 800 });
+      await ready(page, zh ? 'zh/data/' : 'data/');
+      const file = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+      const upload = (name: string, csv: string) =>
+        file.setInputFiles({
+          name,
+          mimeType: 'text/csv',
+          buffer: Buffer.from(csv),
+        });
+      const confirm = page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' });
+      const rows = Array.from({ length: 41 }, (_, i) => ['S' + (i + 1), String(i + 1)]);
+      await upload('study.csv', ['sample,volume', ...rows.map((row) => row.join(','))].join('\n'));
+      const sample = page.getByLabel('sample', { exact: true });
+      await sample.fill('specimen_id');
+      await confirm.click();
+      await page.getByRole('button', { name: zh ? '最后一页' : 'Last page' }).click();
+      await upload('broken.csv', 'sample,volume\nS1,10,extra');
+      const alert = page.getByRole('alert');
+      await expect(alert).toContainText('broken.csv');
+      await expect(alert).toContainText(zh ? '列数不一致' : 'Incorrect column count');
+      const preview = page.getByRole('region', { name: zh ? '数据预览' : 'Data preview' });
+      await expect(preview.getByRole('rowheader')).toHaveText('41');
+      await expect(sample).toHaveValue('specimen_id');
+      const headers = ['specimen_id', 'volume'];
+      expect(JSON.parse(await output(page, 'JSON'))).toMatchObject({ headers, rows });
+      expect(readTable(await output(page, 'CSV'), 'csv')).toEqual({ headers, rows });
+
+      const raw = 'sample;volume;note\nS1;10;"quoted;value"';
+      const choices = page.getByRole('region', {
+        name: zh ? '选择 CSV 分隔符' : 'Choose the CSV separator',
+      });
+      await upload('choices.csv', raw);
+      await expect(
+        choices
+          .getByRole('table', { name: zh ? '逗号' : 'Comma', exact: true })
+          .getByRole('columnheader'),
+      ).toHaveCount(1);
+      await expect(
+        choices
+          .getByRole('table', { name: zh ? '分号' : 'Semicolon', exact: true })
+          .getByRole('columnheader'),
+      ).toHaveCount(3);
+      await expect(preview.getByRole('rowheader')).toHaveText('41');
+      await choices.getByRole('button', { name: zh ? '取消导入' : 'Cancel import' }).click();
+      await expect(choices).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'JSON ↓' })).toBeEnabled();
+
+      await upload('choices.csv', raw);
+      await choices.getByRole('button', { name: zh ? '按逗号导入' : 'Import with comma' }).click();
+      await expect(preview.getByRole('cell')).toHaveText('S1;10;"quoted;value"');
+      await upload('choices.csv', raw);
+      await choices
+        .getByRole('button', { name: zh ? '按分号导入' : 'Import with semicolon' })
+        .click();
+      await expect(preview.getByRole('rowheader')).toHaveText('1');
+      await expect(preview.getByRole('cell')).toHaveText(['S1', '10', 'quoted;value']);
+      await expect(page.getByRole('button', { name: 'JSON ↓' })).toBeDisabled();
+      await confirm.click();
+      expect(JSON.parse(await output(page, 'JSON'))).toMatchObject({
+        headers: ['sample', 'volume', 'note'],
+        rows: [['S1', '10', 'quoted;value']],
+      });
+    },
+  );
+}

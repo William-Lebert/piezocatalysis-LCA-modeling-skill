@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { readTable, mapFields, safeCSV } from '../src/lib/io/table';
+import { inspectCsv, readTable, mapFields, safeCSV } from '../src/lib/io/table';
 import { readJson, maxRows, maxBytes } from '../src/lib/io/files';
 test('BOM, quotes, newline, Chinese, blank and censored rows', () => {
   const table = readTable('\uFEFF源,量,备注\r\n"甲,乙",,"below_loq\n第二行 ""引用"""\r\n', 'csv');
@@ -89,4 +89,35 @@ test('JSON rejects duplicate fields and records precision errors before conversi
     expect(() => readJson(s)).toThrow();
   for (const s of ['{"v":1.000000e-3}', '{"v":0.05}', '{"v":-1.2e+3}'])
     expect(readJson(s)).toEqual(JSON.parse(s));
+});
+
+test('delimiter previews preserve quoted cells, BOM and record boundaries', () => {
+  const raw = '\uFEFFsample;unit;note\r\nS1;mL;"a;b, c\nnext line"\r\n';
+  const result = inspectCsv(raw);
+  expect(result).toHaveProperty('choices');
+  if (!('choices' in result)) throw Error('Expected delimiter choices');
+  expect(result.choices[1]).toEqual({
+    table: {
+      headers: ['sample', 'unit', 'note'],
+      rows: [['S1', 'mL', 'a;b, c\nnext line']],
+    },
+  });
+  expect(result.choices[0]).toHaveProperty('error');
+});
+test('ordinary and quoted single-column CSV imports need no delimiter choice', () => {
+  for (const raw of ['sample,note\nS1,"a;b"', '"sample;note"\n"a;b"', 'value\n1\n2'])
+    expect(inspectCsv(raw)).toEqual({ table: readTable(raw, 'csv') });
+});
+test('ambiguous CSV keeps its valid single-column option and validates both interpretations', () => {
+  const raw = 'sample;amount\nS1;2';
+  expect(inspectCsv(raw)).toEqual({
+    choices: [
+      { table: readTable(raw, 'csv') },
+      { table: { headers: ['sample', 'amount'], rows: [['S1', '2']] } },
+    ],
+  });
+  expect(inspectCsv('sample;sample\na;b')).toMatchObject({
+    choices: [{ table: { headers: ['sample;sample'] } }, { error: 'headers' }],
+  });
+  expect(() => inspectCsv('x'.repeat(maxBytes + 1))).toThrow('limit');
 });
