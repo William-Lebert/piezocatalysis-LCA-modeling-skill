@@ -746,3 +746,133 @@ for (const lang of ['en', 'zh']) {
     );
   }
 }
+
+for (const lang of ['en', 'zh'] as const) {
+  const zh = lang === 'zh';
+  const prefix = zh ? 'zh/' : '';
+
+  test(lang + ' value types distinguish cells without changing exports', async ({ page }, info) => {
+    await ready(page, prefix + 'data/');
+    const values = [null, 'null', 0, '0', '', false];
+    const rows = values.map((value) => [value]);
+    const file = { schemaVersion: 'piezolca.web-table/1', headers: ['raw'], rows };
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'types.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(file)),
+    });
+    await page.getByRole('textbox', { name: 'raw', exact: true }).fill('sample');
+    await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+    const cells = page.locator('.scroll tbody td');
+    const plain = ['null', 'null', '0', '0', '', 'false'];
+    await expect(cells).toHaveText(plain);
+    const originalJson = await output(page, 'JSON');
+    const originalCsv = await output(page, 'CSV');
+    expect(JSON.parse(originalJson)).toEqual({
+      ...file,
+      headers: ['sample'],
+      originalHeaders: ['raw'],
+    });
+    expect(readTable(originalCsv, 'csv')).toEqual({
+      headers: ['sample'],
+      rows: [[''], ['null'], ['0'], ['0'], [''], ['false']],
+    });
+    await info.attach('data.json', { body: originalJson, contentType: 'application/json' });
+    await info.attach('data.csv', { body: originalCsv, contentType: 'text/csv' });
+
+    const toggle = page.getByRole('checkbox', { name: zh ? '显示值类型' : 'Show value types' });
+    await expect(toggle).not.toBeChecked();
+    await toggle.check();
+    await expect(cells).toHaveText(
+      zh
+        ? [
+            '缺失值 · null',
+            '文本 · "null"',
+            '数值 · 0',
+            '文本 · "0"',
+            '空字符串 · ""',
+            '布尔值 · false',
+          ]
+        : [
+            'Missing · null',
+            'Text · "null"',
+            'Number · 0',
+            'Text · "0"',
+            'Empty string · ""',
+            'Boolean · false',
+          ],
+    );
+    expect(await output(page, 'JSON')).toBe(originalJson);
+    expect(await output(page, 'CSV')).toBe(originalCsv);
+    await toggle.uncheck();
+    await expect(cells).toHaveText(plain);
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'exported.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(originalCsv),
+    });
+    await expect(page.getByText('exported.csv', { exact: false })).toBeVisible();
+    await toggle.check();
+    const empty = zh ? '空字符串 · ""' : 'Empty string · ""';
+    const text = zh ? '文本' : 'Text';
+    await expect(cells).toHaveText([
+      empty,
+      text + ' · "null"',
+      text + ' · "0"',
+      text + ' · "0"',
+      empty,
+      text + ' · "false"',
+    ]);
+  });
+
+  test(
+    lang + ' preparation explains each unavailable flow and preserves exports',
+    async ({ page }, info) => {
+      await ready(page, prefix + 'tools/preparation/');
+      const missing = zh ? '未填写该投入的用量。' : 'No amount was entered for this input.';
+      const linear = zh
+        ? '未确认该投入可线性缩放。'
+        : 'Linear scaling is unconfirmed for this input.';
+      const flows = [
+        { name: 'missing', amount: '', linear: true, value: null, reasons: [missing] },
+        { name: 'unconfirmed', amount: '20', linear: false, value: null, reasons: [linear] },
+        { name: 'both', amount: '', linear: false, value: null, reasons: [missing, linear] },
+        { name: 'zero', amount: '0', linear: true, value: 0, reasons: [] },
+        { name: 'measured', amount: '2', linear: true, value: 20, reasons: [] },
+      ];
+      for (const [i, flow] of flows.entries()) {
+        if (i) await page.getByRole('button', { name: zh ? '添加投入' : 'Add flow' }).click();
+        await page.locator('#calc-flow-' + i + '-name').fill(flow.name);
+        await page.locator('#calc-flow-' + i + '-amount').fill(flow.amount);
+        await page.locator('#calc-flow-' + i + '-linear').setChecked(flow.linear);
+      }
+      await page.getByRole('button', { name: zh ? '计算' : 'Calculate', exact: true }).click();
+      const results = [
+        { quantity: 'factor', value: 10, unit: '1' },
+        ...flows.map(({ name, value }) => ({ quantity: name, value, unit: 'g' })),
+      ];
+      const json = await output(page, 'JSON');
+      const csv = await output(page, 'CSV');
+      expect(JSON.parse(json).rows).toEqual(results);
+      expect(readTable(csv, 'csv').rows.map((r) => r.slice(0, 3))).toEqual(
+        results.map(({ quantity, value, unit }) => [
+          quantity,
+          value === null ? '' : String(value),
+          unit,
+        ]),
+      );
+      await info.attach('preparation.json', { body: json, contentType: 'application/json' });
+      await info.attach('preparation.csv', { body: csv, contentType: 'text/csv' });
+      for (const { name, value, reasons } of flows) {
+        const row = page
+          .locator('.result-sheet tr')
+          .filter({ has: page.getByRole('cell', { name, exact: true }) });
+        const cell = row.getByRole('cell').nth(1);
+        await expect(cell.locator('.result-value')).toHaveText(
+          value === null ? (zh ? '不可用' : 'Unavailable') : String(value),
+        );
+        await expect(cell.locator('small')).toHaveText(reasons);
+      }
+    },
+  );
+}

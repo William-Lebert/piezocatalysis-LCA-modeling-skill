@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { t, type Lang } from '../lib/site';
-import { download, jsonText, localText } from '../lib/io/files';
+import { type Cell, download, jsonText, localText } from '../lib/io/files';
 import {
   duplicateColumns,
   inspectCsv,
@@ -16,6 +16,7 @@ export default function DataDesk({ lang }: { lang: Lang }) {
   const tr = (a: string, b: string) => t(lang, [a, b]);
   const [table, setTable] = useState<Table>(),
     [page, setPage] = useState(0),
+    [showTypes, setShowTypes] = useState(false),
     [names, setNames] = useState<string[]>([]),
     [confirmed, setConfirmed] = useState(false),
     [error, setError] = useState(''),
@@ -30,6 +31,14 @@ export default function DataDesk({ lang }: { lang: Lang }) {
   const rowCount = table?.rows.length ?? 0;
   const lastPage = Math.ceil(rowCount / pageSize) - 1;
   const end = Math.min(start + pageSize, rowCount);
+  function previewValue(value: Cell) {
+    if (!showTypes) return String(value);
+    if (value === null) return tr('Missing · null', '缺失值 · null');
+    if (value === '') return tr('Empty string · ""', '空字符串 · ""');
+    if (typeof value === 'string') return tr('Text', '文本') + ' · ' + JSON.stringify(value);
+    const label = typeof value === 'number' ? tr('Number', '数值') : tr('Boolean', '布尔值');
+    return label + ' · ' + String(value);
+  }
   function clear() {
     revision.current++;
     lastEdited.current = 0;
@@ -262,6 +271,14 @@ export default function DataDesk({ lang }: { lang: Lang }) {
                 `第 ${start + 1}–${end} 行，共 ${rowCount} 行`,
               )}
             </p>
+            <label>
+              <input
+                type="checkbox"
+                checked={showTypes}
+                onChange={(e) => setShowTypes(e.target.checked)}
+              />{' '}
+              {tr('Show value types', '显示值类型')}
+            </label>
             {lastPage > 0 && (
               <nav className="actions" aria-label={tr('Preview pages', '预览分页')}>
                 <button type="button" disabled={page === 0} onClick={() => setPage(0)}>
@@ -310,7 +327,7 @@ export default function DataDesk({ lang }: { lang: Lang }) {
                   <tr key={start + i}>
                     <th scope="row">{start + i + 1}</th>
                     {r.map((v, j) => (
-                      <td key={table.headers[j]}>{v === null ? 'null' : String(v)}</td>
+                      <td key={table.headers[j]}>{previewValue(v)}</td>
                     ))}
                   </tr>
                 ))}
@@ -322,6 +339,12 @@ export default function DataDesk({ lang }: { lang: Lang }) {
               'CSV prefixes formula-like text with an apostrophe. JSON retains original cell types, missing values, qualifiers and column mapping.',
               'CSV 对类似公式的文本添加单引号前缀。JSON 保留单元格类型、缺测值、删失标记和列映射。',
             )}
+            {showTypes &&
+              ' ' +
+                tr(
+                  'CSV has no cell types. Both null and an empty string export as a blank cell.',
+                  'CSV 不记录单元格类型。缺失值和空字符串在 CSV 中都导出为空单元格。',
+                )}
           </p>
           <div className="actions">
             <button
