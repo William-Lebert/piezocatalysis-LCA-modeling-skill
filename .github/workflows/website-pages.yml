@@ -43,6 +43,12 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" | jq -e --arg sha "$GITHUB_SHA" '
             [.jobs[] | select(.head_sha == $sha and .conclusion == "success") | .name] | sort ==
             (["Tests on windows-latest","Tests on macos-latest","Linux core tests (Python 3.11)","Linux core tests (Python 3.12)"] | sort)'
+          echo "CORE_CI_RUN_ID=$run_id" >> "$GITHUB_ENV"
+          web_id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/website-ci.yml/runs" \
+            -f head_sha="$GITHUB_SHA" -f branch="$GITHUB_REF_NAME" -f event=push \
+            --jq '.workflow_runs[0].id // empty')
+          # The current publish run also contains the successful reusable Website checks job.
+          echo "WEBSITE_CI_RUN_ID=${web_id:-$GITHUB_RUN_ID}" >> "$GITHUB_ENV"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: website/.nvmrc

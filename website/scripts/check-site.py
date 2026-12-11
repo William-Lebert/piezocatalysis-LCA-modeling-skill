@@ -18,6 +18,8 @@ class Page(HTMLParser):
         super().__init__()
         self.links = []
         self.scripts = []
+        self.anchors = []
+        self.anchor_text = None
         self.lang = self.canonical = self.refresh = ""
         self.controls = []
         self.ids = set()
@@ -25,6 +27,9 @@ class Page(HTMLParser):
         self.script = False
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
+        if tag == "a" and "href" in a:
+            self.anchor_href = a["href"]
+            self.anchor_text = []
         if tag in {"button","select","input","textarea","option","h1","h2","summary"}: self.controls.append((tag,a.get("type"),a.get("value") if tag=="option" else None))
         if tag == "meta" and a.get("http-equiv")=="refresh": self.refresh=a["content"]
         if tag == "html": self.lang = a["lang"]
@@ -36,8 +41,12 @@ class Page(HTMLParser):
             self.script=True
             if a.get("src"): self.scripts.append(a["src"])
     def handle_endtag(self,tag):
+        if tag == "a" and self.anchor_text is not None:
+            self.anchors.append(("".join(self.anchor_text).strip(), self.anchor_href))
+            self.anchor_text = None
         if tag=="script": self.script=False
     def handle_data(self,data):
+        if self.anchor_text is not None: self.anchor_text.append(data)
         if self.script:self.inline.append(data)
 pages={}
 for file in dist.rglob("*.html"):
@@ -55,6 +64,38 @@ for prefix in ("","zh/"):
     member_links=[href.removeprefix(base+prefix)+"index.html" for href in roster.links
                   if href.startswith(base+prefix+"developer/") and href!=base+prefix+"developer/"]
     assert len(member_links)==len(profiles) and set(member_links)==profiles, (prefix,member_links,profiles)
+# Compare the rendered anchors with Git and the release metadata, independently of Astro.
+repository = "William-Lebert/piezocatalysis-LCA-modeling-skill"
+repo = f"https://github.com/{repository}"
+sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+manual = f"{repo}/blob/{sha}/USER_MANUAL_BILINGUAL.md"
+changelog = f"{repo}/blob/{sha}/CHANGELOG.md"
+version_doi = re.search(r"^doi: (\S+)$", Path("../CITATION.cff").read_text(), re.M)[1]
+concept_doi = re.search(r"badge/DOI/(10\.\d+/zenodo\.\d+)\.svg", Path("../README.md").read_text())[1]
+historical = f"{repo}/blob/25d94f7e0dcae4d88eed6c541f4af787676e1d6e/"
+for prefix in ("", "zh/"):
+    validation = pages[dist / prefix / "validation/index.html"]
+    assert (sha, f"{repo}/commit/{sha}") in validation.anchors, (prefix, sha)
+    for label, workflow, variable in [
+        ("核心 CI" if prefix else "Core CI", "platform-tests.yml", "CORE_CI_RUN_ID"),
+        ("网站 CI" if prefix else "Website CI", "website-ci.yml", "WEBSITE_CI_RUN_ID"),
+    ]:
+        run_id = os.environ.get(variable)
+        expected = (f"{repo}/actions/runs/{run_id}" if run_id else
+                    f"https://api.github.com/repos/{repository}/actions/workflows/{workflow}/runs?head_sha={sha}")
+        assert (label + " ↗", expected) in validation.anchors, (prefix, workflow, expected)
+    evidence_label = "依据与范围 ↗" if prefix else "Evidence and scope ↗"
+    for path in ["docs/development/DEVELOPMENT_STATUS.md", "platforms/README.md",
+                 "piezocatalysis-lca-modeling/scripts/experimental_foreground.py",
+                 "docs/real-case-validation-protocol.md"]:
+        assert (evidence_label, historical + path) in validation.anchors, (prefix, path)
+    for route in ["about", "learn", "ecosystem", "developer/xiaoyu-pu"]:
+        assert manual in pages[dist / prefix / route / "index.html"].links, (prefix, route, manual)
+    about = pages[dist / prefix / "about/index.html"]
+    assert changelog in about.links, (prefix, changelog)
+    for label, doi in [("版本 DOI" if prefix else "Version DOI", version_doi),
+                       ("概念 DOI" if prefix else "Concept DOI", concept_doi)]:
+        assert (f"{label} · {doi} ↗", f"https://doi.org/{doi}") in about.anchors, (prefix, doi)
 for relative in english:
     assert pages[dist/relative].controls == pages[dist/'zh'/relative].controls, relative
 external=set()

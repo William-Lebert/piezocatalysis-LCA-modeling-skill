@@ -32,6 +32,6 @@ export function route(lang: Lang, page = '') {
 }
 export const repo = 'https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill';
 export const core = '25d94f7e0dcae4d88eed6c541f4af787676e1d6e';
-export const source = (path: string) => repo + '/blob/' + core + '/' + path;
+export const source = (path: string, revision = core) => repo + '/blob/' + revision + '/' + path;
 export const ref = (name: string) =>
   source('piezocatalysis-lca-modeling/references/' + name + '.md');

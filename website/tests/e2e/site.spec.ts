@@ -82,6 +82,37 @@ test('accessibility scan, software search and evidence limits', async ({ page })
 });
 
 for (const lang of ['en', 'zh'] as const) {
+  test(lang + ' validation separates build checks from historical evidence', async ({ page }) => {
+    const zh = lang === 'zh';
+    await page.goto((zh ? 'zh/' : '') + 'validation/');
+    const build = page.getByRole('region', { name: zh ? '当前构建' : 'Current build' });
+    await expect(build.getByRole('link', { name: /^[0-9a-f]{40}$/ })).toBeVisible();
+    await expect(build.getByRole('link', { name: zh ? '核心 CI' : 'Core CI' })).toBeVisible();
+    await expect(build.getByRole('link', { name: zh ? '网站 CI' : 'Website CI' })).toBeVisible();
+    const cases = [
+      [
+        zh ? '真实案例 · PARTIAL' : 'Real case · PARTIAL',
+        'T-902',
+        'docs/real-case-validation-protocol.md',
+      ],
+      [
+        zh ? '第三方独立复验 · NOT_EVALUATED' : 'Independent replay · NOT_EVALUATED',
+        'T-905',
+        'docs/development/DEVELOPMENT_STATUS.md',
+      ],
+    ];
+    for (const [heading, task, document] of cases) {
+      const record = page
+        .getByRole('article')
+        .filter({ has: page.getByRole('heading', { name: heading, exact: true }) });
+      await expect(record).toContainText(task);
+      await expect(record.getByRole('link')).toHaveAttribute(
+        'href',
+        'https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/25d94f7e0dcae4d88eed6c541f4af787676e1d6e/' +
+          document,
+      );
+    }
+  });
   test(lang + ' resource directory keeps filters entered before hydration', async ({ page }) => {
     const zh = lang === 'zh';
     const search = page.getByRole('searchbox', { name: zh ? '搜索资源' : 'Search resources' });

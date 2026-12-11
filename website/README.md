@@ -46,6 +46,7 @@ The golden fixture records source SHA-256 values and public inputs. `python scri
 
 - `src/lib/science/`, `src/lib/workflows/`, `src/lib/io/` contain the browser contracts.
 - `src/lib/metadata.ts` reads selected public fields at build time. `src/components/References.astro` and the pinned source links define the scope of the public evidence.
+- Current manual and changelog links use the checked-out build SHA. On Pages, the validation page links to the matching core and website CI runs. If the commit had no separate website push run, the website link opens the publish run containing its website acceptance job. Local builds use workflow run lists filtered by the full SHA. An unpublished commit may have an empty list. Historical evidence keeps its original source revision and citations follow the archive metadata.
 - `python scripts/resource-links.py` reports current HTTP observations. Review changes before updating `src/content/resource-checks.json`. Inspect upstream terms before introducing new data.
 - `npm run check:links` checks both languages, static resource links, project subpaths, historical source targets, public file extensions and initial homepage JS. `dist/third-party.txt` contains dependencies and distributed licence notices. Publication includes only `dist/`.
 - Future local pairing (WEB-700) and queued cloud execution (WEB-800) require their own project design and authorization. The current interface is the documented file handoff.

@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import resources from '../content/resources.json';
 import evidence from '../content/resource-checks.json';
-import { t, type Lang, type Pair } from '../lib/site';
-export default function Directory({ lang }: { lang: Lang }) {
+import { source, t, type Lang, type Pair } from '../lib/site';
+export default function Directory({ lang, buildSha }: { lang: Lang; buildSha: string }) {
   const tr = (a: string, b: string) => t(lang, [a, b]);
   const searchInput = useRef<HTMLInputElement>(null);
   const categorySelect = useRef<HTMLSelectElement>(null);
@@ -66,6 +66,9 @@ export default function Directory({ lang }: { lang: Lang }) {
             <div className="actions">
               {link(r.url, tr('Official site', '官网'))}
               {r.docs && link(r.docs, tr('Documentation', '文档'))}
+              {r.docsPath && (
+                <a href={source(r.docsPath, buildSha)}>{tr('User manual', '使用手册')} ↗</a>
+              )}
               {r.github && link(r.github, 'GitHub')}
             </div>
           </article>

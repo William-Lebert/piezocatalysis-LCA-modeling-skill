@@ -108,7 +108,9 @@ const local = (pair: Pair) => t(lang, pair);
         </p>
         <div class="actions">
           <a href={repo}>{local(['Software repository', '软件仓库'])}</a>
-          <a href={source('USER_MANUAL_BILINGUAL.md')}>{local(['User manual', '使用手册'])}</a>
+          <a href={source('USER_MANUAL_BILINGUAL.md', meta.sha)}>
+            {local(['User manual', '使用手册'])}
+          </a>
           <a href={route(lang, 'about') + '#citation'}>
             {local(['Cite the software', '引用软件'])}
           </a>
