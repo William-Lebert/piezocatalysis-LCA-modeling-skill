@@ -347,12 +347,28 @@ export default function Calculator({
         result = {
           rows: [
             { quantity: 'factor', value: r.factor, unit: '1' },
-            ...r.rows.map((f, i) => ({
-              id: flows[i].id,
-              quantity: f.name,
-              value: f.value,
-              unit: f.unit,
-            })),
+            ...r.rows.map((f, i) => {
+              const unavailableReasons: Pair[] = [];
+              if (!f.amount.trim()) {
+                unavailableReasons.push([
+                  'No amount was entered for this input.',
+                  '未填写该投入的用量。',
+                ]);
+              }
+              if (!f.linear) {
+                unavailableReasons.push([
+                  'Linear scaling is unconfirmed for this input.',
+                  '未确认该投入可线性缩放。',
+                ]);
+              }
+              return {
+                id: flows[i].id,
+                quantity: f.name,
+                value: f.value,
+                unit: f.unit,
+                unavailableReasons,
+              };
+            }),
           ],
         };
       } else
