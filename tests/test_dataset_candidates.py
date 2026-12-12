@@ -99,6 +99,37 @@ class DatasetCandidateTests(unittest.TestCase):
             self.assertEqual(by_flow['wastewater']['status'], 'not_found')
             self.assertIsNone(by_flow['wastewater']['selected_process_uuid'])
 
+    def test_cli_descriptor_json_rejects_duplicate_fields_and_non_utf8_encodings(self):
+        example = ROOT / 'piezocatalysis-lca-modeling/assets/examples/synthetic-mapping'
+        raw = (example / 'processes.json').read_bytes()
+        with tempfile.TemporaryDirectory() as directory:
+            descriptor_file = Path(directory) / 'descriptors.json'
+            command = [sys.executable, str(ROOT / 'piezocatalysis-lca-modeling/scripts/dataset_candidates.py'),
+                       '--inventory', str(example / 'inventory.csv'), '--mapping', str(example / 'mapping.csv'),
+                       '--descriptors', str(descriptor_file), '--database', 'Synthetic DB',
+                       '--database-version', '1.0', '--system-model', 'synthetic']
+            for field in ('@id', 'name'):
+                with self.subTest(field=field):
+                    key = f'"{field}":'.encode('ascii')
+                    ambiguous = raw.replace(key, key + b' "conflicting", ' + key, 1)
+                    self.assertNotEqual(ambiguous, raw)
+                    descriptor_file.write_bytes(ambiguous)
+                    result = subprocess.run(command, capture_output=True)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"duplicate JSON key '{field}'".encode(), result.stderr)
+                    self.assertEqual(result.stdout, b'')
+            for encoding in ('utf-16', 'utf-32'):
+                with self.subTest(encoding=encoding):
+                    descriptor_file.write_bytes(raw.decode('utf-8').encode(encoding))
+                    result = subprocess.run(command, capture_output=True)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(b'utf-8', result.stderr)
+                    self.assertEqual(result.stdout, b'')
+            descriptor_file.write_bytes(raw)
+            expected = subprocess.check_output(command)
+            descriptor_file.write_bytes(b'\xef\xbb\xbf' + raw)
+            self.assertEqual(subprocess.check_output(command), expected)
+
     def test_four_flow_synthetic_example(self):
         example = ROOT/'piezocatalysis-lca-modeling/assets/examples/synthetic-mapping'
         command = [sys.executable, str(ROOT/'piezocatalysis-lca-modeling/scripts/dataset_candidates.py'),
