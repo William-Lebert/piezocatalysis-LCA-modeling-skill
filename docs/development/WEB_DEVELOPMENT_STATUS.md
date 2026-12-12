@@ -1,5 +1,11 @@
 # 网站开发验收与交接
 
+## Pages 发布绑定授权提交
+
+本地分支 `codex/web-pages-release-sha` 基于 `c8a6d6aeffbc39cd0c53a4b6b70799245e022ff5`。[发布工作流](../../.github/workflows/website-pages.yml)要求填写完整 `authorized_sha`。发布前比对授权 SHA、实际检出与 main 事件 SHA，再读取该提交的核心及网站 push 运行，核对四个核心作业和网站 web 作业全部成功。网站验收和产物构建均依赖该检查。构建使用已核验的两个 CI 运行 ID，产物检出也要匹配事件 SHA。
+
+本地使用上述 main 提交和真实 GitHub 只读运行记录通过校验。输入上一版完整提交 `5484ef041347abc33661e134e325e2704daf2676`、短 SHA 或空值时，校验失败且不输出运行 ID。两种工作流、实际执行命令及作业依赖均已核对。[回归测试](../../website/tests/test_pages_release.py)覆盖 CI 缺失、失败、未完成、错误分支、事件或 SHA 等情形。各次本地验证日志存于工作树 `website/.local-evidence/pages-release/`；本轮授权止于本地提交。
+
 ## 工作流报告替换与操作指南版本
 
 本地分支 `codex/web-report-guide-links` 基于 `5484ef041347abc33661e134e325e2704daf2676`。Quick Audit 和 Guided LCA 校验新报告的格式、输入摘要及现有任务约束，通过后替换当前报告。失败时双语界面在报告输入框旁说明原因并提示旧报告仍可查看。输入改变时旧报告失效。

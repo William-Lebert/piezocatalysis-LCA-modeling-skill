@@ -46,7 +46,7 @@ The golden fixture records source SHA-256 values and public inputs. `python scri
 
 - `src/lib/science/`, `src/lib/workflows/`, `src/lib/io/` contain the browser contracts.
 - `src/lib/metadata.ts` reads selected public fields at build time. `src/components/References.astro` and the pinned source links define the scope of the public evidence.
-- Current manual and changelog links use the checked-out build SHA. On Pages, the validation page links to the matching core and website CI runs. If the commit had no separate website push run, the website link opens the publish run containing its website acceptance job. Local builds use workflow run lists filtered by the full SHA. An unpublished commit may have an empty list. Historical evidence keeps its original source revision and citations follow the archive metadata.
+- Current manual and changelog links use the checked-out build SHA. On Pages, the validation page links to the matching core and website CI runs. Publication requires successful main push runs for both workflows. Local builds use workflow run lists filtered by the full SHA. An unpublished commit may have an empty list. Historical evidence keeps its original source revision and citations follow the archive metadata.
 - `python scripts/resource-links.py` reports current HTTP observations. Review changes before updating `src/content/resource-checks.json`. Inspect upstream terms before introducing new data.
 - `npm run check:links` checks both languages, static resource links, project subpaths, historical source targets, public file extensions and initial homepage JS. `dist/third-party.txt` contains dependencies and distributed licence notices. Publication includes only `dist/`.
 - Future local pairing (WEB-700) and queued cloud execution (WEB-800) require their own project design and authorization. The current interface is the documented file handoff.
@@ -61,7 +61,7 @@ The golden fixture records source SHA-256 values and public inputs. `python scri
 
 1. 经授权将此网站分支推到指定远端并开 PR。核对网站 CI 和现有四个核心作业的同提交记录。按项目保护规则单独批准合并。
 2. 首次公开需批准仓库 Settings → Pages → Source → GitHub Actions，并在 `github-pages` 环境限定默认分支与适用审批人。PR、push 和普通构建都不会自主部署。
-3. 经发布授权在默认分支手动执行 **Publish research website**，明确选中 `publish`。该作业复跑网站验收，核对默认分支同 SHA 的四个核心 push CI 作业，构建且仅上传 `website/dist`，再交 Pages 部署。若核心 CI 仍在运行，待完成后重新派发。所有外部操作应按本轮授权执行。
+3. 获得发布授权后，在 `main` 上手动执行 **Publish research website**，选中 `publish`，在必填的 `authorized_sha` 中粘贴维护者授权的完整 40 位提交 SHA。工作流先比对授权值、实际检出和事件提交，再核对该 SHA 在 `main` 上的核心与网站 push CI。四个核心作业及网站 `web` 作业均须成功。检查通过后才复跑网站验收、构建并上传 `website/dist`。若检查失败，查看 `verify` 作业的原因；分支发生更新时需按新的提交重新验收和授权。
 4. 登记环境返回的真实 URL、commit、部署 ID 和时间。访问 HTTPS 首页、中文深链、样例文件、未知路径和 404 返回链接；下载样例与原始字节对比。
 5. 回滚时对有问题的提交执行 `git revert`，走同一评审及验证流程并重新授权部署。首次上线前无网站历史部署可恢复。需停止服务时，获准后在 Pages 设置中取消发布；恢复时从通过验收的默认分支提交重新派发。历史核心标签、Release 和 Zenodo 记录独立保留。
 
