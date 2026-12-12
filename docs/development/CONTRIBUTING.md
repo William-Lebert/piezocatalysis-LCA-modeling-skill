@@ -40,7 +40,7 @@
 | 改动范围 | 验收入口与需要保留的证据 |
 | --- | --- |
 | 核心、工作流、导出 | 根目录运行 `python -m unittest discover -s tests -v`。变更涉及科学逻辑时另做手算对照；涉及 CLI、批次或导出时用公开合成样例经真实入口生成、读取并验证交付。对历史兼容声明执行[旧版回放](../migration-notes.md)。 |
-| 网站 | 在 `website/` 按[网站 README](../../website/README.md)安装锁定依赖，执行 check、lint、单元测试和 Python 科学样例一致性测试。按[网站 CI](../../.github/workflows/website-ci.yml)分别构建根路径与项目子路径，各做链接检查；根路径跑 Chromium，项目子路径跑 Chromium、Firefox、WebKit。在中英文页面实测受影响的用户操作。 |
+| 网站 | 在 `website/` 按[网站 README](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/README.md)安装锁定依赖，执行 check、lint、单元测试和 Python 科学样例一致性测试。按[网站 CI](../../.github/workflows/website-ci.yml)分别构建根路径与项目子路径，各做链接检查；根路径跑 Chromium，项目子路径跑 Chromium、Firefox、WebKit。在中英文页面实测受影响的用户操作。 |
 | 文件、下载与溯源 | 实际下载并解析文件。改动计算器导出时，在双语四个计算器核对 JSON 顶层及 CSV 每行的 `build_git_sha` 与构建时的 `git rev-parse HEAD`；兼容性对比中单列新增字段。改动示例 ZIP 时对照单文件检查解压名称与原始字节 SHA-256。 |
 | 真实软件或科研结论 | 按[平台记录](../../platforms/README.md)和[真实案例协议](../real-case-validation-protocol.md)写明引擎、方法、版本、许可、数据和验证范围。自动化测试、真实 IPC 复算、领域签审和第三方独立复验各自登记；无环境写 `NOT_RUN`，未评估写 `NOT_EVALUATED` 并列待补证据。 |
 | 纯文档或协作规则 | 核对相对链接、命令入口、与现行计划及工作流的一致性。新增公开文件核对[源码包的目录约定](../source-archive.md)。文档中的历史通过数按原日期保留。 |
