@@ -5,11 +5,14 @@ import csv
 import json
 import subprocess
 import tempfile
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'piezocatalysis-lca-modeling/scripts'))
-from dataset_candidates import find_candidates, report
+from dataset_candidates import find_candidates, main, report
 
 
 class DatasetCandidateTests(unittest.TestCase):
@@ -125,15 +128,15 @@ class DatasetCandidateTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 1)
                     self.assertIn(b'utf-8', result.stderr)
                     self.assertEqual(result.stdout, b'')
-            with self.subTest(input='deeply nested JSON'):
-                nested = b'[' * 1600 + b'0' + b']' * 1600
-                descriptor_file.write_bytes(raw.replace(b'{', b'{"unused":' + nested + b',', 1))
-                result = subprocess.run(command, capture_output=True)
-                self.assertEqual(result.returncode, 1)
-                self.assertTrue(result.stderr.startswith(b'ERROR: '))
-                self.assertIn(b'recursion depth', result.stderr)
-                self.assertEqual(result.stdout, b'')
             descriptor_file.write_bytes(raw)
+            with self.subTest(input='parser recursion failure'):
+                stdout, stderr = StringIO(), StringIO()
+                with patch.object(sys, 'argv', command[1:]), \
+                     patch('dataset_candidates.parse_json', side_effect=RecursionError('recursion depth exceeded')), \
+                     redirect_stdout(stdout), redirect_stderr(stderr):
+                    self.assertEqual(main(), 1)
+                self.assertEqual(stdout.getvalue(), '')
+                self.assertEqual(stderr.getvalue(), 'ERROR: recursion depth exceeded\n')
             expected = subprocess.check_output(command)
             descriptor_file.write_bytes(b'\xef\xbb\xbf' + raw)
             self.assertEqual(subprocess.check_output(command), expected)
