@@ -1,0 +1,4 @@
+run,volume_L,in_mg_L,out_mg_L,power_W,time_min,catalyst_g,yield_g,precursor_g,prep_kWh,wash_L
+R01,2,24,6,90,20,0.6,8,12,0.4,0.25
+R02,2,25,8,95,20,0.6,8,12,0.4,0.25
+R03,2,23,4,85,20,0.6,8,12,0.4,0.25

@@ -30,8 +30,7 @@ function field(value: unknown, valid: boolean, name: string): asserts valid {
 function textField(value: unknown, name: string) {
   field(value, typeof value === 'string' && !!value.trim(), name);
 }
-export function validateSource(path: Pathway, raw: string) {
-  const v = readJson(raw);
+export function validateSource(path: Pathway, raw: string, v: unknown = readJson(raw)) {
   if (!object(v)) throw Error('object');
   if ('schema_version' in v || 'schemaVersion' in v) throw Error('inputKind');
   if (path === 'quick') {

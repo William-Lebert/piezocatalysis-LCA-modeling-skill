@@ -1,5 +1,13 @@
 # 网站开发验收与交接
 
+## 从实验表到本地前景清单
+
+本地分支 `codex/web-visitor-handoff` 从已上线的 `a54e2b311f1c9f0cd2bff3b8879330e8e9911123` 开发。访客实测曾发现首次文件选择可能早于交互就绪，已确认的工作台 JSON 也无法直接用于任务。数据工作台现在在文件控件就绪后开放选择。确认映射后可在同一标签页把表格交给 Quick Audit 或 Guided LCA，也可在工作流重新选择已保存的表格。原始数据只在浏览器内存中传递。
+
+[三行虚构实验表](../../website/public/single-run-example.csv)用于单次实验、等进出水体积、确值浓度和干催化剂情形。使用者核对字段、单位、证据来源、边界及适用假设后才生成既有 CLI 的输入。缺失的可选投入保留 null，催化剂回收量与处置去向留待核查。对于非等体积、删失或多轮复用实验，沿用可编辑任务输入。由本地 CLI 计算，网站按工作流报告中声明的输出文件摘要核对 foreground.json，再展示其中的运行次数与用量。openLCA 交接列出本地只读查询、数据库映射与产品系统核对项；源码包和指南链接取构建 SHA。
+
+[浏览器验收](../../website/tests/e2e/workflow.spec.ts)从中英文首页进入工作台，实际下载、导入、生成输入、运行 Python CLI 并导回结果。Quick Audit 三条表观去除量分别为 36、34、38 mg；Guided LCA 的 R01 按 72 mg 目标折算为两次运行，处理与分摊制备用电各 0.060 kWh，前驱体 1.8 g。两种部署路径均执行链接检查，根路径 Chromium 与子路径 Chromium、Firefox、WebKit 覆盖首次选文件、任务交接及旧表格重新导入。本机 openLCA 2.7.0 在隔离合成库中查询到一个产品系统和一种方法。水处理案例的背景映射及 LCIA 待研究者确认。完整日志位于本工作树 `website/.local-evidence/visitor/`；本次为本地候选，后续按指定提交单独验收远端作业和发布。
+
 ## Pages 发布绑定授权提交
 
 本地分支 `codex/web-pages-release-sha` 基于 `c8a6d6aeffbc39cd0c53a4b6b70799245e022ff5`。[发布工作流](../../.github/workflows/website-pages.yml)要求填写完整 `authorized_sha`。发布前比对授权 SHA、实际检出与 main 事件 SHA，再读取该提交的核心及网站 push 运行，核对四个核心作业和网站 web 作业全部成功。网站验收和产物构建均依赖该检查。构建使用已核验的两个 CI 运行 ID，产物检出也要匹配事件 SHA。
