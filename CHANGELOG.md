@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.5.0 — 2026-12-12
+## 2.5.0 — 2026-12-13
 
 - Assemble local cyclic or treated-water cases in the bilingual workbench. Export the existing batch formats with SHA-256 digests of the original input bytes and explicit PC/PPC pairs.
 - Preflight batch inputs without writing results. Import locally verified evidence to review case failures and comparability against the exported manifest.

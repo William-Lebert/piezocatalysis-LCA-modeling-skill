@@ -3,7 +3,7 @@ message: "If you use this software, please cite it using the metadata below."
 title: "Piezocatalysis LCA Modeling Skill"
 version: 2.5.0
 doi: 10.5281/zenodo.25128512
-date-released: 2026-12-12
+date-released: 2026-12-13
 type: software
 authors:
   - family-names: "Pu"
