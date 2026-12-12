@@ -1,0 +1,23 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import ContributionPlot from '../../../components/ContributionPlot';
+import Layout from '../../../components/Layout.astro';
+import { meta } from '../../../lib/metadata';
+import PlotNavigation from '../../../components/PlotNavigation.astro';
+import { t } from '../../../lib/site';
+
+export function getStaticPaths() {
+  return (['en', 'zh'] as const).map((lang) => ({
+    params: { locale: lang === 'zh' ? 'zh' : undefined },
+    props: { lang },
+  }));
+}
+const { lang } = Astro.props;
+const title = t(lang, ['Process contribution plot', '过程贡献图']);
+---
+<Layout {lang} page="data/contributions" {title}>
+  <ClientRouter slot="head" fallback="swap" />
+  <h1>{title}</h1>
+  <PlotNavigation {lang} current="contributions" />
+  <ContributionPlot client:load {lang} buildSha={meta.sha} transition:persist="contribution-plot" />
+</Layout>

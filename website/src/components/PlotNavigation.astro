@@ -1,0 +1,19 @@
+---
+import { route, t, type Lang } from '../lib/site';
+
+const plots = [
+  ['contributions', ['Bar · Radar · Rose', '柱状图 · 雷达图 · 玫瑰图']],
+  ['target-trend', ['Compare treatment targets in a line chart', '用折线图比较处理目标']],
+  ['sankey', ['Explore an upstream contribution Sankey', '用桑基图查看上游贡献']],
+] as const;
+interface Props {
+  lang: Lang;
+  current: (typeof plots)[number][0];
+}
+const { lang, current } = Astro.props;
+---
+<nav class="plot-navigation" aria-label={t(lang, ['Result charts', '结果绘图'])}>
+  {plots.map(([page, label]) => page === current
+    ? <span aria-current="page">{t(lang, label)}</span>
+    : <a href={route(lang, 'data/' + page)}>{t(lang, label)}</a>)}
+</nav>

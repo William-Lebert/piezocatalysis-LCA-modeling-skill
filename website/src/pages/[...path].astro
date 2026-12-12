@@ -55,6 +55,12 @@ const sources = {
       {(page === 'learn' || page === 'validation' || page === 'about') && (
         <References {lang} {page} />
       )}
+      {(page === 'workflows' || page === 'data') && (
+        <a class="card plot-entry" href={route(lang, 'data/contributions')} target="_blank" rel="noopener">
+          <b>{tr('Plot results from openLCA Excel', '用 openLCA Excel 核算结果绘图')} ↗</b>
+          <span>{tr('Bar, radar, rose, line and Sankey charts · Opens in a new tab', '柱状图、雷达图、玫瑰图、折线图和桑基图 · 在新标签页打开')}</span>
+        </a>
+      )}
       {page === 'data' && <DataDesk client:load {lang} transition:persist="data-workbench" />}
       {page === 'tools' && (
         <div class="cards">

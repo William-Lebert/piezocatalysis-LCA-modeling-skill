@@ -66,3 +66,17 @@ The golden fixture records source SHA-256 values and public inputs. `python scri
 5. 回滚时对有问题的提交执行 `git revert`，走同一评审及验证流程并重新授权部署。首次上线前无网站历史部署可恢复。需停止服务时，获准后在 Pages 设置中取消发布；恢复时从通过验收的默认分支提交重新派发。历史核心标签、Release 和 Zenodo 记录独立保留。
 
 [GitHub Pages 官方自定义工作流说明](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+
+### Plotting an openLCA result
+
+Open **Plot results from openLCA Excel** in the workflow or data workbench. The chart opens in a new tab so your draft or imported table stays available. Choose the native openLCA 2.7 workbook (up to 1 MiB, 1–80 processes), its **Direct impact contributions** sheet and an impact category. Keep Calculation setup and Impacts in the workbook. The tool matches category identity and unit, checks the direct contribution sum against Impacts, and keeps negative and zero values. Blank or non-numeric contributions require checking the original export. The complete chart and its underlying table are processed in the browser. Download PNG for raster output or SVG for editable labels and embedded source and build identifiers.
+
+The downloadable N17 workbook is an original synthetic example from openLCA 2.7.0. Its six processes include two zero direct contributions and total 0.116448 synthetic points for the 90 mg service. The example's SHA-256 is pinned in the site artifact check.
+
+From that page select **Compare treatment targets in a line chart**. Export each amount from the same model, keeping Calculation setup and Impacts, and select the workbooks together. Enter mg of apparent removal per reference unit from the functional unit definition. Check that database versions, parameters and connections match across exports. The chart reads each impact total independently and breaks the line at a missing result. **Load the N17 example** compares 0.5, 1 and 2 services at 90 mg/service. The source table, PNG and SVG use the same target ordering.
+
+Choose **Explore an upstream contribution Sankey** to read the **Upstream tree** Excel export from the openLCA 2.7 contribution tree. Each ribbon represents a contribution to one indicator at the selected process. Follow a process button in the table to explore its suppliers. The diagram uses a shared magnitude scale for positive and negative subtotals. Blank cells, zero, and any unresolved balance remain visible in the table. The N17 example is an independent native export from the same synthetic model used by the bar and line charts.
+
+On **Process contribution plot**, select **Load N17 radar example** to open a synthetic four-category openLCA export. For your own workbook use the same sheets as the bar chart. Radar axes show the selected process's direct contribution divided by each category's Impacts total. Choose 3–8 categories with nonnegative contributions and positive totals. Compare one or two processes on a fixed 0–100% scale. The sample markers are fictional.
+
+Select **Rose chart** for a single category. Each process has the same angular width in workbook order. Sector area encodes absolute contribution, hatched sectors indicate negative values, and zero values keep their position. Expand **Plot data and source** to inspect the source values. Both plots support PNG and SVG downloads.
