@@ -1,3 +1,4 @@
+import { plot, processColor } from './plotPalette';
 import type { Ref } from 'react';
 import type { Series } from '../lib/io/contributions';
 import { t, type Lang } from '../lib/site';
@@ -34,6 +35,7 @@ export function displayNumber(n: number, lang: Lang) {
 }
 type Props = {
   series: Series;
+  processes: { id: string }[];
   system: string;
   method: string;
   referenceAmount: string;
@@ -45,6 +47,7 @@ type Props = {
 };
 export default function ContributionChart({
   series,
+  processes,
   system,
   method,
   referenceAmount,
@@ -64,6 +67,7 @@ export default function ContributionChart({
   const top = 92 + context.length * 20;
   const left = 312,
     right = 744;
+  const colors = new Map(processes.map((p, i) => [p.id, processColor(i)]));
   const amounts = series.rows.map((r) => r.amount);
   const span = Math.max(...amounts.map(Math.abs)) || 1;
   const min = Math.min(0, ...amounts) / span,
@@ -116,7 +120,7 @@ export default function ContributionChart({
       role="img"
       aria-labelledby="contribution-title contribution-desc"
       fontFamily="Arial, sans-serif"
-      fill="#18394a"
+      fill={plot.ink}
     >
       <title id="contribution-title">{title + ' · ' + series.name}</title>
       <desc id="contribution-desc">
@@ -139,13 +143,13 @@ export default function ContributionChart({
       <text x="876" y={top} textAnchor="end" fontSize="14" fontWeight="bold">
         {tr('Contribution', '贡献值')}
       </text>
-      <line x1="24" x2="876" y1={top + 8} y2={top + 8} stroke="#9bb0ba" />
+      <line x1="24" x2="876" y1={top + 8} y2={top + 8} stroke={plot.rule} />
       {ticks
         .filter((v) => v !== 0)
         .map((v) => (
-          <line key={v} x1={x(v)} x2={x(v)} y1={top + 12} y2={bottom} stroke="#dce5e8" />
+          <line key={v} x1={x(v)} x2={x(v)} y1={top + 12} y2={bottom} stroke={plot.grid} />
         ))}
-      <line x1={zero} x2={zero} y1={top + 12} y2={bottom} stroke="#425c69" />
+      <line x1={zero} x2={zero} y1={top + 12} y2={bottom} stroke={plot.axis} />
       {rows.map((r) => (
         <g key={r.id} data-process={r.id}>
           <title>{r.name + ' · ' + r.amount + ' ' + series.unit}</title>
@@ -165,7 +169,7 @@ export default function ContributionChart({
             y={r.y - 8}
             width={Math.abs(x(r.amount) - zero)}
             height="16"
-            fill={r.amount < 0 ? '#984817' : '#006b83'}
+            fill={r.amount < 0 ? plot.negative : colors.get(r.id)}
           />
           <text x="876" y={r.y + 5} textAnchor="end" fontSize="15">
             {fmt(r.amount)}
@@ -177,7 +181,7 @@ export default function ContributionChart({
           {fmt(v)}
         </text>
       ))}
-      <line x1="24" x2="876" y1={bottom + 26} y2={bottom + 26} stroke="#9bb0ba" />
+      <line x1="24" x2="876" y1={bottom + 26} y2={bottom + 26} stroke={plot.rule} />
       <text x="24" y={bottom + 51} fontSize="16" fontWeight="bold">
         {tr('Total', '合计') + ' · ' + fmt(series.total) + ' ' + series.unit}
       </text>

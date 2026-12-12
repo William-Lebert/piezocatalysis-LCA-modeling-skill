@@ -1,3 +1,4 @@
+import { pngColors } from './pngColors';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -45,6 +46,7 @@ for (const zh of [false, true]) {
       });
       await expect(chart.locator('g[data-process]')).toHaveCount(6);
       await expect(chart).toContainText('0.116448 synthetic points');
+      let fills: string[] = [];
       for (const fmt of ['SVG', 'PNG']) {
         const event = page.waitForEvent('download');
         await page.getByRole('button', { name: (zh ? '下载 ' : 'Download ') + fmt }).click();
@@ -59,6 +61,9 @@ for (const zh of [false, true]) {
             const bars = [...doc.querySelectorAll('g[data-process] rect')];
             return {
               metadata: JSON.parse(doc.querySelector('metadata')?.textContent || '{}'),
+              fills: bars
+                .filter((r) => Number(r.getAttribute('width')) > 0)
+                .map((r) => r.getAttribute('fill') || ''),
               widths: bars.map((el) => Number(el.getAttribute('width'))),
             };
           }, bytes.toString());
@@ -70,35 +75,14 @@ for (const zh of [false, true]) {
           expect(proof.metadata.rows.map((r: { amount: number }) => r.amount)).toEqual([
             0.07500000000000001, 0.018000000000000002, 0.014400000000000001, 0.009048, 0, 0,
           ]);
+          fills = proof.fills;
+          expect(new Set(fills).size).toBe(4);
           expect(proof.widths.filter((w) => w === 0)).toHaveLength(2);
         } else {
           expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
-          const barCount = await page.evaluate(async (base64) => {
-            const image = new Image();
-            image.src = 'data:image/png;base64,' + base64;
-            await image.decode();
-            const canvas = document.createElement('canvas');
-            canvas.width = image.width;
-            canvas.height = image.height;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) throw Error();
-            ctx.drawImage(image, 0, 0);
-            const pixels = ctx.getImageData(
-              Math.round((image.width * 318) / 900),
-              0,
-              1,
-              image.height,
-            ).data;
-            let count = 0,
-              inside = false;
-            for (let i = 0; i < pixels.length; i += 4) {
-              const bar = pixels[i] === 0 && pixels[i + 1] === 107 && pixels[i + 2] === 131;
-              if (bar && !inside) count++;
-              inside = bar;
-            }
-            return count;
-          }, bytes.toString('base64'));
-          expect(barCount).toBe(4);
+          // Each nonzero bar must cross the scan line in its exported colour, in rank order.
+          const { bands } = await pngColors(page, bytes, fills, 318 / 900);
+          expect(bands).toEqual(fills);
         }
       }
       const inconsistent = info.outputPath('inconsistent.xlsx');

@@ -1,3 +1,4 @@
+import { plot } from './plotPalette';
 import type { Ref } from 'react';
 import { t, type Lang } from '../lib/site';
 import type { compareScenarios, trendPoints } from '../lib/io/target-trend';
@@ -61,7 +62,7 @@ export default function TargetTrendChart({
       width="864"
       height={bottom + 100}
       fontFamily="sans-serif"
-      fill="#18344a"
+      fill={plot.ink}
     >
       <title>{title}</title>
       <metadata>
@@ -88,14 +89,14 @@ export default function TargetTrendChart({
         const cy = bottom - f * (bottom - top);
         return (
           <g key={f}>
-            <line x1={left} x2={right} y1={cy} y2={cy} stroke="#ccd6da" />
+            <line x1={left} x2={right} y1={cy} y2={cy} stroke={plot.grid} />
             <text x={left - 10} y={cy + 5} textAnchor="end" fontSize="13">
               {fmt(v)}
             </text>
           </g>
         );
       })}
-      <line x1={left} x2={left} y1={top} y2={bottom} stroke="#485b68" />
+      <line x1={left} x2={left} y1={top} y2={bottom} stroke={plot.axis} />
       {xTicks.map((target) => (
         <text key={target} x={x(target)} y={bottom + 33} fontSize="14" textAnchor="middle">
           {fmt(target)}
@@ -112,7 +113,7 @@ export default function TargetTrendChart({
                 y1={y(prev.value)}
                 x2={x(p.target)}
                 y2={y(p.value)}
-                stroke="#006b83"
+                stroke={plot.blue}
                 strokeWidth="3"
               />
             )}
@@ -133,9 +134,9 @@ export default function TargetTrendChart({
             data-target={p.target}
             cx={x(p.target)}
             cy={y(p.value)}
-            r="5"
-            fill="white"
-            stroke="#006b83"
+            r="6"
+            fill={plot.blue}
+            stroke="white"
             strokeWidth="3"
           >
             <title>

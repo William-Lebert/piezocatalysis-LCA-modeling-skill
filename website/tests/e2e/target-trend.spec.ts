@@ -1,3 +1,4 @@
+import { pngColors } from './pngColors';
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -54,22 +55,9 @@ for (const zh of [false, true]) {
             expect(proof.meta.points[i].target).toBe([45, 90, 180][i]);
           }
         } else {
-          const colored = await page.evaluate(async (data) => {
-            const img = new Image();
-            img.src = 'data:image/png;base64,' + data;
-            await img.decode();
-            const cv = document.createElement('canvas');
-            cv.width = img.width;
-            cv.height = img.height;
-            const ctx = cv.getContext('2d');
-            if (!ctx) throw Error('canvas');
-            ctx.drawImage(img, 0, 0);
-            const pixel = ctx.getImageData(Math.floor(img.width / 2), 0, 1, img.height).data;
-            return pixel.some(
-              (v, i) => i % 4 === 0 && v === 0 && pixel[i + 1] === 107 && pixel[i + 2] === 131,
-            );
-          }, bytes.toString('base64'));
-          expect(colored).toBe(true);
+          const stroke = await chart.locator('line[data-segment]').first().getAttribute('stroke');
+          const { bands } = await pngColors(page, bytes, [stroke || ''], 0.5);
+          expect(bands).toEqual([stroke]);
         }
       }
       const gap = info.outputPath('missing.xlsx');
