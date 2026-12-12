@@ -1,0 +1,69 @@
+{
+  "schema_version": "piezolca.foreground-links/1",
+  "foreground_sha256": "7cf17996d380df667a58b03bdbccdd206ef7a7d7a56f5e4bd8b125b73f37b786",
+  "system_uuid": "25dbc3cf-600d-41c1-9eb8-a13e38b4950a",
+  "system_name": "N17 auto-link trial",
+  "exchanges": [
+    {
+      "exchange_key": "activity:precursor",
+      "status": "linked",
+      "selected_provider": "Precursor manufacturing N",
+      "actual_providers": [
+        "Precursor manufacturing N"
+      ],
+      "waste_output": false
+    },
+    {
+      "exchange_key": "activity:prep-energy",
+      "status": "linked",
+      "selected_provider": "Electricity supply | N grid",
+      "actual_providers": [
+        "Electricity supply | N grid"
+      ],
+      "waste_output": false
+    },
+    {
+      "exchange_key": "activity:wash",
+      "status": "linked",
+      "selected_provider": "Tap water production N",
+      "actual_providers": [
+        "Tap water production N"
+      ],
+      "waste_output": false
+    },
+    {
+      "exchange_key": "activity:treatment-energy",
+      "status": "linked",
+      "selected_provider": "Electricity supply | N grid",
+      "actual_providers": [
+        "Electricity supply | N grid"
+      ],
+      "waste_output": false
+    },
+    {
+      "exchange_key": "activity:feed",
+      "status": "linked",
+      "selected_provider": "Tap water production N",
+      "actual_providers": [
+        "Tap water production N"
+      ],
+      "waste_output": false
+    },
+    {
+      "exchange_key": "activity:effluent",
+      "status": "not_linked",
+      "selected_provider": "Wastewater treatment N",
+      "actual_providers": [],
+      "waste_output": true
+    },
+    {
+      "exchange_key": "internal:dry-catalyst",
+      "status": "linked",
+      "selected_provider": "N17 preparation per batch",
+      "actual_providers": [
+        "N17 preparation per batch"
+      ],
+      "waste_output": false
+    }
+  ]
+}

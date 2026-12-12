@@ -1,0 +1,146 @@
+import { object, type Cell } from '../io/files';
+import { safeCSV } from '../io/table';
+
+const quantity = (v: unknown): v is number | null =>
+  v === null || (typeof v === 'number' && Number.isFinite(v));
+export function targetMapping(value: unknown, hash: string) {
+  if (!object(value) || !object(value.treatment) || !object(value.mass_check)) return;
+  const tx = value.treatment;
+  const fu = tx.functional_unit;
+  const dry = value.mass_check.dry_yield_g;
+  const batches = tx.preparation_batches;
+  const runs = tx.treatment_runs;
+  if (
+    !object(fu) ||
+    typeof fu.value !== 'number' ||
+    typeof fu.unit !== 'string' ||
+    !quantity(batches) ||
+    !quantity(runs) ||
+    !quantity(dry) ||
+    !Array.isArray(tx.flows)
+  )
+    return;
+  const rows = [];
+  for (const f of tx.flows) {
+    if (
+      !object(f) ||
+      typeof f.activity_id !== 'string' ||
+      typeof f.flow_name !== 'string' ||
+      !quantity(f.original_value) ||
+      typeof f.original_unit !== 'string' ||
+      !quantity(f.amount) ||
+      typeof f.unit !== 'string' ||
+      typeof f.source !== 'string' ||
+      (f.direction !== 'input' && f.direction !== 'output') ||
+      (f.stage !== 'preparation' && f.stage !== 'treatment')
+    )
+      return;
+    rows.push({
+      key: 'activity:' + f.activity_id,
+      name: f.flow_name,
+      direction: f.direction,
+      basis: f.stage === 'preparation' ? 'per_batch' : 'per_run',
+      original: f.original_value,
+      originalUnit: f.original_unit,
+      factor: f.stage === 'preparation' ? batches : runs,
+      amount: f.amount,
+      unit: f.unit,
+      source: f.source,
+    });
+  }
+  rows.push({
+    key: 'internal:dry-catalyst',
+    name: 'Dry catalyst (internal)',
+    direction: 'input',
+    basis: 'per_batch',
+    original: dry,
+    originalUnit: 'g',
+    factor: batches,
+    amount: dry === null || batches === null ? null : dry * batches,
+    unit: 'g',
+    source: 'mass_check.dry_yield_g × treatment.preparation_batches',
+  });
+  return { rows, hash, target: fu.value, targetUnit: fu.unit };
+}
+export type TargetMapping = NonNullable<ReturnType<typeof targetMapping>>;
+export function mappingCSV(m: TargetMapping) {
+  const headers = [
+    'exchange_key',
+    'flow_name',
+    'direction',
+    'original_basis',
+    'original_amount',
+    'original_unit',
+    'scale_factor',
+    'target_amount',
+    'target_unit',
+    'functional_unit_amount',
+    'functional_unit_unit',
+    'source',
+    'foreground_sha256',
+    'consumer_uuid',
+    'exchange_internal_id',
+    'provider_uuid',
+  ];
+  return safeCSV({
+    headers,
+    rows: m.rows.map((r): Cell[] => [
+      r.key,
+      r.name,
+      r.direction,
+      r.basis,
+      r.original,
+      r.originalUnit,
+      r.factor,
+      r.amount,
+      r.unit,
+      m.target,
+      m.targetUnit,
+      r.source,
+      m.hash,
+      '',
+      '',
+      '',
+    ]),
+  });
+}
+export function readLinks(v: unknown, m: TargetMapping) {
+  if (
+    !object(v) ||
+    v.schema_version !== 'piezolca.foreground-links/1' ||
+    v.foreground_sha256 !== m.hash ||
+    typeof v.system_name !== 'string' ||
+    typeof v.system_uuid !== 'string' ||
+    !Array.isArray(v.exchanges) ||
+    v.exchanges.length !== m.rows.length
+  )
+    throw Error();
+  const expected = new Set(m.rows.map((r) => r.key));
+  const rows = new Map<
+    string,
+    { status: string; selected: string | null; actual: string[]; waste: boolean }
+  >();
+  for (const e of v.exchanges) {
+    if (
+      !object(e) ||
+      typeof e.exchange_key !== 'string' ||
+      !expected.delete(e.exchange_key) ||
+      typeof e.status !== 'string' ||
+      !['linked', 'not_linked', 'requires_review', 'not_checked'].includes(e.status) ||
+      !(typeof e.selected_provider === 'string' || e.selected_provider === null) ||
+      typeof e.waste_output !== 'boolean' ||
+      !Array.isArray(e.actual_providers) ||
+      !e.actual_providers.every((p: unknown) => typeof p === 'string') ||
+      (e.status === 'linked' && (!e.selected_provider || e.actual_providers.length !== 1)) ||
+      (e.status === 'not_linked' && e.actual_providers.length !== 0)
+    )
+      throw Error();
+    rows.set(e.exchange_key, {
+      status: e.status,
+      selected: e.selected_provider,
+      actual: e.actual_providers,
+      waste: e.waste_output,
+    });
+  }
+  return { system: v.system_name, uuid: v.system_uuid, rows };
+}
