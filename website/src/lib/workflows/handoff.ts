@@ -113,20 +113,20 @@ export function inspectResult(path: Pathway, raw: string, hash: string, review: 
 export function commands(path: Pathway, windows: boolean, review: boolean) {
   const python = windows ? 'python' : 'python3';
   const cli = python + ' -X utf8 scripts/';
+  const save = (command: string, name: string) =>
+    windows
+      ? '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)\n' +
+        command + ' | Out-File -Encoding utf8 -NoClobber "study/' + name + '"'
+      : '(set -C; ' + command + ' > "study/' + name + '")';
   if (path === 'batch')
     return [
+      save(cli + 'piezolca.py preflight-batch "study/batch.json"', 'preflight.json'),
       cli + 'piezolca.py batch "study/batch.json" --output-dir "study/new-batch"',
-      cli + 'piezolca.py verify-batch "study/new-batch"',
+      save(cli + 'piezolca.py verify-batch "study/new-batch" --evidence', 'verification.json'),
     ];
   if (path === 'quick') {
     const audit = cli + 'experimental_quality.py "study/campaigns.json"';
-    return [
-      windows
-        ? '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)\n' +
-          audit +
-          ' | Out-File -Encoding utf8 -NoClobber "study/quality-result.json"'
-        : '(set -C; ' + audit + ' > "study/quality-result.json")',
-    ];
+    return [save(audit, 'quality-result.json')];
   }
   return [
     cli + 'piezolca.py doctor',

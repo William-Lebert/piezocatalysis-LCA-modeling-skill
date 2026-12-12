@@ -69,10 +69,10 @@ export async function localText(file: File) {
   }
 }
 export const jsonText = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
-export function download(name: string, text: string, mime = 'application/json') {
+export function download(name: string, data: BlobPart, mime = 'application/json') {
   if (!/^[\w.-]+$/.test(name) || name.startsWith('.') || name.includes('..'))
     throw Error('filename');
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const url = URL.createObjectURL(new Blob([data], { type: mime }));
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
