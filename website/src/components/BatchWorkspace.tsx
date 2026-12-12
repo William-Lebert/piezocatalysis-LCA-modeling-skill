@@ -70,14 +70,15 @@ export default function BatchWorkspace({
             const files = Array.from(event.target.files ?? []);
             event.target.value = '';
             if (!files.length) return;
-            invalidate();
-            setCases([]);
-            setPairs([]);
-            nextPair.current = 0;
             const request = ++fileRequest.current;
+            setError('');
             try {
               const loaded = await readBatchCases(files);
-              if (request === fileRequest.current) setCases(loaded);
+              if (request !== fileRequest.current) return;
+              invalidate();
+              nextPair.current = 0;
+              setCases(loaded);
+              setPairs([]);
             } catch (cause) {
               if (request === fileRequest.current) fail(cause);
             }

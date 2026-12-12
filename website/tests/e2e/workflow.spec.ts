@@ -76,6 +76,30 @@ test('own PC/PPC batch · preflight, case isolation, comparability and recovery'
     await expect(page.getByText('PPC minus PC 0.05 kWh/m³', { exact: false })).toBeVisible();
     await expect(page.getByText('NOT_RUN / NOT_EVALUATED', { exact: false })).toBeVisible();
 
+    await input.setInputFiles({
+      name: 'oversized.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify('x'.repeat(1024 * 1024))),
+    });
+    await expect(page.getByRole('alert')).toContainText('Input exceeds the 1 MiB limit.');
+    for (const id of ['case-1', 'case-2']) {
+      await expect(page.getByLabel('Source and permission for ' + id)).toHaveValue(
+        'Public synthetic case',
+      );
+    }
+    await expect(page.getByRole('combobox', { name: 'PC · pair-1', exact: true })).toHaveValue(
+      'case-1',
+    );
+    await expect(page.getByRole('combobox', { name: 'PPC · pair-1', exact: true })).toHaveValue(
+      'case-2',
+    );
+    await expect(page.getByText('Imported input preflight')).toBeVisible();
+    await expect(page.getByText('PPC minus PC 0.05 kWh/m³', { exact: false })).toBeVisible();
+    const afterRejection = join(temp, 'after-rejection');
+    await mkdir(afterRejection);
+    await save(page, afterRejection, 'batch.json');
+    expect(await readFile(join(afterRejection, 'batch.json'))).toEqual(await readFile(manifest));
+
     const missing = join(temp, 'case-2-input.json');
     await unlink(missing);
     const failed = JSON.parse(cli('piezolca.py', ['preflight-batch', manifest], 2));
@@ -95,6 +119,8 @@ test('own PC/PPC batch · preflight, case isolation, comparability and recovery'
     const changed = join(temp, 'changed');
     await mkdir(changed);
     const newManifest = await exportInputs(changed, [originals[0], Buffer.from(JSON.stringify(conflicting))]);
+    await expect(page.getByText('Imported input preflight')).toHaveCount(0);
+    await expect(page.getByText('Imported local verification')).toHaveCount(0);
     await importJson(normal);
     await expect(page.getByRole('alert')).toContainText('SHA-256');
     const incompatible = run(newManifest, 'incompatible');
