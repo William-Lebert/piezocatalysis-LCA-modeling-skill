@@ -1,3 +1,4 @@
+import Papa from 'papaparse';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -602,3 +603,102 @@ for (const zh of [false, true])
       await expect(raw).toHaveValue(original);
     },
   );
+
+for (const zh of [false, true]) {
+  test(
+    (zh ? 'zh' : 'en') + ' N17 target mapping and actual openLCA connections',
+    async ({ page }) => {
+      const fixture = resolve('tests/fixtures/n17');
+      const dir = await mkdtemp(join(tmpdir(), 'n17-'));
+      try {
+        await page.goto((zh ? 'zh/' : '') + 'workflows/');
+        await page.locator('astro-island:not([ssr]) textarea').waitFor();
+        await page.getByLabel(zh ? '研究任务' : 'Research task').selectOption('guided');
+        await page
+          .getByLabel(zh ? '选用本地输入' : 'Use a local input instead')
+          .setInputFiles(join(fixture, 'case.json'));
+        await expect(page.locator('textarea')).toHaveValue(/N17/);
+        for (const f of ['case.json', 'workflow.json'])
+          await save(page, dir, f, zh ? '下载' : 'Download');
+        cli('workflow_state.py', ['resume', join(dir, 'workflow.json'), 'foreground']);
+        const run = join(dir, 'runs/foreground-1');
+        await page
+          .getByLabel(zh ? '导入本地执行证据' : 'Import local execution evidence')
+          .setInputFiles(join(run, 'workflow-state.json'));
+        await page
+          .getByLabel(zh ? '从 foreground.json 查看折算用量' : 'View amounts from foreground.json')
+          .setInputFiles(join(run, 'foreground.json'));
+        const next = page
+          .getByRole('heading', {
+            name: zh ? '背景交换的实际连接' : 'Background exchange connections',
+          })
+          .locator('..');
+        await expect(next.getByText(zh ? /尚未核对/ : /Not checked/)).toHaveCount(7);
+        const dl = page.waitForEvent('download');
+        await next
+          .getByRole('button', { name: zh ? '下载目标映射表 CSV' : 'Download target mapping CSV' })
+          .click();
+        const file = await dl;
+        expect(file.suggestedFilename()).toBe('target-mapping.csv');
+        const path = join(dir, 'mapping.csv');
+        await file.saveAs(path);
+        const { data: rows, errors } = Papa.parse<Record<string, string>>(
+          await readFile(path, 'utf8'),
+          { header: true, skipEmptyLines: true },
+        );
+        expect(errors).toHaveLength(0);
+        expect(rows).toHaveLength(7);
+        const hash = createHash('sha256')
+          .update(await readFile(join(run, 'foreground.json')))
+          .digest('hex');
+        for (const r of rows) {
+          expect(r.functional_unit_amount).toBe('90');
+          expect(r.functional_unit_unit).toBe('mg');
+          expect(r.foreground_sha256).toBe(hash);
+          expect(r.provider_uuid).toBe('');
+        }
+        for (const [key, basis, original, target, unit] of [
+          ['activity:precursor', 'per_batch', 9, 1.8, 'g'],
+          ['activity:feed', 'per_run', 1.5, 4.5, 'L'],
+          ['activity:effluent', 'per_run', 1.5, 4.5, 'L'],
+          ['internal:dry-catalyst', 'per_batch', 6, 1.2, 'g'],
+        ] as const) {
+          const r = rows.find((row) => row.exchange_key === key);
+          expect(r).toMatchObject({
+            original_basis: basis,
+            original_amount: String(original),
+            original_unit: unit,
+            target_unit: unit,
+          });
+          expect(Number(r?.target_amount)).toBeCloseTo(target, 12);
+          expect(Number(r?.scale_factor)).toBeCloseTo(basis === 'per_batch' ? 0.2 : 3, 12);
+        }
+        const input = next.getByLabel(zh ? '导入本地连接报告' : 'Open the local connection report');
+        await input.setInputFiles(join(fixture, 'baseline.json'));
+        await expect(next.getByRole('status')).toContainText('6/7');
+        const effluent = next.getByRole('listitem').filter({ hasText: 'effluent water' });
+        await expect(effluent).toContainText(
+          zh
+            ? '4.5 L · 废水未接处理过程'
+            : '4.5 L · Wastewater not connected to a treatment process',
+        );
+        await input.setInputFiles(join(fixture, 'system.json'));
+        await expect(next.getByRole('status')).toContainText('7/7');
+        await expect(effluent).toContainText(
+          (zh ? '实际过程' : 'Actual') + ' · Wastewater treatment N',
+        );
+        const wrong = JSON.parse(await readFile(join(fixture, 'system.json'), 'utf8'));
+        wrong.foreground_sha256 = '0'.repeat(64);
+        await input.setInputFiles({
+          name: 'other-run.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(wrong)),
+        });
+        await expect(next.getByRole('alert')).toContainText('SHA-256');
+        await expect(next.getByRole('status')).toContainText('7/7');
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+}

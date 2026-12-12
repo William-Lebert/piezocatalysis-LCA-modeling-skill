@@ -207,3 +207,17 @@ Add the suite as `scenario_suite` in a research delivery spec. The baseline fore
 ### Experimental data and uncertainty readiness
 
 `experimental_quality.py` inventories cyclic campaign observations, missing values, limits, paired power and duration, catalyst recovery and declared disposal routes before distribution selection. `openlca_uncertainty_inventory.py` counts nonempty uncertainty fields returned for the chosen system's processes and one selected impact category; it does not establish database-wide coverage or infer zero uncertainty. See the [synthetic quality example](../assets/examples/synthetic-quality/README.md). `synthetic_joint_uncertainty.py` reports seeded finite-state sampling with analytic moments and prefix diagnostics for fictional validation only. Its cached deterministic openLCA responses are not native openLCA Monte Carlo iterations, and model quantiles are not experimental confidence intervals.
+
+### Guided LCA target mapping and actual links / 目标映射与实际连接
+
+After importing the verified foreground, download **Target mapping CSV**. The preparation rows are per batch and treatment rows per run. Use the target amount and its own unit for the functional unit in the sheet. The internal catalyst row connects preparation to treatment. An empty amount means unavailable. Keep the original inventory for model construction.
+
+在目标数据库建立产品系统后，只填写映射表末尾三列：消费过程的 UUID、该过程内交换的 internalId（从该过程的 JSON-LD exchanges 中读取）、选定供应或处理过程的 UUID。保留 exchange_key、方向、单位及前景 SHA-256。废物从前景输出时核对接收方的参考输入。模型采用制备、处理分开的前景过程时，内部催化剂连接也应逐项核对。
+
+From the matching Skill directory, use the intended local IPC port and product-system UUID:
+
+```sh
+python3 -X utf8 scripts/foreground_links.py --mapping target-mapping.csv --system-id SYSTEM_UUID --port 8080 --output background-links.json
+```
+
+Import the new report into the same Guided LCA workflow. A connected row requires the recorded consumer exchange and its single link to the intended provider, matching reference flow, direction and compatible units. Incomplete mappings stay unchecked. The count covers the rows in the target mapping. Review the actual product-system quantities, functional unit, database suitability, exclusions and characterization separately. Re-run after editing the product system. Keep private mappings and reports locally.

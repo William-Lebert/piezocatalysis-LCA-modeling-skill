@@ -1,0 +1,145 @@
+{
+  "system": "N17",
+  "boundary": "Preparation inputs and equal-volume water treatment. Single-use dry catalyst; direct reactor burdens, catalyst disposal and wash-water treatment outside this synthetic screen.",
+  "dry_yield": {
+    "value": 6,
+    "unit": "g",
+    "evidence_class": "scenario",
+    "source": "Fictional notebook N, no measurements · notebook.csv · 行 2 · yield_g"
+  },
+  "treatment_target": {
+    "value": 90,
+    "unit": "mg",
+    "evidence_class": "scenario",
+    "source": "Fictional notebook N, no measurements"
+  },
+  "production_target": {
+    "value": 1000,
+    "unit": "g",
+    "evidence_class": "scenario",
+    "source": "Fictional notebook N, no measurements"
+  },
+  "treatment": {
+    "volume": {
+      "value": 1.5,
+      "unit": "L",
+      "evidence_class": "scenario",
+      "source": "Fictional notebook N, no measurements · notebook.csv · 行 2 · volume_L"
+    },
+    "influent": {
+      "value": 32,
+      "unit": "mg/L",
+      "evidence_class": "scenario",
+      "source": "Fictional notebook N, no measurements · notebook.csv · 行 2 · 进水浓度记录"
+    },
+    "effluent": {
+      "value": 12,
+      "unit": "mg/L",
+      "evidence_class": "scenario",
+      "source": "Fictional notebook N, no measurements · notebook.csv · 行 2 · out_mg_L",
+      "qualifier": "exact"
+    },
+    "catalyst_dose": {
+      "value": 0.4,
+      "unit": "g",
+      "evidence_class": "scenario",
+      "source": "Fictional notebook N, no measurements · notebook.csv · 行 2 · catalyst_g"
+    },
+    "effective_uses": {
+      "value": 1,
+      "unit": "uses",
+      "evidence_class": "scenario",
+      "source": "Fictional notebook N, no measurements"
+    }
+  },
+  "flows": [
+    {
+      "activity_id": "precursor",
+      "flow_name": "precursor",
+      "kind": "material",
+      "direction": "input",
+      "quantity": {
+        "value": 9,
+        "unit": "g",
+        "evidence_class": "scenario",
+        "source": "Fictional notebook N, no measurements · notebook.csv · 行 2 · precursor_g"
+      },
+      "stage": "preparation",
+      "included": true
+    },
+    {
+      "activity_id": "prep-energy",
+      "flow_name": "preparation electricity",
+      "kind": "energy",
+      "direction": "input",
+      "quantity": {
+        "value": 0.3,
+        "unit": "kWh",
+        "evidence_class": "scenario",
+        "source": "Fictional notebook N, no measurements · notebook.csv · 行 2 · prep_kWh"
+      },
+      "stage": "preparation",
+      "included": true
+    },
+    {
+      "activity_id": "wash",
+      "flow_name": "wash water",
+      "kind": "material",
+      "direction": "input",
+      "quantity": {
+        "value": 0.12,
+        "unit": "L",
+        "evidence_class": "scenario",
+        "source": "Fictional notebook N, no measurements · notebook.csv · 行 2 · wash_L"
+      },
+      "stage": "preparation",
+      "included": true
+    },
+    {
+      "activity_id": "treatment-energy",
+      "flow_name": "treatment electricity",
+      "kind": "energy",
+      "direction": "input",
+      "power": {
+        "value": 60,
+        "unit": "W",
+        "evidence_class": "scenario",
+        "source": "Fictional notebook N, no measurements · notebook.csv · 行 2 · power_W"
+      },
+      "duration": {
+        "value": 30,
+        "unit": "min",
+        "evidence_class": "scenario",
+        "source": "Fictional notebook N, no measurements · notebook.csv · 行 2 · time_min"
+      },
+      "stage": "treatment",
+      "included": true
+    },
+    {
+      "activity_id": "feed",
+      "flow_name": "feed water",
+      "direction": "input",
+      "stage": "treatment",
+      "included": true,
+      "quantity": {
+        "value": 1.5,
+        "unit": "L",
+        "evidence_class": "scenario",
+        "source": "Fictional notebook N, no measurements · notebook.csv · 行 2 · volume_L"
+      }
+    },
+    {
+      "activity_id": "effluent",
+      "flow_name": "effluent water",
+      "direction": "output",
+      "stage": "treatment",
+      "included": true,
+      "quantity": {
+        "value": 1.5,
+        "unit": "L",
+        "evidence_class": "scenario",
+        "source": "Fictional notebook N, no measurements · notebook.csv · 行 2 · volume_L"
+      }
+    }
+  ]
+}

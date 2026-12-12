@@ -2,12 +2,16 @@ import { useRef, useState } from 'react';
 import { digest, maxBytes, object, readJson } from '../lib/io/files';
 import { ref, t, type Lang } from '../lib/site';
 
-function treatmentSummary(value: unknown) {
+import BackgroundLinks from './BackgroundLinks';
+import { targetMapping } from '../lib/workflows/foreground-mapping';
+
+function treatmentSummary(value: unknown, hash: string) {
   if (!object(value) || !object(value.treatment)) throw Error();
   const { treatment_runs: runs, flows } = value.treatment;
   if (!(typeof runs === 'number' || runs === null) || !Array.isArray(flows)) throw Error();
   return {
     runs,
+    mapping: targetMapping(value, hash),
     flows: flows.map((flow) => {
       if (
         !object(flow) ||
@@ -76,7 +80,10 @@ export default function ForegroundNext({
                 return;
               }
               setSummary(
-                treatmentSummary(readJson(new TextDecoder('utf-8', { fatal: true }).decode(bytes))),
+                treatmentSummary(
+                  readJson(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
+                  hash,
+                ),
               );
               setError(undefined);
             } catch {
@@ -100,14 +107,23 @@ export default function ForegroundNext({
           <p>
             {tr('Runs per treatment target', '达到处理目标的运行次数')} · {format(summary.runs)}
           </p>
-          <ul>
-            {summary.flows.map((f, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: immutable CLI inventory order.
-              <li key={i}>
-                {f.name} · {format(f.amount)} {f.unit}
-              </li>
-            ))}
-          </ul>
+          {summary.mapping ? (
+            <BackgroundLinks
+              key={summary.mapping.hash}
+              mapping={summary.mapping}
+              lang={lang}
+              windows={windows}
+            />
+          ) : (
+            <ul>
+              {summary.flows.map((f, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: immutable CLI inventory order.
+                <li key={i}>
+                  {f.name} · {format(f.amount)} {f.unit}
+                </li>
+              ))}
+            </ul>
+          )}
         </>
       )}
       <p>
