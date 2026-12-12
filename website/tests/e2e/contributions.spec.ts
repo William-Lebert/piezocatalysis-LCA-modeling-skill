@@ -46,6 +46,7 @@ for (const zh of [false, true]) {
       });
       await expect(chart.locator('g[data-process]')).toHaveCount(6);
       await expect(chart).toContainText('0.116448 synthetic points');
+      let fills: string[] = [];
       for (const fmt of ['SVG', 'PNG']) {
         const event = page.waitForEvent('download');
         await page.getByRole('button', { name: (zh ? '下载 ' : 'Download ') + fmt }).click();
@@ -60,6 +61,9 @@ for (const zh of [false, true]) {
             const bars = [...doc.querySelectorAll('g[data-process] rect')];
             return {
               metadata: JSON.parse(doc.querySelector('metadata')?.textContent || '{}'),
+              fills: bars
+                .filter((r) => Number(r.getAttribute('width')) > 0)
+                .map((r) => r.getAttribute('fill') || ''),
               widths: bars.map((el) => Number(el.getAttribute('width'))),
             };
           }, bytes.toString());
@@ -71,18 +75,12 @@ for (const zh of [false, true]) {
           expect(proof.metadata.rows.map((r: { amount: number }) => r.amount)).toEqual([
             0.07500000000000001, 0.018000000000000002, 0.014400000000000001, 0.009048, 0, 0,
           ]);
+          fills = proof.fills;
+          expect(new Set(fills).size).toBe(4);
           expect(proof.widths.filter((w) => w === 0)).toHaveLength(2);
         } else {
           expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
           // Each nonzero bar must cross the scan line in its exported colour, in rank order.
-          const fills = await chart
-            .locator('g[data-process] rect')
-            .evaluateAll((rects) =>
-              rects
-                .filter((r) => Number(r.getAttribute('width')) > 0)
-                .map((r) => r.getAttribute('fill') || ''),
-            );
-          expect(new Set(fills).size).toBe(4);
           const { bands } = await pngColors(page, bytes, fills, 318 / 900);
           expect(bands).toEqual(fills);
         }
