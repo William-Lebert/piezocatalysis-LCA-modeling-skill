@@ -1,0 +1,22 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import UpstreamSankey from '../../../components/UpstreamSankey';
+import Layout from '../../../components/Layout.astro';
+import { meta } from '../../../lib/metadata';
+import { route, t } from '../../../lib/site';
+
+export function getStaticPaths() {
+  return (['en', 'zh'] as const).map((lang) => ({
+    params: { locale: lang === 'zh' ? 'zh' : undefined },
+    props: { lang },
+  }));
+}
+const { lang } = Astro.props;
+const title = t(lang, ['Upstream contribution Sankey', '上游贡献桑基图']);
+---
+<Layout {lang} page="data/sankey" {title}>
+  <ClientRouter slot="head" fallback="swap" />
+  <h1>{title}</h1>
+  <p><a href={route(lang, 'data/contributions')}>{t(lang, ['Process contribution bar chart', '过程贡献柱状图'])}</a></p>
+  <UpstreamSankey client:load {lang} buildSha={meta.sha} transition:persist="upstream-sankey" />
+</Layout>

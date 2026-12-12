@@ -57,7 +57,7 @@ english={p.relative_to(dist).as_posix() for p in pages if "zh" not in p.relative
 chinese={p.relative_to(dist/"zh").as_posix() for p in pages if "zh" in p.relative_to(dist).parts}
 # Keep the existing site routes and require a bilingual detail page for every roster link.
 profiles={p for p in english if p.startswith("developer/") and p!="developer/index.html"}
-assert english==chinese and len(english-profiles)==16 and "data/target-trend/index.html" in english and "data/contributions/index.html" in english, (english,chinese)
+assert english==chinese and len(english-profiles)==17 and "data/sankey/index.html" in english and "data/target-trend/index.html" in english and "data/contributions/index.html" in english, (english,chinese)
 assert "developer/xiaoyu-pu/index.html" in profiles
 for prefix in ("","zh/"):
     roster=pages[dist/prefix/"developer/index.html"]
@@ -164,6 +164,7 @@ sample_csv = dist / "single-run-example.csv"
 assert sample_csv.read_bytes() == Path("public/single-run-example.csv").read_bytes()
 # Publish only these reviewed synthetic openLCA exports.
 workbooks = {
+    "n17-upstream.xlsx": "a2a95ca51153f71679c7f6abb09338f8221db034b011c35313c4c9302db94f43",
     "n17-openlca.xlsx": "3ad2db5e9a52d548667cba8f11ed634dff5cd36bad3e63ce042b2f062e27c32f",
     "n17-45mg.xlsx": "afce5417189ded0618802f62680b1cac5a32f745982f0cc9d5e7db0f1c94293c",
     "n17-180mg.xlsx": "a49093334c0323a362289e278158bc99618d88d985555ad8796f9a5920d20a25",

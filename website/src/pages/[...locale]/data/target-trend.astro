@@ -17,6 +17,7 @@ const title = t(lang, ['Impact by treatment target', '处理目标与核算结�
 <Layout {lang} page="data/target-trend" {title}>
   <ClientRouter slot="head" fallback="swap" />
   <h1>{title}</h1>
+  <p><a href={route(lang, 'data/sankey')}>{t(lang, ['Explore an upstream contribution Sankey', '用桑基图查看上游贡献'])}</a></p>
   <p><a href={route(lang, 'data/contributions')}>{t(lang, ['Process contribution bar chart', '过程贡献柱状图'])}</a></p>
   <TargetTrend client:load {lang} buildSha={meta.sha} transition:persist="target-trend" />
 </Layout>
