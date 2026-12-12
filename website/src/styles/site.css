@@ -867,3 +867,20 @@ summary {
     grid-column: 1 / -1;
   }
 }
+
+.contribution-plot .plot-frame {
+  background: white;
+  border: 1px solid var(--line);
+  overflow-x: auto;
+}
+.contribution-plot svg {
+  display: block;
+  width: 100%;
+  min-width: 620px;
+  max-width: 1050px;
+  height: auto;
+  margin: 0 auto;
+}
+.contribution-plot code {
+  overflow-wrap: anywhere;
+}

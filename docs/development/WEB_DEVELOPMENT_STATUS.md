@@ -1,5 +1,13 @@
 # 网站开发验收与交接
 
+## openLCA 原生 Excel 直接贡献图
+
+本地分支 `codex/web-contribution-plot` 基于 main `6b15ebef2f398839d3e23cf122050ecb93fbf0f6`。中英文工作流和数据工作台均可进入 `data/contributions/`。浏览器直接读取本地工作簿，按过程 UUID 保留直接贡献矩阵各列，按影响类别 UUID、名称、单位与 Impacts 核对，再按数值降序显示。总和相对容差为 10⁻⁹，以绝对贡献之和和总值绝对值的较大者为尺度。累计上游工作表仅提示其含义；零值、负贡献、缺失值和总和不符各有测试。PNG 与 SVG 使用同一图形，SVG 元数据包含原文件 SHA-256、构建 SHA、产品系统、单位与原始数值。
+
+[公开工作簿](../../website/public/n17-openlca.xlsx)是 N17 隔离合成数据库由 openLCA 2.7.0 原生导出的 Excel，示例 SHA-256 为 `3ad2db5e9a52d548667cba8f11ed634dff5cd36bad3e63ce042b2f062e27c32f`。90 mg 表观去除服务的电力、废水、前驱体和供水各贡献 0.075、0.018、0.0144、0.009048 合成点；两个前景过程均为 0，六项合计 0.116448。中英文验收从工作流进入页面，下载并导入工作簿，再解析实得 SVG，解码 PNG 并核对非零柱数。[数据测试](../../website/tests/contributions.test.ts)与[浏览器回归](../../website/tests/e2e/contributions.spec.ts)随网站 CI 运行。本地核心测试 595 项、网站单元测试 96 项通过；根路径 Chromium 72 项、项目子路径 Chromium/Firefox/WebKit 216 项通过。解析器面向 openLCA 2.7 英文命名的原生结果工作表，单文件 1 MiB、至多 80 个过程。本地证据目录为本工作树 `website/.local-evidence/plot/`。本轮授权至本地实现与提交，其他图型留待后续。
+
+绘图遵循“科研skills”中 scientific-visualization 的零基线、带单位直标、保留原始数据、灰度可读与输出核对原则。参考 Kassis 等（2026），[Scientific Agent Skills](https://doi.org/10.48550/arXiv.2609.00065)。
+
 ## 处理目标映射表与 openLCA 实际连接
 
 本地分支 `codex/web-background-exchanges` 基于 main `2069b08b35cff4198c557cf85e67d557446a5d3d`。Guided LCA 验证前景文件后可下载 `target-mapping.csv`。表内区分原始单位、每批或每次基准、倍率、处理目标用量和内部干催化剂。缺失量导出空单元格，实测零值保留 0。背景映射使用者在本地选择消费过程、交换编号和预期供应方；[只读核对脚本](../../piezocatalysis-lca-modeling/scripts/foreground_links.py)从已有产品系统读取实际连接。页面同时显示预期与实际过程，按前景文件 SHA-256 和逐项标识匹配报告。计数仅涉及选定交换的连线，用量、边界和科学适用性仍需审查。

@@ -55,6 +55,11 @@ const sources = {
       {(page === 'learn' || page === 'validation' || page === 'about') && (
         <References {lang} {page} />
       )}
+      {(page === 'workflows' || page === 'data') && (
+        <a class="card" href={route(lang, 'data/contributions')}>
+          {tr('Plot results from openLCA Excel', '用 openLCA Excel 核算结果绘图')} →
+        </a>
+      )}
       {page === 'data' && <DataDesk client:load {lang} transition:persist="data-workbench" />}
       {page === 'tools' && (
         <div class="cards">

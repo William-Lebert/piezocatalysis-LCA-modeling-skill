@@ -8,3 +8,6 @@ public/examples/
 .env*
 
 .local-evidence/
+
+# Reviewed synthetic openLCA workbook distributed with the plot example.
+!public/n17-openlca.xlsx
