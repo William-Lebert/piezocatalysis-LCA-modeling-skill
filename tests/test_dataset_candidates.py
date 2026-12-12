@@ -125,6 +125,14 @@ class DatasetCandidateTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 1)
                     self.assertIn(b'utf-8', result.stderr)
                     self.assertEqual(result.stdout, b'')
+            with self.subTest(input='deeply nested JSON'):
+                nested = b'[' * 1600 + b'0' + b']' * 1600
+                descriptor_file.write_bytes(raw.replace(b'{', b'{"unused":' + nested + b',', 1))
+                result = subprocess.run(command, capture_output=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertTrue(result.stderr.startswith(b'ERROR: '))
+                self.assertIn(b'recursion depth', result.stderr)
+                self.assertEqual(result.stdout, b'')
             descriptor_file.write_bytes(raw)
             expected = subprocess.check_output(command)
             descriptor_file.write_bytes(b'\xef\xbb\xbf' + raw)

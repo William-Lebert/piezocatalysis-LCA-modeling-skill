@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.18 — 2026-12-12
+
+- Reject duplicate JSON keys in offline process descriptors before screening dataset candidates.
+- Accept UTF-8 descriptors with an optional BOM and report excessively nested JSON as an input error. Thanks to jia1ovo.
+
 ## 2.4.17 — 2026-12-11
 
 - Reject duplicate fields and unsupported encodings in mapping coverage requests before starting openLCA or creating an IPC client. Accept UTF-8 with an optional BOM. Thanks to jia1ovo.
