@@ -10,12 +10,12 @@ export type Series = {
   rows: Contribution[];
 };
 
-function worksheet(sheets: Sheet[], name: string) {
+export function worksheet(sheets: Sheet[], name: string) {
   const matches = sheets.filter((s) => s.sheet === name);
   if (matches.length !== 1) throw Error('sheets');
   return matches[0].data;
 }
-function header(data: SheetData, label: string) {
+export function header(data: SheetData, label: string) {
   const matches = data.filter((row) => row.includes(label));
   if (matches.length !== 1) throw Error('format');
   return matches[0];
@@ -28,7 +28,7 @@ function number(value: unknown) {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw Error('missing');
   return value;
 }
-function records(data: SheetData) {
+export function records(data: SheetData) {
   const labels = header(data, 'Impact category UUID');
   const id = labels.indexOf('Impact category UUID');
   const category = labels.indexOf('Impact category');

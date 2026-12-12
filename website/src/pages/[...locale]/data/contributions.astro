@@ -3,7 +3,7 @@ import { ClientRouter } from 'astro:transitions';
 import ContributionPlot from '../../../components/ContributionPlot';
 import Layout from '../../../components/Layout.astro';
 import { meta } from '../../../lib/metadata';
-import { t } from '../../../lib/site';
+import { route, t } from '../../../lib/site';
 
 export function getStaticPaths() {
   return (['en', 'zh'] as const).map((lang) => ({
@@ -17,5 +17,6 @@ const title = t(lang, ['Process contribution plot', '过程贡献图']);
 <Layout {lang} page="data/contributions" {title}>
   <ClientRouter slot="head" fallback="swap" />
   <h1>{title}</h1>
+  <p><a href={route(lang, 'data/target-trend')}>{t(lang, ['Compare treatment targets in a line chart', '用折线图比较处理目标'])}</a></p>
   <ContributionPlot client:load {lang} buildSha={meta.sha} transition:persist="contribution-plot" />
 </Layout>

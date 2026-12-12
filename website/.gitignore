@@ -11,3 +11,5 @@ public/examples/
 
 # Reviewed synthetic openLCA workbook distributed with the plot example.
 !public/n17-openlca.xlsx
+!public/n17-45mg.xlsx
+!public/n17-180mg.xlsx

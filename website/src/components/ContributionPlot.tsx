@@ -1,29 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { contributionBook, directSheet, type Series } from '../lib/io/contributions';
-import { downloadBlob, digest, maxBytes } from '../lib/io/files';
+import { digest, maxBytes } from '../lib/io/files';
 import { route, t, type Lang } from '../lib/site';
+import { saveChart } from '../lib/io/figure';
 import ContributionChart, { displayNumber } from './ContributionChart';
 
-async function renderPng(blob: Blob, width: number, height: number) {
-  const url = URL.createObjectURL(blob);
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    const scale = Math.min(2.5, 8192 / height);
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw Error();
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(Error())), 'image/png'),
-    );
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 export default function ContributionPlot({ lang, buildSha }: { lang: Lang; buildSha: string }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const [ready, setReady] = useState(false);
@@ -96,15 +77,7 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
     if (!chart) return;
     setImageError(false);
     try {
-      const blob = new Blob([new XMLSerializer().serializeToString(chart)], {
-        type: 'image/svg+xml;charset=utf-8',
-      });
-      downloadBlob(
-        'direct-contributions.' + format,
-        format === 'svg'
-          ? blob
-          : await renderPng(blob, chart.viewBox.baseVal.width, chart.viewBox.baseVal.height),
-      );
+      await saveChart(chart, 'direct-contributions', format);
     } catch {
       setImageError(true);
     }

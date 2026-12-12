@@ -3,7 +3,7 @@ import type { Series } from '../lib/io/contributions';
 import { t, type Lang } from '../lib/site';
 
 // Allow wider glyphs in names and keep every label in the exported figure.
-function wrap(text: string, limit: number) {
+export function wrap(text: string, limit: number) {
   const lines: string[] = [];
   let line = '',
     width = 0;

@@ -57,7 +57,7 @@ english={p.relative_to(dist).as_posix() for p in pages if "zh" not in p.relative
 chinese={p.relative_to(dist/"zh").as_posix() for p in pages if "zh" in p.relative_to(dist).parts}
 # Keep the existing site routes and require a bilingual detail page for every roster link.
 profiles={p for p in english if p.startswith("developer/") and p!="developer/index.html"}
-assert english==chinese and len(english-profiles)==15 and "data/contributions/index.html" in english, (english,chinese)
+assert english==chinese and len(english-profiles)==16 and "data/target-trend/index.html" in english and "data/contributions/index.html" in english, (english,chinese)
 assert "developer/xiaoyu-pu/index.html" in profiles
 for prefix in ("","zh/"):
     roster=pages[dist/prefix/"developer/index.html"]
@@ -162,11 +162,16 @@ with ZipFile(batch_zip) as archive:
         assert hashlib.sha256(archive.read(case["input"])).hexdigest() == case["sha256"], case["id"]
 sample_csv = dist / "single-run-example.csv"
 assert sample_csv.read_bytes() == Path("public/single-run-example.csv").read_bytes()
-# Only the reviewed, synthetic native openLCA workbook may be published.
-sample_workbook = dist / "n17-openlca.xlsx"
-assert hashlib.sha256(sample_workbook.read_bytes()).hexdigest() == "3ad2db5e9a52d548667cba8f11ed634dff5cd36bad3e63ce042b2f062e27c32f"
+# Publish only these reviewed synthetic openLCA exports.
+workbooks = {
+    "n17-openlca.xlsx": "3ad2db5e9a52d548667cba8f11ed634dff5cd36bad3e63ce042b2f062e27c32f",
+    "n17-45mg.xlsx": "afce5417189ded0618802f62680b1cac5a32f745982f0cc9d5e7db0f1c94293c",
+    "n17-180mg.xlsx": "a49093334c0323a362289e278158bc99618d88d985555ad8796f9a5920d20a25",
+}
+for name, digest in workbooks.items():
+    assert hashlib.sha256((dist / name).read_bytes()).hexdigest() == digest, name
 for file in dist.rglob("*"):
-    if not file.is_file() or file in (batch_zip, sample_workbook):continue
+    if not file.is_file() or file == batch_zip or file.relative_to(dist).as_posix() in workbooks:continue
     assert file == sample_csv or file.suffix in {".html",".css",".js",".json",".svg",".txt"},file
     content=file.read_bytes()
     assert not re.search(rb'/(?:Users|home)/[\w.-]+/|[A-Z]:\\\\Users\\\\|BEGIN (?:RSA |EC )?PRIVATE KEY',content),file
