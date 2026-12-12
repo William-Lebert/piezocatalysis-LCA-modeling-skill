@@ -125,6 +125,9 @@ export default function UpstreamSankey({ lang, buildSha }: { lang: Lang; buildSh
       </div>
       {data && book && node && branch && (
         <>
+          <p>
+            {tr('Current workbook', '当前工作簿')} · <strong>{data.file}</strong>
+          </p>
           <nav aria-label={tr('Selected process path', '所选过程路径')}>
             {trail.map((id, i) => (
               <span key={id}>
@@ -151,7 +154,7 @@ export default function UpstreamSankey({ lang, buildSha }: { lang: Lang; buildSh
               </div>
               <div className="actions">
                 {(['png', 'svg'] as const).map((f) => (
-                  <button type="button" key={f} onClick={() => void save(f)}>
+                  <button type="button" key={f} disabled={busy} onClick={() => void save(f)}>
                     {tr('Download ', '下载 ') + f.toUpperCase()}
                   </button>
                 ))}

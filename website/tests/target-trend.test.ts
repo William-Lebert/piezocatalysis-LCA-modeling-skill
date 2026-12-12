@@ -47,6 +47,9 @@ it('rejects duplicate targets, incompatible contexts, category conflicts and inv
   const bad = structuredClone(books);
   bad[1].results[0].unit = 'different';
   expect(() => compareScenarios(bad)).toThrow('identity');
+  const renamed = structuredClone(books);
+  renamed[1].results[0].id = 'other-uuid';
+  expect(() => compareScenarios(renamed)).toThrow('identity');
   for (const n of [0, -1, NaN, Infinity, Number.MAX_VALUE])
     expect(() => trendPoints(compareScenarios(books).sorted, 'id', n)).toThrow('scale');
 });

@@ -40,6 +40,10 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
       const { default: read } = await import('read-excel-file/browser');
       const [sheets, hash] = await Promise.all([read(file), file.arrayBuffer().then(digest)]);
       const parsed = contributionBook(sheets);
+      // Validate the initially displayed data before discarding the previous plot.
+      const initial = parsed.categories[0];
+      const active = !input || mode === 'radar' ? parsed.categories.slice(0, 8) : [initial];
+      for (const c of active) parsed.series(c.id);
       if (version === seq.current) {
         setBook(parsed);
         if (!input) setMode('radar');
@@ -48,7 +52,7 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
         setSecondary('');
         setSource({ file: file.name, hash });
         setSheet(directSheet);
-        setCategory(parsed.categories[0].id);
+        setCategory(initial.id);
       }
     } catch (e) {
       if (version === seq.current) setError(e instanceof Error ? e.message : 'format');
@@ -133,8 +137,8 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
     <section className="contribution-plot">
       <p>
         {tr(
-          'Open an openLCA 2.7 results workbook to plot direct process contributions. Choose an .xlsx up to 1 MiB with up to 80 processes. The file stays in this tab.',
-          '打开 openLCA 2.7 核算结果工作簿，绘制各过程的直接贡献。支持不超过 1 MiB、至多 80 个过程的工作簿。文件仅在当前标签页处理。',
+          'Export Calculation setup, Impacts and Direct impact contributions from openLCA 2.7. Select one .xlsx file up to 1 MiB with up to 80 processes. The file stays in this tab.',
+          '从 openLCA 2.7 导出含 Calculation setup、Impacts 和 Direct impact contributions 的 .xlsx 工作簿。支持至多 80 个过程，单文件上限 1 MiB。文件仅在当前标签页处理。',
         )}
       </p>
       <div className="box">
@@ -166,7 +170,7 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
           <input
             type="file"
             accept=".xlsx"
-            disabled={!ready}
+            disabled={!ready || loading}
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
@@ -180,6 +184,9 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
         {loading && <p role="status">{tr('Reading workbook…', '正在读取工作簿…')}</p>}
         {book && (
           <>
+            <p>
+              {tr('Current workbook', '当前工作簿')} · <strong>{source.file}</strong>
+            </p>
             <label>
               {tr('Worksheet', '工作表')}
               <select
@@ -333,7 +340,7 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
           </div>
           <div className="actions">
             {(['png', 'svg'] as const).map((f) => (
-              <button type="button" key={f} onClick={() => void save(f)}>
+              <button type="button" key={f} disabled={loading} onClick={() => void save(f)}>
                 {tr('Download ', '下载 ') + f.toUpperCase()}
               </button>
             ))}

@@ -60,6 +60,14 @@ profiles={p for p in english if p.startswith("developer/") and p!="developer/ind
 assert english==chinese and len(english-profiles)==17 and "data/sankey/index.html" in english and "data/target-trend/index.html" in english and "data/contributions/index.html" in english, (english,chinese)
 assert "developer/xiaoyu-pu/index.html" in profiles
 for prefix in ("","zh/"):
+    plot_routes = ["data/contributions", "data/target-trend", "data/sankey"]
+    for entry in ["workflows", "data"]:
+        assert base+prefix+"data/contributions/" in pages[dist/prefix/entry/"index.html"].links
+    for route in plot_routes:
+        links = pages[dist/prefix/route/"index.html"].links
+        for other in plot_routes:
+            if other != route:
+                assert base+prefix+other+"/" in links, (prefix, route, other)
     roster=pages[dist/prefix/"developer/index.html"]
     member_links=[href.removeprefix(base+prefix)+"index.html" for href in roster.links
                   if href.startswith(base+prefix+"developer/") and href!=base+prefix+"developer/"]

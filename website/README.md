@@ -69,7 +69,7 @@ The golden fixture records source SHA-256 values and public inputs. `python scri
 
 ### Plotting an openLCA result
 
-Open **Plot results from openLCA Excel** in the workflow or data workbench. Choose the native openLCA 2.7 workbook (up to 1 MiB, 1–80 processes), its **Direct impact contributions** sheet and an impact category. Keep Calculation setup and Impacts in the workbook. The tool matches category identity and unit, checks the direct contribution sum against Impacts, and keeps negative and zero values. Blank or non-numeric contributions require checking the original export. The complete chart and its underlying table are processed in the browser. Download PNG for raster output or SVG for editable labels and embedded source and build identifiers.
+Open **Plot results from openLCA Excel** in the workflow or data workbench. The chart opens in a new tab so your draft or imported table stays available. Choose the native openLCA 2.7 workbook (up to 1 MiB, 1–80 processes), its **Direct impact contributions** sheet and an impact category. Keep Calculation setup and Impacts in the workbook. The tool matches category identity and unit, checks the direct contribution sum against Impacts, and keeps negative and zero values. Blank or non-numeric contributions require checking the original export. The complete chart and its underlying table are processed in the browser. Download PNG for raster output or SVG for editable labels and embedded source and build identifiers.
 
 The downloadable N17 workbook is an original synthetic example from openLCA 2.7.0. Its six processes include two zero direct contributions and total 0.116448 synthetic points for the 90 mg service. The example's SHA-256 is pinned in the site artifact check.
 

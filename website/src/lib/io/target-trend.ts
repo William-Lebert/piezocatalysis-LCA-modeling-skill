@@ -45,6 +45,7 @@ export function compareScenarios(books: Scenario[]) {
   if (sorted.length < 2) throw Error('count');
   const first = sorted[0];
   const categories = new Map<string, { id: string; name: string; unit: string }>();
+  const idsByName = new Map<string, string>();
   for (const [i, book] of sorted.entries()) {
     if (
       book.referenceUnit !== first.referenceUnit ||
@@ -53,6 +54,10 @@ export function compareScenarios(books: Scenario[]) {
       throw Error('context');
     if (i && sorted[i - 1].amount === book.amount) throw Error('duplicate');
     for (const { id, name, unit } of book.results) {
+      // A different UUID under the same label must not appear as a missing observation.
+      const knownId = idsByName.get(name);
+      if (knownId && knownId !== id) throw Error('identity');
+      idsByName.set(name, id);
       const old = categories.get(id);
       if (old && (old.name !== name || old.unit !== unit)) throw Error('identity');
       categories.set(id, { id, name, unit });

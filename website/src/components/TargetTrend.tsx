@@ -195,7 +195,7 @@ export default function TargetTrend({ lang, buildSha }: { lang: Lang; buildSha: 
               </div>
               <div className="actions">
                 {(['png', 'svg'] as const).map((f) => (
-                  <button type="button" key={f} onClick={() => void download(f)}>
+                  <button type="button" key={f} disabled={busy} onClick={() => void download(f)}>
                     {tr('Download ', '下载 ') + f.toUpperCase()}
                   </button>
                 ))}
