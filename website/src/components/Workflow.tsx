@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import quick from '../../../piezocatalysis-lca-modeling/assets/examples/synthetic-quality/synthetic-campaigns.json?raw';
 import guided from '../../../piezocatalysis-lca-modeling/assets/examples/synthetic-foreground/case-b.json?raw';
-import { base, ref, t, type Lang } from '../lib/site';
+import { base, ref, repo, t, type Lang } from '../lib/site';
+import TableWorkflow from './TableWorkflow';
+import ForegroundNext from './ForegroundNext';
+import { readTable } from '../lib/io/table';
+import { takeTable, type TableInput } from '../lib/workflows/table-input';
 import { workflowMessage } from '../lib/workflows/messages';
-import { digest, download, jsonText, localText } from '../lib/io/files';
+import { digest, download, jsonText, localText, object, readJson } from '../lib/io/files';
 import {
   batchFiles,
   commands,
@@ -18,6 +22,24 @@ const templates = { quick, guided, batch: '' };
 export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: string }) {
   const tr = (a: string, b: string) => t(lang, [a, b]);
   const [path, setPath] = useState<Pathway>('quick');
+  const [tableInput, setTableInput] = useState<TableInput>();
+  const [applied, setApplied] = useState(false);
+  const readyNotice = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (applied) readyNotice.current?.focus();
+  }, [applied]);
+  const [preparing, setPreparing] = useState(false);
+  const [recoverTable, setRecoverTable] = useState(false);
+
+  useEffect(() => {
+    const transfer = takeTable();
+    if (!transfer && location.hash === '#table-input') setRecoverTable(true);
+    if (transfer && location.hash === '#table-input') {
+      setTableInput(transfer);
+      setPath(transfer.task);
+      setPreparing(true);
+    }
+  }, []);
   const [drafts, setDrafts] = useState(templates);
   const [reports, setReports] = useState<Partial<Record<Pathway, string>>>({});
   const [review, setReview] = useState(false);
@@ -35,6 +57,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
       (task === 'guided' && review),
   );
   function dismiss() {
+    setApplied(false);
     version.current++;
     setError(undefined);
     setCopied(false);
@@ -54,6 +77,9 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
   function clearAll() {
     dismiss();
     setDrafts({ quick: '', guided: '', batch: '' });
+    setRecoverTable(false);
+    setTableInput(undefined);
+    setPreparing(false);
     setReports({});
     setReview(false);
   }
@@ -84,8 +110,28 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
   }, [error]);
   const lines = commands(path, windows, review).join('\n');
   const fileName = path === 'quick' ? 'campaigns.json' : 'case.json';
+  if (tableInput && preparing && path !== 'batch')
+    return (
+      <section id="table-input">
+        <TableWorkflow
+          lang={lang}
+          task={path}
+          input={tableInput}
+          replacing={affectedTasks.includes(path)}
+          onApply={(value) => {
+            if (value !== raw) {
+              invalidate();
+              setRaw(value);
+            }
+            setPreparing(false);
+            setApplied(true);
+          }}
+          onCancel={() => setPreparing(false)}
+        />
+      </section>
+    );
   return (
-    <section>
+    <section id="table-input">
       <label className="workflow-task">
         {tr('Research task', '研究任务')}
         <select
@@ -100,10 +146,49 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
           <option value="batch">{tr('Batch delivery and verification', '批次交付与复验')}</option>
         </select>
       </label>
+      {applied && (
+        <p ref={readyNotice} tabIndex={-1} role="status">
+          {path === 'quick'
+            ? tr(
+                'Audit input ready. Download campaigns.json, run the command below, then import quality-result.json here.',
+                '审计输入已准备好。下载 campaigns.json，运行下方命令，然后回到此页导入 quality-result.json。',
+              )
+            : tr(
+                'Foreground input ready. Download case.json and workflow.json, run the commands below, then import workflow-state.json here.',
+                '前景输入已准备好。下载 case.json 和 workflow.json，运行下方命令，然后回到此页导入 workflow-state.json。',
+              )}
+        </p>
+      )}
+      {recoverTable && !tableInput && (
+        <p role="status">
+          {tr(
+            'To continue after a refresh, select your saved mapped-table.json under “Use a local input instead”, or open the workbench again.',
+            '刷新后可在“选用本地输入”中重新选择已保存的 mapped-table.json，也可回到数据工作台重新导入。',
+          )}
+        </p>
+      )}
+      {tableInput && path !== 'batch' && (
+        <button
+          type="button"
+          onClick={() => {
+            dismiss();
+            setPreparing(true);
+          }}
+        >
+          {tr('Prepare another input from this table', '用此表准备另一份输入')}
+        </button>
+      )}
       <p>
         {tr(
           'Create an empty study folder named study inside a local copy of the Skill. Keep original files and use inputs you have permission to process.',
           '在本地 Skill 副本中新建名为 study 的空目录。保留原件，仅处理获准使用的输入。',
+        )}{' '}
+        <a href={repo + '/archive/' + buildSha + '.zip'}>
+          {tr('Download matching source', '下载同版本源码')}
+        </a>{' '}
+        {tr(
+          'Extract it, open the piezocatalysis-lca-modeling folder containing scripts, and save the input files in study/.',
+          '解压后打开含 scripts 的 piezocatalysis-lca-modeling 目录，把下载的输入文件放入 study/。',
         )}
       </p>
       <div className="workflow-columns">
@@ -138,7 +223,9 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
           ) : (
             <>
               <label>
-                {tr('Input JSON · editable synthetic template', '输入 JSON · 可编辑合成模板')}
+                {raw === templates[path]
+                  ? tr('Input JSON · editable synthetic template', '输入 JSON · 可编辑合成模板')
+                  : tr('Task input JSON', '任务输入 JSON')}
                 <textarea
                   {...inputProps('source')}
                   spellCheck={false}
@@ -163,7 +250,16 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
                     dismiss();
                     const id = version.current;
                     try {
-                      const input = validateSource(path, await localText(file));
+                      const text = await localText(file);
+                      if (id !== version.current) return;
+                      const parsed = readJson(text);
+                      if (object(parsed) && parsed.schemaVersion === 'piezolca.web-table/1') {
+                        setTableInput({ table: readTable(text, 'json'), name: file.name });
+
+                        setPreparing(true);
+                        return;
+                      }
+                      const input = validateSource(path, text, parsed);
                       if (id !== version.current || input === raw) return;
                       invalidate();
                       setRaw(input);
@@ -307,6 +403,16 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
               : tr('Local execution evidence: NOT_EVALUATED', '本地执行证据：NOT_EVALUATED')}{' '}
             · {tr('Scientific review', '科研签审')} NOT_EVALUATED
           </p>
+          {result && path === 'guided' && JSON.parse(result).status === 'PASS' && (
+            <ForegroundNext
+              key={result}
+              report={result}
+              raw={raw}
+              lang={lang}
+              buildSha={buildSha}
+              windows={windows}
+            />
+          )}
           {result && (
             <details open>
               <summary>{tr('Local result', '本地报告')}</summary>

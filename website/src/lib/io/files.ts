@@ -21,6 +21,13 @@ function decimalIdentity(token: string) {
     (Number(exponent) - fraction.length + digits.length - significant.length)
   );
 }
+export function retainsPrecision(text: string, value: number) {
+  return (
+    Number.isFinite(value) &&
+    (!Number.isInteger(value) || Number.isSafeInteger(value)) &&
+    decimalIdentity(text.replace(/^\+/, '')) === decimalIdentity(String(value))
+  );
+}
 export function readJson(text: string): unknown {
   const raw = text.replace(/^\uFEFF/, '');
   if (new TextEncoder().encode(raw).length > maxBytes) throw Error('limit');
@@ -41,11 +48,7 @@ export function readJson(text: string): unknown {
       },
       onLiteralValue(value, offset, length, line, col) {
         if (typeof value !== 'number') return;
-        if (
-          !Number.isFinite(value) ||
-          (Number.isInteger(value) && !Number.isSafeInteger(value)) ||
-          decimalIdentity(raw.slice(offset, offset + length)) !== decimalIdentity(String(value))
-        )
+        if (!retainsPrecision(raw.slice(offset, offset + length), value))
           throw Error('precision ' + (line + 1) + ' ' + (col + 1));
       },
       onError(_err, _offset, _length, line, col) {
@@ -76,9 +79,12 @@ export function download(name: string, text: string, mime = 'application/json') 
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
-export async function digest(text: string) {
+export async function digest(input: string | ArrayBuffer) {
   const bytes = new Uint8Array(
-    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)),
+    await crypto.subtle.digest(
+      'SHA-256',
+      typeof input === 'string' ? new TextEncoder().encode(input) : input,
+    ),
   );
   return Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('');
 }

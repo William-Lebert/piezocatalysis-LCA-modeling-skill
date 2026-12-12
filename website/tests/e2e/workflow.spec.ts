@@ -458,3 +458,147 @@ for (const zh of [false, true]) {
     },
   );
 }
+
+for (const lang of ['en', 'zh'] as const) {
+  const zh = lang === 'zh';
+  test(lang + ' first file selection works after a cold start', async ({ page }) => {
+    const scripts = Promise.withResolvers<void>();
+    await page.route('**/_astro/*.js', async (route) => {
+      await scripts.promise;
+      await route.continue();
+    });
+    const file = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+    try {
+      await page.goto((zh ? 'zh/' : '') + 'data/', { waitUntil: 'commit' });
+      await expect(file).toBeDisabled();
+      await expect(page.getByRole('status')).toContainText(zh ? '正在准备' : 'Preparing');
+    } finally {
+      scripts.resolve();
+    }
+    await expect(file).toBeEnabled();
+    await file.setInputFiles(resolve('public/single-run-example.csv'));
+    await expect(page.getByRole('cell', { name: 'R03', exact: true })).toBeVisible();
+  });
+  for (const task of ['quick', 'guided'] as const)
+    test(lang + ' workbench to local CLI and back · ' + task, async ({ page }) => {
+      const folder = await mkdtemp(join(tmpdir(), 'visitor-'));
+      const label = zh ? '下载' : 'Download';
+      try {
+        await page.goto(zh ? 'zh/' : './');
+        await page
+          .getByRole('link', { name: zh ? /核对实验数据/ : /Inspect experimental data/ })
+          .click();
+        const example = page.getByRole('link', {
+          name: zh ? '下载三次实验的合成 CSV' : 'Download a three-run example CSV',
+        });
+        const event = page.waitForEvent('download');
+        await example.click();
+        const csv = join(folder, 'runs.csv');
+        await (await event).saveAs(csv);
+        const file = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+        await expect(file).toBeEnabled();
+        await file.setInputFiles(csv);
+        await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+        const name = task === 'quick' ? 'Quick Audit' : 'Guided LCA';
+        await page.getByRole('button', { name: (zh ? '用于 ' : 'Use for ') + name }).click();
+        await expect(
+          page.getByRole('heading', { name: zh ? '从表格准备任务' : 'Prepare task from table' }),
+        ).toBeVisible();
+        await page
+          .getByLabel(zh ? '表中数值来源' : 'Source of table values')
+          .fill('Fictional visitor exercise');
+        await page
+          .getByLabel(zh ? '表中数值的证据类别' : 'Evidence class for table values')
+          .selectOption('scenario');
+        await page
+          .getByLabel(zh ? '研究边界' : 'Study boundary')
+          .fill('Laboratory preparation and single treatment');
+        await page
+          .getByLabel(zh ? '目标表观去除量（mg）' : 'Target apparent removal (mg)')
+          .fill('72');
+        await page.getByRole('checkbox').check();
+        await page.getByRole('button', { name: zh ? '用作任务输入' : 'Use as task input' }).click();
+        const input = task === 'quick' ? 'campaigns.json' : 'case.json';
+        await save(page, folder, input, label);
+        let report: string;
+        if (task === 'quick') {
+          const output = cli('experimental_quality.py', [join(folder, input)]);
+          const { campaigns } = JSON.parse(output);
+          expect(
+            campaigns.map(
+              (c: { campaign: { apparent_removal_mg: number } }) => c.campaign.apparent_removal_mg,
+            ),
+          ).toEqual([36, 34, 38]);
+          expect(campaigns[0].campaign.final_recovered_g).toBeNull();
+          report = join(folder, 'quality-result.json');
+          await writeFile(report, output);
+        } else {
+          await save(page, folder, 'workflow.json', label);
+          cli('workflow_state.py', ['resume', join(folder, 'workflow.json'), 'foreground']);
+          report = join(folder, 'runs/foreground-1/workflow-state.json');
+        }
+        await page
+          .getByLabel(zh ? '导入本地执行证据' : 'Import local execution evidence')
+          .setInputFiles(report);
+        await expect(page.locator('details[open] pre')).toContainText(
+          task === 'quick' ? 'evidence_gaps' : 'PASS',
+        );
+        if (task === 'guided') {
+          const next = page
+            .getByRole('heading', { name: zh ? /前景清单已生成/ : /Foreground complete/ })
+            .locator('..');
+          await expect(next).toContainText('72 mg');
+          const output = next.locator('input[type=file]');
+          await output.setInputFiles(report);
+          await expect(next.getByRole('alert')).toContainText('SHA-256');
+          await output.setInputFiles(join(folder, 'runs/foreground-1/foreground.json'));
+          await expect(next).toContainText('treatment electricity · 0.06 kWh');
+          await expect(next).toContainText('preparation electricity · 0.06 kWh');
+          await expect(next).toContainText('precursor · 1.8 g');
+          await expect(next).toContainText(
+            (zh ? '达到处理目标的运行次数' : 'Runs per treatment target') + ' · 2',
+          );
+          await expect(next.getByRole('link')).toHaveAttribute(
+            'href',
+            new RegExp(
+              execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() +
+                '/.*openlca-workflow.md$',
+            ),
+          );
+        }
+      } finally {
+        await rm(folder, { recursive: true, force: true });
+      }
+    });
+}
+
+for (const zh of [false, true])
+  test(
+    (zh ? 'zh' : 'en') + ' saved mapped table can be opened and cancelled over an existing draft',
+    async ({ page }) => {
+      await page.goto((zh ? 'zh/' : '') + 'workflows/#table-input');
+      await page.locator('astro-island:not([ssr]) textarea').waitFor();
+      await expect(page.getByRole('status')).toContainText('mapped-table.json');
+      const raw = page.getByRole('textbox');
+      const original = (await raw.inputValue()) + ' ';
+      await raw.fill(original);
+      const file = page.getByLabel(zh ? '选用本地输入' : 'Use a local input instead');
+      const table = JSON.stringify({
+        schemaVersion: 'piezolca.web-table/1',
+        headers: ['run', 'volume_L', 'in_mg_L', 'out_mg_L'],
+        rows: [['MyRun', 2, 24, 6]],
+      });
+      await file.setInputFiles({
+        name: 'mapped-table.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(table),
+      });
+      await expect(
+        page.getByRole('heading', { name: zh ? '从表格准备任务' : 'Prepare task from table' }),
+      ).toBeVisible();
+      await page.getByRole('button', { name: zh ? '用作任务输入' : 'Use as task input' }).click();
+      await expect(page.getByLabel(zh ? '表中数值来源' : 'Source of table values')).toBeFocused();
+      await page.getByRole('button', { name: zh ? '取消' : 'Cancel', exact: true }).click();
+      await expect(raw).toHaveValue(original);
+    },
+  );

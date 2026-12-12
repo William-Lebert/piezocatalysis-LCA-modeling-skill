@@ -842,3 +842,28 @@ summary {
     outline-color: #f4bd73;
   }
 }
+
+.table-workflow fieldset {
+  min-width: 0;
+  margin-block: 1rem;
+}
+.table-source-fields > div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, 1.4fr) minmax(4.5rem, 0.55fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+.table-source-fields label {
+  margin: 0;
+}
+.table-source-fields select {
+  min-width: 0;
+}
+@media (max-width: 38rem) {
+  .table-source-fields > div {
+    grid-template-columns: minmax(0, 1fr) 5rem;
+  }
+  .table-source-fields label {
+    grid-column: 1 / -1;
+  }
+}

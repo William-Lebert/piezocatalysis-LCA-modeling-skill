@@ -1,5 +1,5 @@
-import { useId, useRef, useState } from 'react';
-import { t, type Lang } from '../lib/site';
+import { useEffect, useId, useRef, useState } from 'react';
+import { route, t, type Lang } from '../lib/site';
 import { download, jsonText, localText } from '../lib/io/files';
 import {
   duplicateColumns,
@@ -10,6 +10,7 @@ import {
   safeCSV,
   type Table,
 } from '../lib/io/table';
+import { sendTable, type TableTask } from '../lib/workflows/table-input';
 const pageSize = 20;
 
 export default function DataDesk({ lang }: { lang: Lang }) {
@@ -22,6 +23,21 @@ export default function DataDesk({ lang }: { lang: Lang }) {
     [rejected, setRejected] = useState<{ name: string; reason: string; raw: string }>(),
     [pending, setPending] = useState<{ name: string; choices: CsvPreview[] }>(),
     [activeName, setActiveName] = useState('');
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  async function openTask(task: TableTask) {
+    if (!table || !confirmed) return;
+    const { navigate } = await import('astro:transitions/client');
+    sendTable({
+      task,
+      name: activeName || tr('Workbench table', '工作台表格'),
+      table: {
+        ...mapFields(table, names),
+        originalHeaders: table.originalHeaders ?? table.headers,
+      },
+    });
+    await navigate(route(lang, 'workflows') + '#table-input');
+  }
   const revision = useRef(0);
   const lastEdited = useRef(0);
   const mappingId = useId();
@@ -84,10 +100,16 @@ export default function DataDesk({ lang }: { lang: Lang }) {
           '本机打开 UTF-8 CSV 或 web-table JSON。上限 1 MiB、10,000 行、128 列。大表使用本地 CLI；Excel 请先另存为 UTF-8 CSV。',
         )}
       </p>
+      <p>
+        <a download="single-run-example.csv" href={route('en') + 'single-run-example.csv'}>
+          {tr('Download a three-run example CSV', '下载三次实验的合成 CSV')}
+        </a>
+      </p>
       <label>
         {tr('Local data file', '本地数据文件')}
         <input
           type="file"
+          disabled={!ready}
           accept=".csv,.json"
           onChange={async (e) => {
             const f = e.target.files?.[0];
@@ -118,9 +140,11 @@ export default function DataDesk({ lang }: { lang: Lang }) {
           }}
         />
       </label>
+      {!ready && <p role="status">{tr('Preparing file import…', '正在准备文件导入…')}</p>}
       <div className="actions">
         <button
           type="button"
+          disabled={!ready}
           onClick={() => {
             load(
               readTable(
@@ -132,7 +156,7 @@ export default function DataDesk({ lang }: { lang: Lang }) {
         >
           {tr('Load synthetic example', '载入合成示例')}
         </button>
-        <button type="button" onClick={clear}>
+        <button type="button" disabled={!ready} onClick={clear}>
           {tr('Reset', '重置')}
         </button>
       </div>
@@ -375,6 +399,16 @@ export default function DataDesk({ lang }: { lang: Lang }) {
               JSON ↓
             </button>
           </div>
+          {confirmed && (
+            <div className="actions">
+              <button type="button" onClick={() => openTask('quick')}>
+                {tr('Use for Quick Audit', '用于 Quick Audit')}
+              </button>
+              <button type="button" onClick={() => openTask('guided')}>
+                {tr('Use for Guided LCA', '用于 Guided LCA')}
+              </button>
+            </div>
+          )}
         </>
       )}
       {error && <p role="alert">{errorMessage(error)}</p>}
