@@ -53,8 +53,11 @@ def main():
     batch = commands.add_parser('batch', help='build a local batch of cyclic or treated-water foregrounds')
     batch.add_argument('manifest', type=Path, help='foreground batch manifest')
     batch.add_argument('--output-dir', type=Path, required=True, help='new directory for batch results')
+    preflight = commands.add_parser('preflight-batch', help='check a batch manifest and input digests without writing')
+    preflight.add_argument('manifest', type=Path, help='foreground batch manifest')
     verification = commands.add_parser('verify-batch', help='check a saved foreground batch without writing files')
     verification.add_argument('directory', type=Path, help='existing batch output directory')
+    verification.add_argument('--evidence', action='store_true', help='include the verified batch summary')
     delivery = commands.add_parser('verify-delivery', help='verify a saved single-case research delivery')
     delivery.add_argument('directory', type=Path, help='existing delivery directory')
     args = parser.parse_args()
@@ -64,9 +67,12 @@ def main():
             result, code = doctor(args.openlca_app, args.workspace, args.database)
         elif args.command == 'plan':
             result, code = plan_report(args.manifest)
+        elif args.command == 'preflight-batch':
+            from foreground_batch import preflight_batch
+            result, code = preflight_batch(args.manifest)
         elif args.command == 'verify-batch':
             from foreground_batch import verify_batch
-            result, code = verify_batch(args.directory)
+            result, code = verify_batch(args.directory, include_summary=args.evidence)
         elif args.command == 'verify-delivery':
             from research_delivery import packaged_file, verify
             from treated_water_delivery import DELIVERY_MANIFEST, SCHEMA, verify_delivery

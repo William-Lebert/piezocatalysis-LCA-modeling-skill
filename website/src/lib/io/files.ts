@@ -66,19 +66,18 @@ export async function localText(file: File) {
   }
 }
 export const jsonText = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
-export function download(name: string, text: string, mime = 'application/json') {
+export function download(name: string, data: BlobPart, mime = 'application/json') {
   if (!/^[\w.-]+$/.test(name) || name.startsWith('.') || name.includes('..'))
     throw Error('filename');
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const url = URL.createObjectURL(new Blob([data], { type: mime }));
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
-export async function digest(text: string) {
-  const bytes = new Uint8Array(
-    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)),
-  );
+export async function digest(data: string | ArrayBuffer) {
+  const input = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', input));
   return Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('');
 }
