@@ -20,10 +20,10 @@ An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and p
 - **开发与验证 / Development and validation** · [升级与回退 / Upgrade and rollback](docs/migration-notes.md) · [复算基准与回归检查](docs/openlca-regression-benchmark.md) · [开发状态](docs/development/DEVELOPMENT_STATUS.md)
 - **版本与许可 / Changes and licensing** · [更新记录](CHANGELOG.md) · [源码归档](docs/source-archive.md) · [许可证](LICENSE) · [第三方数据与许可说明](NOTICE.md)
 
-网站科研工作台为本地部署候选，源码位于 Git 仓库的 `website/`。 / The web research workbench is a local deployment candidate. [网站验收 / Website status](docs/development/WEB_DEVELOPMENT_STATUS.md)
+双语科研工作台源码位于 Git 仓库的 `website/`。实际部署和验证范围见网站记录。 / The bilingual workbench source is maintained in `website/`. See the website record for deployment and validation details. [网站验收 / Website status](docs/development/WEB_DEVELOPMENT_STATUS.md)
 
 ## 正式归档引用 / Archived software citation
 
-Pu, X. (2026). *Piezocatalysis LCA Modeling Skill (v2.4.0)* [Computer software]. Zenodo. [版本 DOI / Version DOI](https://doi.org/10.5281/zenodo.24869516)
+Pu, X. (2026). *Piezocatalysis LCA Modeling Skill (v2.5.0)* [Computer software]. Zenodo. [版本 DOI / Version DOI](https://doi.org/10.5281/zenodo.25128512)
 
 [历次归档（概念 DOI） / Archived versions (concept DOI)](https://doi.org/10.5281/zenodo.23813629) · [机器可读引用 / Citation metadata](CITATION.cff)

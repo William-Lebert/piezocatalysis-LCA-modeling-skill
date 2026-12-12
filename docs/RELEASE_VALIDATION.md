@@ -1,5 +1,17 @@
 # 发布验收记录
 
+## v2.5.0 · 多案例工作台与科研交付
+
+[版本 DOI](https://doi.org/10.5281/zenodo.25128512) · [全系列 DOI](https://doi.org/10.5281/zenodo.23813629)
+
+功能冻结 `e4027ab77a903457cc63b3c2c6e3ec859e4da353` 的 Windows、macOS、Linux 3.11、Linux 3.12 与网站 CI 均通过。本表记录功能冻结时的验证范围。源码包包含本地工具、测试和公开合成样例，网站源码见对应 Git 版本的 `website/` 目录。[核心 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/48987383786) · [网站 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/48987383796)
+
+| 项目 | 验收范围 |
+| --- | --- |
+| 自有多案例 | 公开 PC／PPC 合成案例复验原始输入摘要、只读预检、逐例缺件隔离、不可比及用原清单换目录恢复。旧 `/1` 与处理水 `/2` 均可复验。 |
+| 表格交接与背景连线 | 核对中英文表格交接和数值精度，复核公开 N17 合成案例的目标用量、连接报告摘要和漏连诊断。留存 IPC 报告用于界面回放。 |
+| 科学解释 | 验证范围为科研软件和公开合成案例。T-902 与 T-905 继续等待对应科研证据。 |
+
 ## v2.4.0 · 合格净交付水量与配对用电
 
 归档包含 MIT 科研软件、双语文档与可公开复算的合成案例。功能冻结提交 `1c6ac4157bf923df29e36f95cab53d820f6036c5` 的 Windows、macOS 和两项 Linux CI 均通过。正式提交更新引用及版本说明，源码包附带最终提交和逐文件 SHA-256。[功能冻结 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47550229699) · [版本 DOI](https://doi.org/10.5281/zenodo.24869516)

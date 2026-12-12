@@ -30,6 +30,8 @@ export function workflowMessage(lang: Lang, reason: string) {
       '报告中 ' + detail + ' 的 SHA-256 与当前输入不一致。请核对导出的原文件，包括空格与换行。',
     ],
     clipboard: ['Select and copy the commands above.', '请选中并复制上方命令。'],
+    caseNotes: ['Choose files and enter a source and use note for each case.', '请选择文件并逐例填写来源和使用说明。'],
+    pairCases: ['Choose different cases for PC and PPC.', 'PC 和 PPC 须选择不同案例。'],
   };
   const message = t(
     lang,

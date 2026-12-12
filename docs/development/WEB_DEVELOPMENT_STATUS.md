@@ -14,15 +14,15 @@
 
 雷达图默认选择前八项以内的指标，按各自的 Impacts 总值将过程直接贡献换算为占比。选择 3–8 轴、1–2 个过程，轴范围固定 0–100%。存在负贡献或总值非正时，提示对应指标。玫瑰图按原工作簿过程列顺序等分圆周，每个扇区半径取该列贡献绝对值相对最大绝对值之比的平方根，面积与绝对值成比例。负值带符号与斜纹，零值保留原位置，全零时所有半径均为零。两种图都对未填贡献报错。图底数据表和 SVG 元数据记录换算依据、原始数值与来源。绘图检查沿用下文 scientific-visualization 规范。
 
-[四指标样例](../../website/public/n17-polar.xlsx)取自隔离的 N17 合成数据库副本，openLCA 2.7.0 运行 1 service（90 mg）并用 ResultExport 原生导出。N 原值为 0.116448。A、B、C 是专供图表验证的虚构指标，分别采用单一合成标记物、单位表征因子。电力、前驱体、废水、供水的需求量依次为 0.15 kWh、0.0018 kg、4.5 L、4.524 L。对应顺序下每单位需求的标记物系数 A 为 1、40、0.03、0.005，B 为 0.2、60、0.001、0.05，C 为 0.9、5、0.002、0.03，得到各自总值 0.37962、0.3687、0.28872。各轴分母独立。站点检查按 SHA-256 固定示例。
+[四指标样例](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/7cdc4451dfe1c6714ba849e4dd2730d45c6fdde7/website/public/n17-polar.xlsx)取自隔离的 N17 合成数据库副本，openLCA 2.7.0 运行 1 service（90 mg）并用 ResultExport 原生导出。N 原值为 0.116448。A、B、C 是专供图表验证的虚构指标，分别采用单一合成标记物、单位表征因子。电力、前驱体、废水、供水的需求量依次为 0.15 kWh、0.0018 kg、4.5 L、4.524 L。对应顺序下每单位需求的标记物系数 A 为 1、40、0.03、0.005，B 为 0.2、60、0.001、0.05，C 为 0.9、5、0.002、0.03，得到各自总值 0.37962、0.3687、0.28872。各轴分母独立。站点检查按 SHA-256 固定示例。
 
-[数值测试](../../website/tests/polar.test.ts)及[双语浏览器测试](../../website/tests/e2e/polar.spec.ts)覆盖指标选择、工作簿下载再导入、过程身份、负数和缺失语义、切换语言、扇区面积与下载图片。原生脚本、复算记录、预览图片和最终验收在本工作树 `website/.local-evidence/polar/`。授权到本地提交，下一阶段需按维护者的提交授权推进。
+[数值测试](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/7cdc4451dfe1c6714ba849e4dd2730d45c6fdde7/website/tests/polar.test.ts)及[双语浏览器测试](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/7cdc4451dfe1c6714ba849e4dd2730d45c6fdde7/website/tests/e2e/polar.spec.ts)覆盖指标选择、工作簿下载再导入、过程身份、负数和缺失语义、切换语言、扇区面积与下载图片。原生脚本、复算记录、预览图片和最终验收在本工作树 `website/.local-evidence/polar/`。授权到本地提交，下一阶段需按维护者的提交授权推进。
 
 ## openLCA 上游贡献桑基图
 
-本地分支 `codex/web-native-sankey` 基于折线图候选 `1aebdc3cdb8413de097a54d66856b2ac0632f9fe`。从贡献图或折线图进入双语 `data/sankey/`。选择 openLCA 2.7 贡献树原生导出的 Excel，或载入[合成示例](../../website/public/n17-upstream.xlsx)。工作表中的层级列、行号决定父子路径，当前层仅绘制直接子行的累计贡献。直接贡献、正负小计和跨导出边界的未分解余额分别标识。原表空白保留，同一过程在不同路径上的出现分别读取。需求量保留原始单位；带宽统一使用当前指标单位。支持 1 MiB 以内的工作簿和每层最多 80 条非零流带。
+本地分支 `codex/web-native-sankey` 基于折线图候选 `1aebdc3cdb8413de097a54d66856b2ac0632f9fe`。从贡献图或折线图进入双语 `data/sankey/`。选择 openLCA 2.7 贡献树原生导出的 Excel，或载入[合成示例](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/7cdc4451dfe1c6714ba849e4dd2730d45c6fdde7/website/public/n17-upstream.xlsx)。工作表中的层级列、行号决定父子路径，当前层仅绘制直接子行的累计贡献。直接贡献、正负小计和跨导出边界的未分解余额分别标识。原表空白保留，同一过程在不同路径上的出现分别读取。需求量保留原始单位；带宽统一使用当前指标单位。支持 1 MiB 以内的工作簿和每层最多 80 条非零流带。
 
-示例来自独立 N17 合成数据库副本，用 openLCA 2.7.0 SystemCalculator 对 1 个服务（90 mg）重新核算，使用其贡献树页面同一 UpstreamTreeExport 导出器，最大深度 8、贡献阈值 0。处理层四条分支的合成为 0.116448 合成点；其中制备为 0.044448，可展开为用电 0.030、前驱体 0.0144 与供水 0.000048。处理层另有用电 0.045。制备层与根层的同名用电来自不同工作簿行。原生导出、省略分支、空白、零、负值与无效层级有[解析测试](../../website/tests/upstream.test.ts)；[双语浏览器回归](../../website/tests/e2e/upstream.spec.ts)覆盖下载再导入、钻取、语言切换及两种图片导出。源工作簿 SHA-256 固定在站点构建检查中。导出的 SVG 记录源哈希、行号与构建 SHA。
+示例来自独立 N17 合成数据库副本，用 openLCA 2.7.0 SystemCalculator 对 1 个服务（90 mg）重新核算，使用其贡献树页面同一 UpstreamTreeExport 导出器，最大深度 8、贡献阈值 0。处理层四条分支的合成为 0.116448 合成点；其中制备为 0.044448，可展开为用电 0.030、前驱体 0.0144 与供水 0.000048。处理层另有用电 0.045。制备层与根层的同名用电来自不同工作簿行。原生导出、省略分支、空白、零、负值与无效层级有[解析测试](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/7cdc4451dfe1c6714ba849e4dd2730d45c6fdde7/website/tests/upstream.test.ts)；[双语浏览器回归](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/7cdc4451dfe1c6714ba849e4dd2730d45c6fdde7/website/tests/e2e/upstream.spec.ts)覆盖下载再导入、钻取、语言切换及两种图片导出。源工作簿 SHA-256 固定在站点构建检查中。导出的 SVG 记录源哈希、行号与构建 SHA。
 
 原生计算脚本、数据库副本、测试与交接记录保留在本工作树 `website/.local-evidence/sankey/`。授权至本地提交。后续图型为雷达图和玫瑰图，分别需要明确多指标的归一化依据和角度分组含义。
 
@@ -32,13 +32,13 @@
 
 N17 测试使用 openLCA 2.7.0 在同一合成数据库副本分别计算 0.5 和 2 个服务，与上一轮 1 个服务的原始导出配套。每服务 90 mg，按 45、90、180 mg 排序，对应 0.058224、0.116448、0.232896 合成点。网页直接读取各自 Impacts 总值。SVG 保存源工作簿哈希、构建提交、参考数量、换算与原值。绘图遵循柱状图交接所引用的 scientific-visualization 规范，横轴按数量成比例，空结果在图中断线、数据表标缺测，实测零和负值单独保留。
 
-[解析与边界测试](../../website/tests/target-trend.test.ts)及[双语浏览器回归](../../website/tests/e2e/target-trend.spec.ts)覆盖乱序导入、下载并读取两种图片以及中间点缺测。独立引擎日志、导出脚本和本地验收日志保存在该工作树的 `website/.local-evidence/trend/`。授权终点为本地候选。后续绘图待办为桑基图、雷达图和玫瑰图，须分别确认边的来源与单位、多指标归一化、以及角度分组的科学含义。
+[解析与边界测试](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/7cdc4451dfe1c6714ba849e4dd2730d45c6fdde7/website/tests/target-trend.test.ts)及[双语浏览器回归](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/7cdc4451dfe1c6714ba849e4dd2730d45c6fdde7/website/tests/e2e/target-trend.spec.ts)覆盖乱序导入、下载并读取两种图片以及中间点缺测。独立引擎日志、导出脚本和本地验收日志保存在该工作树的 `website/.local-evidence/trend/`。授权终点为本地候选。后续绘图待办为桑基图、雷达图和玫瑰图，须分别确认边的来源与单位、多指标归一化、以及角度分组的科学含义。
 
 ## openLCA 原生 Excel 直接贡献图
 
 本地分支 `codex/web-contribution-plot` 基于 main `6b15ebef2f398839d3e23cf122050ecb93fbf0f6`。中英文工作流和数据工作台均可进入 `data/contributions/`。浏览器直接读取本地工作簿，按过程 UUID 保留直接贡献矩阵各列，按影响类别 UUID、名称、单位与 Impacts 核对，再按数值降序显示。总和相对容差为 10⁻⁹，以绝对贡献之和和总值绝对值的较大者为尺度。累计上游工作表仅提示其含义；零值、负贡献、缺失值和总和不符各有测试。PNG 与 SVG 使用同一图形，SVG 元数据包含原文件 SHA-256、构建 SHA、产品系统、单位与原始数值。
 
-[公开工作簿](../../website/public/n17-openlca.xlsx)是 N17 隔离合成数据库由 openLCA 2.7.0 原生导出的 Excel，示例 SHA-256 为 `3ad2db5e9a52d548667cba8f11ed634dff5cd36bad3e63ce042b2f062e27c32f`。90 mg 表观去除服务的电力、废水、前驱体和供水各贡献 0.075、0.018、0.0144、0.009048 合成点；两个前景过程均为 0，六项合计 0.116448。中英文验收从工作流进入页面，下载并导入工作簿，再解析实得 SVG，解码 PNG 并核对非零柱数。[数据测试](../../website/tests/contributions.test.ts)与[浏览器回归](../../website/tests/e2e/contributions.spec.ts)随网站 CI 运行。本地核心测试 595 项、网站单元测试 96 项通过；根路径 Chromium 72 项、项目子路径 Chromium/Firefox/WebKit 216 项通过。解析器面向 openLCA 2.7 英文命名的原生结果工作表，单文件 1 MiB、至多 80 个过程。本地证据目录为本工作树 `website/.local-evidence/plot/`。本轮授权至本地实现与提交，其他图型留待后续。
+[公开工作簿](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/7cdc4451dfe1c6714ba849e4dd2730d45c6fdde7/website/public/n17-openlca.xlsx)是 N17 隔离合成数据库由 openLCA 2.7.0 原生导出的 Excel，示例 SHA-256 为 `3ad2db5e9a52d548667cba8f11ed634dff5cd36bad3e63ce042b2f062e27c32f`。90 mg 表观去除服务的电力、废水、前驱体和供水各贡献 0.075、0.018、0.0144、0.009048 合成点；两个前景过程均为 0，六项合计 0.116448。中英文验收从工作流进入页面，下载并导入工作簿，再解析实得 SVG，解码 PNG 并核对非零柱数。[数据测试](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/7cdc4451dfe1c6714ba849e4dd2730d45c6fdde7/website/tests/contributions.test.ts)与[浏览器回归](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/7cdc4451dfe1c6714ba849e4dd2730d45c6fdde7/website/tests/e2e/contributions.spec.ts)随网站 CI 运行。本地核心测试 595 项、网站单元测试 96 项通过；根路径 Chromium 72 项、项目子路径 Chromium/Firefox/WebKit 216 项通过。解析器面向 openLCA 2.7 英文命名的原生结果工作表，单文件 1 MiB、至多 80 个过程。本地证据目录为本工作树 `website/.local-evidence/plot/`。本轮授权至本地实现与提交，其他图型留待后续。
 
 绘图遵循“科研skills”中 scientific-visualization 的零基线、带单位直标、保留原始数据、灰度可读与输出核对原则。参考 Kassis 等（2026），[Scientific Agent Skills](https://doi.org/10.48550/arXiv.2609.00065)。
 
@@ -46,77 +46,87 @@ N17 测试使用 openLCA 2.7.0 在同一合成数据库副本分别计算 0.5 �
 
 本地分支 `codex/web-background-exchanges` 基于 main `2069b08b35cff4198c557cf85e67d557446a5d3d`。Guided LCA 验证前景文件后可下载 `target-mapping.csv`。表内区分原始单位、每批或每次基准、倍率、处理目标用量和内部干催化剂。缺失量导出空单元格，实测零值保留 0。背景映射使用者在本地选择消费过程、交换编号和预期供应方；[只读核对脚本](../../piezocatalysis-lca-modeling/scripts/foreground_links.py)从已有产品系统读取实际连接。页面同时显示预期与实际过程，按前景文件 SHA-256 和逐项标识匹配报告。计数仅涉及选定交换的连线，用量、边界和科学适用性仍需审查。
 
-[公开 N17 合成案例](../../website/tests/fixtures/n17/case.json)的两份连接报告分别来自本机 openLCA 2.7.0 合成库的对照和完整产品系统。90 mg 对应三次处理、约 0.2 批制备。中英文下载核对前驱体 9 g/批 → 1.8 g、进水和出水各 1.5 L/次 → 4.5 L；内部催化剂 1.2 g。漏连报告显示 6/7，指明 4.5 L 废水未接处理过程；完整报告为 7/7。核对脚本只读，已有科研计算和原始清单导出契约继续沿用。
+[公开 N17 合成案例](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/fixtures/n17/case.json)的两份连接报告分别来自本机 openLCA 2.7.0 合成库的对照和完整产品系统。90 mg 对应三次处理、约 0.2 批制备。中英文下载核对前驱体 9 g/批 → 1.8 g、进水和出水各 1.5 L/次 → 4.5 L；内部催化剂 1.2 g。漏连报告显示 6/7，指明 4.5 L 废水未接处理过程；完整报告为 7/7。核对脚本只读，已有科研计算和原始清单导出契约继续沿用。
 
-本地验收覆盖类型、lint、单元、Python 科学一致性、两种路径的构建与链接，以及根路径 Chromium 和项目子路径 Chromium、Firefox、WebKit 的中英文浏览器测试。[回归用例](../../website/tests/e2e/workflow.spec.ts)从实际下载的输入生成前景，再导入两份真实引擎记录并解析下载的映射表。本工作树的原始下载和日志在 `website/.local-evidence/n17/`。授权终点为本地提交，在线绘图留待后续任务。
+本地验收覆盖类型、lint、单元、Python 科学一致性、两种路径的构建与链接，以及根路径 Chromium 和项目子路径 Chromium、Firefox、WebKit 的中英文浏览器测试。[回归用例](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/workflow.spec.ts)从实际下载的输入生成前景，再导入两份真实引擎记录并解析下载的映射表。本工作树的原始下载和日志在 `website/.local-evidence/n17/`。授权终点为本地提交，在线绘图留待后续任务。
 
 ## 从实验表到本地前景清单
 
 本地分支 `codex/web-visitor-handoff` 从已上线的 `a54e2b311f1c9f0cd2bff3b8879330e8e9911123` 开发。访客实测曾发现首次文件选择可能早于交互就绪，已确认的工作台 JSON 也无法直接用于任务。数据工作台现在在文件控件就绪后开放选择。确认映射后可在同一标签页把表格交给 Quick Audit 或 Guided LCA，也可在工作流重新选择已保存的表格。原始数据只在浏览器内存中传递。
 
-[三行虚构实验表](../../website/public/single-run-example.csv)用于单次实验、等进出水体积、确值浓度和干催化剂情形。使用者核对字段、单位、证据来源、边界及适用假设后才生成既有 CLI 的输入。缺失的可选投入保留 null，催化剂回收量与处置去向留待核查。对于非等体积、删失或多轮复用实验，沿用可编辑任务输入。由本地 CLI 计算，网站按工作流报告中声明的输出文件摘要核对 foreground.json，再展示其中的运行次数与用量。openLCA 交接列出本地只读查询、数据库映射与产品系统核对项；源码包和指南链接取构建 SHA。
+[三行虚构实验表](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/public/single-run-example.csv)用于单次实验、等进出水体积、确值浓度和干催化剂情形。使用者核对字段、单位、证据来源、边界及适用假设后才生成既有 CLI 的输入。缺失的可选投入保留 null，催化剂回收量与处置去向留待核查。对于非等体积、删失或多轮复用实验，沿用可编辑任务输入。由本地 CLI 计算，网站按工作流报告中声明的输出文件摘要核对 foreground.json，再展示其中的运行次数与用量。openLCA 交接列出本地只读查询、数据库映射与产品系统核对项；源码包和指南链接取构建 SHA。
 
-[浏览器验收](../../website/tests/e2e/workflow.spec.ts)从中英文首页进入工作台，实际下载、导入、生成输入、运行 Python CLI 并导回结果。Quick Audit 三条表观去除量分别为 36、34、38 mg；Guided LCA 的 R01 按 72 mg 目标折算为两次运行，处理与分摊制备用电各 0.060 kWh，前驱体 1.8 g。两种部署路径均执行链接检查，根路径 Chromium 与子路径 Chromium、Firefox、WebKit 覆盖首次选文件、任务交接及旧表格重新导入。本机 openLCA 2.7.0 在隔离合成库中查询到一个产品系统和一种方法。水处理案例的背景映射及 LCIA 待研究者确认。完整日志位于本工作树 `website/.local-evidence/visitor/`；本次为本地候选，后续按指定提交单独验收远端作业和发布。
+[浏览器验收](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/workflow.spec.ts)从中英文首页进入工作台，实际下载、导入、生成输入、运行 Python CLI 并导回结果。Quick Audit 三条表观去除量分别为 36、34、38 mg；Guided LCA 的 R01 按 72 mg 目标折算为两次运行，处理与分摊制备用电各 0.060 kWh，前驱体 1.8 g。两种部署路径均执行链接检查，根路径 Chromium 与子路径 Chromium、Firefox、WebKit 覆盖首次选文件、任务交接及旧表格重新导入。本机 openLCA 2.7.0 在隔离合成库中查询到一个产品系统和一种方法。水处理案例的背景映射及 LCIA 待研究者确认。完整日志位于本工作树 `website/.local-evidence/visitor/`；本次为本地候选，后续按指定提交单独验收远端作业和发布。
 
 ## Pages 发布绑定授权提交
 
 本地分支 `codex/web-pages-release-sha` 基于 `c8a6d6aeffbc39cd0c53a4b6b70799245e022ff5`。[发布工作流](../../.github/workflows/website-pages.yml)要求填写完整 `authorized_sha`。发布前比对授权 SHA、实际检出与 main 事件 SHA，再读取该提交的核心及网站 push 运行，核对四个核心作业和网站 web 作业全部成功。网站验收和产物构建均依赖该检查。构建使用已核验的两个 CI 运行 ID，产物检出也要匹配事件 SHA。
 
-本地使用上述 main 提交和真实 GitHub 只读运行记录通过校验。输入上一版完整提交 `5484ef041347abc33661e134e325e2704daf2676`、短 SHA 或空值时，校验失败且不输出运行 ID。两种工作流、实际执行命令及作业依赖均已核对。[回归测试](../../website/tests/test_pages_release.py)覆盖 CI 缺失、失败、未完成、错误分支、事件或 SHA 等情形。各次本地验证日志存于工作树 `website/.local-evidence/pages-release/`；本轮授权止于本地提交。
+本地使用上述 main 提交和真实 GitHub 只读运行记录通过校验。输入上一版完整提交 `5484ef041347abc33661e134e325e2704daf2676`、短 SHA 或空值时，校验失败且不输出运行 ID。两种工作流、实际执行命令及作业依赖均已核对。[回归测试](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/test_pages_release.py)覆盖 CI 缺失、失败、未完成、错误分支、事件或 SHA 等情形。各次本地验证日志存于工作树 `website/.local-evidence/pages-release/`；本轮授权止于本地提交。
+
+## 自有批次换件失败保留草稿
+
+从 v2.5.0 RC2 `2fe2ed1` 建立独立候选。自有批次在新文件全部通过读取及摘要计算后才替换草稿，并移除旧配对和核验。文件超限等读取失败时保留原案例、来源、配对、预检和核验。公开 PC／PPC 浏览器回归同时检查换件失败后仍能导出原清单，以及成功换件后旧证据失效。原始文件、批次格式和 CLI 继续沿用原实现，本轮为本地候选。
+
+RC4 保留网站 PR #22 的授权提交和主分支 CI 核验，以及自有批次的换件行为。网站发布另按工作流授权。
+
+RC5 保留 PR #23 的表格交接和精度检查，自有批次继续按输入文件原始字节计算 SHA-256、下载和核验。浏览器回归使用带 BOM 和 CRLF 的公开合成输入核对摘要及下载。
+
+RC6 保留 PR #24 的处理目标映射和 openLCA 连接报告，复用公开 N17 合成案例，核对倍率、缺失量与实测零值、废水漏连和原始前景文件摘要。
 
 ## 工作流报告替换与操作指南版本
 
 本地分支 `codex/web-report-guide-links` 基于 `5484ef041347abc33661e134e325e2704daf2676`。Quick Audit 和 Guided LCA 校验新报告的格式、输入摘要及现有任务约束，通过后替换当前报告。失败时双语界面在报告输入框旁说明原因并提示旧报告仍可查看。输入改变时旧报告失效。
 
-当前学习指南、工作流脚本、软件操作说明及审批格式链接使用构建提交。历史证据卡沿用实测来源，归档 DOI 沿用引用元数据。[双语链接检查](../../website/scripts/check-site.py)覆盖两种部署路径；[浏览器回归](../../website/tests/e2e/workflow.spec.ts)使用 CLI 生成的合成报告，覆盖中英文两种任务的拒绝、保留、替换和失效。本机验收记录位于本工作树的 `website/.local-evidence/report-guides/`。本轮授权到本地提交。
+当前学习指南、工作流脚本、软件操作说明及审批格式链接使用构建提交。历史证据卡沿用实测来源，归档 DOI 沿用引用元数据。[双语链接检查](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/scripts/check-site.py)覆盖两种部署路径；[浏览器回归](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/workflow.spec.ts)使用 CLI 生成的合成报告，覆盖中英文两种任务的拒绝、保留、替换和失效。本机验收记录位于本工作树的 `website/.local-evidence/report-guides/`。本轮授权到本地提交。
 
 ## 验证页与版本文档同步
 
 本地分支 `codex/web-version-evidence` 基于 `8ff436c29b8087cefb8fd06fe3a36a5b85188bab`。中英文验证页展示完整构建提交与核心、网站 CI。关于页、学习页、开发者详情和资源目录使用构建版本的手册，关于页变更记录同样跟随构建提交。历史科研记录沿用原来源、日期和验证状态，归档引用沿用既有 DOI。
 
-网站 CI 在两种部署路径构建后校验双语链接，并通过浏览器检查历史状态。Pages 构建复用实际提交的运行记录；本地构建提供按完整 SHA 筛选的查询。[网站维护说明](../../website/README.md)记录链接生成规则。验收日志位于工作树 `website/.local-evidence/version-evidence/`。本轮交付为本地提交。
+网站 CI 在两种部署路径构建后校验双语链接，并通过浏览器检查历史状态。Pages 构建复用实际提交的运行记录；本地构建提供按完整 SHA 筛选的查询。[网站维护说明](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/README.md)记录链接生成规则。验收日志位于工作树 `website/.local-evidence/version-evidence/`。本轮交付为本地提交。
 
 ## 工作流替换输入时保留已核验报告
 
 本地分支 `codex/web-workflow-import` 基于 `main` 的 `af119a3a5c655b5dfb5c4d51d59f965af0754e3f`。Quick Audit 和 Guided LCA 在候选输入读取、校验成功且内容发生变化后，才替换当前输入并移除旧报告。坏文件保留原输入、已核验报告及 Guided LCA 的审批勾选；重新选择相同输入也保留报告。
 
-[双语浏览器回归](../../website/tests/e2e/workflow.spec.ts)使用本地 CLI 生成的合成报告，核对语法错误、缺必填字段、相同输入、有效替换和旧报告 SHA-256 不匹配。验收证据保存在工作树的 `website/.local-evidence/workflow-import/`。本轮交付为本地提交。
+[双语浏览器回归](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/workflow.spec.ts)使用本地 CLI 生成的合成报告，核对语法错误、缺必填字段、相同输入、有效替换和旧报告 SHA-256 不匹配。验收证据保存在工作树的 `website/.local-evidence/workflow-import/`。本轮交付为本地提交。
 
 ## 工作流按任务清空草稿
 
 本地分支 `codex/web-workflow-clear` 从 `main` 的 `17c7378767e5b7621ec110dcd2791ed96a135d69` 建立。Quick Audit 与 Guided LCA 的首个清空操作仅处理当前任务的输入、导入报告和所属审批选项。“清空全部任务”遇到有草稿修改、导入报告或已勾选审批选项的任务时，在确认框列出任务名称。取消或按 Esc 可返回原草稿；确认才执行全量清空。未编辑的合成模板可直接清空。批次任务提供静态文件下载。
 
-[双语浏览器回归](../../website/tests/e2e/workflow.spec.ts)逐份核对当前任务隔离、取消后两个草稿及审批选项保留、确认后全部清空，以及仅导入报告时的保护。本地验收与预览记录在工作树 `website/.local-evidence/workflow-clear/`。本轮截至本地提交。
+[双语浏览器回归](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/workflow.spec.ts)逐份核对当前任务隔离、取消后两个草稿及审批选项保留、确认后全部清空，以及仅导入报告时的保护。本地验收与预览记录在工作树 `website/.local-evidence/workflow-clear/`。本轮截至本地提交。
 
 ## 表观去除计算器的不可用结果
 
 本地分支 `codex/web-removal-unavailable` 基于 `main` 的 `13fbaa865a8d774824d3ea114fb0dc038325e792`。中英文计算器在不可用的结果值旁说明缺少的输入或无法计算的原因。按质量归一化的耗电量可同时显示用电量缺失和表观去除量为零两项原因。去除率、运行次数和功能单位耗电量各自说明所依赖的输入。科研公式与导出字段沿用基线定义，JSON 缺值为 `null`，CSV 对应单元格留空，测得的零保留为数值。
 
-[双语浏览器回归](../../website/tests/e2e/tools.spec.ts)覆盖未填用电量、零去除量、两者同时发生、零进水浓度、未填目标量和实测零用电量。每种情况均检查五行结果及实际下载的 JSON、CSV。本地构建、基线对照和验收交接保存在工作树的 `website/.local-evidence/removal-unavailable/`。本轮截至本地提交。
+[双语浏览器回归](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/tools.spec.ts)覆盖未填用电量、零去除量、两者同时发生、零进水浓度、未填目标量和实测零用电量。每种情况均检查五行结果及实际下载的 JSON、CSV。本地构建、基线对照和验收交接保存在工作树的 `website/.local-evidence/removal-unavailable/`。本轮截至本地提交。
 
 ## 数据工作台列映射重名定位
 
 从 `main` 的 `b9273def3743ca95945fbb1fd1d9a6d97a9e76b7` 建立本地分支 `codex/web-data-mapping-errors`。映射沿用既有列名校验规则，去除首尾空白后同名的非空字段会在各自输入框旁列出冲突的原列和共同目标名。点击确认会聚焦刚编辑的冲突字段。修正后须重新确认，页码与数据保持可用。
 
-[双语浏览器回归](../../website/tests/e2e/tools.spec.ts)覆盖编辑前列和后列、屏幕阅读器可读的字段提示、切换语言及从末页导出全部 41 行。[列名回归](../../website/tests/table.test.ts)覆盖多组重名、空白和大小写规则。本地基线复现及提交验收记录在工作树 `website/.local-evidence/mapping-errors/`。
+[双语浏览器回归](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/tools.spec.ts)覆盖编辑前列和后列、屏幕阅读器可读的字段提示、切换语言及从末页导出全部 41 行。[列名回归](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/table.test.ts)覆盖多组重名、空白和大小写规则。本地基线复现及提交验收记录在工作树 `website/.local-evidence/mapping-errors/`。
 
 ## 数据工作台换表与 CSV 分隔符
 
 从 `main` 的 `8d5d921efa5c9a50b4ac6e0ed30382c9ac45bc0e` 新建 `codex/web-data-import`。换入文件须先通过解析，遇到错误时显示文件名与原因，原表、列映射、确认状态和页码继续可用。表头疑似使用分号时，按逗号和分号分别解析，展示有效读法的列数、表头和首行；选择后才替换原表，新表回到第一页并重新确认映射。
 
-[解析回归](../../website/tests/table.test.ts)覆盖合法单列、引号内的分隔符和换行、错误列名及大小限制。[双语浏览器回归](../../website/tests/e2e/tools.spec.ts)用已确认的 41 行数据在末页换入坏文件，核对下载的 JSON 和 CSV；另测取消与两种分隔符选择。本轮本地验收记录在工作树 `website/.local-evidence/data-import/`。
+[解析回归](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/table.test.ts)覆盖合法单列、引号内的分隔符和换行、错误列名及大小限制。[双语浏览器回归](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/tools.spec.ts)用已确认的 41 行数据在末页换入坏文件，核对下载的 JSON 和 CSV；另测取消与两种分隔符选择。本轮本地验收记录在工作树 `website/.local-evidence/data-import/`。
 
 ## 数据工作台双向语言切换
 
 分支 `codex/web-data-language` 从 `main` 提交 `6e7e5e15f19b3347c1798f1a00cf16f6922de543` 开始。基线中英文数据页切换后均丢失导入表。数据页现沿用工作流的 Astro 页面切换机制，在同一标签页复用数据工作台组件，更新界面语言，保留已解析的表、列映射、确认状态和页码。映射校验错误按当前语言显示，研究数据仅保存在内存中。
 
-[双向回归](../../website/tests/e2e/tools.spec.ts)在 360 像素宽度下导入 41 行，确认映射、前往末页并切换语言。中译英与英译中均检验末页的第 41 行、JSON 的原始列名及两种下载的映射列名和全表数据。改成重复列名后再切回，检查未确认状态、错误提示和页码。基线失败及本地验收日志在本工作树的 `website/.local-evidence/data-language/`。本轮截至本地提交。
+[双向回归](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/tools.spec.ts)在 360 像素宽度下导入 41 行，确认映射、前往末页并切换语言。中译英与英译中均检验末页的第 41 行、JSON 的原始列名及两种下载的映射列名和全表数据。改成重复列名后再切回，检查未确认状态、错误提示和页码。基线失败及本地验收日志在本工作树的 `website/.local-evidence/data-language/`。本轮截至本地提交。
 
 ## 数据工作台分页核对
 
 从 main 合并提交 `aa084cb317e635d9a2f74137422ada5677f5ab02` 建立本地分支 `codex/web-data-preview`。原预览只显示前 20 条记录。中英文数据页现在每页渲染 20 行，显示全表数据行号、当前范围及总数，支持前后翻页和直接到首尾页。映射确认后可在各页核对，导出保留全表。更换文件从第一页重新确认映射。
 
-双语浏览器用例在 360 像素宽度下导入 41 行合成数据，核对跨页边界、列名、末页导出的完整 JSON 和 CSV，以及换入 20 行文件后的状态。复验入口见[数据页测试](../../website/tests/e2e/tools.spec.ts)，本地构建、测试记录及可试用的合成 CSV 在本工作树 `website/.local-evidence/data-preview/`。本轮为本地预览，远端操作按后续授权执行。
+双语浏览器用例在 360 像素宽度下导入 41 行合成数据，核对跨页边界、列名、末页导出的完整 JSON 和 CSV，以及换入 20 行文件后的状态。复验入口见[数据页测试](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/tools.spec.ts)，本地构建、测试记录及可试用的合成 CSV 在本工作树 `website/.local-evidence/data-preview/`。本轮为本地预览，远端操作按后续授权执行。
 
 ## 计算器导出记录构建提交 · 2026-12-08
 
@@ -168,7 +178,7 @@ N17 测试使用 openLCA 2.7.0 在同一合成数据库副本分别计算 0.5 �
 
 ## 双语开发者学术主页 · 2026-12-06
 
-本地工作树 `codex/web-developer-profile` 在原占位提交 `6f500bf04d71` 上完成待审修改。正式入口为 `developer/` 和 `zh/developer/`，旧占位深链按原语言跳转。个人内容与更新方式见[网站维护说明](../../website/README.md#开发者主页--developer-profile)。本轮仅使用任务书授权的个人资料和仓库元数据。
+本地工作树 `codex/web-developer-profile` 在原占位提交 `6f500bf04d71` 上完成待审修改。正式入口为 `developer/` 和 `zh/developer/`，旧占位深链按原语言跳转。个人内容与更新方式见[网站维护说明](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/README.md#开发者主页--developer-profile)。本轮仅使用任务书授权的个人资料和仓库元数据。
 
 根路径及 Pages 子路径均通过构建与链接检查，生成 29 个 HTML 文件。根路径 Chromium 23 项，子路径三种浏览器共 69 项，网站单测 79 项，Python 核心回归 562 项通过。中英文在 375px 和 1280px 的深浅色、键盘和无障碍检查均通过。日志、截图、隐私核对及签收报告位于本地 `website/.local-evidence/profile-implementation/`。下一步为用户审阅工作区；本轮不提交或发布。
 
@@ -188,7 +198,7 @@ N17 测试使用 openLCA 2.7.0 在同一合成数据库副本分别计算 0.5 �
 
 本机验收覆盖中英文、根路径及 Pages 项目子路径。根路径 Chromium 22 项通过，项目子路径 Chromium、Firefox、WebKit 各 22 项通过。三种浏览器均实测双语 ZIP 下载、解压、文件名、逐字节比对、SHA-256 及从解压文件执行 `batch` 与 `verify-batch`。网站单元测试 79 项通过，其中 59 项科学用例随 Python 参考样例独立复验。Python 核心回归 562 项通过。与基线对照科研函数返回值和拒绝代码，6,037 组均一致。
 
-[计算器端到端测试](../../website/tests/e2e/tools.spec.ts)与[批次下载测试](../../website/tests/e2e/workflow.spec.ts)随分支提交。完整 SHA、逐文件摘要和本地日志位于工作树的 `website/.local-evidence/field-zip/`。待用户审阅本地交付后，再决定是否推送草案 PR。
+[计算器端到端测试](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/tools.spec.ts)与[批次下载测试](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/workflow.spec.ts)随分支提交。完整 SHA、逐文件摘要和本地日志位于工作树的 `website/.local-evidence/field-zip/`。待用户审阅本地交付后，再决定是否推送草案 PR。
 
 ## 双语计算器与首页示例 · 2026-12-06
 
@@ -198,7 +208,7 @@ N17 测试使用 openLCA 2.7.0 在同一合成数据库副本分别计算 0.5 �
 
 **本机验收**　78 项网站单元测试通过，其中 58 项科学一致性用例另用 Python 固定样例独立复验。根路径 Chromium 18 项、项目子路径 Chromium／Firefox／WebKit 各 18 项通过。覆盖双向切换、前进后退、分段与未知量、自填文字、重置、新标签页隔离、导出及示例重新计算。360 和 1440 像素视口实测代入式在首屏可见。类型检查、lint、两种路径的构建与链接检查通过，本机 Python 3.11 核心回归 562 项全过。
 
-源码与回归入口见[计算器](../../website/src/components/Calculator.tsx)、[双语与示例测试](../../website/tests/e2e/site.spec.ts)及[输入和结果测试](../../website/tests/e2e/tools.spec.ts)。本地签收报告、日志及截图位于此工作树的 `website/.local-evidence/calculator/`。
+源码与回归入口见[计算器](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/src/components/Calculator.tsx)、[双语与示例测试](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/site.spec.ts)及[输入和结果测试](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/e2e/tools.spec.ts)。本地签收报告、日志及截图位于此工作树的 `website/.local-evidence/calculator/`。
 
 ## 科研工作台视觉更新 · 2026-12-06
 
@@ -248,7 +258,7 @@ M5 DONE · 已加入独立网站 CI 与手动 Pages 部署流程，actionlint 1.
 
 ## 1. Changes · 交付范围
 
-网站代码与锁文件在 `website/`。12 对页面覆盖总览、工作流、工具索引、四个计算器、数据、资源、学习、验证和项目说明，另有 404 页。浏览器通过下载和导入文件与核心交接；安装说明、输入格式、资源更新与部署回滚见[维护手册](../../website/README.md)，网站版本见[变更记录](../../website/CHANGELOG.md)。
+网站代码与锁文件在 `website/`。12 对页面覆盖总览、工作流、工具索引、四个计算器、数据、资源、学习、验证和项目说明，另有 404 页。浏览器通过下载和导入文件与核心交接；安装说明、输入格式、资源更新与部署回滚见[维护手册](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/README.md)，网站版本见[变更记录](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/CHANGELOG.md)。
 
 本地提交序列为 `6bc8aa1` 任务书与基线、`8b9a039` 静态网站与核心包隔离、`83d3546` CLI 交接、`4fe5b50` 计算与数据、`a2c0d18` 资源与证据、`109de86` CI、发布门槛与最终代码。网页入口已登记在根 README 及项目开发路线图。冻结实现相对基线涉及 55 个文件；完整路径可用 `git diff --name-status 25d94f7 109de86` 查阅。
 
@@ -264,7 +274,7 @@ M5 DONE · 已加入独立网站 CI 与手动 Pages 部署流程，actionlint 1.
 |10 g 有效干产量，目标 100 g，线性投入 20 g|因子 10，投入 200 g/FU|未知用量或未确认可缩放项保留 null|
 |进水为零且出水为零；反向浓度；无效功率依据|零去除且百分比不可用；反向浓度 BLOCKED；名义功率 BLOCKED|按实际核心契约处理，不能用缺测替代零|
 
-固定输入、来源文件 SHA-256 和逐项 Python 期望见[科学夹具](../../website/tests/fixtures/science.json)，对应[生成器](../../website/scripts/science-fixtures.py)和[科学断言](../../website/tests/science.test.ts)。40 个单位对覆盖质量、体积、能量、时间和浓度。整数与状态精确匹配；非整数误差界为 8 × binary64 epsilon × |参考值|。合成算例与测量证据的等级分别保留。
+固定输入、来源文件 SHA-256 和逐项 Python 期望见[科学夹具](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/fixtures/science.json)，对应[生成器](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/scripts/science-fixtures.py)和[科学断言](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/e4027ab77a903457cc63b3c2c6e3ec859e4da353/website/tests/science.test.ts)。40 个单位对覆盖质量、体积、能量、时间和浓度。整数与状态精确匹配；非整数误差界为 8 × binary64 epsilon × |参考值|。合成算例与测量证据的等级分别保留。
 
 ## 3. Verification · 本轮执行记录
 
