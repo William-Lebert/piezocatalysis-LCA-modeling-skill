@@ -1,3 +1,4 @@
+import { pngColors } from './pngColors';
 import { test, expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -70,22 +71,14 @@ for (const zh of [false, true])
           expect(widths[0] / widths[1]).toBeCloseTo(0.03 / 0.0144, 12);
           expect(widths[2] / widths[1]).toBeCloseTo(0.000048 / 0.0144, 12);
         } else {
-          const ink = await page.evaluate(async (raw) => {
-            const image = new Image();
-            image.src = 'data:image/png;base64,' + raw;
-            await image.decode();
-            const canvas = document.createElement('canvas');
-            canvas.width = image.width;
-            canvas.height = image.height;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) throw Error();
-            ctx.drawImage(image, 0, 0);
-            const pixels = ctx.getImageData(Math.floor(image.width / 2), 0, 1, image.height).data;
-            return pixels.some(
-              (v, i) => i % 4 === 0 && v === 119 && pixels[i + 1] === 180 && pixels[i + 2] === 192,
+          const ribbons = await chart
+            .locator('path[data-row]')
+            .evaluateAll((links) =>
+              links.slice(0, 2).map((link) => link.getAttribute('fill') || ''),
             );
-          }, bytes.toString('base64'));
-          expect(ink).toBe(true);
+          expect(new Set(ribbons).size).toBe(2);
+          const { bands } = await pngColors(page, bytes, ribbons, 0.5, 0.72);
+          expect(bands).toEqual(ribbons);
         }
       }
       await file.setInputFiles('public/n17-openlca.xlsx');

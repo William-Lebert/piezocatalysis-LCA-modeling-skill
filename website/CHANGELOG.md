@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 绘图配色
+
+Five charts share a print-oriented palette. Bars and rose sectors retain the same positive process colours within a workbook, even when their display orders differ. Radar profiles retain distinct markers and line styles.
+
+五种图表采用统一的白底配色。柱状图与玫瑰图中的正贡献按工作簿过程列分配颜色，重新排序后仍可对照。雷达图保留不同的标记和线型。
+
 ## Unreleased · 计算器与批次示例
 
 Submitting an invalid calculation focuses the field and explains the error beside it. The batch workflow now offers a ZIP containing the manifest and its three example inputs. All four individual downloads remain available.

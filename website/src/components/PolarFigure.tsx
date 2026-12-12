@@ -2,10 +2,9 @@ import type { Ref } from 'react';
 import type { PolarData, PlotBook } from '../lib/io/polar';
 import { t, type Lang } from '../lib/site';
 import { displayNumber, wrap } from './ContributionChart';
+import { plot, processColor } from './plotPalette';
 
-const ink = '#16364a';
-const teal = '#006b83';
-const rust = '#a64721';
+const profileColors = [plot.blue, plot.coral];
 const radius = 172;
 const turn = Math.PI * 2;
 const angle = (index: number, count: number) => (turn * index) / count - Math.PI / 2;
@@ -33,7 +32,7 @@ function Plot({ data }: { data: PolarData }) {
           key={f}
           r={radius * (radar ? f : Math.sqrt(f))}
           fill="none"
-          stroke={f === 1 ? '#8095a0' : '#d1dce0'}
+          stroke={f === 1 ? plot.rule : plot.grid}
         />
       ))}
       {Array.from({ length: count }, (_, i) => {
@@ -42,7 +41,7 @@ function Plot({ data }: { data: PolarData }) {
         const label = point(a, radius + 21 + (i % ringLabels) * 21);
         return (
           <g key={a}>
-            {radar && <line x2={end.x} y2={end.y} stroke="#9caeb6" />}
+            {radar && <line x2={end.x} y2={end.y} stroke={plot.rule} />}
             <text
               {...label}
               dy="5"
@@ -72,7 +71,7 @@ function Plot({ data }: { data: PolarData }) {
           ))}
           {data.profiles.map((profile, i) => {
             const points = profile.values.map((v, j) => point(angle(j, count), radius * v.share));
-            const color = i ? rust : teal;
+            const color = profileColors[i];
             return (
               <g
                 key={profile.id}
@@ -83,7 +82,8 @@ function Plot({ data }: { data: PolarData }) {
               >
                 <polygon
                   points={points.map((p) => p.x + ',' + p.y).join(' ')}
-                  fill="none"
+                  fill={color}
+                  fillOpacity="0.11"
                   strokeDasharray={i ? '8 5' : undefined}
                 />
                 {points.map((p, j) =>
@@ -104,7 +104,7 @@ function Plot({ data }: { data: PolarData }) {
               key={s.id}
               data-process={s.id}
               d={sectorPath(i, count, radius * s.radius)}
-              fill={s.amount < 0 ? 'url(#polar-credit)' : teal}
+              fill={s.amount < 0 ? 'url(#polar-credit)' : processColor(i)}
             >
               <title>
                 {s.name} · {s.amount} {data.unit}
@@ -193,7 +193,7 @@ export default function PolarFigure({ data, book, lang, file, hash, buildSha, sv
       fontFamily="sans-serif"
       role="img"
       aria-label={title}
-      fill={ink}
+      fill={plot.ink}
     >
       <title>{title}</title>
       <metadata>
@@ -215,7 +215,7 @@ export default function PolarFigure({ data, book, lang, file, hash, buildSha, sv
           patternUnits="userSpaceOnUse"
           patternTransform="rotate(35)"
         >
-          <rect width="7" height="7" fill={rust} />
+          <rect width="7" height="7" fill={plot.negative} />
           <path d="M0 0V7" stroke="white" strokeWidth="3" />
         </pattern>
       </defs>
@@ -239,7 +239,7 @@ export default function PolarFigure({ data, book, lang, file, hash, buildSha, sv
               y1={y - 5}
               x2="523"
               y2={y - 5}
-              stroke={index ? rust : teal}
+              stroke={profileColors[index]}
               strokeWidth="3"
               strokeDasharray={index ? '8 5' : undefined}
             />
@@ -251,6 +251,15 @@ export default function PolarFigure({ data, book, lang, file, hash, buildSha, sv
       ))}
       {entries.map(({ row, y, labels, values }, i) => (
         <g key={row.id}>
+          {data.kind === 'rose' && data.sectors[i].amount !== 0 && (
+            <rect
+              x="471"
+              y={y - 11}
+              width="11"
+              height="11"
+              fill={data.sectors[i].amount < 0 ? 'url(#polar-credit)' : processColor(i)}
+            />
+          )}
           <text x="490" y={y} fontSize="15" fontWeight="bold">
             {i + 1}
           </text>
@@ -264,7 +273,13 @@ export default function PolarFigure({ data, book, lang, file, hash, buildSha, sv
               key={j ? 'second' : 'first'}
               x={525 + 135 * j}
               y={y + labels.length * 18 + 2}
-              fill={j || (data.kind === 'rose' && data.sectors[i].amount < 0) ? rust : teal}
+              fill={
+                data.kind === 'radar'
+                  ? profileColors[j]
+                  : data.sectors[i].amount < 0
+                    ? plot.negative
+                    : plot.ink
+              }
               fontWeight="bold"
               fontSize="15"
             >

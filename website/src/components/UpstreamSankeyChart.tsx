@@ -1,3 +1,4 @@
+import { plot, processColor } from './plotPalette';
 import type { Ref } from 'react';
 import { type Lang, t } from '../lib/site';
 import { displayNumber, wrap } from './ContributionChart';
@@ -102,7 +103,7 @@ export default function UpstreamSankeyChart({
       height={bottom}
       viewBox={`0 0 900 ${bottom}`}
       fontFamily="sans-serif"
-      fill="#18344a"
+      fill={plot.ink}
     >
       <title>{title}</title>
       <metadata>
@@ -144,7 +145,9 @@ export default function UpstreamSankeyChart({
       </text>
       {groups.map((g) => (
         <g key={g.sign}>
-          {g.links.map((p) => {
+          {g.links.map((p, i) => {
+            const color =
+              p.kind === 'balance' ? plot.balance : g.sign > 0 ? processColor(i) : plot.negative;
             const x = 340,
               end = 676,
               w = p.width / 2;
@@ -155,13 +158,14 @@ export default function UpstreamSankeyChart({
                   d={path}
                   data-width={p.width}
                   data-row={book.nodes[p.node].row}
-                  fill={p.kind === 'balance' ? '#a4a6a8' : g.sign > 0 ? '#77b4c0' : '#d99776'}
+                  fill={color}
+                  fillOpacity="0.72"
                 >
                   <title>
                     {p.name} · {fmt(p.value)} {book.unit}
                   </title>
                 </path>
-                <rect x={x - 6} y={p.mid - w} width="6" height={p.width} fill="#234c5a" />
+                <rect x={x - 6} y={p.mid - w} width="6" height={p.width} fill={color} />
                 <text x="24" y={p.mid - p.lines.length * 8} fontSize="15">
                   {p.lines.map((s, i) => (
                     <tspan key={s} x="24" dy={i ? 17 : 0}>
@@ -180,7 +184,7 @@ export default function UpstreamSankeyChart({
             y={g.center - g.height / 2}
             width="9"
             height={g.height}
-            fill={g.sign > 0 ? '#1a6477' : '#8f4730'}
+            fill={g.sign > 0 ? plot.blue : plot.negative}
           />
           <text x="696" y={g.center - 2} fontSize="16">
             {g.sign > 0 ? tr('Positive', '正贡献') : tr('Negative', '负贡献')}

@@ -1,3 +1,4 @@
+import { pngColors } from './pngColors';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -84,26 +85,32 @@ for (const zh of [true, false])
               expect((proof.radii[0] / proof.radii[1]) ** 2).toBeCloseTo(0.0144 / 0.075, 12);
             }
           } else {
-            const count = await page.evaluate(async (data) => {
-              const img = new Image();
-              img.src = 'data:image/png;base64,' + data;
-              await img.decode();
-              const canvas = document.createElement('canvas');
-              canvas.width = img.width;
-              canvas.height = img.height;
-              const ctx = canvas.getContext('2d');
-              if (!ctx) throw Error();
-              ctx.drawImage(img, 0, 0);
-              const rgba = ctx.getImageData(0, 0, img.width / 2, img.height).data;
-              let colored = 0;
-              for (let i = 0; i < rgba.length; i += 4)
-                if (rgba[i] === 0 && rgba[i + 1] === 107 && rgba[i + 2] === 131) colored++;
-              return colored;
-            }, bytes.toString('base64'));
-            expect(count).toBeGreaterThan(500);
+            const colors = await figure
+              .locator('[data-process]')
+              .evaluateAll((items) =>
+                items.map(
+                  (item) => item.getAttribute(item.tagName === 'g' ? 'stroke' : 'fill') || '',
+                ),
+              );
+            expect(new Set(colors).size).toBe(kind === 'radar' ? 2 : 4);
+            const { counts } = await pngColors(page, bytes, colors);
+            for (const count of counts) expect(count).toBeGreaterThan(500);
           }
         }
       }
+      const sectors = await figure
+        .locator('path[data-process]')
+        .evaluateAll((items) =>
+          items.map((p) => [p.getAttribute('data-process'), p.getAttribute('fill')] as const),
+        );
+      await mode.selectOption('bar');
+      for (const [id, color] of sectors) {
+        await expect(figure.locator(`g[data-process="${id}"] rect`)).toHaveAttribute(
+          'fill',
+          color || '',
+        );
+      }
+      await mode.selectOption('rose');
       await input.setInputFiles('public/n17-upstream.xlsx');
       await expect(page.getByRole('alert')).toContainText(
         zh ? '上一份工作簿' : 'previous workbook',

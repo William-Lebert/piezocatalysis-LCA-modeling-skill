@@ -1,3 +1,4 @@
+import { pngColors } from './pngColors';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -73,32 +74,17 @@ for (const zh of [false, true]) {
           expect(proof.widths.filter((w) => w === 0)).toHaveLength(2);
         } else {
           expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
-          const barCount = await page.evaluate(async (base64) => {
-            const image = new Image();
-            image.src = 'data:image/png;base64,' + base64;
-            await image.decode();
-            const canvas = document.createElement('canvas');
-            canvas.width = image.width;
-            canvas.height = image.height;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) throw Error();
-            ctx.drawImage(image, 0, 0);
-            const pixels = ctx.getImageData(
-              Math.round((image.width * 318) / 900),
-              0,
-              1,
-              image.height,
-            ).data;
-            let count = 0,
-              inside = false;
-            for (let i = 0; i < pixels.length; i += 4) {
-              const bar = pixels[i] === 0 && pixels[i + 1] === 107 && pixels[i + 2] === 131;
-              if (bar && !inside) count++;
-              inside = bar;
-            }
-            return count;
-          }, bytes.toString('base64'));
-          expect(barCount).toBe(4);
+          // Each nonzero bar must cross the scan line in its exported colour, in rank order.
+          const fills = await chart
+            .locator('g[data-process] rect')
+            .evaluateAll((rects) =>
+              rects
+                .filter((r) => Number(r.getAttribute('width')) > 0)
+                .map((r) => r.getAttribute('fill') || ''),
+            );
+          expect(new Set(fills).size).toBe(4);
+          const { bands } = await pngColors(page, bytes, fills, 318 / 900);
+          expect(bands).toEqual(fills);
         }
       }
       const inconsistent = info.outputPath('inconsistent.xlsx');

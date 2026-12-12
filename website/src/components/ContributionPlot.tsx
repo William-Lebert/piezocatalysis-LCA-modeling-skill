@@ -328,6 +328,7 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
               series && (
                 <ContributionChart
                   series={series}
+                  processes={book.processes}
                   {...source}
                   {...{ lang, buildSha }}
                   system={book.system}
