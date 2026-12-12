@@ -130,6 +130,10 @@ Use `piezolca.py verify-batch BATCH_DIR` to check a saved batch and its deliveri
 
 用 `piezolca.py verify-batch BATCH_DIR` 只读核对已保存批次和逐例交付。退出码 0 表示批次完整，2 表示记录完整且存在失败案例，1 表示完整性校验失败。处理报错后，使用原清单在新目录重跑。[批次示例](piezocatalysis-lca-modeling/assets/examples/synthetic-cycles/README.md)
 
+In the bilingual workbench, select local case files and enter their sources and permissions. Save the exported `batch.json` and the renamed input copies together. Run `piezolca.py preflight-batch MANIFEST` to check the layout and input digests. After running `batch`, save the output of `piezolca.py verify-batch BATCH_DIR --evidence` and import it into the same workbench draft.
+
+在双语工作台中选择本地案例文件并填写来源与使用说明，将导出的 `batch.json` 和按示名下载的输入副本放在同一目录。先运行 `preflight-batch` 只读核对清单和输入摘要。批处理后，用 `verify-batch --evidence` 导出核验 JSON 并回传同一份工作台清单。输入或清单变动后重新预检和核验。前景批次核验与科研签审及 LCIA 复算分开。
+
 For an end-to-end inventory audit and functional-unit scaling example, see `assets/examples/synthetic-treatment/README.md`. The script expects preparation flows per synthesis batch and treatment flows per run. Dataset mappings use a unique `mapping_id`; older mapping tables need the new ID and rationale columns. Inspect all warnings: pending or absent mappings mean the report is not a complete, verified inventory.
 
 清单审查与功能单位缩放的完整示例见 `assets/examples/synthetic-treatment/README.md`。制备清单按每个合成批次填写，处理清单按每次运行填写；数据集映射通过唯一的 `mapping_id` 关联，旧映射表需补充编号和理由列。请逐条检查警告：待审核或缺失映射意味着清单尚未完整核实。
