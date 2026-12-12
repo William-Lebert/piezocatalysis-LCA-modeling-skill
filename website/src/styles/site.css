@@ -884,3 +884,16 @@ summary {
 .contribution-plot code {
   overflow-wrap: anywhere;
 }
+
+.radar-axes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.5rem 1rem;
+}
+.radar-axes label {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.contribution-plot details {
+  overflow-x: auto;
+}

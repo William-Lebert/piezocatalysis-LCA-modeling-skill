@@ -164,6 +164,7 @@ sample_csv = dist / "single-run-example.csv"
 assert sample_csv.read_bytes() == Path("public/single-run-example.csv").read_bytes()
 # Publish only these reviewed synthetic openLCA exports.
 workbooks = {
+    "n17-polar.xlsx": "86b7472c5826fc98ea92512b10831fce200909261e5f090e5ffb17d854163fed",
     "n17-upstream.xlsx": "a2a95ca51153f71679c7f6abb09338f8221db034b011c35313c4c9302db94f43",
     "n17-openlca.xlsx": "3ad2db5e9a52d548667cba8f11ed634dff5cd36bad3e63ce042b2f062e27c32f",
     "n17-45mg.xlsx": "afce5417189ded0618802f62680b1cac5a32f745982f0cc9d5e7db0f1c94293c",

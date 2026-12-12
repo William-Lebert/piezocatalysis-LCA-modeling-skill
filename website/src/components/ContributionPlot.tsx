@@ -3,6 +3,8 @@ import { contributionBook, directSheet, type Series } from '../lib/io/contributi
 import { digest, maxBytes } from '../lib/io/files';
 import { route, t, type Lang } from '../lib/site';
 import { saveChart } from '../lib/io/figure';
+import { radarData, roseData, type PolarData } from '../lib/io/polar';
+import PolarFigure from './PolarFigure';
 import ContributionChart, { displayNumber } from './ContributionChart';
 
 export default function ContributionPlot({ lang, buildSha }: { lang: Lang; buildSha: string }) {
@@ -13,23 +15,37 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
   const [source, setSource] = useState({ file: '', hash: '' });
   const [sheet, setSheet] = useState('');
   const [category, setCategory] = useState('');
+  const [mode, setMode] = useState('bar');
+  const [axes, setAxes] = useState<string[]>([]);
+  const [primary, setPrimary] = useState('');
+  const [secondary, setSecondary] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [imageError, setImageError] = useState(false);
   const seq = useRef(0);
   const svg = useRef<SVGSVGElement>(null);
-  async function open(file: File) {
+  async function open(input?: File) {
     const version = ++seq.current;
     setError('');
     setImageError(false);
     setLoading(true);
     try {
+      let file = input;
+      if (!file) {
+        const response = await fetch(route('en') + 'n17-polar.xlsx');
+        if (!response.ok) throw Error('sample');
+        file = new File([await response.blob()], 'n17-polar.xlsx');
+      }
       if (!file.name.toLowerCase().endsWith('.xlsx') || file.size > maxBytes) throw Error('file');
       const { default: read } = await import('read-excel-file/browser');
       const [sheets, hash] = await Promise.all([read(file), file.arrayBuffer().then(digest)]);
       const parsed = contributionBook(sheets);
       if (version === seq.current) {
         setBook(parsed);
+        if (!input) setMode('radar');
+        setAxes(parsed.categories.slice(0, 8).map((c) => c.id));
+        setPrimary('');
+        setSecondary('');
         setSource({ file: file.name, hash });
         setSheet(directSheet);
         setCategory(parsed.categories[0].id);
@@ -41,15 +57,42 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
     }
   }
   let series: Series | undefined;
+  let polar: PolarData | undefined;
+  let profiles: string[] = [];
+  let axisIssue = '';
+  let axisName = '';
   let issue = error;
   if (book && sheet === directSheet) {
     try {
-      series = book.series(category);
+      if (mode === 'radar') {
+        if (axes.length < 3) throw Error('axes');
+        axisName = book.categories.find((c) => c.id === axes[0])?.name ?? '';
+        const rows = book.series(axes[0]).rows;
+        axisName = '';
+        const first = primary || rows[0].id;
+        const second = secondary || rows.find((r) => r.id !== first)?.id;
+        profiles = second && second !== 'none' && second !== first ? [first, second] : [first];
+        polar = radarData(book, axes, profiles);
+      } else {
+        series = book.series(category);
+        if (mode === 'rose') polar = roseData(series, book.processes);
+      }
     } catch (e) {
-      issue = e instanceof Error ? e.message : 'format';
+      axisIssue = e instanceof Error ? e.message : 'format';
+      issue = axisIssue;
+      if (e instanceof Error && typeof e.cause === 'string') axisName = e.cause;
     }
   }
   const errors: Record<string, string> = {
+    axes: tr(
+      'Choose 3–8 impact categories for a radar chart. With one or two categories, choose a rose or bar chart.',
+      '雷达图需要选择 3–8 项指标。只有一两项指标时可选玫瑰图或柱状图。',
+    ),
+    signed: tr(
+      'Shares require a positive total and nonnegative contributions on each axis. Deselect the affected category or use the rose chart to see signed values.',
+      '每条轴需要正总值和非负的各过程贡献。请取消勾选相应指标，或用玫瑰图查看带符号的原值。',
+    ),
+    sample: tr('Could not load the sample workbook.', '示例工作簿载入失败。'),
     file: tr('Choose an .xlsx file up to 1 MiB.', '请选择不超过 1 MiB 的 .xlsx 文件。'),
     sheets: tr(
       'Export Calculation setup, Impacts and Direct impact contributions from openLCA.',
@@ -77,7 +120,11 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
     if (!chart) return;
     setImageError(false);
     try {
-      await saveChart(chart, 'direct-contributions', format);
+      await saveChart(
+        chart,
+        mode === 'bar' ? 'direct-contributions' : 'contribution-' + mode,
+        format,
+      );
     } catch {
       setImageError(true);
     }
@@ -86,11 +133,34 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
     <section className="contribution-plot">
       <p>
         {tr(
-          'Open an openLCA 2.7 results workbook to compare direct process contributions to one impact category. Choose an .xlsx up to 1 MiB with up to 80 processes. The file stays in this tab.',
-          '打开 openLCA 2.7 核算结果工作簿，比较各过程对同一影响指标的直接贡献。支持不超过 1 MiB、至多 80 个过程的工作簿。文件仅在当前标签页处理。',
+          'Open an openLCA 2.7 results workbook to plot direct process contributions. Choose an .xlsx up to 1 MiB with up to 80 processes. The file stays in this tab.',
+          '打开 openLCA 2.7 核算结果工作簿，绘制各过程的直接贡献。支持不超过 1 MiB、至多 80 个过程的工作簿。文件仅在当前标签页处理。',
         )}
       </p>
       <div className="box">
+        <label>
+          {tr('Chart type', '图型')}
+          <select
+            value={mode}
+            disabled={!ready || loading}
+            onChange={(e) => {
+              setMode(e.target.value);
+              setImageError(false);
+            }}
+          >
+            <option value="bar">{tr('Bar chart', '柱状图')}</option>
+            <option value="radar">{tr('Radar chart', '雷达图')}</option>
+            <option value="rose">{tr('Rose chart', '玫瑰图')}</option>
+          </select>
+        </label>
+        <div className="actions">
+          <button type="button" disabled={!ready || loading} onClick={() => void open()}>
+            {tr('Load N17 radar example', '载入 N17 雷达图示例')}
+          </button>
+          <a href={route('en') + 'n17-polar.xlsx'} download="n17-polar.xlsx">
+            {tr('Download four-category workbook', '下载四指标工作簿')}
+          </a>
+        </div>
         <label>
           {tr('Results workbook (.xlsx)', '核算结果工作簿（.xlsx）')}
           <input
@@ -126,7 +196,80 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
                 ))}
               </select>
             </label>
-            {sheet === directSheet ? (
+            {sheet === directSheet && mode === 'radar' ? (
+              <>
+                <fieldset className="radar-axes">
+                  <legend>
+                    {tr('Impact categories', '影响指标')} · {axes.length}/8
+                  </legend>
+                  {book.categories.map((c) => (
+                    <label key={c.id}>
+                      <input
+                        type="checkbox"
+                        checked={axes.includes(c.id)}
+                        disabled={axes.length === 8 && !axes.includes(c.id)}
+                        onChange={(e) => {
+                          const selected = e.target.checked
+                            ? [...axes, c.id]
+                            : axes.filter((id) => id !== c.id);
+                          if (profiles.length) {
+                            setPrimary(profiles[0]);
+                            setSecondary(profiles[1] ?? 'none');
+                          }
+                          setAxes(
+                            book.categories
+                              .filter((item) => selected.includes(item.id))
+                              .map((item) => item.id),
+                          );
+                        }}
+                      />{' '}
+                      {c.name}
+                    </label>
+                  ))}
+                </fieldset>
+                {profiles.length > 0 && (
+                  <>
+                    <label>
+                      {tr('First process', '过程一')}
+                      <select
+                        value={profiles[0]}
+                        onChange={(e) => {
+                          setPrimary(e.target.value);
+                          setSecondary(
+                            profiles[1] === e.target.value ? profiles[0] : (profiles[1] ?? 'none'),
+                          );
+                        }}
+                      >
+                        {book.processes.map((p) => (
+                          <option value={p.id} key={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {tr('Second process', '过程二')}
+                      <select
+                        value={profiles[1] ?? 'none'}
+                        onChange={(e) => {
+                          setPrimary(profiles[0]);
+                          setSecondary(e.target.value);
+                        }}
+                      >
+                        <option value="none">{tr('Show one process', '仅显示过程一')}</option>
+                        {book.processes
+                          .filter((p) => p.id !== profiles[0])
+                          .map((p) => (
+                            <option value={p.id} key={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  </>
+                )}
+              </>
+            ) : sheet === directSheet ? (
               <label>
                 {tr('Impact category', '影响指标')}
                 <select value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -149,30 +292,44 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
         )}
         {issue && (
           <p role="alert">
+            {axisName && axisName + ' · '}
             {errors[issue] ||
               tr(
                 'Cannot read this openLCA results layout. Check the original workbook.',
                 '无法读取此 openLCA 结果表结构，请核对原始工作簿。',
               )}
-            {error &&
+            {!axisIssue &&
+              error &&
               book &&
               tr(' Still showing the previous workbook: ', ' 当前仍显示上一份工作簿：') +
                 source.file}
           </p>
         )}
       </div>
-      {series && book && (
+      {(series || polar) && book && (
         <>
           <div className="plot-frame">
-            <ContributionChart
-              series={series}
-              {...source}
-              {...{ lang, buildSha }}
-              system={book.system}
-              method={book.method}
-              referenceAmount={book.referenceAmount}
-              svgRef={svg}
-            />
+            {polar ? (
+              <PolarFigure
+                data={polar}
+                book={book}
+                {...source}
+                {...{ lang, buildSha }}
+                svgRef={svg}
+              />
+            ) : (
+              series && (
+                <ContributionChart
+                  series={series}
+                  {...source}
+                  {...{ lang, buildSha }}
+                  system={book.system}
+                  method={book.method}
+                  referenceAmount={book.referenceAmount}
+                  svgRef={svg}
+                />
+              )
+            )}
           </div>
           <div className="actions">
             {(['png', 'svg'] as const).map((f) => (
@@ -194,28 +351,59 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
             <p>
               {source.file} · SHA-256 <code>{source.hash}</code>
             </p>
-            <table>
-              <thead>
-                <tr>
-                  <th>{tr('Process', '过程')}</th>
-                  <th>{series.unit}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {series.rows.map((r) => (
-                  <tr key={r.id}>
-                    <th scope="row">{r.name}</th>
-                    <td>{r.amount}</td>
+            {polar?.kind === 'radar' ? (
+              <table>
+                <thead>
+                  <tr>
+                    <th>{tr('Indicator', '指标')}</th>
+                    <th>{tr('Total', '合计')}</th>
+                    {polar.profiles.map((p) => (
+                      <th key={p.id}>{p.name}</th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th>{tr('Total', '合计')}</th>
-                  <td>{displayNumber(series.total, lang)}</td>
-                </tr>
-              </tfoot>
-            </table>
+                </thead>
+                <tbody>
+                  {polar.axes.map((axis, i) => (
+                    <tr key={axis.id}>
+                      <th scope="row">
+                        {axis.name} ({axis.unit})
+                      </th>
+                      <td>{axis.total}</td>
+                      {polar.profiles.map((p) => (
+                        <td key={p.id}>
+                          {p.values[i].amount} ({displayNumber(p.values[i].share * 100, lang)}%)
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              series && (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{tr('Process', '过程')}</th>
+                      <th>{series.unit}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(polar?.kind === 'rose' ? polar.sectors : series.rows).map((r) => (
+                      <tr key={r.id}>
+                        <th scope="row">{r.name}</th>
+                        <td>{r.amount}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <th>{tr('Total', '合计')}</th>
+                      <td>{displayNumber(series.total, lang)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              )
+            )}
           </details>
         </>
       )}
