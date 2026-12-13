@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { readTable } from '../src/lib/io/table';
-import { defaultMapping, makeTaskInput } from '../src/lib/workflows/table-input';
+import {
+  defaultMapping,
+  makeTaskInput,
+  previewRun,
+  unitConflict,
+} from '../src/lib/workflows/table-input';
 
 const study = {
   source: 'synthetic notebook',
@@ -62,4 +67,65 @@ test('rejects duplicate columns, duplicate IDs and zero target', () => {
   );
   mapping.in_mg_L.column = mapping.out_mg_L.column;
   expect(() => makeTaskInput(input, 'quick', 0, mapping, study, 'en')).toThrow(/distinct/);
+});
+
+test('S01–S03 preview uses source units and never rescales exported observations', () => {
+  const table = readTable(readFileSync('tests/fixtures/S.csv', 'utf8'), 'csv');
+  const mapping = defaultMapping(table);
+  expect(mapping.volume_L).toEqual({ column: 'volume_mL', unit: 'mL' });
+  expect(mapping.power_W).toEqual({ column: 'power_kW', unit: 'kW' });
+  const input = { table, name: 'S.csv' };
+  const before = makeTaskInput(input, 'quick', -1, mapping, study, 'zh');
+  expect(previewRun(table, mapping, -1)).toMatchObject({
+    id: 'S01',
+    water: { volume: 0.5, mass: 15 },
+    energy: { kWh: 0.03 },
+  });
+  expect([0, 1, 2].map((i) => previewRun(table, mapping, i).water?.mass)).toEqual([15, 14, 16]);
+  expect(makeTaskInput(input, 'quick', -1, mapping, study, 'zh')).toBe(before);
+  const { treatment, flows } = JSON.parse(makeTaskInput(input, 'guided', 0, mapping, study, 'en'));
+  expect(treatment.volume).toMatchObject({ value: 500, unit: 'mL' });
+  expect(
+    flows.find((flow: { activity_id: string }) => flow.activity_id === 'treatment-energy').power,
+  ).toMatchObject({ value: 0.06, unit: 'kW' });
+});
+
+test('a renamed column cannot silently change its original unit', () => {
+  const {
+    input: { table },
+  } = fixture();
+  table.originalHeaders = [...table.headers];
+  table.originalHeaders[1] = 'reactor (mL)';
+  const mapping = defaultMapping(table);
+  expect(mapping.volume_L.unit).toBe('mL');
+  expect(unitConflict(table, mapping.volume_L)).toEqual({ header: 'volume_L', hint: 'L' });
+  expect(unitConflict(table, { column: 'volume_L', unit: 'L' })).toEqual({
+    header: 'reactor (mL)',
+    hint: 'mL',
+  });
+  expect(unitConflict(table, { column: 'C [μg/L]', unit: 'mg/L' })?.hint).toBe('µg/L');
+  expect(unitConflict(table, { column: 'out_mg_L', unit: 'mg/L' })).toBeUndefined();
+  expect(unitConflict(table, { column: 'flow', unit: 'W' })).toBeUndefined();
+  expect(unitConflict(table, { column: 'prep_kWh', unit: 'Wh' })?.hint).toBe('kWh');
+  expect(defaultMapping({ headers: ['volume_mL', 'volume_m3'], rows: [] }).volume_L.column).toBe(
+    '',
+  );
+});
+
+test('a preview never substitutes zero for missing, censored or invalid observations', () => {
+  const {
+    input: { table },
+    mapping,
+  } = fixture();
+  const row = table.rows[0];
+  row[4] = 0;
+  row[3] = row[2];
+  expect(previewRun(table, mapping, 0)).toMatchObject({ water: { mass: 0 }, energy: { kWh: 0 } });
+  row[4] = null;
+  row[3] = '<0.5';
+  expect(previewRun(table, mapping, 0)).toMatchObject({ water: undefined, energy: undefined });
+  row[3] = 100;
+  expect(previewRun(table, mapping, 0).water).toBeUndefined();
+  mapping.out_mg_L.column = mapping.in_mg_L.column;
+  expect(previewRun(table, mapping, 0).water).toBeUndefined();
 });

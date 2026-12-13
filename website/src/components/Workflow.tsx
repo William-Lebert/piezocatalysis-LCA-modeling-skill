@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import AuditSummary from './AuditSummary';
 import BatchWorkspace from './BatchWorkspace';
 import quick from '../../../piezocatalysis-lca-modeling/assets/examples/synthetic-quality/synthetic-campaigns.json?raw';
 import guided from '../../../piezocatalysis-lca-modeling/assets/examples/synthetic-foreground/case-b.json?raw';
@@ -417,6 +418,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
               : tr('Local execution evidence: NOT_EVALUATED', '本地执行证据：NOT_EVALUATED')}{' '}
             · {tr('Scientific review', '科研签审')} NOT_EVALUATED
           </p>
+          {result && path === 'quick' && <AuditSummary key={result} report={result} lang={lang} />}
           {result && path === 'guided' && JSON.parse(result).status === 'PASS' && (
             <ForegroundNext
               key={result}
@@ -429,7 +431,10 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
           )}
           {result && (
             <details open>
-              <summary>{tr('Local result', '本地报告')}</summary>
+              <summary>
+                {tr('Local result', '本地报告')}
+                {path === 'quick' && tr(' · Original JSON', ' · 原始 JSON')}
+              </summary>
               <p>
                 {path === 'quick'
                   ? tr(

@@ -837,3 +837,116 @@ for (const zh of [false, true]) {
     },
   );
 }
+
+for (const zh of [false, true]) {
+  test(
+    (zh ? 'zh' : 'en') + ' S01–S03 unit conflicts, preview and local Quick Audit',
+    async ({ page }, info) => {
+      const folder = info.outputDir;
+      await mkdir(folder, { recursive: true });
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.goto((zh ? 'zh/' : '') + 'data/');
+      const file = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+      await expect(file).toBeEnabled();
+      await file.setInputFiles(resolve('tests/fixtures/S.csv'));
+      await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+      await page.getByRole('button', { name: /Quick Audit/ }).click();
+      const volume = page.getByLabel(zh ? '进出水共同体积 · 单位' : 'Common water volume · unit');
+      const power = page.getByLabel(zh ? '处理功率 · 单位' : 'Treatment power · unit');
+      await expect(volume).toHaveValue('mL');
+      await expect(power).toHaveValue('kW');
+      const preview = page.locator('.run-preview');
+      await expect(preview).toContainText('S01');
+      await expect(preview).toContainText('500 mL → 0.5 L × (40 − 10) mg/L = 15 mg');
+      await expect(preview).toContainText('30 min = 0.5 h · 0.06 kW × 0.5 h = 0.03 kWh');
+      const rows = page.getByLabel(zh ? '使用记录' : 'Records to use');
+      await rows.selectOption('1');
+      await expect(preview).toContainText('S02');
+      await expect(preview).toContainText('14 mg');
+      await rows.selectOption('2');
+      await expect(preview).toContainText('16 mg');
+      await rows.selectOption('-1');
+      await page
+        .getByLabel(zh ? '表中数值来源' : 'Source of table values')
+        .fill('Synthetic S, user visit');
+      await page
+        .getByLabel(zh ? '表中数值的证据类别' : 'Evidence class for table values')
+        .selectOption('scenario');
+      await page
+        .getByLabel(zh ? '研究边界' : 'Study boundary')
+        .fill('lab preparation and treatment');
+      await page
+        .getByLabel(zh ? '目标表观去除量（mg）' : 'Target apparent removal (mg)')
+        .fill('30');
+      await volume.selectOption('L');
+      await expect(volume).toHaveAccessibleDescription(/volume_mL.*mL.*L/);
+      const override = page.getByRole('checkbox', { name: zh ? /仍使用 L/ : /will use L/ });
+      await override.check();
+      await expect(preview).toContainText('15000 mg');
+      await volume.selectOption('mL');
+      await volume.selectOption('L');
+      await expect(override).not.toBeChecked();
+      await power.selectOption('W');
+      await expect(power).toHaveAccessibleDescription(/power_kW.*kW.*W/);
+      await expect(preview).not.toContainText('15000');
+      await page
+        .locator('.table-source-fields')
+        .screenshot({ path: info.outputPath('conflict.png') });
+      await page.getByRole('checkbox', { name: zh ? /已核对来源单位/ : /I confirm each/ }).check();
+      const submit = page.getByRole('button', { name: zh ? '用作任务输入' : 'Use as task input' });
+      await submit.click();
+      await expect(volume).toBeFocused();
+      await volume.selectOption('mL');
+      await submit.click();
+      await expect(power).toBeFocused();
+      await power.selectOption('kW');
+      await expect(page.locator('.unit-warning')).toHaveCount(0);
+      await expect(preview).toContainText('15 mg');
+      await preview.screenshot({ path: info.outputPath('preview.png') });
+      await submit.click();
+      await save(page, folder, 'campaigns.json', zh ? '下载' : 'Download');
+      const input = join(folder, 'campaigns.json');
+      const body = cli('experimental_quality.py', [input]);
+      const report = JSON.parse(body);
+      expect(report.input_sha256).toBe(
+        createHash('sha256')
+          .update(await readFile(input))
+          .digest('hex'),
+      );
+      expect(report.issues).toHaveLength(19);
+      await writeFile(join(folder, 'quality-result.json'), body);
+      await page
+        .getByLabel(zh ? '导入本地执行证据' : 'Import local execution evidence')
+        .setInputFiles(join(folder, 'quality-result.json'));
+      const audit = page.locator('.audit-summary');
+      for (const [i, mg] of [15, 14, 16].entries()) {
+        const id = 'S0' + (i + 1);
+        expect(report.campaigns[i].campaign.apparent_removal_mg).toBe(mg);
+        const run = audit.locator('details').filter({ hasText: id });
+        await expect(run.locator('summary')).toContainText(mg + ' mg');
+        await run.locator('summary').click();
+        await expect(run.locator('li')).toHaveCount(5);
+        await expect(run).toContainText(zh ? '补充实验地点' : 'Record the experimental location');
+        await expect(run).toContainText(zh ? '校准记录' : 'calibration record');
+      }
+      await expect(audit.locator('details').last().locator('li')).toHaveCount(4);
+      await audit.screenshot({ path: info.outputPath('audit.png') });
+      await expect(audit).toContainText('evidence_gaps');
+      const mismatch = { ...report, input_sha256: '0'.repeat(64), campaigns: [] };
+      await page.getByLabel(zh ? '导入本地执行证据' : 'Import local execution evidence').setInputFiles({
+        name: 'wrong-report.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(mismatch)),
+      });
+      await expect(page.getByRole('alert')).toContainText('SHA-256');
+      await expect(audit.locator('summary').first()).toContainText('15 mg');
+      const raw = page.locator('details[open] pre');
+      expect(JSON.parse((await raw.textContent()) || '')).toEqual(report);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        360,
+      );
+      await page.getByRole('textbox').fill('{}');
+      await expect(audit).toHaveCount(0);
+    },
+  );
+}
