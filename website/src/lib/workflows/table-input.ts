@@ -1,6 +1,6 @@
 import { jsonText, maxBytes, retainsPrecision, type Cell } from '../io/files';
 import type { Table } from '../io/table';
-import { convert, numeric, type Unit } from '../science/inventory';
+import { convert, electricity, numeric, removal, type Unit } from '../science/inventory';
 import { t, type Lang, type Pair } from '../site';
 import { validateSource } from './handoff';
 
@@ -39,19 +39,51 @@ export function requiredColumn(key: Key) {
   return ['run', 'volume_L', 'in_mg_L', 'out_mg_L'].includes(key);
 }
 export type Mapping = Record<Key, { column: string; unit: string }>;
+// Only use explicit unit tokens. A column rename does not rescale any observations.
+function headerUnit(header: string) {
+  const suffix = header
+    .trim()
+    .match(
+      /(?:^|[\s_([·-])(mg[/_]L|[µμu]g[/_]L|g[/_]L|mL|L|m[³3]|kg|mg|g|kWh|Wh|MJ|kW|W|min|h)[)\]]?$/,
+    );
+  return suffix?.[1].replace('_', '/').replace(/[uμ]/, 'µ').replace('³', '3');
+}
+
+export function unitConflict(table: Table, { column, unit }: Mapping[Key]) {
+  if (!column || !unit) return;
+  const original = table.originalHeaders?.[table.headers.indexOf(column)];
+  for (const header of [original, column]) {
+    if (!header) continue;
+    const hint = headerUnit(header);
+    if (hint && hint !== unit) return { header, hint };
+  }
+}
+
 export function defaultMapping(table: Table): Mapping {
+  const { headers, originalHeaders } = table;
   return Object.fromEntries(
-    fields.map(([key, , units]) => [
-      key,
-      {
-        column: table.headers.includes(key)
-          ? key
-          : (table.headers[table.originalHeaders?.indexOf(key) ?? -1] ?? ''),
-        unit: units[0] ?? '',
-      },
-    ]),
+    fields.map(([key, , units]) => {
+      let index = headers.indexOf(key);
+      if (index < 0) index = originalHeaders?.indexOf(key) ?? -1;
+      // Only extend canonical names when the alternative is unambiguous.
+      if (index < 0 && units.length) {
+        const prefix = key.slice(0, key.indexOf('_') + 1);
+        const candidates = headers.flatMap((h, i) =>
+          [h, originalHeaders?.[i]].some(
+            (name) => name && units.some((unit) => name === prefix + unit.replace('/', '_')),
+          )
+            ? [i]
+            : [],
+        );
+        if (candidates.length === 1) index = candidates[0];
+      }
+      const column = headers[index] ?? '';
+      const hint = headerUnit(originalHeaders?.[index] ?? column);
+      return [key, { column, unit: units.find((u) => u === hint) ?? units[0] ?? '' }];
+    }),
   ) as Mapping;
 }
+
 type Study = {
   source: string;
   boundary: string;
@@ -67,6 +99,47 @@ function numericCell(cell: Cell, positive: boolean) {
   if (!retainsPrecision(text, value)) throw Error('precision');
   return value;
 }
+// Preview only the first selected record. Never write normalized values back to the table.
+export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
+  const row = table.rows[Math.max(rowIndex, 0)];
+  const cell = (key: Key) => row[table.headers.indexOf(mapping[key].column)];
+  const value = (key: Key, unit: Unit) =>
+    convert(String(numericCell(cell(key), key === 'volume_L')), mapping[key].unit as Unit, unit);
+  const distinct = (keys: Key[]) =>
+    new Set(keys.map((key) => mapping[key].column)).size === keys.length;
+  function water() {
+    if (!distinct(['volume_L', 'in_mg_L', 'out_mg_L'])) return;
+    try {
+      const volume = value('volume_L', 'L'),
+        start = value('in_mg_L', 'mg/L'),
+        end = value('out_mg_L', 'mg/L');
+      const { mass } = removal(String(volume), String(start), String(end), '', true);
+      return { volume, start, end, mass };
+    } catch {
+      return;
+    }
+  }
+  function energy() {
+    if (!distinct(['power_W', 'time_min'])) return;
+    try {
+      const power = numericCell(cell('power_W'), false);
+      const watts = mapping.power_W.unit === 'kW' ? power * 1000 : power;
+      const hours = value('time_min', 'h');
+      const kWh = electricity([{ power: String(watts), hours: String(hours) }], true);
+      return { kW: watts / 1000, hours, kWh };
+    } catch {
+      return;
+    }
+  }
+  return {
+    id: cell('run'),
+    volume: cell('volume_L'),
+    duration: cell('time_min'),
+    water: water(),
+    energy: energy(),
+  };
+}
+
 export function makeTaskInput(
   input: TableInput,
   task: TableTask,

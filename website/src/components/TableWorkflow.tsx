@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { t, type Lang } from '../lib/site';
 import {
   defaultMapping,
+  previewRun,
+  unitConflict,
+  type Mapping,
   fields,
   requiredColumn,
   makeTaskInput,
@@ -29,11 +32,24 @@ export default function TableWorkflow({
   const [row, setRow] = useState(task === 'quick' ? -1 : 0);
   const [error, setError] = useState('');
   const { table } = input;
+  const [overrides, setOverrides] = useState<Partial<Record<keyof Mapping, boolean>>>({});
+  const conflict = fields.find(([key]) => !overrides[key] && unitConflict(table, mapping[key]));
+  const { id, water, energy, volume, duration } = previewRun(table, mapping, row);
+  const display = (n: number) => Number(n.toPrecision(10));
+  function change(key: keyof Mapping, value: Mapping[keyof Mapping]) {
+    setOverrides({ ...overrides, [key]: false });
+    setError('');
+    setMapping({ ...mapping, [key]: value });
+  }
   return (
     <form
       className="box table-workflow"
       onSubmit={(event) => {
         event.preventDefault();
+        if (conflict) {
+          document.getElementById('unit-' + conflict[0])?.focus();
+          return;
+        }
         const values = new FormData(event.currentTarget);
         const text = (name: string) => String(values.get(name) ?? '').trim();
         if (!text('source') || !text('boundary')) {
@@ -95,7 +111,8 @@ export default function TableWorkflow({
         <div className="table-source-fields">
           {fields.map(([key, label, units]) => {
             const name = t(lang, label),
-              current = mapping[key];
+              current = mapping[key],
+              warning = unitConflict(table, current);
             return (
               <div key={key}>
                 <label htmlFor={'source-' + key}>{name}</label>
@@ -103,9 +120,7 @@ export default function TableWorkflow({
                   id={'source-' + key}
                   required={requiredColumn(key)}
                   value={current.column}
-                  onChange={(e) =>
-                    setMapping({ ...mapping, [key]: { ...current, column: e.target.value } })
-                  }
+                  onChange={(e) => change(key, { ...current, column: e.target.value })}
                 >
                   <option value="">
                     {requiredColumn(key)
@@ -118,22 +133,104 @@ export default function TableWorkflow({
                 </select>
                 {units.length > 0 && (
                   <select
+                    id={'unit-' + key}
+                    aria-invalid={warning && !overrides[key] ? true : undefined}
+                    aria-describedby={warning ? 'warning-' + key : undefined}
                     aria-label={name + ' · ' + tr('unit', '单位')}
                     value={current.unit}
-                    onChange={(e) =>
-                      setMapping({ ...mapping, [key]: { ...current, unit: e.target.value } })
-                    }
+                    onChange={(e) => change(key, { ...current, unit: e.target.value })}
                   >
                     {units.map((u) => (
                       <option key={u}>{u}</option>
                     ))}
                   </select>
                 )}
+                {warning && (
+                  <div className="unit-warning">
+                    <p id={'warning-' + key} role={overrides[key] ? 'status' : 'alert'}>
+                      {tr('Column ', '列 ')}
+                      <bdi>{warning.header}</bdi>
+                      {tr(' suggests ', ' 提示单位为 ')}
+                      {warning.hint}
+                      {tr(', but you selected ', '，当前选择 ')}
+                      {current.unit}
+                      {tr('. Check the original record.', '。请核对原始记录。')}
+                    </p>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!overrides[key]}
+                        onChange={(e) => setOverrides({ ...overrides, [key]: e.target.checked })}
+                      />{' '}
+                      {tr('I verified the source and will use ', '我已核对原始记录，仍使用 ')}
+                      {current.unit}
+                    </label>
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       </fieldset>
+      <section className="run-preview" aria-live="polite">
+        <h3>
+          {tr('Calculation preview', '计算预览')} · {tr('Row ', '行 ')}
+          {Math.max(0, row) + 1} {id != null && <bdi>{String(id)}</bdi>}
+        </h3>
+        {conflict ? (
+          <p>
+            {tr(
+              'Resolve the unit conflicts above to see the preview.',
+              '请先核对上方的单位冲突，再查看预览。',
+            )}
+          </p>
+        ) : (
+          <>
+            <p>
+              {tr('Apparent removal', '表观去除量')} ·{' '}
+              {water ? (
+                <strong>
+                  {mapping.volume_L.unit !== 'L' && (
+                    <>
+                      {String(volume)} {mapping.volume_L.unit} →{' '}
+                    </>
+                  )}
+                  {water.volume} L × ({water.start} − {water.end}) mg/L = {display(water.mass)} mg
+                </strong>
+              ) : (
+                tr(
+                  'Check volume, concentrations and column selection.',
+                  '请核对体积、进出水浓度和所选列。',
+                )
+              )}
+            </p>
+            <p>
+              {tr('Treatment electricity', '处理用电')} ·{' '}
+              {energy ? (
+                <strong>
+                  {mapping.time_min.unit !== 'h' && (
+                    <>
+                      {String(duration)} {mapping.time_min.unit} = {display(energy.hours)} h ·{' '}
+                    </>
+                  )}
+                  {display(energy.kW)} kW × {display(energy.hours)} h = {display(energy.kWh)} kWh
+                </strong>
+              ) : (
+                tr(
+                  'Check power and duration. Missing values are not zero.',
+                  '请核对功率和时长，缺测值不按零计算。',
+                )
+              )}
+            </p>
+            <small>
+              {tr(
+                'Assumes equal water volumes, exact concentrations and average electrical input. A nameplate rating alone cannot establish actual use.',
+                '按等体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
+              )}
+            </small>
+          </>
+        )}
+      </section>
       <div className="grid">
         <label>
           {tr('Source of table values', '表中数值来源')}

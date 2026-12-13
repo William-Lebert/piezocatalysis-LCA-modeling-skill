@@ -28,7 +28,9 @@ The default build mounts at `/piezocatalysis-LCA-modeling-skill/`. To test domai
 
 ## 工作流与数据 / Using the workbench
 
-- **Quick Audit** · Load the public campaign or a compatible local campaign JSON, edit the input, download `campaigns.json`, and run the displayed local command. Import `quality-result.json` to inspect the original issues and status.
+- **Quick Audit** · Load the public campaign or a compatible local campaign JSON, edit the input, download `campaigns.json`, and run the displayed local command. Import `quality-result.json` to see each run’s reported apparent removal and evidence gaps. Review shared findings separately. The full JSON remains available below the summary.
+- **Table to workflow** · For Quick Audit and Guided LCA, check the first selected run before creating the input. Recognized unit suffixes such as `volume_mL` and `power_kW` are hints. If the source or renamed column conflicts with a selected unit, correct the selection or verify it against the notebook and confirm that field separately. The preview uses equivalent quantities without rewriting the original observations.
+- **表格转工作流** · 生成输入前核对首条选中记录的表观去除量与处理用电。列名提示不能代替原始记录。原列名或映射列名与所选单位冲突时，修正单位或逐项核实后确认。Quick Audit 导回报告后展开各实验查看证据缺口与补充建议，并单独核查跨实验事项。数值来自报告，仍需科研签审。
 - **Guided LCA** · Download `case.json` and `workflow.json` into an empty `study` folder in the Skill copy. The initial read-only plan normally exits 2. Offline resume writes a fresh foreground run. If the optional gate is set, the human reviewer must supply the current approval hash and identity locally. Import `runs/foreground-1/workflow-state.json`. Run local status again before reusing saved outputs.
 - **Batch** · Save all four original sample files together. The CLI verifies the manifest digests, refuses a reused output directory, and can verify the saved batch. The verification command takes the output directory as its positional argument. Preserve its terminal report.
 - **计算工具** · 同体积且浓度精确时计算表观去除，并可按目标表观去除量缩放运行次数与电耗。电耗工具按实测电输入时段求和；制备工具仅对明确线性、已知数量的投入缩放。换算限同量纲。网页不推断矿化、未知电耗或废物去向。循环、取样稀释、H₂O₂ 及合格净交付水量应使用对应的核心 CLI。

@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 工作流单位核对与逐次实验审查
+
+Check unit conflicts and preview the first selected record before preparing a task. Quick Audit now groups reported apparent removal, evidence gaps and follow-up suggestions by run. Shared findings and the original JSON remain available.
+
+从表格准备任务时可核对来源单位冲突并预览首条选中记录。Quick Audit 按实验列出报告中的表观去除量、证据缺口和补充建议，单列跨实验事项，保留完整 JSON。计算公式与导出格式不变。
+
 ## Unreleased · 多过程配色
 
 Within one workbook, bars, rose sectors and radar profiles now use the same colour for each positive process contribution, including SVG and PNG downloads. The first six colours stay unchanged and up to 80 process columns have distinct swatches. Upstream trees use node identity within their own file.

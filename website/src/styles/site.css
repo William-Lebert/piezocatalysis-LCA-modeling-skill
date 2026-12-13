@@ -921,3 +921,56 @@ summary {
 .contribution-plot table {
   overflow-wrap: anywhere;
 }
+
+.unit-warning {
+  grid-column: 1 / -1;
+  border-left: 3px solid var(--alert);
+  padding-inline: 0.85rem;
+  margin-bottom: 0.75rem;
+}
+.unit-warning p,
+.run-preview p {
+  margin-block: 0.4rem;
+}
+.table-source-fields [aria-invalid='true'] {
+  border-color: var(--alert);
+}
+.run-preview,
+.audit-summary {
+  background: var(--wash);
+  border-top: 2px solid var(--accent);
+  padding: 1rem;
+  margin-block: 1rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.run-preview h3,
+.audit-summary h3 {
+  margin: 0;
+}
+.run-preview strong,
+.audit-summary strong {
+  color: var(--accent);
+}
+.audit-summary details {
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: 0.8rem;
+}
+.audit-summary summary strong {
+  display: inline-block;
+  margin-inline: 0.75rem;
+}
+.audit-summary ul {
+  padding-inline-start: 1.2rem;
+}
+.audit-summary code {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.audit-summary + details pre {
+  max-height: 24rem;
+}
+.audit-summary li + li {
+  margin-top: 0.6rem;
+}
