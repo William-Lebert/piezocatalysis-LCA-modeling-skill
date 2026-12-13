@@ -8,7 +8,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from audit_and_scale_inventory import unit_factor
+from audit_and_scale_inventory import csv_rows, unit_factor
 from mapping_coverage import ident, read_entity, review_link
 from openlca_readonly import Client, IPCError, valid_uuid
 
@@ -81,8 +81,8 @@ def main():
     parser.add_argument('--output', type=Path, required=True, help='new JSON report')
     args = parser.parse_args()
     try:
-        with args.mapping.open(encoding='utf-8-sig', newline='') as f:
-            rows = list(csv.DictReader(f))
+        # The workbench matches exchange keys and the foreground digest verbatim.
+        rows = csv_rows(args.mapping, {'exchange_key', 'foreground_sha256'}, strip_values=False)
         report = inspect(Client(args.port, timeout=120), args.system_id, rows)
         with args.output.open('x', encoding='utf-8') as f:
             json.dump(report, f, ensure_ascii=False, indent=2, allow_nan=False)

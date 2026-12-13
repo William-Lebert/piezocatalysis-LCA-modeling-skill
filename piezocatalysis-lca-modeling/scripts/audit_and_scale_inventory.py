@@ -29,7 +29,8 @@ TRUE = {'true', '1', 'yes'}
 FALSE = {'false', '0', 'no'}
 
 
-def csv_rows(path: Path, required: set[str], *, raw: bytes | None = None) -> list[dict[str, str]]:
+def csv_rows(path: Path, required: set[str], *, raw: bytes | None = None,
+             strip_values: bool = True) -> list[dict[str, str]]:
     if raw is None:
         stream = path.open(encoding='utf-8-sig', newline='')
     else:
@@ -46,7 +47,8 @@ def csv_rows(path: Path, required: set[str], *, raw: bytes | None = None) -> lis
         for row_no, row in enumerate(reader, 2):
             if None in row or any(value is None for value in row.values()):
                 raise ValueError(f'{path.name} row {row_no}: incorrect number of columns')
-            row = {key: value.strip() for key, value in row.items()}
+            if strip_values:
+                row = {key: value.strip() for key, value in row.items()}
             row['_row'] = str(row_no)
             result.append(row)
         return result

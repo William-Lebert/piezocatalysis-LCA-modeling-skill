@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Reject duplicate column names and rows with the wrong number of fields in foreground link mappings before contacting openLCA. A second provider column could previously override the first and report a false match.
+
 ## 2.5.0 — 2026-12-13
 
 - Assemble local cyclic or treated-water cases in the bilingual workbench. Export the existing batch formats with SHA-256 digests of the original input bytes and explicit PC/PPC pairs.
