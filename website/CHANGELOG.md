@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 多过程配色
+
+Within one workbook, bars, rose sectors and radar profiles now use the same colour for each positive process contribution, including SVG and PNG downloads. The first six colours stay unchanged and up to 80 process columns have distinct swatches. Upstream trees use node identity within their own file.
+
+同一工作簿内，柱状图、玫瑰图和雷达图按过程列统一正贡献配色，SVG 与 PNG 下载沿用屏幕颜色。保留原六色，最多 80 个过程列不重复用色。上游树按该文件的节点标识配色。
+
 ## Unreleased · 绘图配色
 
 Five charts share a print-oriented palette. Bars and rose sectors retain the same positive process colours within a workbook, even when their display orders differ. Radar profiles retain distinct markers and line styles.

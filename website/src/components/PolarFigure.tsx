@@ -2,9 +2,8 @@ import type { Ref } from 'react';
 import type { PolarData, PlotBook } from '../lib/io/polar';
 import { t, type Lang } from '../lib/site';
 import { displayNumber, wrap } from './ContributionChart';
-import { plot, processColor } from './plotPalette';
+import { plot, processColors } from './plotPalette';
 
-const profileColors = [plot.blue, plot.coral];
 const radius = 172;
 const turn = Math.PI * 2;
 const angle = (index: number, count: number) => (turn * index) / count - Math.PI / 2;
@@ -21,7 +20,7 @@ function sectorPath(index: number, count: number, r: number) {
     end = point(a + half, r);
   return `M0 0 L${start.x} ${start.y} A${r} ${r} 0 ${count === 1 ? 1 : 0} 1 ${end.x} ${end.y} Z`;
 }
-function Plot({ data }: { data: PolarData }) {
+function Plot({ data, colors }: { data: PolarData; colors: ReadonlyMap<string, string> }) {
   const radar = data.kind === 'radar';
   const count = radar ? data.axes.length : data.sectors.length;
   const ringLabels = count > 36 ? 2 : 1;
@@ -71,7 +70,7 @@ function Plot({ data }: { data: PolarData }) {
           ))}
           {data.profiles.map((profile, i) => {
             const points = profile.values.map((v, j) => point(angle(j, count), radius * v.share));
-            const color = profileColors[i];
+            const color = colors.get(profile.id);
             return (
               <g
                 key={profile.id}
@@ -104,7 +103,7 @@ function Plot({ data }: { data: PolarData }) {
               key={s.id}
               data-process={s.id}
               d={sectorPath(i, count, radius * s.radius)}
-              fill={s.amount < 0 ? 'url(#polar-credit)' : processColor(i)}
+              fill={s.amount < 0 ? 'url(#polar-credit)' : colors.get(s.id)}
             >
               <title>
                 {s.name} · {s.amount} {data.unit}
@@ -126,6 +125,7 @@ type Props = {
   svgRef: Ref<SVGSVGElement>;
 };
 export default function PolarFigure({ data, book, lang, file, hash, buildSha, svgRef }: Props) {
+  const colors = processColors(book.processes);
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const fmt = (n: number) => displayNumber(n, lang);
   const percent = (ratio: number) =>
@@ -163,7 +163,7 @@ export default function PolarFigure({ data, book, lang, file, hash, buildSha, sv
           wrap(p.name, 39).map((text, j) => {
             const y = nextY;
             nextY += 19;
-            return { text, y, first: j === 0, index: i };
+            return { text, y, first: j === 0, index: i, color: colors.get(p.id) };
           }),
         )
       : [];
@@ -229,9 +229,9 @@ export default function PolarFigure({ data, book, lang, file, hash, buildSha, sv
         </text>
       ))}
       <g transform={`translate(235 ${top + 229})`}>
-        <Plot data={data} />
+        <Plot data={data} colors={colors} />
       </g>
-      {legend.map(({ text, y, first, index }) => (
+      {legend.map(({ text, y, first, index, color }) => (
         <g key={y}>
           {first && (
             <line
@@ -239,7 +239,7 @@ export default function PolarFigure({ data, book, lang, file, hash, buildSha, sv
               y1={y - 5}
               x2="523"
               y2={y - 5}
-              stroke={profileColors[index]}
+              stroke={color}
               strokeWidth="3"
               strokeDasharray={index ? '8 5' : undefined}
             />
@@ -257,7 +257,7 @@ export default function PolarFigure({ data, book, lang, file, hash, buildSha, sv
               y={y - 11}
               width="11"
               height="11"
-              fill={data.sectors[i].amount < 0 ? 'url(#polar-credit)' : processColor(i)}
+              fill={data.sectors[i].amount < 0 ? 'url(#polar-credit)' : colors.get(row.id)}
             />
           )}
           <text x="490" y={y} fontSize="15" fontWeight="bold">
@@ -268,24 +268,31 @@ export default function PolarFigure({ data, book, lang, file, hash, buildSha, sv
               {text}
             </text>
           ))}
-          {values.map((v, j) => (
-            <text
-              key={j ? 'second' : 'first'}
-              x={525 + 135 * j}
-              y={y + labels.length * 18 + 2}
-              fill={
-                data.kind === 'radar'
-                  ? profileColors[j]
-                  : data.sectors[i].amount < 0
-                    ? plot.negative
-                    : plot.ink
-              }
-              fontWeight="bold"
-              fontSize="15"
-            >
-              {v}
-            </text>
-          ))}
+          {values.map((v, j) => {
+            const x = 525 + 135 * j;
+            const baseline = y + labels.length * 18 + 2;
+            const radar = data.kind === 'radar';
+            const color = radar ? colors.get(data.profiles[j].id) : undefined;
+            return (
+              <g key={j ? 'second' : 'first'}>
+                {radar &&
+                  (j ? (
+                    <rect x={x} y={baseline - 10} width="9" height="9" fill={color} />
+                  ) : (
+                    <circle cx={x + 5} cy={baseline - 6} r="5" fill={color} />
+                  ))}
+                <text
+                  x={radar ? x + 16 : x}
+                  y={baseline}
+                  fill={!radar && data.sectors[i].amount < 0 ? plot.negative : plot.ink}
+                  fontWeight="bold"
+                  fontSize="15"
+                >
+                  {v}
+                </text>
+              </g>
+            );
+          })}
         </g>
       ))}
     </svg>

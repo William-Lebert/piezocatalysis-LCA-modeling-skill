@@ -1,4 +1,4 @@
-import { plot, processColor } from './plotPalette';
+import { plot, processColors } from './plotPalette';
 import type { Ref } from 'react';
 import type { Series } from '../lib/io/contributions';
 import { t, type Lang } from '../lib/site';
@@ -67,7 +67,7 @@ export default function ContributionChart({
   const top = 92 + context.length * 20;
   const left = 312,
     right = 744;
-  const colors = new Map(processes.map((p, i) => [p.id, processColor(i)]));
+  const colors = processColors(processes);
   const amounts = series.rows.map((r) => r.amount);
   const span = Math.max(...amounts.map(Math.abs)) || 1;
   const min = Math.min(0, ...amounts) / span,
