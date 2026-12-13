@@ -3,7 +3,7 @@
   "sources": {
     "case-b.json": "3016594956d7b779090f8d7a62b55b6d66ece0707440130f0397a240ab1fe89a",
     "experimental_foreground.py": "0d1c2b484b0d37611d405d5e695709e65405f224ddf353f0b2b22b90455f20fe",
-    "audit_and_scale_inventory.py": "bf38aabcbe7c136fd6a8ff3b9fee90b888fa06f6648d6ffe67561a9efb122156",
+    "audit_and_scale_inventory.py": "05e4cb1f3453a65e8239f85bf984d60fbdb25a671162e2e2f10e855fbf25de37",
     "piezocatalysis_calculations.py": "e05997e2a0319e052cbd917e5be9f83710c2c77e49dee9a6fea49a4f3a6cd0dd"
   },
   "units": {

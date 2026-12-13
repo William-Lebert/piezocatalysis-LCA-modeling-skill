@@ -11,6 +11,8 @@
 
 macOS、Python 3.11 基线 596 项、候选 599 项通过。[专项回归](../../tests/test_foreground_links.py) 覆盖两种列顺序、字段数、BOM 和未绑定。双语 N17 工作台下载的映射表经本地合成回环服务复验，两版合法报告逐字节一致。分别重复 16 个列名，均无 HTTP 请求，原有报告保持不变。未启动真实 openLCA 或复算 LCIA。此轮未推送或发布。
 
+本地整合分支 `codex/v2.5.1-foreground-links-pr27` 保留原修复 `c0c256c` 和主分支 `97b6698`（PR #27）。首轮网站科学对照提示 Python 源摘要变化。核对所有预期值不变后，用 `python scripts/science-fixtures.py --write` 重新生成夹具，仅更新 CSV 读取器所在文件的 SHA-256，59 项科学对照通过。
+
 ## T-803 · 候选数据集离线描述符校验
 
 2026-12-12 从 GitHub 主分支 `c8a6d6aeffbc39cd0c53a4b6b70799245e022ff5` 建立独立分支 `codex/strict-candidate-descriptors`，基线含 v2.4.17。旧版接受重复的 `@id` 与 `name`，并拒绝带 BOM 的 UTF-8 离线描述符。导入现在用 `utf-8-sig` 解码，再执行严格 JSON 解析。
