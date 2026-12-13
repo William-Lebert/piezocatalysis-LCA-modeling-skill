@@ -1,5 +1,5 @@
-import { plot, processColor } from './plotPalette';
-import type { Ref } from 'react';
+import { plot, upstreamColors } from './plotPalette';
+import { useMemo, type Ref } from 'react';
 import { type Lang, t } from '../lib/site';
 import { displayNumber, wrap } from './ContributionChart';
 import type { Part, upstreamBook } from '../lib/io/upstream';
@@ -32,6 +32,7 @@ export default function UpstreamSankeyChart({
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const fmt = (v: number) => displayNumber(v, lang);
   const node = book.nodes[focus];
+  const colors = useMemo(() => upstreamColors(book.nodes), [book.nodes]);
   const visible = parts
     .flatMap((p) => (p.value === null || p.value === 0 ? [] : [{ ...p, value: p.value }]))
     .sort(
@@ -145,9 +146,9 @@ export default function UpstreamSankeyChart({
       </text>
       {groups.map((g) => (
         <g key={g.sign}>
-          {g.links.map((p, i) => {
+          {g.links.map((p) => {
             const color =
-              p.kind === 'balance' ? plot.balance : g.sign > 0 ? processColor(i) : plot.negative;
+              p.kind === 'balance' ? plot.balance : g.sign > 0 ? colors[p.node] : plot.negative;
             const x = 340,
               end = 676,
               w = p.width / 2;
