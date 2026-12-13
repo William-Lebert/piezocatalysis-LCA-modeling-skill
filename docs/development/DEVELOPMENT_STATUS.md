@@ -3,6 +3,14 @@
 [路线图与完整执行计划](ROADMAP.md)
 
 
+## T-803 · 前景连接映射表校验
+
+2026-12-13，v2.5.1 本地候选，基线 `9c48ad0b837dc32e53b2e29debedbc0b8c0ba8e6`。使用同一组消费交换和供应方，调换两个 `provider_uuid` 列的次序，旧版分别报告 `linked` 与 `requires_review`。字段数错误的行也可能被接受。
+
+[连接核对脚本](../../piezocatalysis-lca-modeling/scripts/foreground_links.py) 复用清单 CSV 读取器，在创建 IPC 客户端前拒绝重名列和字段数错误的行，退出 1，不写报告。此入口保留原始单元格文本，避免改写用于工作台回读的交换标识和摘要。其他清单入口沿用原有去空白规则。合法 UTF-8 和带 BOM 的输入继续兼容，未绑定的交换保留 `not_checked`。
+
+macOS、Python 3.11 基线 596 项、候选 599 项通过。[专项回归](../../tests/test_foreground_links.py) 覆盖两种列顺序、字段数、BOM 和未绑定。双语 N17 工作台下载的映射表经本地合成回环服务复验，两版合法报告逐字节一致。分别重复 16 个列名，均无 HTTP 请求，原有报告保持不变。未启动真实 openLCA 或复算 LCIA。此轮未推送或发布。
+
 ## T-803 · 候选数据集离线描述符校验
 
 2026-12-12 从 GitHub 主分支 `c8a6d6aeffbc39cd0c53a4b6b70799245e022ff5` 建立独立分支 `codex/strict-candidate-descriptors`，基线含 v2.4.17。旧版接受重复的 `@id` 与 `name`，并拒绝带 BOM 的 UTF-8 离线描述符。导入现在用 `utf-8-sig` 解码，再执行严格 JSON 解析。
