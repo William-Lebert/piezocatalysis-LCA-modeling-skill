@@ -999,3 +999,20 @@ summary {
 .audit-summary li + li {
   margin-top: 0.6rem;
 }
+
+.input-origin,
+.plot-evidence {
+  border-inline-start: 3px solid var(--accent);
+  background: var(--wash);
+  padding: 0.75rem 1rem;
+  overflow-wrap: anywhere;
+  margin-block: 1rem;
+}
+.plot-evidence[data-state='unverified'] { border-color: var(--control); }
+.plot-evidence:is([data-state='incomplete'], [data-state='mismatch']) {
+  border-color: var(--alert);
+}
+.plot-evidence:is([data-state='incomplete'], [data-state='mismatch']) strong { color: var(--alert); }
+.plot-evidence form { display: grid; gap: .8rem; }
+.plot-evidence label { min-width: 0; }
+.plot-evidence button { justify-self: start; }

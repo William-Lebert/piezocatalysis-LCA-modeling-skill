@@ -21,7 +21,7 @@ for (const zh of [true, false])
       const hash = createHash('sha256')
         .update(await readFile(path))
         .digest('hex');
-      const input = page.locator('input[type=file]');
+      const input = page.locator('input[accept=".xlsx"]');
       await input.setInputFiles('public/n17-openlca.xlsx');
       await expect(page.getByRole('alert')).toContainText('3–8');
       await expect(figure).toHaveCount(0);

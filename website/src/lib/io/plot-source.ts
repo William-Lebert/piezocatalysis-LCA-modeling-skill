@@ -1,0 +1,164 @@
+import type { contributionBook } from './contributions';
+import { digest, maxBytes, object, readJson } from './files';
+import { readLinks, targetMapping } from '../workflows/foreground-mapping';
+
+type Book = ReturnType<typeof contributionBook>;
+export type Evidence = { value: unknown; hash: string };
+export async function evidenceFile(file: File): Promise<Evidence> {
+  if (file.size > maxBytes) throw Error('limit');
+  const bytes = await file.arrayBuffer();
+  const value = readJson(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  return { value, hash: await digest(bytes) };
+}
+
+// Match the native export to the read-only IPC result, including zero rows.
+// No absolute tolerance: zero must stay distinguishable from a small result.
+function agrees(value: unknown, expected: number) {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    Math.abs(value - expected) <= 1e-9 * Math.max(Math.abs(value), Math.abs(expected))
+  );
+}
+function matchesImpacts(book: Book, impacts: unknown) {
+  if (!Array.isArray(impacts) || impacts.length !== book.categories.length) return false;
+  const remaining = new Set(book.categories.map((c) => c.id));
+  for (const impact of impacts) {
+    if (!object(impact) || !object(impact.category) || !Array.isArray(impact.contributions))
+      return false;
+    const category = impact.category;
+    const id = category['@id'];
+    if (typeof id !== 'string' || !remaining.delete(id)) return false;
+    const series = book.series(id);
+    if (
+      category.name !== series.name ||
+      category.refUnit !== series.unit ||
+      !agrees(impact.amount, series.total) ||
+      !object(impact.reconciliation) ||
+      impact.reconciliation.within_tolerance !== true
+    )
+      return false;
+    const rows = new Map(series.rows.map((row) => [row.id, row]));
+    for (const item of impact.contributions) {
+      if (!object(item) || !object(item.techFlow) || !object(item.techFlow.provider)) return false;
+      const provider = item.techFlow.provider;
+      const key = provider['@id'];
+      if (typeof key !== 'string') return false;
+      const row = rows.get(key);
+      if (!row || row.name !== provider.name || !agrees(item.amount, row.amount)) return false;
+      rows.delete(key);
+    }
+    if (rows.size) return false;
+  }
+  return true;
+}
+
+const uuid = (id: unknown): id is string =>
+  typeof id === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id);
+
+export function verifyPlot(
+  book: Book,
+  foreground: Evidence,
+  links: Evidence,
+  calculation: Evidence,
+) {
+  const mapping = targetMapping(foreground.value, foreground.hash);
+  if (!mapping?.targetUnit.trim() || mapping.target <= 0 || !Number.isFinite(mapping.target))
+    throw Error('foreground');
+  const report = readLinks(links.value, mapping);
+  const result = calculation.value;
+  if (
+    !object(result) ||
+    !object(result.target) ||
+    !object(result.setup) ||
+    !object(result.setup.target) ||
+    result.setup.target['@type'] !== 'ProductSystem' ||
+    !uuid(report.uuid) ||
+    result.target['@type'] !== 'ProductSystem' ||
+    result.target['@id'] !== report.uuid ||
+    result.setup.target['@id'] !== report.uuid ||
+    result.target.name !== report.system ||
+    report.system !== book.system
+  )
+    throw Error('system');
+  const method = result.impact_method;
+  if (
+    !object(method) ||
+    method['@type'] !== 'ImpactMethod' ||
+    !uuid(method['@id']) ||
+    method.name !== book.method ||
+    !object(result.setup.impactMethod) ||
+    result.setup.impactMethod['@type'] !== 'ImpactMethod' ||
+    result.setup.impactMethod['@id'] !== method['@id']
+  )
+    throw Error('method');
+  const match = /^(\S+)\s+(.+)$/.exec(book.referenceAmount.trim());
+  if (
+    !match ||
+    typeof result.functional_unit_user_asserted !== 'string' ||
+    !result.functional_unit_user_asserted.trim() ||
+    !Number.isFinite(Number(match[1])) ||
+    Number(match[1]) !== result.setup.amount ||
+    match[2] !== result.unit_label_user_asserted
+  )
+    throw Error('amount');
+  if (!matchesImpacts(book, result.impacts)) throw Error('results');
+  const missing: string[] = [];
+  for (const [key, row] of report.rows) {
+    if (row.status !== 'linked') missing.push(key);
+    else if (
+      row.actual[0] !== row.selected ||
+      book.processes.filter((p) => p.name === row.selected).length !== 1
+    )
+      throw Error('provider');
+  }
+  return {
+    status: missing.length ? ('incomplete' as const) : ('matched' as const),
+    linked: report.rows.size - missing.length,
+    total: report.rows.size,
+    unresolved: missing,
+    system_uuid: report.uuid,
+    method_uuid: method['@id'],
+    functional_unit_user_asserted: result.functional_unit_user_asserted,
+    foreground_target: { amount: mapping.target, unit: mapping.targetUnit },
+    foreground_sha256: foreground.hash,
+    links_sha256: links.hash,
+    calculation_sha256: calculation.hash,
+  };
+}
+export type PlotSource = ReturnType<typeof verifyPlot> | { status: 'unverified' | 'mismatch' };
+
+export type EvidenceSet = Evidence[] | 'reading' | 'invalid';
+export function reviewSource(
+  book: Book | undefined,
+  files: EvidenceSet,
+): { proof: PlotSource; reason?: string } {
+  if (!book || files === 'reading' || files.length === 0)
+    return { proof: { status: 'unverified' } };
+  if (files === 'invalid') return { proof: { status: 'mismatch' }, reason: 'file' };
+  try {
+    return { proof: verifyPlot(book, files[0], files[1], files[2]) };
+  } catch (e) {
+    return {
+      proof: { status: 'mismatch' },
+      reason: (e instanceof Error && e.message) || 'foreground',
+    };
+  }
+}
+
+export function sourceLabel(source: PlotSource, lang: 'en' | 'zh') {
+  const zh = lang === 'zh';
+  if (source.status === 'unverified') return zh ? '背景连接未核验' : 'Background links unverified';
+  if (!('linked' in source))
+    return zh ? '来源不匹配 · 背景连接未核验' : 'Source mismatch · background links unverified';
+  const count = source.linked + '/' + source.total;
+  return (
+    (source.status === 'matched'
+      ? zh
+        ? '来源相符 · 背景连接 '
+        : 'Sources agree · background links '
+      : zh
+        ? '背景连接不完整 '
+        : 'Incomplete background links ') + count
+  );
+}

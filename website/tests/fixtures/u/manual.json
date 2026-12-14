@@ -1,0 +1,531 @@
+{
+  "campaigns": [
+    {
+      "id": "U01",
+      "record": {
+        "system": "U01",
+        "boundary": "Lab preparation and treatment",
+        "dry_yield": {
+          "value": 3,
+          "unit": "g",
+          "evidence_class": "scenario",
+          "source": "U series synthetic · subset.csv · 行 1 · yield_g"
+        },
+        "treatment_target": {
+          "value": 60,
+          "unit": "mg",
+          "evidence_class": "scenario",
+          "source": "U series synthetic"
+        },
+        "catalyst_mass_basis": "dry",
+        "initial_catalyst": {
+          "value": 120,
+          "unit": "mg",
+          "evidence_class": "scenario",
+          "source": "U series synthetic · subset.csv · 行 1 · catalyst_mg"
+        },
+        "final_recovered_destination": "unknown",
+        "preparation_activities": [
+          {
+            "activity_id": "precursor",
+            "flow_name": "precursor",
+            "kind": "material",
+            "direction": "input",
+            "quantity": {
+              "value": 9,
+              "unit": "g",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 1 · precursor_g"
+            }
+          },
+          {
+            "activity_id": "prep-energy",
+            "flow_name": "preparation electricity",
+            "kind": "energy",
+            "direction": "input",
+            "quantity": {
+              "value": 400,
+              "unit": "Wh",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 1 · prep_Wh"
+            }
+          },
+          {
+            "activity_id": "wash",
+            "flow_name": "wash water",
+            "kind": "material",
+            "direction": "input",
+            "quantity": {
+              "value": 600,
+              "unit": "mL",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 1 · wash_mL"
+            }
+          }
+        ],
+        "cycles": [
+          {
+            "cycle_id": "1",
+            "catalyst_added": {
+              "value": 0,
+              "unit": "mg",
+              "evidence_class": "scenario",
+              "source": "U series synthetic"
+            },
+            "catalyst_loaded": {
+              "value": 120,
+              "unit": "mg",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 1 · catalyst_mg"
+            },
+            "catalyst_recovered": {
+              "value": null,
+              "unit": "mg",
+              "evidence_class": "scenario",
+              "source": "U series synthetic"
+            },
+            "influent_volume": {
+              "value": 1200,
+              "unit": "mL",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 1 · volume_mL"
+            },
+            "effluent_volume": {
+              "value": 1200,
+              "unit": "mL",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 1 · volume_mL"
+            },
+            "influent_concentration": {
+              "value": 25,
+              "unit": "mg/L",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 1 · in_mg_L"
+            },
+            "effluent_concentration": {
+              "value": 10,
+              "unit": "mg/L",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 1 · out_mg_L",
+              "qualifier": "exact"
+            },
+            "activities": [
+              {
+                "activity_id": "treatment-energy",
+                "flow_name": "treatment electricity",
+                "kind": "energy",
+                "direction": "input",
+                "power": {
+                  "value": 60,
+                  "unit": "W",
+                  "evidence_class": "scenario",
+                  "source": "U series synthetic · subset.csv · 行 1 · power_W"
+                },
+                "duration": {
+                  "value": 25,
+                  "unit": "min",
+                  "evidence_class": "scenario",
+                  "source": "U series synthetic · subset.csv · 行 1 · time_min"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "U02",
+      "record": {
+        "system": "U02",
+        "boundary": "Lab preparation and treatment",
+        "dry_yield": {
+          "value": 3,
+          "unit": "g",
+          "evidence_class": "scenario",
+          "source": "U series synthetic · subset.csv · 行 2 · yield_g"
+        },
+        "treatment_target": {
+          "value": 60,
+          "unit": "mg",
+          "evidence_class": "scenario",
+          "source": "U series synthetic"
+        },
+        "catalyst_mass_basis": "dry",
+        "initial_catalyst": {
+          "value": 120,
+          "unit": "mg",
+          "evidence_class": "scenario",
+          "source": "U series synthetic · subset.csv · 行 2 · catalyst_mg"
+        },
+        "final_recovered_destination": "unknown",
+        "preparation_activities": [
+          {
+            "activity_id": "precursor",
+            "flow_name": "precursor",
+            "kind": "material",
+            "direction": "input",
+            "quantity": {
+              "value": 9,
+              "unit": "g",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 2 · precursor_g"
+            }
+          },
+          {
+            "activity_id": "prep-energy",
+            "flow_name": "preparation electricity",
+            "kind": "energy",
+            "direction": "input",
+            "quantity": {
+              "value": 400,
+              "unit": "Wh",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 2 · prep_Wh"
+            }
+          },
+          {
+            "activity_id": "wash",
+            "flow_name": "wash water",
+            "kind": "material",
+            "direction": "input",
+            "quantity": {
+              "value": 600,
+              "unit": "mL",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 2 · wash_mL"
+            }
+          }
+        ],
+        "cycles": [
+          {
+            "cycle_id": "1",
+            "catalyst_added": {
+              "value": 0,
+              "unit": "mg",
+              "evidence_class": "scenario",
+              "source": "U series synthetic"
+            },
+            "catalyst_loaded": {
+              "value": 120,
+              "unit": "mg",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 2 · catalyst_mg"
+            },
+            "catalyst_recovered": {
+              "value": null,
+              "unit": "mg",
+              "evidence_class": "scenario",
+              "source": "U series synthetic"
+            },
+            "influent_volume": {
+              "value": 1200,
+              "unit": "mL",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 2 · volume_mL"
+            },
+            "effluent_volume": {
+              "value": 1200,
+              "unit": "mL",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 2 · volume_mL"
+            },
+            "influent_concentration": {
+              "value": 25,
+              "unit": "mg/L",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 2 · in_mg_L"
+            },
+            "effluent_concentration": {
+              "value": 5,
+              "unit": "mg/L",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 2 · out_mg_L",
+              "qualifier": "exact"
+            },
+            "activities": [
+              {
+                "activity_id": "treatment-energy",
+                "flow_name": "treatment electricity",
+                "kind": "energy",
+                "direction": "input",
+                "power": {
+                  "value": 72,
+                  "unit": "W",
+                  "evidence_class": "scenario",
+                  "source": "U series synthetic · subset.csv · 行 2 · power_W"
+                },
+                "duration": {
+                  "value": 25,
+                  "unit": "min",
+                  "evidence_class": "scenario",
+                  "source": "U series synthetic · subset.csv · 行 2 · time_min"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "U03",
+      "record": {
+        "system": "U03",
+        "boundary": "Lab preparation and treatment",
+        "dry_yield": {
+          "value": 3,
+          "unit": "g",
+          "evidence_class": "scenario",
+          "source": "U series synthetic · subset.csv · 行 3 · yield_g"
+        },
+        "treatment_target": {
+          "value": 60,
+          "unit": "mg",
+          "evidence_class": "scenario",
+          "source": "U series synthetic"
+        },
+        "catalyst_mass_basis": "dry",
+        "initial_catalyst": {
+          "value": 120,
+          "unit": "mg",
+          "evidence_class": "scenario",
+          "source": "U series synthetic · subset.csv · 行 3 · catalyst_mg"
+        },
+        "final_recovered_destination": "unknown",
+        "preparation_activities": [
+          {
+            "activity_id": "precursor",
+            "flow_name": "precursor",
+            "kind": "material",
+            "direction": "input",
+            "quantity": {
+              "value": 9,
+              "unit": "g",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 3 · precursor_g"
+            }
+          },
+          {
+            "activity_id": "prep-energy",
+            "flow_name": "preparation electricity",
+            "kind": "energy",
+            "direction": "input",
+            "quantity": {
+              "value": 400,
+              "unit": "Wh",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 3 · prep_Wh"
+            }
+          },
+          {
+            "activity_id": "wash",
+            "flow_name": "wash water",
+            "kind": "material",
+            "direction": "input",
+            "quantity": {
+              "value": 600,
+              "unit": "mL",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 3 · wash_mL"
+            }
+          }
+        ],
+        "cycles": [
+          {
+            "cycle_id": "1",
+            "catalyst_added": {
+              "value": 0,
+              "unit": "mg",
+              "evidence_class": "scenario",
+              "source": "U series synthetic"
+            },
+            "catalyst_loaded": {
+              "value": 120,
+              "unit": "mg",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 3 · catalyst_mg"
+            },
+            "catalyst_recovered": {
+              "value": null,
+              "unit": "mg",
+              "evidence_class": "scenario",
+              "source": "U series synthetic"
+            },
+            "influent_volume": {
+              "value": 1200,
+              "unit": "mL",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 3 · volume_mL"
+            },
+            "effluent_volume": {
+              "value": 1200,
+              "unit": "mL",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 3 · volume_mL"
+            },
+            "influent_concentration": {
+              "value": 25,
+              "unit": "mg/L",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 3 · in_mg_L"
+            },
+            "effluent_concentration": {
+              "value": 20,
+              "unit": "mg/L",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · subset.csv · 行 3 · out_mg_L",
+              "qualifier": "exact"
+            },
+            "activities": [
+              {
+                "activity_id": "treatment-energy",
+                "flow_name": "treatment electricity",
+                "kind": "energy",
+                "direction": "input",
+                "quantity": {
+                  "value": 22,
+                  "unit": "Wh",
+                  "evidence_class": "scenario",
+                  "source": "U.csv U03 meter_Wh"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "U04",
+      "record": {
+        "system": "U04",
+        "boundary": "Lab preparation and treatment",
+        "dry_yield": {
+          "value": 3,
+          "unit": "g",
+          "evidence_class": "scenario",
+          "source": "U series synthetic · U.csv · 行 2 · yield_g"
+        },
+        "treatment_target": {
+          "value": 60,
+          "unit": "mg",
+          "evidence_class": "scenario",
+          "source": "U series synthetic"
+        },
+        "catalyst_mass_basis": "dry",
+        "initial_catalyst": {
+          "value": 120,
+          "unit": "mg",
+          "evidence_class": "scenario",
+          "source": "U series synthetic · U.csv · 行 2 · catalyst_mg"
+        },
+        "final_recovered_destination": "unknown",
+        "preparation_activities": [
+          {
+            "activity_id": "precursor",
+            "flow_name": "precursor",
+            "kind": "material",
+            "direction": "input",
+            "quantity": {
+              "value": 9,
+              "unit": "g",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · U.csv · 行 2 · precursor_g"
+            }
+          },
+          {
+            "activity_id": "prep-energy",
+            "flow_name": "preparation electricity",
+            "kind": "energy",
+            "direction": "input",
+            "quantity": {
+              "value": 400,
+              "unit": "Wh",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · U.csv · 行 2 · prep_Wh"
+            }
+          },
+          {
+            "activity_id": "wash",
+            "flow_name": "wash water",
+            "kind": "material",
+            "direction": "input",
+            "quantity": {
+              "value": 600,
+              "unit": "mL",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · U.csv · 行 2 · wash_mL"
+            }
+          }
+        ],
+        "cycles": [
+          {
+            "cycle_id": "1",
+            "catalyst_added": {
+              "value": 0,
+              "unit": "mg",
+              "evidence_class": "scenario",
+              "source": "U series synthetic"
+            },
+            "catalyst_loaded": {
+              "value": 120,
+              "unit": "mg",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · U.csv · 行 2 · catalyst_mg"
+            },
+            "catalyst_recovered": {
+              "value": null,
+              "unit": "mg",
+              "evidence_class": "scenario",
+              "source": "U series synthetic"
+            },
+            "influent_volume": {
+              "value": 1200,
+              "unit": "mL",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · U.csv · 行 2 · volume_mL"
+            },
+            "effluent_volume": {
+              "value": 1200,
+              "unit": "mL",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · U.csv · 行 2 · volume_mL"
+            },
+            "influent_concentration": {
+              "value": 25,
+              "unit": "mg/L",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · U.csv · 行 2 · in_mg_L"
+            },
+            "effluent_concentration": {
+              "value": null,
+              "unit": "mg/L",
+              "evidence_class": "scenario",
+              "source": "U series synthetic · U.csv · 行 2 · out_mg_L",
+              "qualifier": "below_loq",
+              "limit": 0.2
+            },
+            "activities": [
+              {
+                "activity_id": "treatment-energy",
+                "flow_name": "treatment electricity",
+                "kind": "energy",
+                "direction": "input",
+                "power": {
+                  "value": 72,
+                  "unit": "W",
+                  "evidence_class": "scenario",
+                  "source": "U series synthetic · U.csv · 行 2 · power_W"
+                },
+                "duration": {
+                  "value": 25,
+                  "unit": "min",
+                  "evidence_class": "scenario",
+                  "source": "U series synthetic · U.csv · 行 2 · time_min"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

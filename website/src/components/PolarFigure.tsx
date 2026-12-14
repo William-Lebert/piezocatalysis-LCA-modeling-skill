@@ -1,3 +1,4 @@
+import { sourceLabel, type PlotSource } from '../lib/io/plot-source';
 import type { Ref } from 'react';
 import type { PolarData, PlotBook } from '../lib/io/polar';
 import { t, type Lang } from '../lib/site';
@@ -122,9 +123,19 @@ type Props = {
   file: string;
   hash: string;
   buildSha: string;
+  proof: PlotSource;
   svgRef: Ref<SVGSVGElement>;
 };
-export default function PolarFigure({ data, book, lang, file, hash, buildSha, svgRef }: Props) {
+export default function PolarFigure({
+  data,
+  book,
+  lang,
+  file,
+  hash,
+  buildSha,
+  proof,
+  svgRef,
+}: Props) {
   const colors = processColors(book.processes);
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const fmt = (n: number) => displayNumber(n, lang);
@@ -135,6 +146,7 @@ export default function PolarFigure({ data, book, lang, file, hash, buildSha, sv
       ? tr('Process contribution shares', '过程贡献占比雷达图')
       : tr('Direct contributions by process', '过程直接贡献玫瑰图');
   const header = [
+    sourceLabel(proof, lang),
     ...wrap(book.system + ' · ' + book.referenceAmount, 85),
     ...wrap(book.method, 85),
     ...wrap(
@@ -199,6 +211,7 @@ export default function PolarFigure({ data, book, lang, file, hash, buildSha, sv
       <metadata>
         {JSON.stringify({
           build_git_sha: buildSha,
+          background_check: proof,
           source_file: file,
           source_sha256: hash,
           system: book.system,

@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 首次导入与绘图来源核对
+
+Workflow input and downloads wait for startup. After a local JSON import, check the filename, record count and IDs. Direct contribution charts can now compare the workbook with foreground, connection and calculation files. PNG and SVG show the check status. Excel alone still works.
+
+工作流初始化完成后才开放文件选择和下载。导入本地任务 JSON 后可核对文件名、记录数和编号。过程贡献图支持核对前景清单、连接报告与核算结果。PNG 和 SVG 均标注核对状态，仍可单独导入 Excel。
+
 ## Unreleased · 取消 Guided LCA 草稿替换
 
 When a replacement is unconfirmed, an inline message points to the required checkbox. Cancel returns focus to the original Quick Audit run. The verified report, Guided LCA draft and approval setting are preserved.

@@ -49,6 +49,7 @@ export default function UpstreamSankeyChart({
   const root = book.nodes[0];
   const rootAmount = root.amount === null ? tr('Blank in workbook', '原表空白') : fmt(root.amount);
   const context = [
+    tr('Background links unverified', '背景连接未核验'),
     ...wrap(
       tr('Reference', '参考过程') +
         ' · ' +
@@ -110,6 +111,7 @@ export default function UpstreamSankeyChart({
       <metadata>
         {JSON.stringify({
           build_git_sha: buildSha,
+          background_check: {status:'unverified'},
           source_file: file,
           source_sha256: hash,
           worksheet: 'Upstream tree',

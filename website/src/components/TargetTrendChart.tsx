@@ -32,6 +32,7 @@ export default function TargetTrendChart({
   const lo = Math.min(0, ...values) / magnitude;
   const hi = lo === 0 && !values.some((v) => v > 0) ? 1 : Math.max(0, ...values) / magnitude;
   const details = [
+    tr('Background links unverified', '背景连接未核验'),
     ...wrap(first.context['Product system:'], 84),
     ...wrap(
       first.context['Impact method:'] + ' · ' + category.name + ' (' + category.unit + ')',
@@ -68,6 +69,7 @@ export default function TargetTrendChart({
       <metadata>
         {JSON.stringify({
           build_git_sha: buildSha,
+          background_check: {status:'unverified'},
           context: first.context,
           reference_unit: first.referenceUnit,
           mg_per_reference_unit: mg,

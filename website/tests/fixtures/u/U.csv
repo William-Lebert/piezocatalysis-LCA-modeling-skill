@@ -1,0 +1,5 @@
+run,volume_mL,in_mg_L,out_mg_L,power_W,time_min,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_mL,meter_Wh
+U01,1200,25,10,60,25,120,3,9,400,600,25
+U02,1200,25,5,72,25,120,3,9,400,600,30
+U03,1200,25,20,,25,120,3,9,400,600,22
+U04,1200,25,<0.20,72,25,120,3,9,400,600,30
