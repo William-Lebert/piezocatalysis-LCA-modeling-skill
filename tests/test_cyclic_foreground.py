@@ -22,6 +22,74 @@ def case(name):
 
 
 class CyclicForegroundTests(unittest.TestCase):
+    def test_decimal_removal_before_functional_unit_scaling(self):
+        data = json.loads((SKILL/'assets/examples/synthetic-foreground/case-a.json').read_text())
+        treatment = data['treatment']
+        treatment['volume'].update(value=2, unit='L')
+        treatment['influent'].update(value=9, unit='µg/L')
+        for end, expected in [(0.009, 0), (0.0089, 0.0002), (0.008999999999999998, 4e-18)]:
+            with self.subTest(end=end):
+                treatment['effluent'].update(value=end, unit='mg/L')
+                report = legacy_build(data)
+                self.assertEqual(report['removal']['apparent_removed_mg_per_run'], expected)
+                if expected == 0:
+                    self.assertIsNone(report['treatment']['treatment_runs'])
+                    self.assertTrue(all(f['amount'] is None for f in report['treatment']['flows']))
+        for end in (0.0091, 0.009000000000000001):
+            treatment['effluent']['value'] = end
+            with self.assertRaisesRegex(ValueError, 'effluent exceeds'):
+                legacy_build(data)
+        treatment['influent'].update(value=0.009, unit='mg/L')
+        treatment['effluent'].update(value=9, unit='μg/L')
+        self.assertIsNone(legacy_build(data)['treatment']['treatment_runs'])
+        treatment['influent'].update(value=9, unit='ug/L')
+        treatment['effluent'].update(value=None, unit='mg/L', qualifier='below_loq', limit=0.009)
+        censored = legacy_build(data)['removal']
+        self.assertIsNone(censored['apparent_removed_mg_per_run'])
+        self.assertEqual(censored['range_mg_per_run'], [0, 0.018])
+
+    def test_cross_unit_mass_balance_keeps_volume_and_sign(self):
+        data = case('constant')
+        for cycle in data['cycles']:
+            cycle['influent_volume'].update(value=2, unit='L')
+            cycle['effluent_volume'].update(value=2000, unit='mL')
+            cycle['influent_concentration'].update(value=9, unit='µg/L')
+            cycle['effluent_concentration'].update(value=0.009, unit='mg/L')
+        report = build(data)
+        self.assertEqual(report['campaign']['apparent_removal_mg'], 0)
+        self.assertIsNone(report['campaign']['campaigns_per_functional_unit'])
+        self.assertTrue(all(f['amount'] is None for f in report['functional_unit_flows']))
+        cycle = data['cycles'][0]
+        cycle['effluent_volume']['value'] = 1000
+        self.assertEqual(build(data)['cycles'][0]['apparent_removal_mg'], 0.009)
+        cycle['effluent_volume']['value'] = 2000
+        cycle['effluent_concentration']['value'] = 0.009000000000000001
+        self.assertEqual(build(data)['cycles'][0]['apparent_removal_mg'], -2e-18)
+        cycle['effluent_concentration'].update(value=None, qualifier='below_lod', limit=0.009)
+        self.assertEqual(build(data)['cycles'][0]['apparent_removal_interval_mg'], [0, 0.018])
+
+    def test_mixed_unit_cycles_cancelling_exactly_are_not_scaled(self):
+        data = case('variable-exact')
+        for cycle, (start, end) in zip(data['cycles'], [(100, 0), (200, 0), (0, 0.3)]):
+            cycle['influent_volume'].update(value=1, unit='L')
+            cycle['effluent_volume'].update(value=1, unit='L')
+            cycle['influent_concentration'].update(value=start, unit='µg/L')
+            cycle['effluent_concentration'].update(value=end, unit='mg/L')
+        result = build(data)
+        self.assertEqual([r['apparent_removal_mg'] for r in result['cycles']], [0.1, 0.2, -0.3])
+        self.assertEqual(result['campaign']['apparent_removal_interval_mg'], [0, 0])
+        self.assertEqual(result['campaign']['apparent_removal_mg'], 0)
+        self.assertIsNone(result['campaign']['campaigns_per_functional_unit'])
+
+    def test_extreme_balances_cannot_silently_underflow_or_overflow(self):
+        data = case('constant')
+        cycle = data['cycles'][0]
+        for value, message in [(1e-250, 'underflow'), (1e250, 'non-finite')]:
+            cycle['influent_volume'].update(value=value, unit='L')
+            cycle['influent_concentration'].update(value=value, unit='mg/L')
+            with self.assertRaisesRegex(ValueError, message):
+                build(data)
+
     def test_constant_campaign_matches_legacy_scaling(self):
         result = build(case('constant'))
         legacy = legacy_build(json.loads((SKILL/'assets/examples/synthetic-foreground/case-a.json').read_text()))
