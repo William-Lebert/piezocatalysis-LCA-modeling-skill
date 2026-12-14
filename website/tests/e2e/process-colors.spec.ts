@@ -49,7 +49,7 @@ for (const zh of [false, true]) {
       const path = info.outputPath('eight.xlsx');
       eightProcesses(path);
       await page.goto((zh ? 'zh/' : '') + 'data/contributions/');
-      const input = page.locator('input[type=file]');
+      const input = page.locator('input[accept=".xlsx"]');
       await expect(input).toBeEnabled();
       await input.setInputFiles(path);
       const mode = page.getByRole('combobox', { name: zh ? '图型' : 'Chart type', exact: true });

@@ -48,6 +48,26 @@ For the bilingual cancellation check, run `npm run test:e2e -- --project=firefox
 
 The table and calculation exports have website schemas. Calculator JSON reports include the full build commit in the top-level `build_git_sha` field. Calculator CSV files append the same field to every result row. CLI-compatible files are specifically named in the workflow instructions. Result import compares SHA-256 against the UTF-8 bytes of the exported source input and displays the local file's reported status. The CLI remains the verifier for output hashes and the approval record. A workflow approval does not establish independent scientific review.
 
+## 绘图来源核对 / Checking plot sources
+
+导入任务 JSON 后核对文件名、总数和前六个编号。修改输入会移除文件标记。绘图时可直接选择 openLCA 结果 Excel，或展开“核对背景连接”依次选择下列文件。文件仅在本标签页读取。图件包含核验状态，分享 SVG 前请检查其中的过程信息、功能单位、UUID 和文件摘要。
+
+For bar, radar and rose charts, you can plot a standalone Excel workbook or expand **Check background links**. Select three UTF-8 JSON files, each up to 1 MiB, from the same study.
+
+1. The original `runs/foreground-1/foreground.json`. Keep the bytes unchanged.
+2. The `foreground_links.py` report from the target mapping and product system.
+3. The JSON output of `openlca_readonly.py calculate` including contributions. Keep zero rows when exporting the Excel workbook.
+
+The category UUIDs in Impacts, Direct impact contributions and the calculation JSON must match one-to-one, in any order. A category listed only in Impacts prevents a source match even when the plotted values agree.
+
+The check compares the foreground digest and exchange keys, system UUID between reports, workbook system and method names, reference amount and unit, category and process IDs, units, totals and individual contributions. The relative tolerance is 1e-9 with zero absolute tolerance. A report can agree with a workbook and still flag unresolved exchanges. Check the user-declared service, database identity and model quantities manually. This check covers file consistency only. Digital signatures and scientific approval are separate. The upstream tree and multi-workbook trend are labelled unverified. Review SVG metadata before sharing.
+
+影响结果表、直接贡献表和核算 JSON 的影响类别 UUID 须一一对应，顺序不限。即使当前图中的数值一致，任何一方多列或漏列类别也不能判为来源相符。
+
+可用[合成 U 系列](tests/fixtures/u/README.md)复验。两组共用 `foreground.json`。漏连组选择 `U02-incomplete.xlsx`、`baseline.json`、`impact-baseline-1.json`，完整组选择 `U02-openLCA.xlsx`、`system.json`、`impact-system-1.json`。切换工作簿会重新核对当前报告。单独导入、清除证据或证据不相符时都不会沿用原有连接计数。桑基图与跨工作簿折线图标为未核验。
+
+After building, run `npm run test:e2e -- source.spec.ts` for the bilingual cold-start, local Quick Audit and plot checks. Repeat the import with `npm run test:e2e -- source.spec.ts --project=chromium --project=firefox -g U01 --repeat-each=4`.
+
 ## 科学依据与维护 / Scientific maintenance
 
 The golden fixture records source SHA-256 values and public inputs. `python scripts/science-fixtures.py` recomputes the reference using the checked-out Python implementation. After a reviewed scientific change, regenerate with `--write` and review the fixture diff. Numeric tests use exact integer and status checks and a relative tolerance of eight binary64 epsilons for non-integer reference results. The synthetic service anchor is 150 mg at 15 mg/run, or 10 runs and 1 kWh for a 0.1 kWh/run input.

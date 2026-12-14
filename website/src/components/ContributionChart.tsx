@@ -1,3 +1,4 @@
+import { sourceLabel, type PlotSource } from '../lib/io/plot-source';
 import { plot, processColors } from './plotPalette';
 import type { Ref } from 'react';
 import type { Series } from '../lib/io/contributions';
@@ -43,6 +44,7 @@ type Props = {
   file: string;
   hash: string;
   buildSha: string;
+  proof: PlotSource;
   svgRef: Ref<SVGSVGElement>;
 };
 export default function ContributionChart({
@@ -55,12 +57,14 @@ export default function ContributionChart({
   file,
   hash,
   buildSha,
+  proof,
   svgRef,
 }: Props) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const title = tr('Direct process contributions', '直接过程贡献');
   const fmt = (n: number) => displayNumber(n, lang);
   const context = [
+    sourceLabel(proof, lang),
     ...wrap(system + ' · ' + referenceAmount, 90),
     ...wrap(method + ' · ' + series.name + ' (' + series.unit + ')', 90),
   ];
@@ -101,6 +105,7 @@ export default function ContributionChart({
     source: file,
     source_sha256: hash,
     build_git_sha: buildSha,
+    background_check: proof,
     sheet: 'Direct impact contributions',
     system,
     method,

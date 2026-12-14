@@ -1,0 +1,71 @@
+{
+  "schema_version": "piezolca.foreground-links/1",
+  "foreground_sha256": "3814c7ae0ddecaf56b1a2f5acd7699aa2201845b79dbe17f3addb7102c0afa3e",
+  "system_uuid": "f299fca4-7d7c-46c2-b0e7-974805ab8f73",
+  "system_name": "U02, delivered 60 mg apparent removal",
+  "exchanges": [
+    {
+      "exchange_key": "activity:precursor",
+      "status": "linked",
+      "selected_provider": "Precursor manufacturing N",
+      "actual_providers": [
+        "Precursor manufacturing N"
+      ],
+      "waste_output": false
+    },
+    {
+      "exchange_key": "activity:prep-energy",
+      "status": "linked",
+      "selected_provider": "Electricity supply | N grid",
+      "actual_providers": [
+        "Electricity supply | N grid"
+      ],
+      "waste_output": false
+    },
+    {
+      "exchange_key": "activity:wash",
+      "status": "linked",
+      "selected_provider": "Tap water production N",
+      "actual_providers": [
+        "Tap water production N"
+      ],
+      "waste_output": false
+    },
+    {
+      "exchange_key": "activity:treatment-energy",
+      "status": "linked",
+      "selected_provider": "Electricity supply | N grid",
+      "actual_providers": [
+        "Electricity supply | N grid"
+      ],
+      "waste_output": false
+    },
+    {
+      "exchange_key": "activity:feed",
+      "status": "linked",
+      "selected_provider": "Tap water production N",
+      "actual_providers": [
+        "Tap water production N"
+      ],
+      "waste_output": false
+    },
+    {
+      "exchange_key": "activity:effluent",
+      "status": "linked",
+      "selected_provider": "Wastewater treatment N",
+      "actual_providers": [
+        "Wastewater treatment N"
+      ],
+      "waste_output": true
+    },
+    {
+      "exchange_key": "internal:dry-catalyst",
+      "status": "linked",
+      "selected_provider": "U02 preparation per batch",
+      "actual_providers": [
+        "U02 preparation per batch"
+      ],
+      "waste_output": false
+    }
+  ]
+}

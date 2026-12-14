@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import PlotEvidence from './PlotEvidence';
+import { reviewSource, type EvidenceSet } from '../lib/io/plot-source';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { contributionBook, directSheet, type Series } from '../lib/io/contributions';
 import { digest, maxBytes } from '../lib/io/files';
 import { route, t, type Lang } from '../lib/site';
@@ -13,6 +15,8 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
   useEffect(() => setReady(true), []);
   const [book, setBook] = useState<ReturnType<typeof contributionBook>>();
   const [source, setSource] = useState({ file: '', hash: '' });
+  const [evidence, setEvidence] = useState<EvidenceSet>([]);
+  const { proof, reason } = useMemo(() => reviewSource(book, evidence), [book, evidence]);
   const [sheet, setSheet] = useState('');
   const [category, setCategory] = useState('');
   const [mode, setMode] = useState('bar');
@@ -187,6 +191,13 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
             <p>
               {tr('Current workbook', '当前工作簿')} · <strong>{source.file}</strong>
             </p>
+            <PlotEvidence
+              book={book}
+              lang={lang}
+              source={proof}
+              reason={reason}
+              onChange={setEvidence}
+            />
             <label>
               {tr('Worksheet', '工作表')}
               <select
@@ -322,6 +333,7 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
                 book={book}
                 {...source}
                 {...{ lang, buildSha }}
+                proof={proof}
                 svgRef={svg}
               />
             ) : (
@@ -334,6 +346,7 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
                   system={book.system}
                   method={book.method}
                   referenceAmount={book.referenceAmount}
+                  proof={proof}
                   svgRef={svg}
                 />
               )
@@ -341,7 +354,12 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
           </div>
           <div className="actions">
             {(['png', 'svg'] as const).map((f) => (
-              <button type="button" key={f} disabled={loading} onClick={() => void save(f)}>
+              <button
+                type="button"
+                key={f}
+                disabled={loading || evidence === 'reading'}
+                onClick={() => void save(f)}
+              >
                 {tr('Download ', '下载 ') + f.toUpperCase()}
               </button>
             ))}

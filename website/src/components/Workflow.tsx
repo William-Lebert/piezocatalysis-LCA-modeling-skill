@@ -64,9 +64,13 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     }
     setPreparing({ input, task, initial, fromAudit: auditRow !== undefined });
   }
+  const [ready, setReady] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [origins, setOrigins] = useState<Partial<Record<Pathway, string>>>({});
   const [recoverTable, setRecoverTable] = useState(false);
 
   useEffect(() => {
+    setReady(true);
     const transfer = takeTable();
     if (!transfer && location.hash === '#table-input') setRecoverTable(true);
     if (transfer && location.hash === '#table-input') {
@@ -95,6 +99,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
   );
   function dismiss() {
     setApplied(false);
+    setReading(false);
     version.current++;
     setError(undefined);
     setCopied(false);
@@ -104,6 +109,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     setReports((previous) => ({ ...previous, [path]: undefined }));
   }
   function setRaw(value: string) {
+    setOrigins((prev) => ({ ...prev, [path]: undefined }));
     setPrepared((previous) => ({ ...previous, [path]: undefined }));
     setDrafts((previous) => ({ ...previous, [path]: value }));
   }
@@ -114,6 +120,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
   }
   function clearAll() {
     dismiss();
+    setOrigins({});
     setDrafts({ quick: '', guided: '', batch: '' });
     setRecoverTable(false);
     setTableInput(undefined);
@@ -130,6 +137,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
   function inputProps(target: Target) {
     return {
       id: 'workflow-' + target,
+      disabled: !ready || (reading && target === 'evidence'),
       'aria-invalid': error?.target === target || undefined,
       'aria-describedby': error?.target === target ? 'workflow-error' : undefined,
     };
@@ -167,6 +175,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
             setReports((previous) => ({ ...previous, [task]: undefined }));
             setDrafts((previous) => ({ ...previous, [task]: value }));
           }
+          setOrigins((prev) => ({ ...prev, [task]: undefined }));
           setPrepared((previous) => ({ ...previous, [task]: settings }));
           setTableInput(input);
           setPath(task);
@@ -182,6 +191,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
       <label className="workflow-task">
         {tr('Research task', '研究任务')}
         <select
+          disabled={!ready}
           value={path}
           onChange={(e) => {
             dismiss();
@@ -290,6 +300,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
                     if (!file) return;
                     dismiss();
                     const id = version.current;
+                    setReading(true);
                     try {
                       const text = await localText(file);
                       if (id !== version.current) return;
@@ -299,16 +310,35 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
                         return;
                       }
                       const input = validateSource(path, text, parsed);
-                      if (id !== version.current || input === raw) return;
-                      invalidate();
-                      setRaw(input);
+                      if (input !== raw) {
+                        invalidate();
+                        setRaw(input);
+                      }
+                      const ids = path === 'quick'
+                        ? (parsed as { campaigns: { id: string }[] }).campaigns.map((c) => c.id)
+                        : [(parsed as { system: string }).system];
+                      const summary = ids.slice(0, 6).join(', ') + (ids.length > 6 ? ' …' : '');
+                      setOrigins((prev) => ({
+                        ...prev,
+                        [path]: file.name + ' · ' + ids.length + ' · ' + summary,
+                      }));
                     } catch (cause) {
                       if (id === version.current) fail('file', cause);
+                    } finally {
+                      if (id === version.current) setReading(false);
                     }
                   }}
                 />
               </label>
               {feedback('file')}
+              <div aria-live="polite">
+                {reading ? tr('Reading input…', '正在读取输入…') : origins[path] && (
+                  <p className="input-origin">
+                    {tr('Loaded file · records · IDs', '已导入文件 · 记录数 · 编号')}<br />
+                    <bdi>{origins[path]}</bdi>
+                  </p>
+                )}
+              </div>
               {path === 'guided' && (
                 <label>
                   <input
@@ -330,6 +360,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
                   <button
                     type="button"
                     key={n}
+                    disabled={!ready || reading}
                     onClick={() => {
                       try {
                         validateSource(path, raw);

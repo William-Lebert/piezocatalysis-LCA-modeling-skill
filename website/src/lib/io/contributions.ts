@@ -95,6 +95,7 @@ export function contributionBook(sheets: Sheet[]) {
   };
   return {
     processes,
+    impactCount: totals.length,
     system: field('Product system:'),
     method: field('Impact method:'),
     referenceAmount: field('Amount:'),

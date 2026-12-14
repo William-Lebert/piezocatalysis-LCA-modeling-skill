@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { download, localText, readJson } from '../lib/io/files';
-import { t, type Lang } from '../lib/site';
+import { route, t, type Lang } from '../lib/site';
 import { mappingCSV, readLinks, type TargetMapping } from '../lib/workflows/foreground-mapping';
 
 export default function BackgroundLinks({
@@ -100,6 +100,15 @@ export default function BackgroundLinks({
           {report.system} · {report.uuid}
           <br />
           {tr('Connected to intended provider', '已连接到预期过程')} · {linked}/{count}
+        </p>
+      )}
+      {report && (
+        <p>
+          <a href={route(lang, 'data/contributions')} target="_blank" rel="noreferrer">
+            {tr('Plot and check sources ↗','绘图并核对来源 ↗')}
+          </a>{' '}
+          {tr('Keep foreground.json, this connection report and the JSON from openlca_readonly.py calculate (with contributions). Select them alongside the result Excel in the new tab.',
+          '请保留 foreground.json、本次连接报告和 openlca_readonly.py calculate 生成的含贡献明细的 JSON。在新标签页导入结果 Excel 后选择这三份文件。')}
         </p>
       )}
       <ul>

@@ -1,0 +1,351 @@
+{
+  "system": "U02",
+  "boundary": "Lab preparation and treatment",
+  "mass_check": {
+    "dry_yield_g": 3.0,
+    "listed_preparation_mass_inputs_g": 9.0,
+    "note": "Only listed mass-unit inputs are summed; this is not a complete mass balance."
+  },
+  "removal": {
+    "apparent_removed_mg_per_run": 24.0,
+    "range_mg_per_run": null,
+    "effluent_qualifier": "exact",
+    "inputs": {
+      "volume": {
+        "value": 1200,
+        "unit": "mL",
+        "evidence_class": "scenario",
+        "source": "U series synthetic · subset.csv · 行 2 · volume_mL"
+      },
+      "influent": {
+        "value": 25,
+        "unit": "mg/L",
+        "evidence_class": "scenario",
+        "source": "U series synthetic · subset.csv · 行 2 · in_mg_L"
+      },
+      "effluent": {
+        "value": 5,
+        "unit": "mg/L",
+        "evidence_class": "scenario",
+        "source": "U series synthetic · subset.csv · 行 2 · out_mg_L",
+        "qualifier": "exact"
+      }
+    },
+    "note": "Assumes the stated volume applies to both concentrations; concentration decrease is not proof of pollutant mineralization."
+  },
+  "production": {
+    "functional_unit": {
+      "value": 1000,
+      "unit": "g",
+      "evidence_class": "scenario",
+      "source": "U series synthetic"
+    },
+    "preparation_batches": 333.3333333333333,
+    "dry_yield": {
+      "value": 3,
+      "unit": "g",
+      "evidence_class": "scenario",
+      "source": "U series synthetic · subset.csv · 行 2 · yield_g"
+    },
+    "flows": [
+      {
+        "activity_id": "precursor",
+        "stage": "preparation",
+        "flow_name": "precursor",
+        "direction": "input",
+        "evidence_class": "scenario",
+        "source": "U series synthetic · subset.csv · 行 2 · precursor_g",
+        "derivation": null,
+        "overlap_group": "",
+        "dataset_mapping": "",
+        "included": true,
+        "note": "",
+        "original_value": 9.0,
+        "original_unit": "g",
+        "amount": 3000.0,
+        "unit": "g"
+      },
+      {
+        "activity_id": "prep-energy",
+        "stage": "preparation",
+        "flow_name": "preparation electricity",
+        "direction": "input",
+        "evidence_class": "scenario",
+        "source": "U series synthetic · subset.csv · 行 2 · prep_Wh",
+        "derivation": null,
+        "overlap_group": "",
+        "dataset_mapping": "",
+        "included": true,
+        "note": "",
+        "original_value": 400.0,
+        "original_unit": "Wh",
+        "amount": 133.33333333333331,
+        "unit": "kWh"
+      },
+      {
+        "activity_id": "wash",
+        "stage": "preparation",
+        "flow_name": "wash water",
+        "direction": "input",
+        "evidence_class": "scenario",
+        "source": "U series synthetic · subset.csv · 行 2 · wash_mL",
+        "derivation": null,
+        "overlap_group": "",
+        "dataset_mapping": "",
+        "included": true,
+        "note": "",
+        "original_value": 600.0,
+        "original_unit": "mL",
+        "amount": 200.0,
+        "unit": "L"
+      }
+    ]
+  },
+  "treatment": {
+    "functional_unit": {
+      "value": 60,
+      "unit": "mg",
+      "evidence_class": "scenario",
+      "source": "U series synthetic"
+    },
+    "treatment_runs": 2.5,
+    "preparation_batches": 0.09999999999999999,
+    "catalyst_dose": {
+      "value": 120,
+      "unit": "mg",
+      "evidence_class": "scenario",
+      "source": "U series synthetic · subset.csv · 行 2 · catalyst_mg"
+    },
+    "catalyst_loading_mg_per_l": 100.0,
+    "effective_uses": {
+      "value": 1,
+      "unit": "uses",
+      "evidence_class": "scenario",
+      "source": "U series synthetic"
+    },
+    "flows": [
+      {
+        "activity_id": "precursor",
+        "stage": "preparation",
+        "flow_name": "precursor",
+        "direction": "input",
+        "evidence_class": "scenario",
+        "source": "U series synthetic · subset.csv · 行 2 · precursor_g",
+        "derivation": null,
+        "overlap_group": "",
+        "dataset_mapping": "",
+        "included": true,
+        "note": "",
+        "original_value": 9.0,
+        "original_unit": "g",
+        "amount": 0.8999999999999999,
+        "unit": "g"
+      },
+      {
+        "activity_id": "prep-energy",
+        "stage": "preparation",
+        "flow_name": "preparation electricity",
+        "direction": "input",
+        "evidence_class": "scenario",
+        "source": "U series synthetic · subset.csv · 行 2 · prep_Wh",
+        "derivation": null,
+        "overlap_group": "",
+        "dataset_mapping": "",
+        "included": true,
+        "note": "",
+        "original_value": 400.0,
+        "original_unit": "Wh",
+        "amount": 0.039999999999999994,
+        "unit": "kWh"
+      },
+      {
+        "activity_id": "wash",
+        "stage": "preparation",
+        "flow_name": "wash water",
+        "direction": "input",
+        "evidence_class": "scenario",
+        "source": "U series synthetic · subset.csv · 行 2 · wash_mL",
+        "derivation": null,
+        "overlap_group": "",
+        "dataset_mapping": "",
+        "included": true,
+        "note": "",
+        "original_value": 600.0,
+        "original_unit": "mL",
+        "amount": 0.06,
+        "unit": "L"
+      },
+      {
+        "activity_id": "treatment-energy",
+        "stage": "treatment",
+        "flow_name": "treatment electricity",
+        "direction": "input",
+        "evidence_class": "calculated",
+        "source": "power: U series synthetic · subset.csv · 行 2 · power_W; duration: U series synthetic · subset.csv · 行 2 · time_min",
+        "derivation": {
+          "power": {
+            "value": 72,
+            "unit": "W",
+            "evidence_class": "scenario",
+            "source": "U series synthetic · subset.csv · 行 2 · power_W"
+          },
+          "duration": {
+            "value": 25,
+            "unit": "min",
+            "evidence_class": "scenario",
+            "source": "U series synthetic · subset.csv · 行 2 · time_min"
+          }
+        },
+        "overlap_group": "",
+        "dataset_mapping": "",
+        "included": true,
+        "note": "",
+        "original_value": 0.030000000000000006,
+        "original_unit": "kWh",
+        "amount": 0.07500000000000001,
+        "unit": "kWh"
+      },
+      {
+        "activity_id": "feed",
+        "stage": "treatment",
+        "flow_name": "feed water",
+        "direction": "input",
+        "evidence_class": "scenario",
+        "source": "U series synthetic · subset.csv · 行 2 · volume_mL",
+        "derivation": null,
+        "overlap_group": "",
+        "dataset_mapping": "",
+        "included": true,
+        "note": "",
+        "original_value": 1200.0,
+        "original_unit": "mL",
+        "amount": 3.0,
+        "unit": "L"
+      },
+      {
+        "activity_id": "effluent",
+        "stage": "treatment",
+        "flow_name": "effluent water",
+        "direction": "output",
+        "evidence_class": "scenario",
+        "source": "U series synthetic · subset.csv · 行 2 · volume_mL",
+        "derivation": null,
+        "overlap_group": "",
+        "dataset_mapping": "",
+        "included": true,
+        "note": "",
+        "original_value": 1200.0,
+        "original_unit": "mL",
+        "amount": 3.0,
+        "unit": "L"
+      }
+    ]
+  },
+  "inventory_flows": [
+    {
+      "activity_id": "precursor",
+      "stage": "preparation",
+      "flow_name": "precursor",
+      "direction": "input",
+      "value": 9.0,
+      "unit": "g",
+      "evidence_class": "scenario",
+      "source": "U series synthetic · subset.csv · 行 2 · precursor_g",
+      "derivation": null,
+      "overlap_group": "",
+      "dataset_mapping": "",
+      "included": true,
+      "note": ""
+    },
+    {
+      "activity_id": "prep-energy",
+      "stage": "preparation",
+      "flow_name": "preparation electricity",
+      "direction": "input",
+      "value": 400.0,
+      "unit": "Wh",
+      "evidence_class": "scenario",
+      "source": "U series synthetic · subset.csv · 行 2 · prep_Wh",
+      "derivation": null,
+      "overlap_group": "",
+      "dataset_mapping": "",
+      "included": true,
+      "note": ""
+    },
+    {
+      "activity_id": "wash",
+      "stage": "preparation",
+      "flow_name": "wash water",
+      "direction": "input",
+      "value": 600.0,
+      "unit": "mL",
+      "evidence_class": "scenario",
+      "source": "U series synthetic · subset.csv · 行 2 · wash_mL",
+      "derivation": null,
+      "overlap_group": "",
+      "dataset_mapping": "",
+      "included": true,
+      "note": ""
+    },
+    {
+      "activity_id": "treatment-energy",
+      "stage": "treatment",
+      "flow_name": "treatment electricity",
+      "direction": "input",
+      "value": 0.030000000000000006,
+      "unit": "kWh",
+      "evidence_class": "calculated",
+      "source": "power: U series synthetic · subset.csv · 行 2 · power_W; duration: U series synthetic · subset.csv · 行 2 · time_min",
+      "derivation": {
+        "power": {
+          "value": 72,
+          "unit": "W",
+          "evidence_class": "scenario",
+          "source": "U series synthetic · subset.csv · 行 2 · power_W"
+        },
+        "duration": {
+          "value": 25,
+          "unit": "min",
+          "evidence_class": "scenario",
+          "source": "U series synthetic · subset.csv · 行 2 · time_min"
+        }
+      },
+      "overlap_group": "",
+      "dataset_mapping": "",
+      "included": true,
+      "note": ""
+    },
+    {
+      "activity_id": "feed",
+      "stage": "treatment",
+      "flow_name": "feed water",
+      "direction": "input",
+      "value": 1200.0,
+      "unit": "mL",
+      "evidence_class": "scenario",
+      "source": "U series synthetic · subset.csv · 行 2 · volume_mL",
+      "derivation": null,
+      "overlap_group": "",
+      "dataset_mapping": "",
+      "included": true,
+      "note": ""
+    },
+    {
+      "activity_id": "effluent",
+      "stage": "treatment",
+      "flow_name": "effluent water",
+      "direction": "output",
+      "value": 1200.0,
+      "unit": "mL",
+      "evidence_class": "scenario",
+      "source": "U series synthetic · subset.csv · 行 2 · volume_mL",
+      "derivation": null,
+      "overlap_group": "",
+      "dataset_mapping": "",
+      "included": true,
+      "note": ""
+    }
+  ],
+  "excluded_flows": [],
+  "warnings": []
+}
