@@ -30,11 +30,22 @@ def canonical_id(value):
  try:return str(uuid.UUID(value))
  except (ValueError,TypeError,AttributeError):raise ValueError('invalid process UUID') from None
 
+def _query_requests(document):
+    if not isinstance(document, dict):
+        raise ValueError('query document must be a JSON object')
+    requests = document.get('queries')
+    if not isinstance(requests, list) or not requests:
+        raise ValueError('queries must be a nonempty list')
+    for index, query in enumerate(requests):
+        if not isinstance(query, dict):
+            raise ValueError(f'queries[{index}] must be a JSON object')
+    return requests
+
+
 def collect(handoff,queries,client,context):
  if handoff.get('schema_version')!='piezolca.handoff/1':raise ValueError('unsupported handoff')
  for key in ('database','database_version','system_model'):txt(context.get(key),key)
- requests=queries.get('queries')
- if not isinstance(requests,list) or not requests:raise ValueError('queries must be a nonempty list')
+ requests = _query_requests(queries)
  rows={r['activity_id']:r for r in handoff['rows'] if r['included']};available=descriptors(client,'Process');by_id={}
  for item in available:
   uid=item.get('@id')
@@ -215,7 +226,9 @@ def main():
   handoff=load_handoff(a.inventory,a.manifest)
   if a.command=='collect':
    if a.start_local != (a.workspace is not None):raise ValueError('--workspace is required only for --start-local')
-   queries,qh=read(a.queries);ctx={'database':a.database,'database_version':a.database_version,'system_model':a.system_model}
+   queries, qh = read(a.queries)
+   _query_requests(queries)
+   ctx = {'database': a.database, 'database_version': a.database_version, 'system_model': a.system_model}
    with ExitStack() as stack:
     if a.start_local:
      from openlca_local_launch import launch

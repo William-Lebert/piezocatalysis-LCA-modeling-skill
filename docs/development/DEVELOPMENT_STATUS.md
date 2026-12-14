@@ -2,9 +2,20 @@
 
 [路线图与完整执行计划](ROADMAP.md)
 
+## T-803 · 映射评审查询结构校验
+
+2026-12-14，v2.5.3 整合于 `bdc0fc6`。jia1ovo 的原提交 `dba232e` 基于 `faf8cdf490ff47935a187079047fab5c8323ffdc`。非对象的查询文档或条目原会触发异常堆栈，且命令行可能已启动本地引擎。`mapping_review.py collect` 和直接调用的收集函数现共用结构校验，诊断指明整个文档或具体条目，例如 `queries[1]`。命令行在创建 IPC 客户端或启动引擎前返回退出码 1。
+
+| 优先级 | 修正计划 | 验收条件 |
+| --- | --- | --- |
+| P1 · 已修正 | 校验查询文档根节点和每个查询条目 | 非对象的文档或条目给出位置明确的诊断，无 IPC 调用或报告。合法名称与 UUID 查询均成功 |
+| P2 · 待复核 | 检查 `finalize` 读取历史评审报告时对根节点、行和候选条目的结构处理 | 畸形报告给出位置明确的诊断且无导出，合法历史报告可完成导出 |
+
+据贡献者记录，Windows / CPython 3.12.10 全量回归运行 607 项，596 项通过、11 项跳过。映射评审专项 16 项和网站科学一致性夹具校验通过。用工作区 openLCA 2.7.0 的隔离合成库执行实际 IPC。名称和 UUID 查询各匹配一项，返回同一提供者 UUID。带 `null` 的第二项查询返回退出码 1 且无报告。贡献者本机验收记录为 `mapping-query-shape-windows-evidence.json`。
+
 ## T-804 · 候选数据集 CSV 与隔离解释器
 
-2026-12-14，v2.5.2 本地候选，基线 `2fcd214`。Windows 标准输出再次转换 CSV 的 CRLF，四条记录加表头多出五个空行。仅在 CSV 输出分支关闭文本流换行转换，由 CSV 写入器处理记录边界。隔离解释器直接运行 [dataset_candidates.py](../../piezocatalysis-lca-modeling/scripts/dataset_candidates.py) 时显式加载脚本所在目录，不依赖当前目录或全局 Python 配置。
+2026-12-14，v2.5.2 已在主分支 `bdc0fc6` 通过五项 CI，原候选基线 `2fcd214`。Windows 标准输出再次转换 CSV 的 CRLF，四条记录加表头多出五个空行。仅在 CSV 输出分支关闭文本流换行转换，由 CSV 写入器处理记录边界。隔离解释器直接运行 [dataset_candidates.py](../../piezocatalysis-lca-modeling/scripts/dataset_candidates.py) 时显式加载脚本所在目录，不依赖当前目录或全局 Python 配置。
 
 [专项回归](../../tests/test_dataset_candidates.py) 以原始字节核对记录数、引号及字段内换行，从独立目录用 `python -I` 复验两种格式。未改变候选筛选、人工确认要求、科研计算和交付格式。历史 CSV 如遇空行可用原输入重新导出，保留原件。T-902、T-905 仍待补。
 

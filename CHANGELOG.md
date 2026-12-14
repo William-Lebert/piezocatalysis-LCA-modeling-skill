@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject a mapping query document or entry that is not a JSON object before launching openLCA or connecting to IPC. The diagnostic identifies the document or entry, and no report is written. Thanks to @jia1ovo.
+
 - Preserve CSV record endings and quoted line breaks in dataset candidate reports on Windows. Direct invocation of `dataset_candidates.py` also finds its sibling modules under isolated Python, including the Windows embeddable distribution.
 
 - Compare concentrations and balance pollutant masses before rounding. Equal concentrations at equal volumes and cycles with zero net removal no longer generate a treatment multiplier. Recheck past results with unexpected scaling or reversed concentrations near zero removal.
