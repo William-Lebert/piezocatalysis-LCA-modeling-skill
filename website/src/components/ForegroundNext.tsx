@@ -20,7 +20,24 @@ function treatmentSummary(value: unknown, hash: string) {
         !(typeof flow.amount === 'number' || flow.amount === null)
       )
         throw Error();
-      return { name: flow.flow_name, amount: flow.amount, unit: flow.unit };
+      const missing = [];
+      if (flow.included === true && flow.amount === null && object(flow.derivation)) {
+        for (const key of ['power', 'duration'] as const) {
+          const observation = flow.derivation[key];
+          if (object(observation) && observation.value === null)
+            missing.push({
+              key,
+              source: typeof observation.source === 'string' ? observation.source : '',
+            });
+        }
+      }
+      return {
+        activity: typeof flow.activity_id === 'string' ? flow.activity_id : flow.flow_name,
+        name: flow.flow_name,
+        amount: flow.amount,
+        unit: flow.unit,
+        missing,
+      };
     }),
   };
 }
@@ -107,6 +124,17 @@ export default function ForegroundNext({
           <p>
             {tr('Runs per treatment target', '达到处理目标的运行次数')} · {format(summary.runs)}
           </p>
+          {summary.flows.map((flow) =>
+            flow.missing.map(({ key, source }) => (
+              <p key={flow.activity + key} className="missing-energy">
+                <bdi>{flow.name}</bdi> · {unavailable} ·{' '}
+                {key === 'power'
+                  ? tr('Power missing', '功率缺测')
+                  : tr('Duration missing', '时长缺测')}{' '}
+                · <bdi>{source}</bdi>
+              </p>
+            )),
+          )}
           {summary.mapping ? (
             <BackgroundLinks
               key={summary.mapping.hash}

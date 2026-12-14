@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { t, type Lang } from '../lib/site';
 import {
   defaultMapping,
   previewRun,
+  reviewRows,
+  type Preparation,
   unitConflict,
   type Mapping,
   fields,
@@ -17,6 +19,8 @@ export default function TableWorkflow({
   task,
   lang,
   replacing,
+  initial,
+  fromAudit,
   onApply,
   onCancel,
 }: {
@@ -24,19 +28,55 @@ export default function TableWorkflow({
   task: TableTask;
   lang: Lang;
   replacing: boolean;
-  onApply: (raw: string) => void;
+  initial?: Preparation;
+  fromAudit: boolean;
+  onApply: (raw: string, prepared: Preparation) => void;
   onCancel: () => void;
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
-  const [mapping, setMapping] = useState(() => defaultMapping(input.table));
-  const [row, setRow] = useState(task === 'quick' ? -1 : 0);
+  const [mapping, setMapping] = useState(() => initial?.mapping ?? defaultMapping(input.table));
+  const [row, setRow] = useState(initial?.row ?? (task === 'quick' ? -1 : 0));
+  const [inspect, setInspect] = useState(-1);
+  const study = initial?.study;
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    title.current?.focus();
+  }, []);
   const [error, setError] = useState('');
+  const [replacementError, setReplacementError] = useState(false);
   const { table } = input;
   const [overrides, setOverrides] = useState<Partial<Record<keyof Mapping, boolean>>>({});
   const conflict = fields.find(([key]) => !overrides[key] && unitConflict(table, mapping[key]));
-  const { id, water, energy, volume, duration } = previewRun(table, mapping, row);
+  const blocked = !!conflict || fields.some(([key]) => requiredColumn(key) && !mapping[key].column);
+  const findings = useMemo(
+    () => (blocked ? [] : reviewRows(table, mapping, row)),
+    [blocked, table, mapping, row],
+  );
+  const selected = row === -1 ? inspect : row;
+  const { id, water, energy, volume, duration, increase, missingPower, missingTime } = previewRun(
+    table,
+    mapping,
+    selected,
+  );
+  const column = (key: keyof Mapping) => {
+    const name = mapping[key].column;
+    return table.originalHeaders?.[table.headers.indexOf(name)] ?? name;
+  };
+  function reasons(item: ReturnType<typeof previewRun>) {
+    const messages = [];
+    if (item.increase) messages.push(tr('Effluent exceeds influent', '出水高于进水'));
+    else if (!item.water) messages.push(tr('Check water data', '核对水量和浓度'));
+    else if (item.water.mass === 0) messages.push(tr('Zero removal', '去除量为零'));
+    if (item.missingPower) messages.push(tr('Power missing', '功率缺测'));
+    if (item.missingTime) messages.push(tr('Duration missing', '时长缺测'));
+    if (item.energy?.kW === 0) messages.push(tr('Recorded power is 0', '功率记录为 0'));
+    if (!item.energy && !item.missingPower && !item.missingTime)
+      messages.push(tr('Check energy data', '核对功率与时长'));
+    return messages.join(' · ');
+  }
   const display = (n: number) => Number(n.toPrecision(10));
   function change(key: keyof Mapping, value: Mapping[keyof Mapping]) {
+    setInspect(-1);
     setOverrides({ ...overrides, [key]: false });
     setError('');
     setMapping({ ...mapping, [key]: value });
@@ -57,32 +97,37 @@ export default function TableWorkflow({
           return;
         }
         try {
-          const raw = makeTaskInput(
-            input,
-            task,
-            row,
-            mapping,
-            {
-              source: text('source'),
-              boundary: text('boundary'),
-              evidence: text('evidence'),
-              target: Number(text('target')),
-              production: Number(text('production')),
-              uses: Number(text('uses')),
-            },
-            lang,
-          );
-          onApply(raw);
+          const parameters = {
+            source: text('source'),
+            boundary: text('boundary'),
+            evidence: text('evidence'),
+            target: Number(text('target')),
+            production: Number(text('production')),
+            uses: Number(text('uses')),
+          };
+          const sourceLang = initial?.sourceLang ?? lang;
+          const raw = makeTaskInput(input, task, row, mapping, parameters, lang, sourceLang);
+          onApply(raw, { input, mapping, row, study: parameters, sourceLang });
         } catch (err) {
           setError(err instanceof Error ? err.message : tr('Check the table.', '请核对表格。'));
         }
       }}
     >
-      <h2>{tr('Prepare task from table', '从表格准备任务')}</h2>
+      <h2 tabIndex={-1} ref={title}>
+        {tr('Prepare task from table', '从表格准备任务')}
+      </h2>
       <p>
         {input.name} · {table.rows.length} {tr('rows', '行')} ·{' '}
         {task === 'quick' ? 'Quick Audit' : 'Guided LCA'}
       </p>
+      {fromAudit && (
+        <p role="status">
+          {tr(
+            'From Quick Audit. Confirm the run, dry production and catalyst uses before applying.',
+            '来自 Quick Audit。应用前请确认实验、目标干产量和催化剂使用次数。',
+          )}
+        </p>
+      )}
       <details>
         <summary>{tr('Trying the three-run example?', '正在试用三次实验的合成 CSV？')}</summary>
         <p>
@@ -94,7 +139,14 @@ export default function TableWorkflow({
       </details>
       <label>
         {tr('Records to use', '使用记录')}
-        <select value={row} onChange={(e) => setRow(Number(e.target.value))}>
+        <select
+          value={row}
+          onChange={(e) => {
+            setRow(Number(e.target.value));
+            setInspect(-1);
+            setError('');
+          }}
+        >
           {task === 'quick' && (
             <option value={-1}>{tr('All rows as independent runs', '全部行，各为独立实验')}</option>
           )}
@@ -172,10 +224,69 @@ export default function TableWorkflow({
           })}
         </div>
       </fieldset>
+      {findings.length > 0 && (
+        <section className="row-review">
+          <h3>
+            {tr('Rows to review', '待核对记录')} · {findings.length} /{' '}
+            {row === -1 ? table.rows.length : 1}
+          </h3>
+          {row === -1 && findings.length > 5 ? (
+            <label>
+              {tr(
+                'Inspect a row below. All runs remain selected.',
+                '选择下方预览记录，仍将使用全部实验。',
+              )}
+              <select value={inspect} onChange={(e) => setInspect(Number(e.target.value))}>
+                <option value={-1}>{tr('First row', '首行')}</option>
+                {findings.map((item) => (
+                  <option key={item.index} value={item.index}>
+                    {item.index + 1} · {String(item.id ?? '')} · {reasons(item)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : row !== -1 ? (
+            <p>{reasons(findings[0])}</p>
+          ) : (
+            <p>
+              {tr(
+                'Inspect a row below. All runs remain selected.',
+                '选择下方预览记录，仍将使用全部实验。',
+              )}
+            </p>
+          )}
+          {row === -1 && findings.length <= 5 && (
+            <ul>
+              {findings.map((item) => (
+                <li key={item.index}>
+                  <button type="button" onClick={() => setInspect(item.index)}>
+                    {item.index + 1} · <bdi>{String(item.id ?? '')}</bdi> · {reasons(item)}
+                  </button>
+                </li>
+              ))}
+              {inspect !== -1 && (
+                <li>
+                  <button type="button" onClick={() => setInspect(-1)}>
+                    {tr('Back to first row', '返回首行')}
+                  </button>
+                </li>
+              )}
+            </ul>
+          )}
+          {task === 'quick' && (
+            <p>
+              {tr(
+                'Quick Audit keeps the observations. Scaling requires positive removal.',
+                'Quick Audit 保留原始观测。仅正去除量可按目标折算。',
+              )}
+            </p>
+          )}
+        </section>
+      )}
       <section className="run-preview" aria-live="polite">
         <h3>
           {tr('Calculation preview', '计算预览')} · {tr('Row ', '行 ')}
-          {Math.max(0, row) + 1} {id != null && <bdi>{String(id)}</bdi>}
+          {Math.max(0, selected) + 1} {id != null && <bdi>{String(id)}</bdi>}
         </h3>
         {conflict ? (
           <p>
@@ -196,6 +307,11 @@ export default function TableWorkflow({
                     </>
                   )}
                   {water.volume} L × ({water.start} − {water.end}) mg/L = {display(water.mass)} mg
+                </strong>
+              ) : increase ? (
+                <strong>
+                  {tr('Effluent exceeds influent', '出水高于进水')} · {increase.end} &gt;{' '}
+                  {increase.start} mg/L
                 </strong>
               ) : (
                 tr(
@@ -222,6 +338,32 @@ export default function TableWorkflow({
                 )
               )}
             </p>
+            {(increase || water?.mass === 0) && (
+              <p>
+                {column('in_mg_L')} / {column('out_mg_L')} ·{' '}
+                {tr(
+                  'No positive removal. Target scaling is unavailable.',
+                  '表观去除量非正，无法按目标折算。',
+                )}
+              </p>
+            )}
+            {missingPower && (
+              <p>
+                {tr('Power missing', '功率缺测')} ·{' '}
+                {column('power_W') || tr('No column selected', '未选择列')}
+              </p>
+            )}
+            {missingTime && (
+              <p>
+                {tr('Duration missing', '时长缺测')} ·{' '}
+                {column('time_min') || tr('No column selected', '未选择列')}
+              </p>
+            )}
+            {energy?.kW === 0 && (
+              <p>
+                {tr('Recorded power is 0', '功率记录为 0')} · {column('power_W')}
+              </p>
+            )}
             <small>
               {tr(
                 'Assumes equal water volumes, exact concentrations and average electrical input. A nameplate rating alone cannot establish actual use.',
@@ -234,11 +376,11 @@ export default function TableWorkflow({
       <div className="grid">
         <label>
           {tr('Source of table values', '表中数值来源')}
-          <input required name="source" />
+          <input required name="source" defaultValue={study?.source} />
         </label>
         <label>
           {tr('Evidence class for table values', '表中数值的证据类别')}
-          <select required name="evidence" defaultValue="">
+          <select required name="evidence" defaultValue={study?.evidence ?? ''}>
             <option value="">{tr('Choose evidence class', '选择证据类别')}</option>
             {Object.entries({
               measured: tr('Measured', '实测'),
@@ -255,11 +397,18 @@ export default function TableWorkflow({
         </label>
         <label>
           {tr('Study boundary', '研究边界')}
-          <input required name="boundary" />
+          <input required name="boundary" defaultValue={study?.boundary} />
         </label>
         <label>
           {tr('Target apparent removal (mg)', '目标表观去除量（mg）')}
-          <input required type="number" step="any" min="0" name="target" />
+          <input
+            required
+            type="number"
+            step="any"
+            min="0"
+            name="target"
+            defaultValue={study?.target}
+          />
         </label>
         {task === 'guided' && (
           <>
@@ -271,12 +420,19 @@ export default function TableWorkflow({
                 min="0"
                 step="any"
                 name="production"
-                defaultValue="1000"
+                defaultValue={study?.production || 1000}
               />
             </label>
             <label>
               {tr('Effective catalyst uses', '催化剂有效使用次数')}
-              <input required type="number" min="1" step="any" name="uses" defaultValue="1" />
+              <input
+                required
+                type="number"
+                min="1"
+                step="any"
+                name="uses"
+                defaultValue={study?.uses || 1}
+              />
             </label>
           </>
         )}
@@ -301,6 +457,40 @@ export default function TableWorkflow({
             '应用新输入会替换当前任务草稿并清除对应旧报告。取消可返回原草稿。',
           )}
         </p>
+      )}
+      {fromAudit && replacing && (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              required
+              aria-invalid={replacementError || undefined}
+              aria-describedby={replacementError ? 'replacement-error' : undefined}
+              onInvalid={(event) => {
+                // Keep the required constraint without a native popup over the action buttons.
+                event.preventDefault();
+                const box = event.currentTarget;
+                if (box.form?.querySelector(':invalid') === box) {
+                  setReplacementError(true);
+                  box.focus();
+                }
+              }}
+              onChange={() => setReplacementError(false)}
+            />{' '}
+            {tr(
+              'I have reviewed the existing Guided LCA task and agree to replace it if the input changes.',
+              '我已核对现有 Guided LCA 任务，同意在输入变化时替换它。',
+            )}
+          </label>
+          {replacementError && (
+            <p id="replacement-error" role="alert">
+              {tr(
+                'Confirm replacement of the Guided LCA draft or cancel to keep it.',
+                '请确认替换 Guided LCA 草稿，或点“取消”保留原草稿。',
+              )}
+            </p>
+          )}
+        </>
       )}
       {error && <p role="alert">{error}</p>}
       <div className="actions">

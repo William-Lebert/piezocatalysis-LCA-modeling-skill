@@ -67,7 +67,76 @@ const byStatus: Record<string, Pair> = {
     '补充同次实验配对的功率与时长记录。',
   ],
 };
-export type Gap = { field: string; status: string; detail?: string };
+type Location = { id: string; source: string };
+export type Gap = { field: string; status: string; detail?: string; locations?: Location[] };
+
+const warningNotes = new Map([
+  [
+    'Exact positive campaign removal unavailable; no functional-unit scaling is calculated.',
+    '缺少确定的正去除量，无法按功能单位折算。',
+  ],
+  [
+    'Fresh catalyst allocation unavailable; preparation amounts remain unknown.',
+    '无法分配新鲜催化剂，制备用量未知。',
+  ],
+  [
+    'Catalyst masses are not declared dry; they cannot be divided by dry yield without conversion.',
+    '催化剂未声明为干基，换算前不能用干产量折算。',
+  ],
+  ['Some catalyst continuity checks are unavailable.', '部分催化剂连续性检查无法完成。'],
+  ['Final recovered catalyst destination is unknown.', '最终回收催化剂去向未知。'],
+  ['Final disposal amount is unavailable on a dry mass basis.', '无法确定干基最终处置量。'],
+  [
+    'Catalyst losses are unaccounted mass; their destination is not assumed.',
+    '催化剂损失为未核清质量，未推定去向。',
+  ],
+  ['Some included inventory amounts are unknown.', '部分纳入清单的用量未知。'],
+]);
+export function warningNote(warning: string) {
+  return (
+    warningNotes.get(warning) ??
+    (warning.endsWith(': repeated flow in one stage/cycle; check double counting.')
+      ? '同一阶段或循环存在重复流，请核对是否重复计入。'
+      : undefined)
+  );
+}
+
+// Link only explicit, unambiguous missing observations. Never infer them from a falsy value.
+function missingLocations(variables: unknown, ids: Set<string>) {
+  const locations = new Map<string, Location[]>();
+  const seen = new Set<string>();
+  if (!Array.isArray(variables)) return locations;
+  for (const variable of variables) {
+    if (!object(variable) || typeof variable.field !== 'string') continue;
+    const field = variable.field;
+    if (seen.has(field)) {
+      locations.delete(field);
+      continue;
+    }
+    seen.add(field);
+    if (!Array.isArray(variable.observations)) continue;
+    const matches: Location[] = [];
+    const observed = new Set<string>();
+    for (const item of variable.observations) {
+      if (
+        !object(item) ||
+        typeof item.campaign !== 'string' ||
+        !ids.has(item.campaign) ||
+        observed.has(item.campaign)
+      )
+        break;
+      observed.add(item.campaign);
+      if (item.qualifier === 'missing' && item.value === null)
+        matches.push({
+          id: item.campaign,
+          source: typeof item.source === 'string' ? item.source : '',
+        });
+    }
+    if (observed.size === variable.observations.length && matches.length)
+      locations.set(field, matches);
+  }
+  return locations;
+}
 export function advice({ field, status }: Gap, lang: Lang) {
   return t(
     lang,
@@ -81,7 +150,11 @@ export function advice({ field, status }: Gap, lang: Lang) {
 
 // Summarize only the local report, after inspectResult has checked its schema and input hash.
 // An unfamiliar nested shape must not turn into a misleading "no gaps" or zero result.
-export function auditSummary(report: { campaigns: unknown[]; issues: unknown[] }) {
+export function auditSummary(report: {
+  campaigns: unknown[];
+  issues: unknown[];
+  variables?: unknown;
+}) {
   const runs = new Map<
     string,
     { id: string; mass: number | null; interval?: number[]; gaps: Gap[]; warnings: string[] }
@@ -107,6 +180,7 @@ export function auditSummary(report: { campaigns: unknown[]; issues: unknown[] }
   }
   if (!runs.size) return;
   const shared: Gap[] = [];
+  const missing = missingLocations(report.variables, new Set(runs.keys()));
   for (const issue of report.issues) {
     if (!object(issue) || typeof issue.field !== 'string' || typeof issue.status !== 'string')
       return;
@@ -117,7 +191,15 @@ export function auditSummary(report: { campaigns: unknown[]; issues: unknown[] }
           ? runs.get(issue.campaign)?.gaps
           : undefined;
     if (!list) return;
+    const matches =
+      list === shared && issue.status === 'missing_observation'
+        ? missing.get(issue.field)
+        : undefined;
     list.push({
+      locations:
+        matches && (issue.count === undefined || issue.count === matches.length)
+          ? matches
+          : undefined,
       field: issue.field,
       status: issue.status,
       detail: typeof issue.detail === 'string' ? issue.detail : undefined,
