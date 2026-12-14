@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Reject invalid process descriptor field types before matching dataset candidates. Offline and IPC reports now identify the descriptor and field when `@id`, `name` or `location` contains a non-string value other than `null`. Missing fields remain supported.
+
 ## 2.5.0 — 2026-12-13
 
 - Assemble local cyclic or treated-water cases in the bilingual workbench. Export the existing batch formats with SHA-256 digests of the original input bytes and explicit PC/PPC pairs.
