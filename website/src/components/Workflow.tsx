@@ -42,6 +42,13 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     initial?: Preparation;
     fromAudit?: boolean;
   }>();
+  const auditTrigger = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (preparing) return;
+    if (!applied) auditTrigger.current?.focus();
+    auditTrigger.current = null;
+  }, [preparing, applied]);
+
   function prepare(input: TableInput, task: TableTask, auditRow?: number) {
     dismiss();
     const same = prepared[task];
@@ -450,7 +457,10 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
               report={result}
               lang={lang}
               prepared={prepared.quick}
-              onContinue={(input, row) => prepare(input, 'guided', row)}
+              onContinue={(input, row, trigger) => {
+                auditTrigger.current = trigger;
+                prepare(input, 'guided', row);
+              }}
             />
           )}
           {result && path === 'guided' && JSON.parse(result).status === 'PASS' && (

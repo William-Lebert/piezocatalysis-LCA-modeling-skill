@@ -43,6 +43,7 @@ export default function TableWorkflow({
     title.current?.focus();
   }, []);
   const [error, setError] = useState('');
+  const [replacementError, setReplacementError] = useState(false);
   const { table } = input;
   const [overrides, setOverrides] = useState<Partial<Record<keyof Mapping, boolean>>>({});
   const conflict = fields.find(([key]) => !overrides[key] && unitConflict(table, mapping[key]));
@@ -458,13 +459,38 @@ export default function TableWorkflow({
         </p>
       )}
       {fromAudit && replacing && (
-        <label>
-          <input type="checkbox" required />{' '}
-          {tr(
-            'I have reviewed the existing Guided LCA task and agree to replace it if the input changes.',
-            '我已核对现有 Guided LCA 任务，同意在输入变化时替换它。',
+        <>
+          <label>
+            <input
+              type="checkbox"
+              required
+              aria-invalid={replacementError || undefined}
+              aria-describedby={replacementError ? 'replacement-error' : undefined}
+              onInvalid={(event) => {
+                // Keep the required constraint without a native popup over the action buttons.
+                event.preventDefault();
+                const box = event.currentTarget;
+                if (box.form?.querySelector(':invalid') === box) {
+                  setReplacementError(true);
+                  box.focus();
+                }
+              }}
+              onChange={() => setReplacementError(false)}
+            />{' '}
+            {tr(
+              'I have reviewed the existing Guided LCA task and agree to replace it if the input changes.',
+              '我已核对现有 Guided LCA 任务，同意在输入变化时替换它。',
+            )}
+          </label>
+          {replacementError && (
+            <p id="replacement-error" role="alert">
+              {tr(
+                'Confirm replacement of the Guided LCA draft or cancel to keep it.',
+                '请确认替换 Guided LCA 草稿，或点“取消”保留原草稿。',
+              )}
+            </p>
           )}
-        </label>
+        </>
       )}
       {error && <p role="alert">{error}</p>}
       <div className="actions">

@@ -11,7 +11,7 @@ export default function AuditSummary({
   report: string;
   lang: Lang;
   prepared?: Preparation;
-  onContinue: (input: TableInput, row: number) => void;
+  onContinue: (input: TableInput, row: number, trigger: HTMLButtonElement) => void;
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const record = JSON.parse(report);
@@ -136,9 +136,9 @@ export default function AuditSummary({
             prepared && (
               <button
                 type="button"
-                onClick={() => {
+                onClick={(event) => {
                   const row = rows.get(run.id);
-                  if (row !== undefined) onContinue(prepared.input, row);
+                  if (row !== undefined) onContinue(prepared.input, row, event.currentTarget);
                 }}
               >
                 {tr('Continue to Guided LCA', '继续 Guided LCA')} · <bdi>{run.id}</bdi>

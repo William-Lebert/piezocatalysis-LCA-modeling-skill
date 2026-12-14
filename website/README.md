@@ -26,6 +26,10 @@ Linux browser hosts may need `npx playwright install --with-deps chromium firefo
 
 The default build mounts at `/piezocatalysis-LCA-modeling-skill/`. To test domain-root hosting, set `SITE_BASE=/` for build, link checks, preview and browser tests. Rebuild with the default base before producing the Pages artifact. The site uses local CSS and JavaScript. Open it through HTTP on loopback or HTTPS for file hashes and clipboard support.
 
+For the bilingual cancellation check, run `npm run test:e2e -- --project=firefox -g T01 --repeat-each=6` after building. Workflow tests retain Playwright traces only on failure. Download the `workflow-traces-<run>-<attempt>` artifact within seven days, extract it and run `npx playwright show-trace path/to/trace.zip` locally. Use synthetic data only. Traces can include the form and uploaded content.
+
+构建后可用上述命令在 Firefox 各复测中英文 6 次。工作流测试仅在失败时保留轨迹。网站 CI 失败后可在 7 天内下载该次运行的轨迹产物，解压后在本地打开对应的 `trace.zip`。轨迹可能包含表单和文件内容，只用合成数据复测。
+
 ## 工作流与数据 / Using the workbench
 
 - **Quick Audit** · Load the public campaign or a compatible local campaign JSON, edit the input, download `campaigns.json`, and run the displayed local command. Import `quality-result.json` to see each run’s reported apparent removal and evidence gaps. Review shared findings separately. The full JSON remains available below the summary.

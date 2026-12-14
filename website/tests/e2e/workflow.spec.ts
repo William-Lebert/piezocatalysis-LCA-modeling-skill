@@ -6,6 +6,8 @@ import { join, resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
+test.use({ trace: 'retain-on-failure' });
+
 const skill = resolve('../piezocatalysis-lca-modeling');
 function cli(script: string, args: string[], code = 0) {
   const r = spawnSync(process.env.PYTHON || 'python', [join(skill, 'scripts', script), ...args], {
@@ -1130,18 +1132,35 @@ for (const zh of [false, true]) {
         await expect(preview).toContainText('meter_kW');
         await expect(form.getByRole('checkbox')).toHaveCount(2);
       };
-      await start();
-      await form.getByRole('checkbox').first().check();
-      await submit.click();
-      await expect(form).toBeVisible();
-      await form.getByRole('button', { name: zh ? '取消' : 'Cancel' }).click();
-      await expect(summaries).toHaveCount(6);
-      await task.selectOption('guided');
-      await expect(source).toHaveValue(draft);
-      await expect(gate).toBeChecked();
+      await test.step('Block unconfirmed replacement and cancel back to the audited run', async () => {
+        await start();
+        await form.getByRole('checkbox').first().check();
+        const replace = form.getByRole('checkbox').last();
+        await expect(replace).not.toBeChecked();
+        await submit.click();
+        await expect(form.getByRole('alert')).toContainText(
+          zh ? '请确认替换' : 'Confirm replacement',
+        );
+        await expect(replace).toBeFocused();
+        await expect(replace).toHaveAttribute('aria-invalid', 'true');
+        await expect(task).toBeHidden();
+        await form.getByRole('button', { name: zh ? '取消' : 'Cancel', exact: true }).click();
+        await expect(form).toHaveCount(0);
+        await expect(task).toBeVisible();
+        await expect(task).toHaveValue('quick');
+        await expect(audit).toBeVisible();
+        await expect(summaries).toHaveCount(6);
+        await expect(audit.getByRole('button', { name: /Guided LCA.*T04/ })).toBeFocused();
+        await expect(page.locator('details[open] pre')).toHaveText(JSON.stringify(result, null, 2));
+        await task.selectOption('guided');
+        await expect(source).toHaveValue(draft);
+        await expect(gate).toBeChecked();
+      });
       await gate.uncheck();
       await task.selectOption('quick');
       await start();
+      await expect(form.getByRole('alert')).toHaveCount(0);
+      await expect(form.getByRole('checkbox').last()).not.toBeChecked();
       await form.getByRole('checkbox').last().check();
       await apply();
       await expect(task).toHaveValue('guided');

@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 取消 Guided LCA 草稿替换
+
+When a replacement is unconfirmed, an inline message points to the required checkbox. Cancel returns focus to the original Quick Audit run. The verified report, Guided LCA draft and approval setting are preserved.
+
+未确认替换时，页面在必选框旁提示并聚焦该框。取消后焦点回到原实验的交接按钮，保留核验报告、Guided LCA 草稿和审批设置。
+
 ## Unreleased · 从 Quick Audit 继续前景建模
 
 Review water and electricity records across selected rows, locate missing observations by run, and prepare Guided LCA from a traceable audit row. Reapplying the same table settings after a language switch keeps the input bytes and verified report. Foreground results identify missing power or duration when the verified inventory documents the cause.
