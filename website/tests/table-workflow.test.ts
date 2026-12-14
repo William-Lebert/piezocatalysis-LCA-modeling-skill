@@ -129,3 +129,33 @@ test('a preview never substitutes zero for missing, censored or invalid observat
   mapping.out_mg_L.column = mapping.in_mg_L.column;
   expect(previewRun(table, mapping, 0).water).toBeUndefined();
 });
+
+test.each([
+  ['µg/L', 9, 'mg/L', 0.009, 0],
+  ['mg/L', 0.009, 'mg/L', 0.009, 0],
+  ['mg/L', 0, 'µg/L', 0, 0],
+  ['mg/L', 0.009, 'µg/L', 9, 0],
+  ['g/L', 9e-6, 'µg/L', 9, 0],
+  ['µg/L', 9, 'mg/L', 0.0089, 0.0002],
+  ['µg/L', 9, 'mg/L', 0.008999999999999998, 4e-18],
+  ['µg/L', 9, 'mg/L', 0.009000000000000001, null],
+  ['µg/L', 9, 'mg/L', 0.0091, null],
+] as const)('compare %s %s and %s %s before scaling', (a, x, b, y, mass) => {
+  const { input, mapping } = fixture();
+  input.table.rows[0][2] = String(x);
+  input.table.rows[0][3] = String(y);
+  mapping.in_mg_L.unit = a;
+  mapping.out_mg_L.unit = b;
+  const water = previewRun(input.table, mapping, 0).water;
+  const guided = () => makeTaskInput(input, 'guided', 0, mapping, study, 'en');
+  if (mass === null) {
+    expect(water).toBeUndefined();
+    expect(guided).toThrow(/Effluent exceeds influent/);
+  } else {
+    expect(water?.mass).toBe(mass);
+    expect(JSON.parse(guided()).treatment).toMatchObject({
+      influent: { value: x, unit: a },
+      effluent: { value: y, unit: b },
+    });
+  }
+});

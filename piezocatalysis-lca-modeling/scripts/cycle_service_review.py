@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Review declared per-cycle service and sample links without changing the LCI."""
 import argparse
-from fractions import Fraction
 import hashlib
 import json
 import math
@@ -9,6 +8,7 @@ from pathlib import Path
 import sys
 
 from cyclic_foreground import build
+from experimental_foreground import scaled_decimal as _scaled_concentration
 from evidence_chain import conversion, EVIDENCE
 
 
@@ -24,11 +24,6 @@ def removal_criterion(interval, threshold):
     if interval[1] < threshold:
         return 'does_not_meet_declared_criterion', 'removal upper bound below criterion'
     return 'not_evaluated', 'censored removal interval crosses criterion'
-
-
-def _scaled_concentration(value, factor):
-    # Compare the declared decimal quantities without binary rounding at a unit boundary.
-    return Fraction(str(value)) * Fraction(str(factor))
 
 
 def _upper_threshold_status(lower, upper, threshold):

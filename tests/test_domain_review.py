@@ -28,6 +28,16 @@ class DomainTests(unittest.TestCase):
   d=make();d['fields']['effluent_concentration'].update(value=None,qualifier='below_loq',limit=3)
   r=assess(d,handoff(d));self.assertTrue(any(x['status']=='censored_not_imputed' for x in r['issues']))
   d['fields']['effluent_concentration'].pop('limit');self.assertTrue(any(x['status']=='detection_limit_missing_or_invalid' for x in assess(d,handoff(d))['issues']))
+ def test_equal_concentrations_in_different_units(self):
+  d=make()
+  d['fields']['influent_concentration'].update(value=9,unit='µg/L')
+  d['fields']['effluent_concentration'].update(value=0.009,unit='mg/L')
+  o=assess(d,handoff(d))['water_phase_observation']
+  self.assertEqual(o['apparent_mass_difference_mg'],0)
+  d['fields']['effluent_concentration'].update(value=None,qualifier='below_loq',limit=0.009)
+  o=assess(d,handoff(d))['water_phase_observation']
+  self.assertEqual(o['censored_apparent_difference_interval_mg'],[0,0.009])
+
  def test_mass_difference_and_censored_interval(self):
   d=make();d['fields']['influent_concentration']['value']=20;d['fields']['effluent_concentration']['value']=8
   self.assertEqual(assess(d,handoff(d))['water_phase_observation']['apparent_mass_difference_mg'],12)

@@ -1,6 +1,6 @@
-import { jsonText, maxBytes, retainsPrecision, type Cell } from '../io/files';
+import { decimalIdentity, jsonText, maxBytes, retainsPrecision, type Cell } from '../io/files';
 import type { Table } from '../io/table';
-import { convert, electricity, numeric, removal, type Unit } from '../science/inventory';
+import { convert, electricity, numeric, removedMass, units, type Unit } from '../science/inventory';
 import { t, type Lang, type Pair } from '../site';
 import { validateSource } from './handoff';
 
@@ -20,12 +20,12 @@ export function takeTable() {
 
 const mass = ['g', 'mg', 'kg'];
 const volume = ['L', 'mL', 'm3'];
-const concentration = ['mg/L', 'µg/L', 'g/L'];
+const concentrationUnits = ['mg/L', 'µg/L', 'g/L'];
 export const fields = [
   ['run', ['Run ID', '实验编号'], []],
   ['volume_L', ['Common water volume', '进出水共同体积'], volume],
-  ['in_mg_L', ['Influent concentration', '进水浓度'], concentration],
-  ['out_mg_L', ['Effluent concentration', '出水浓度'], concentration],
+  ['in_mg_L', ['Influent concentration', '进水浓度'], concentrationUnits],
+  ['out_mg_L', ['Effluent concentration', '出水浓度'], concentrationUnits],
   ['power_W', ['Treatment power', '处理功率'], ['W', 'kW']],
   ['time_min', ['Treatment duration', '处理时间'], ['min', 'h']],
   ['catalyst_g', ['Dry catalyst dose', '催化剂干投加量'], mass],
@@ -99,6 +99,32 @@ function numericCell(cell: Cell, positive: boolean) {
   if (!retainsPrecision(text, value)) throw Error('precision');
   return value;
 }
+// Align decimal places before subtraction. Rounding each side to a Number first can
+// turn a true zero into a positive denominator, or erase a small reported change.
+function concentration(value: number | null, unit: string) {
+  const spec = units[unit as Unit];
+  if (value === null || spec?.[0] !== 'concentration') throw Error('concentration');
+  const [digits, exponent = '0'] = decimalIdentity(String(value)).split('e');
+  // Supported concentration units differ from mg/L by powers of ten.
+  const power = Number(exponent) + Math.log10(spec[1]);
+  const mgL = Number(digits + 'e' + power);
+  if (!Number.isFinite(mgL) || (value !== 0 && mgL === 0)) throw Error('range');
+  return { digits: BigInt(digits), power, mgL };
+}
+
+function concentrationChange(
+  start: ReturnType<typeof concentration>,
+  end: ReturnType<typeof concentration>,
+) {
+  const power = Math.min(start.power, end.power);
+  const delta =
+    start.digits * 10n ** BigInt(start.power - power) -
+    end.digits * 10n ** BigInt(end.power - power);
+  const difference = Number(delta + 'e' + power);
+  if (delta !== 0n && difference === 0) throw Error('range');
+  return difference;
+}
+
 // Preview only the first selected record. Never write normalized values back to the table.
 export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
   const row = table.rows[Math.max(rowIndex, 0)];
@@ -110,11 +136,11 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
   function water() {
     if (!distinct(['volume_L', 'in_mg_L', 'out_mg_L'])) return;
     try {
-      const volume = value('volume_L', 'L'),
-        start = value('in_mg_L', 'mg/L'),
-        end = value('out_mg_L', 'mg/L');
-      const { mass } = removal(String(volume), String(start), String(end), '', true);
-      return { volume, start, end, mass };
+      const volume = value('volume_L', 'L');
+      const start = concentration(numericCell(cell('in_mg_L'), false), mapping.in_mg_L.unit);
+      const end = concentration(numericCell(cell('out_mg_L'), false), mapping.out_mg_L.unit);
+      const mass = removedMass(volume, concentrationChange(start, end));
+      return { volume, start: start.mgL, end: end.mgL, mass };
     } catch {
       return;
     }
@@ -240,8 +266,10 @@ export function makeTaskInput(
       cout = quantity('out_mg_L');
     if (
       task === 'guided' &&
-      convert(String(cout.value), cout.unit as Unit, 'mg/L') >
-        convert(String(cin.value), cin.unit as Unit, 'mg/L')
+      concentrationChange(
+        concentration(cin.value, cin.unit),
+        concentration(cout.value, cout.unit),
+      ) < 0
     )
       throw Error(
         at +

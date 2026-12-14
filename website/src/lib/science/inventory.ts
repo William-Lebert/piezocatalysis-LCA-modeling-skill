@@ -64,6 +64,10 @@ export function convert(value: string, from: Unit, to: Unit, field = 'value') {
     throw new InputError('to', 'dimension');
   return multiply(numeric(value, false, field), units[from][1] / units[to][1], field);
 }
+export function removedMass(volume: number, difference: number) {
+  if (difference < 0) throw new InputError('cout', 'reverse');
+  return multiply(difference, volume, 'volume');
+}
 export function removal(
   volume: string,
   cin: string,
@@ -76,8 +80,7 @@ export function removal(
   const v = numeric(volume, true, 'volume'),
     start = numeric(cin, false, 'cin'),
     end = numeric(cout, false, 'cout');
-  if (end > start) throw new InputError('cout', 'reverse');
-  const mass = multiply(start - end, v, 'volume'),
+  const mass = removedMass(v, start - end),
     electric = energy.trim() === '' ? null : numeric(energy, false, 'energy');
   const goal = target.trim() === '' ? null : numeric(target, true, 'goal');
   const runs = goal === null || mass === 0 ? null : divide(goal, mass, 'goal');

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from fractions import Fraction
 import json
 import math
 from pathlib import Path
@@ -20,7 +21,25 @@ CSV_FIELDS = ['system', 'stage', 'flow_name', 'amount', 'unit', 'direction', 'ev
               'source', 'dataset_mapping', 'included', 'note', 'activity_id', 'overlap_group']
 
 
-def quantity(item, label, unit_factors, *, positive=False, allow_missing=False):
+def scaled_decimal(value, factor):
+    """Keep reported decimal quantities exact until both sides of a balance are aligned."""
+    return Fraction(str(value)) * Fraction(str(factor))
+
+
+def balance_number(value, label='pollutant mass'):
+    """Convert a decimal balance to a JSON number without silently losing a nonzero mass."""
+    if value is None:
+        return None
+    try:
+        result = float(value)
+    except OverflowError as exc:
+        raise ValueError(f'{label}: non-finite result') from exc
+    if value and not result:
+        raise ValueError(f'{label}: numeric underflow')
+    return result
+
+
+def quantity(item, label, unit_factors, *, positive=False, allow_missing=False, as_fraction=False):
     if not isinstance(item, dict):
         raise ValueError(f'{label}: quantity object is required')
     unit, source, evidence = item.get('unit'), item.get('source'), item.get('evidence_class')
@@ -32,6 +51,10 @@ def quantity(item, label, unit_factors, *, positive=False, allow_missing=False):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f'{label}: value must be a JSON number')
     value = number(value, label, positive=positive)
+    if as_fraction:
+        converted = scaled_decimal(item['value'], unit_factors[unit])
+        balance_number(converted, label)  # Preserve the supported range for each observation.
+        return converted
     return scaled_product(value, unit_factors[unit], label)
 
 
@@ -50,13 +73,14 @@ def build(data):
     treatment = data.get('treatment')
     if not isinstance(treatment, dict):
         raise ValueError('treatment object is required')
-    volume = quantity(treatment.get('volume'), 'volume', units_for('volume'), positive=True, allow_missing=True)
-    cin = quantity(treatment.get('influent'), 'influent', CONCENTRATION, allow_missing=True)
+    volume = quantity(treatment.get('volume'), 'volume', units_for('volume'),
+                      positive=True, allow_missing=True, as_fraction=True)
+    cin = quantity(treatment.get('influent'), 'influent', CONCENTRATION, allow_missing=True, as_fraction=True)
     effluent_data = treatment.get('effluent')
     qualifier = effluent_data.get('qualifier', 'exact') if isinstance(effluent_data, dict) else None
     if qualifier not in ('exact', 'below_loq', 'below_lod', 'missing'):
         raise ValueError('effluent qualifier must be exact, below_loq, below_lod, or missing')
-    effluent = quantity(effluent_data, 'effluent', CONCENTRATION, allow_missing=True)
+    effluent = quantity(effluent_data, 'effluent', CONCENTRATION, allow_missing=True, as_fraction=True)
     interval = None
     removed = None
     if qualifier in ('below_loq', 'below_lod'):
@@ -64,17 +88,17 @@ def build(data):
             raise ValueError(f'{qualifier} effluent must not have an exact value')
         limit = effluent_data.get('limit')
         limit_data = {**effluent_data, 'value': limit}
-        limit_mg_l = quantity(limit_data, 'effluent limit', CONCENTRATION, positive=True)
+        limit_mg_l = quantity(limit_data, 'effluent limit', CONCENTRATION, positive=True, as_fraction=True)
         if cin is not None and volume is not None:
-            interval = [scaled_product(max(0, cin - limit_mg_l), volume, 'removal lower bound'),
-                        scaled_product(cin, volume, 'removal upper bound')]
+            interval = [balance_number(max(0, cin - limit_mg_l) * volume),
+                        balance_number(cin * volume)]
     elif qualifier == 'missing':
         if effluent is not None:
             raise ValueError('missing effluent must not have a value')
     elif effluent is not None and cin is not None and volume is not None:
         if effluent > cin:
             raise ValueError('effluent exceeds influent; check concentration data')
-        removed = scaled_product(cin - effluent, volume, 'apparent removed mass')
+        removed = balance_number((cin - effluent) * volume)
     dose_g = quantity(treatment.get('catalyst_dose'), 'catalyst_dose', units_for('mass'), positive=True, allow_missing=True)
     uses = quantity(treatment.get('effective_uses'), 'effective_uses', {'uses': 1}, positive=True, allow_missing=True)
     if uses is not None and uses < 1:
@@ -166,7 +190,7 @@ def build(data):
                            'flows': scaled(flows, production_batches, 'exclude')},
             'treatment': {'functional_unit': data['treatment_target'], 'treatment_runs': runs,
                           'preparation_batches': treatment_batches, 'catalyst_dose': treatment['catalyst_dose'],
-                          'catalyst_loading_mg_per_l': dose_g * 1000 / volume if dose_g is not None and volume is not None else None,
+                          'catalyst_loading_mg_per_l': dose_g * 1000 / float(volume) if dose_g is not None and volume is not None else None,
                           'effective_uses': treatment['effective_uses'], 'flows': scaled(flows, treatment_batches, runs)},
             'inventory_flows': flows, 'excluded_flows': excluded, 'warnings': warnings}
 

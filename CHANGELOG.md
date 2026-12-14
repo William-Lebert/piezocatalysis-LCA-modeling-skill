@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compare concentrations and balance pollutant masses before rounding. Equal concentrations at equal volumes and cycles with zero net removal no longer generate a treatment multiplier. Recheck past results with unexpected scaling or reversed concentrations near zero removal.
+
 - Reject duplicate column names and rows with the wrong number of fields in foreground link mappings before contacting openLCA. A second provider column could previously override the first and report a false match.
 
 ## 2.5.0 — 2026-12-13

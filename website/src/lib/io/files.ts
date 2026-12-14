@@ -8,7 +8,7 @@ export function safeKey(key: string) {
   return !!key.trim() && !['__proto__', 'prototype', 'constructor'].includes(key);
 }
 // Compare decimal values as written, allowing equivalent exponent/trailing-zero notation.
-function decimalIdentity(token: string) {
+export function decimalIdentity(token: string) {
   const [mantissa, exponent = '0'] = token.toLowerCase().split('e');
   const [whole, fraction = ''] = mantissa.replace(/^-/, '').split('.');
   const digits = (whole + fraction).replace(/^0+/, '');

@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 跨单位等浓度核对
+
+The table preview and Guided LCA compare concentrations in decimal units before rounding. Equal concentrations at equal water volumes give zero apparent removal. Source values and units stay in the downloaded input.
+
+表格预览和引导建模先按十进制对齐浓度单位。等体积下进出水浓度相等时，表观去除量为零。下载的输入保留原数值和单位。
+
 ## Unreleased · 工作流单位核对与逐次实验审查
 
 Check unit conflicts and preview the first selected record before preparing a task. Quick Audit now groups reported apparent removal, evidence gaps and follow-up suggestions by run. Shared findings and the original JSON remain available.

@@ -12,7 +12,7 @@ from pathlib import Path
 import sys
 
 from audit_and_scale_inventory import UNITS, finite, scaled_product, unit_factor
-from experimental_foreground import CANONICAL, CONCENTRATION, CSV_FIELDS, POWER, TIME, quantity, units_for
+from experimental_foreground import CANONICAL, CONCENTRATION, CSV_FIELDS, POWER, TIME, balance_number, quantity, units_for
 from validate_inventory import EVIDENCE
 
 TERMINAL_CATALYST_ACTIVITY = 'final-recovered-catalyst'
@@ -106,6 +106,7 @@ def build(data):
         raise ValueError('at least one preparation activity is required')
     preparation = [activity(x, 'preparation', None, ids, groups) for x in prep_entries]
     treatments, reports, additions, prev_recovered = [], [], [], None
+    intervals = []
     for index, cycle in enumerate(cycles):
         label = cycle.get('cycle_id') if isinstance(cycle, dict) else None
         if not isinstance(label, str) or not label.strip() or label in cycle_ids:
@@ -124,35 +125,43 @@ def build(data):
             raise ValueError(f'{label}: recovered catalyst exceeds loaded mass')
         loss = None if loaded is None or recovered is None else max(0.0, loaded - recovered)
         prev_recovered = recovered
-        vin = q(cycle.get('influent_volume'), label + ' influent_volume', volume_units, positive=True)
-        vout = q(cycle.get('effluent_volume'), label + ' effluent_volume', volume_units, positive=True)
-        cin = q(cycle.get('influent_concentration'), label + ' influent_concentration', CONCENTRATION)
+        # Preserve each side independently: sampling and replacement can change the volume.
+        vin = quantity(cycle.get('influent_volume'), label + ' influent_volume', volume_units,
+                       positive=True, allow_missing=True, as_fraction=True)
+        vout = quantity(cycle.get('effluent_volume'), label + ' effluent_volume', volume_units,
+                        positive=True, allow_missing=True, as_fraction=True)
+        cin = quantity(cycle.get('influent_concentration'), label + ' influent_concentration',
+                       CONCENTRATION, allow_missing=True, as_fraction=True)
         eff = cycle.get('effluent_concentration')
         qualifier = eff.get('qualifier', 'exact') if isinstance(eff, dict) else None
         if qualifier not in ('exact', 'missing', 'below_lod', 'below_loq'):
             raise ValueError(f'{label}: invalid effluent qualifier')
-        cout = q(eff, label + ' effluent_concentration', CONCENTRATION)
+        cout = quantity(eff, label + ' effluent_concentration', CONCENTRATION, allow_missing=True, as_fraction=True)
         if qualifier != 'exact' and cout is not None:
             raise ValueError(f'{label}: censored or missing effluent must have null value')
-        incoming = None if vin is None or cin is None else scaled_product(vin, cin, label + ' incoming mass')
-        outgoing = None if vout is None or cout is None else scaled_product(vout, cout, label + ' outgoing mass')
-        exact = None if incoming is None or outgoing is None or qualifier != 'exact' else finite_sum([incoming, -outgoing], label + ' apparent removal')
+        incoming = None if vin is None or cin is None else vin * cin
+        outgoing = None if vout is None or cout is None else vout * cout
+        exact = None if incoming is None or outgoing is None or qualifier != 'exact' else incoming - outgoing
         interval = None
         if qualifier in ('below_lod', 'below_loq'):
-            limit = quantity({**eff, 'value': eff.get('limit')}, label + ' limit', CONCENTRATION, positive=True)
+            limit = quantity({**eff, 'value': eff.get('limit')}, label + ' limit', CONCENTRATION, positive=True, as_fraction=True)
             if incoming is not None and vout is not None:
-                interval = [finite_sum([incoming, -scaled_product(limit, vout, label + ' limit mass')], label + ' lower bound'), incoming]
+                limit_mass = limit * vout
+                balance_number(limit_mass)  # Also reject overflow or underflow before cancellation.
+                interval = [incoming - limit_mass, incoming]
         elif exact is not None:
             interval = [exact, exact]
+        intervals.append(interval)
+        bounds = None if interval is None else [balance_number(bound) for bound in interval]
         acts = cycle.get('activities')
         if not isinstance(acts, list):
             raise ValueError(f'{label}: activities must be a list')
         treatments.extend(activity(a, 'treatment', label, ids, groups) for a in acts)
         reports.append({'cycle_id': label, 'catalyst_added_g': add, 'catalyst_loaded_g': loaded,
                         'catalyst_recovered_g': recovered, 'catalyst_unaccounted_g': loss,
-                        'catalyst_continuity_verified': continuity, 'influent_mass_mg': incoming,
-                        'effluent_mass_mg': outgoing, 'apparent_removal_mg': exact,
-                        'apparent_removal_interval_mg': interval, 'effluent_qualifier': qualifier,
+                        'catalyst_continuity_verified': continuity, 'influent_mass_mg': balance_number(incoming),
+                        'effluent_mass_mg': balance_number(outgoing), 'apparent_removal_mg': bounds[0] if exact is not None else None,
+                        'apparent_removal_interval_mg': bounds, 'effluent_qualifier': qualifier,
                         'observations': cycle})
     destination = data.get('final_recovered_destination')
     if destination not in ('disposed', 'retained', 'unknown'):
@@ -168,10 +177,13 @@ def build(data):
         fate = {key: fate[key].strip() for key in (*text_fields, 'evidence_class')}
     fresh = finite_sum([initial] + additions, 'fresh catalyst')
     unaccounted = finite_sum([r['catalyst_unaccounted_g'] for r in reports], 'campaign unaccounted catalyst')
-    total_removed = finite_sum([r['apparent_removal_mg'] for r in reports], 'campaign removal')
-    intervals = [r['apparent_removal_interval_mg'] for r in reports]
-    total_interval = ([finite_sum([x[0] for x in intervals], 'removal lower'),
-                       finite_sum([x[1] for x in intervals], 'removal upper')] if all(x is not None for x in intervals) else None)
+    # Sum the unrounded balances. Even an accurate float sum of 0.1 + 0.2 - 0.3
+    # would create a positive denominator for a campaign with zero net removal.
+    total_interval = total_removed = None
+    if all(interval is not None for interval in intervals):
+        total_interval = [balance_number(sum(side)) for side in zip(*intervals)]
+        if all(r['effluent_qualifier'] == 'exact' for r in reports):
+            total_removed = total_interval[0]
     scale = None if total_removed is None or total_removed <= 0 else target_mg / total_removed
     batches = None if fresh is None or dry_yield is None or basis != 'dry' else fresh / dry_yield
     if any(x is not None and (not math.isfinite(x) or x < 0) for x in (scale, batches)):

@@ -950,3 +950,47 @@ for (const zh of [false, true]) {
     },
   );
 }
+
+for (const zh of [false, true]) {
+  test(
+    (zh ? 'zh' : 'en') + ' equal concentrations across units never scale treatment',
+    async ({ page }, info) => {
+      await mkdir(info.outputDir, { recursive: true });
+      const [header, row] = (await readFile('public/single-run-example.csv', 'utf8')).split(
+        /\r?\n/,
+      );
+      const csv = header.replace('in_mg_L', 'in_µg_L') + '\n' + row.replace(',24,6,', ',9,0.009,');
+      await page.goto((zh ? 'zh/' : '') + 'data/');
+      const file = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+      await expect(file).toBeEnabled();
+      await file.setInputFiles({
+        name: 'equal.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(csv),
+      });
+      await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+      await page.getByRole('button', { name: /Guided LCA/ }).click();
+      await expect(page.locator('.run-preview')).toContainText('2 L × (0.009 − 0.009) mg/L = 0 mg');
+      const form = page.locator('.table-workflow');
+      await form.locator('[name=source]').fill('Synthetic R01');
+      await form.locator('[name=evidence]').selectOption('scenario');
+      await form.locator('[name=boundary]').fill('Laboratory');
+      await form.locator('[name=target]').fill('72');
+      await form.getByRole('checkbox').check();
+      await form.locator('[type=submit]').click();
+      await save(page, info.outputDir, 'case.json', zh ? '下载' : 'Download');
+      const report = JSON.parse(
+        cli('experimental_foreground.py', [join(info.outputDir, 'case.json')]),
+      );
+      expect(report.removal.inputs.influent).toMatchObject({ value: 9, unit: 'µg/L' });
+      expect(report.removal.inputs.effluent).toMatchObject({ value: 0.009, unit: 'mg/L' });
+      expect(report.removal.apparent_removed_mg_per_run).toBe(0);
+      expect(report.treatment.treatment_runs).toBeNull();
+      expect(
+        report.treatment.flows.find(
+          (flow: { activity_id: string }) => flow.activity_id === 'treatment-energy',
+        ).amount,
+      ).toBeNull();
+    },
+  );
+}

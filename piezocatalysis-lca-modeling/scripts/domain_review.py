@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 from inventory_handoff import load_handoff
+from experimental_foreground import balance_number, scaled_decimal
 
 EVIDENCE={'measured','reported','calculated','proxy','scenario'}
 SERVICE_UNITS={'treated_water':{'L':1,'mL':.001,'m3':1000},
@@ -97,7 +98,9 @@ def assess(data,handoff=None,source_input_sha256=None):
     if kind in ('treated_water','apparent_pollutant_removal'):
         def field_number(name,dimension):
             item=fields.get(name) or {}; ignored=[]
-            return quantity(item,dimension,name,ignored) if item.get('status')=='provided' else None
+            if item.get('status')!='provided' or quantity(item,dimension,name,ignored) is None:
+                return None
+            return scaled_decimal(item['value'], UNITS[dimension][item['unit']])
         sample_fields=('influent_volume','influent_concentration','effluent_volume','effluent_concentration')
         bases=[(fields.get(n) or {}).get('basis') for n in sample_fields]
         aligned=all(text(v) for v in bases) and len(set(bases))==1
@@ -106,13 +109,14 @@ def assess(data,handoff=None,source_input_sha256=None):
         vout=field_number('effluent_volume','volume') if aligned else None;cout=field_number('effluent_concentration','concentration') if aligned else None
         incoming=None if vin is None or cin is None else vin*cin
         outgoing=None if vout is None or cout is None else vout*cout
-        net=None if incoming is None or outgoing is None else incoming-outgoing
+        net=None if incoming is None or outgoing is None else balance_number(incoming-outgoing)
         interval=None
         eff=fields.get('effluent_concentration') or {}; lim=eff.get('limit');u=eff.get('unit')
         if incoming is not None and vout is not None and eff.get('status')=='provided' and eff.get('value') is None and eff.get('qualifier') in ('below_lod','below_loq') and u in UNITS['concentration'] and isinstance(lim,(int,float)) and not isinstance(lim,bool) and math.isfinite(lim) and lim>0:
-            interval=[incoming-vout*lim*UNITS['concentration'][u],incoming]
+            limit = scaled_decimal(lim, UNITS['concentration'][u])
+            interval = [balance_number(incoming - vout * limit), balance_number(incoming)]
         if net is not None and net<0:warnings.append('Calculated outgoing pollutant mass exceeds incoming mass; review sampling and flows.')
-        observed={'influent_mass_mg':incoming,'effluent_mass_mg':outgoing,'apparent_mass_difference_mg':net,
+        observed={'influent_mass_mg':balance_number(incoming),'effluent_mass_mg':balance_number(outgoing),'apparent_mass_difference_mg':net,
                   'censored_apparent_difference_interval_mg':interval,
                   'note':'Water-phase mass difference only; not proof of mineralization or a closed mass balance. The censored interval assumes concentration is nonnegative and below the stated limit.'}
     source_check='not_checked'
