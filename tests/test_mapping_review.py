@@ -1,7 +1,9 @@
 import copy,csv,hashlib,io,json,subprocess,sys,tempfile,unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'piezocatalysis-lca-modeling/scripts'))
-from mapping_review import collect,decision_rows,finalize,MAPPING_FIELDS,read,write_csv
+from mapping_review import collect,decision_rows,finalize,main,MAPPING_FIELDS,read,write_csv
 from inventory_handoff import load_handoff
 A='11111111-1111-4111-8111-111111111111';B='22222222-2222-4222-8222-222222222222';C='33333333-3333-4333-8333-333333333333'
 class FakeClient:
@@ -45,6 +47,40 @@ class MappingReviewTests(unittest.TestCase):
      path.write_bytes(duplicate)
      with self.assertRaisesRegex(ValueError, f"duplicate JSON key '{key}'"):
       read(path)
+ def test_collect_rejects_non_object_queries_before_reading_descriptors(self):
+  cases = [
+      ([], 'query document must be a JSON object'),
+      ({'queries': [self.q['queries'][0], None]}, 'queries[1] must be a JSON object'),
+  ]
+  for queries, expected in cases:
+   with self.subTest(queries=queries):
+    client = FakeClient()
+    with self.assertRaises(ValueError) as error:
+     collect(self.h, queries, client, context())
+    self.assertEqual(str(error.exception), expected)
+    self.assertEqual(client.calls, [])
+
+ def test_collect_cli_rejects_non_object_entry_before_launch(self):
+  with tempfile.TemporaryDirectory() as directory:
+   root = Path(directory)
+   query = root / 'query.json'
+   query.write_text(json.dumps({'queries': [self.q['queries'][0], 'invalid']}), encoding='utf-8')
+   output = root / 'report'
+   args = ['mapping_review.py', 'collect', '--inventory', str(root / 'inventory.csv'),
+           '--manifest', str(root / 'manifest.json'), '--queries', str(query),
+           '--database', 'fictional', '--database-version', '1', '--system-model', 'synthetic',
+           '--start-local', '--workspace', str(root), '--output-dir', str(output)]
+   stderr, stdout = io.StringIO(), io.StringIO()
+   with patch.object(sys, 'argv', args), patch('mapping_review.load_handoff', return_value=self.h), \
+        patch('openlca_local_launch.launch') as launch, patch('mapping_review.Client') as client, \
+        redirect_stderr(stderr), redirect_stdout(stdout):
+    self.assertEqual(main(), 1)
+   launch.assert_not_called()
+   client.assert_not_called()
+   self.assertEqual(stderr.getvalue().strip(), 'ERROR: queries[1] must be a JSON object')
+   self.assertEqual(stdout.getvalue(), '')
+   self.assertFalse(output.exists())
+
  def test_collect_and_explicit_pending_handoff(self):
   r=self.report;self.assertEqual(r['rows'][0]['matched_count'],2);self.assertEqual(r['unqueried_activity_ids'],['waste'])
   self.assertEqual(r['rows'][0]['candidates'][0]['actual_reference']['reference_product'],'electricity')
