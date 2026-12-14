@@ -6,7 +6,7 @@ import json
 import subprocess
 import tempfile
 from contextlib import redirect_stderr, redirect_stdout
-from io import StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 from pathlib import Path
 from unittest.mock import patch
 
@@ -168,12 +168,49 @@ class DatasetCandidateTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIsNone(json.loads(result.stdout)['rows'][0]['selected_process_uuid'])
 
-    def test_four_flow_synthetic_example(self):
+    @staticmethod
+    def example_command():
         example = ROOT/'piezocatalysis-lca-modeling/assets/examples/synthetic-mapping'
-        command = [sys.executable, str(ROOT/'piezocatalysis-lca-modeling/scripts/dataset_candidates.py'),
-                   '--inventory', str(example/'inventory.csv'), '--mapping', str(example/'mapping.csv'),
-                   '--descriptors', str(example/'processes.json'), '--database', 'Synthetic DB',
-                   '--database-version', '1.0', '--system-model', 'synthetic']
+        return [sys.executable, str(ROOT/'piezocatalysis-lca-modeling/scripts/dataset_candidates.py'),
+                '--inventory', str(example/'inventory.csv'), '--mapping', str(example/'mapping.csv'),
+                '--descriptors', str(example/'processes.json'), '--database', 'Synthetic DB',
+                '--database-version', '1.0', '--system-model', 'synthetic']
+
+    def test_isolated_direct_script_matches_regular_cli(self):
+        command = self.example_command()
+        with tempfile.TemporaryDirectory() as cwd:
+            for fmt in ('json', 'csv'):
+                with self.subTest(fmt=fmt):
+                    args = command[1:] + ['--format', fmt]
+                    expected = subprocess.run([sys.executable, *args], cwd=cwd, capture_output=True, check=True)
+                    actual = subprocess.run([sys.executable, '-I', *args], cwd=cwd, capture_output=True)
+                    self.assertEqual(actual.returncode, 0, actual.stderr)
+                    self.assertEqual(actual.stdout, expected.stdout)
+
+    def test_csv_windows_stdout_preserves_records_and_quoted_newlines(self):
+        command = self.example_command()[1:] + ['--format', 'csv']
+        index = command.index('--descriptors') + 1
+        data = json.loads(Path(command[index]).read_bytes())
+        name = 'electricity mix A, "unit"\r\nsecond line'
+        data['descriptors'][0]['name'] = name
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'processes.json'
+            path.write_text(json.dumps(data), encoding='utf-8')
+            command[index] = str(path)
+            buffer = BytesIO()
+            with TextIOWrapper(buffer, encoding='utf-8', newline='\r\n') as stream, \
+                    patch.object(sys, 'argv', command), redirect_stdout(stream):
+                self.assertEqual(main(), 0)
+                stream.flush()
+                raw = buffer.getvalue()
+        self.assertNotIn(b'\r\r\n', raw)
+        self.assertEqual(raw.count(b'\r\n'), 7)  # Header, five rows and one embedded newline.
+        header, *rows = csv.reader(StringIO(raw.decode('utf-8'), newline=''))
+        self.assertEqual(len(rows), 5)
+        self.assertIn(name, [row[header.index('candidate_name')] for row in rows])
+
+    def test_four_flow_synthetic_example(self):
+        command = self.example_command()
         run = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
         rows = {r['foreground_flow']: r for r in json.loads(run.stdout)['rows']}
