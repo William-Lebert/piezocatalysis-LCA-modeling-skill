@@ -3,11 +3,16 @@
 import argparse
 from contextlib import ExitStack
 import csv
+from io import TextIOWrapper
 import json
 import math
 from pathlib import Path
 import sys
 import uuid
+
+# Isolated interpreters (including Windows ._pth installs) omit the script directory.
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from audit_and_scale_inventory import MAPPING_FIELDS, csv_rows, mapping_conversion_factor, number
 from openlca_readonly import Client, IPCError, descriptors
@@ -136,6 +141,9 @@ def main():
             fields = ['inventory_row', 'system', 'stage', 'foreground_flow', 'foreground_unit', 'mapping_id',
                       'status', 'candidate_count', 'candidate_uuid', 'candidate_name', 'candidate_location',
                       'candidate_category', 'process_type', 'database', 'database_version', 'system_model']
+            # Let csv own record terminators and preserve newlines in quoted fields.
+            if isinstance(sys.stdout, TextIOWrapper):
+                sys.stdout.reconfigure(newline='')
             writer = csv.DictWriter(sys.stdout, fieldnames=fields)
             writer.writeheader()
             for row in result['rows']:
