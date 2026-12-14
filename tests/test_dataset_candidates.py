@@ -141,6 +141,33 @@ class DatasetCandidateTests(unittest.TestCase):
             descriptor_file.write_bytes(b'\xef\xbb\xbf' + raw)
             self.assertEqual(subprocess.check_output(command), expected)
 
+    def test_cli_reports_non_string_descriptor_fields_without_traceback(self):
+        example = ROOT / 'piezocatalysis-lca-modeling/assets/examples/synthetic-mapping'
+        raw = (example / 'processes.json').read_bytes()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'processes.json'
+            command = [sys.executable, str(ROOT / 'piezocatalysis-lca-modeling/scripts/dataset_candidates.py'),
+                       '--inventory', str(example / 'inventory.csv'), '--mapping', str(example / 'mapping.csv'),
+                       '--descriptors', str(path), '--database', 'Synthetic DB',
+                       '--database-version', '1.0', '--system-model', 'synthetic']
+            for field, invalid in (('@id', 123), ('name', {'label': 'electricity'}), ('location', False)):
+                with self.subTest(field=field):
+                    data = json.loads(raw)
+                    data['descriptors'][0][field] = invalid
+                    path.write_text(json.dumps(data), encoding='utf-8')
+                    result = subprocess.run(command, capture_output=True)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, b'')
+                    self.assertIn(f"descriptor 1 field '{field}' must be a string or null".encode(), result.stderr)
+                    self.assertNotIn(b'Traceback', result.stderr)
+
+            data = json.loads(raw)
+            data['descriptors'][0]['location'] = None
+            path.write_text(json.dumps(data), encoding='utf-8')
+            result = subprocess.run(command, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIsNone(json.loads(result.stdout)['rows'][0]['selected_process_uuid'])
+
     def test_four_flow_synthetic_example(self):
         example = ROOT/'piezocatalysis-lca-modeling/assets/examples/synthetic-mapping'
         command = [sys.executable, str(ROOT/'piezocatalysis-lca-modeling/scripts/dataset_candidates.py'),

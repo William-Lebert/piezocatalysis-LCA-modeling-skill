@@ -39,6 +39,16 @@ def find_candidates(request, processes):
 
 
 def report(inventory, mappings, processes, context):
+    if not isinstance(processes, list):
+        raise ValueError('invalid process descriptors')
+    for index, process in enumerate(processes, 1):
+        if not isinstance(process, dict):
+            raise ValueError(f'process descriptor {index} must be an object')
+        for field in ('@id', 'name', 'location'):
+            value = process.get(field)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"process descriptor {index} field '{field}' must be a string or null")
+
     by_id = {}
     for m in mappings:
         key = m['mapping_id']
@@ -118,8 +128,6 @@ def main():
                 else:
                     port = args.port
                 processes = descriptors(Client(port, timeout=120), 'Process')
-            if not isinstance(processes, list) or any(not isinstance(x, dict) for x in processes):
-                raise ValueError('invalid process descriptors')
             result = report(inventory, mappings, processes, {'database': args.database,
                 'database_version': args.database_version, 'system_model': args.system_model})
         if args.format == 'json':
