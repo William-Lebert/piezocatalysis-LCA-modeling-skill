@@ -44,3 +44,30 @@ test('unrecognized report data defers to original JSON without false assurance',
     expect(auditSummary({ campaigns: [campaign], issues: [issue] })).toBeUndefined();
   }
 });
+
+test('locate missing power by field and ID without recounting or treating zero as missing', () => {
+  const field = 'cycle/1/activity/treatment-energy/power';
+  const campaigns = ['T04', 'T05'].map((id) => ({ id, campaign: null }));
+  const issues = [{ field, status: 'missing_observation', count: 1 }];
+  const missing = { campaign: 'T04', qualifier: 'missing', value: null, source: 'notebook' };
+  const zero = { campaign: 'T05', qualifier: 'exact', value: 0 };
+  const variable = { field, observations: [zero, missing] };
+  const summary = auditSummary({ campaigns, issues, variables: [variable] });
+  expect(summary?.shared).toHaveLength(1);
+  expect(summary?.shared[0].locations).toEqual([{ id: 'T04', source: 'notebook' }]);
+  expect(summary?.runs.map((run) => run.gaps.length)).toEqual([0, 0]);
+  for (const variables of [
+    [variable, variable],
+    [null],
+    [{ ...variable, field: 'other' }],
+    ...[
+      [missing, missing],
+      [missing, null],
+      [{ ...missing, campaign: 'other' }],
+      [{ ...missing, value: 0 }],
+      [{ ...missing, qualifier: 'censored' }],
+    ].map((observations) => [{ field, observations }]),
+  ]) {
+    expect(auditSummary({ campaigns, issues, variables })?.shared[0].locations).toBeUndefined();
+  }
+});

@@ -7,7 +7,12 @@ import { base, ref, repo, t, type Lang } from '../lib/site';
 import TableWorkflow from './TableWorkflow';
 import ForegroundNext from './ForegroundNext';
 import { readTable } from '../lib/io/table';
-import { takeTable, type TableInput } from '../lib/workflows/table-input';
+import {
+  takeTable,
+  type TableInput,
+  type Preparation,
+  type TableTask,
+} from '../lib/workflows/table-input';
 import { workflowMessage } from '../lib/workflows/messages';
 import { digest, download, jsonText, localText, object, readJson } from '../lib/io/files';
 import {
@@ -30,7 +35,28 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
   useEffect(() => {
     if (applied) readyNotice.current?.focus();
   }, [applied]);
-  const [preparing, setPreparing] = useState(false);
+  const [prepared, setPrepared] = useState<Partial<Record<TableTask, Preparation>>>({});
+  const [preparing, setPreparing] = useState<{
+    input: TableInput;
+    task: TableTask;
+    initial?: Preparation;
+    fromAudit?: boolean;
+  }>();
+  function prepare(input: TableInput, task: TableTask, auditRow?: number) {
+    dismiss();
+    const same = prepared[task];
+    const other = prepared[task === 'quick' ? 'guided' : 'quick'];
+    // Reopening a mapped file creates a new object. A filename alone cannot identify its data.
+    const matches = (saved: TableInput) => saved === input ||
+      (saved.name === input.name && JSON.stringify(saved.table) === JSON.stringify(input.table));
+    let initial: Preparation | undefined;
+    if (auditRow !== undefined && prepared.quick) initial = {...prepared.quick, row:auditRow};
+    else if (same && matches(same.input)) initial = same;
+    else if (other && matches(other.input)) {
+      initial = {...other, row: task === 'quick' ? -1 : Math.max(0,other.row)};
+    }
+    setPreparing({ input, task, initial, fromAudit: auditRow !== undefined });
+  }
   const [recoverTable, setRecoverTable] = useState(false);
 
   useEffect(() => {
@@ -39,7 +65,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     if (transfer && location.hash === '#table-input') {
       setTableInput(transfer);
       setPath(transfer.task);
-      setPreparing(true);
+      setPreparing({ input: transfer, task: transfer.task });
     }
   }, []);
   const [drafts, setDrafts] = useState(templates);
@@ -71,6 +97,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     setReports((previous) => ({ ...previous, [path]: undefined }));
   }
   function setRaw(value: string) {
+    setPrepared((previous) => ({ ...previous, [path]: undefined }));
     setDrafts((previous) => ({ ...previous, [path]: value }));
   }
   function resetCurrent(input: string) {
@@ -83,7 +110,8 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     setDrafts({ quick: '', guided: '', batch: '' });
     setRecoverTable(false);
     setTableInput(undefined);
-    setPreparing(false);
+    setPreparing(undefined);
+    setPrepared({});
     setReports({});
     setReview(false);
     setBatchEdited(false);
@@ -116,28 +144,34 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
   }, [error]);
   const lines = commands(path, windows, review).join('\n');
   const fileName = path === 'quick' ? 'campaigns.json' : 'case.json';
-  if (tableInput && preparing && path !== 'batch')
+  function preparationForm() {
+    if (!preparing) return null;
+    const { task, input, initial, fromAudit } = preparing;
     return (
-      <section id="table-input">
-        <TableWorkflow
-          lang={lang}
-          task={path}
-          input={tableInput}
-          replacing={affectedTasks.includes(path)}
-          onApply={(value) => {
-            if (value !== raw) {
-              invalidate();
-              setRaw(value);
-            }
-            setPreparing(false);
-            setApplied(true);
-          }}
-          onCancel={() => setPreparing(false)}
-        />
-      </section>
+      <TableWorkflow
+        lang={lang}
+        task={task}
+        input={input}
+        initial={initial}
+        fromAudit={!!fromAudit}
+        replacing={affectedTasks.includes(task)}
+        onApply={(value, settings) => {
+          if (value !== drafts[task]) {
+            setReports((previous) => ({ ...previous, [task]: undefined }));
+            setDrafts((previous) => ({ ...previous, [task]: value }));
+          }
+          setPrepared((previous) => ({ ...previous, [task]: settings }));
+          setTableInput(input);
+          setPath(task);
+          setPreparing(undefined);
+          setApplied(true);
+        }}
+        onCancel={() => setPreparing(undefined)}
+      />
     );
-  return (
-    <section id="table-input">
+  }
+  const workspace = (
+    <div hidden={!!preparing}>
       <label className="workflow-task">
         {tr('Research task', '研究任务')}
         <select
@@ -174,13 +208,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
         </p>
       )}
       {tableInput && path !== 'batch' && (
-        <button
-          type="button"
-          onClick={() => {
-            dismiss();
-            setPreparing(true);
-          }}
-        >
+        <button type="button" onClick={() => prepare(prepared[path]?.input ?? tableInput, path)}>
           {tr('Prepare another input from this table', '用此表准备另一份输入')}
         </button>
       )}
@@ -260,9 +288,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
                       if (id !== version.current) return;
                       const parsed = readJson(text);
                       if (object(parsed) && parsed.schemaVersion === 'piezolca.web-table/1') {
-                        setTableInput({ table: readTable(text, 'json'), name: file.name });
-
-                        setPreparing(true);
+                        prepare({ table: readTable(text, 'json'), name: file.name }, path);
                         return;
                       }
                       const input = validateSource(path, text, parsed);
@@ -418,7 +444,15 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
               : tr('Local execution evidence: NOT_EVALUATED', '本地执行证据：NOT_EVALUATED')}{' '}
             · {tr('Scientific review', '科研签审')} NOT_EVALUATED
           </p>
-          {result && path === 'quick' && <AuditSummary key={result} report={result} lang={lang} />}
+          {result && path === 'quick' && (
+            <AuditSummary
+              key={result}
+              report={result}
+              lang={lang}
+              prepared={prepared.quick}
+              onContinue={(input, row) => prepare(input, 'guided', row)}
+            />
+          )}
           {result && path === 'guided' && JSON.parse(result).status === 'PASS' && (
             <ForegroundNext
               key={result}
@@ -508,6 +542,12 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
           </button>
         </div>
       </dialog>
+    </div>
+  );
+  return (
+    <section id="table-input">
+      {preparationForm()}
+      {workspace}
     </section>
   );
 }

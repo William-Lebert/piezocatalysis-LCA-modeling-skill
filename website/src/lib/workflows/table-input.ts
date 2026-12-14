@@ -92,6 +92,31 @@ type Study = {
   production: number;
   uses: number;
 };
+export type Preparation = {
+  input: TableInput;
+  mapping: Mapping;
+  study: Study;
+  row: number;
+  sourceLang: Lang;
+};
+
+// Only entries that actually contributed to the applied Quick Audit draft are eligible.
+export function sourceRows({ input, mapping, row }: Preparation) {
+  const { table } = input;
+  const column = table.headers.indexOf(mapping.run.column);
+  const rows = new Map<string, number>();
+  for (const index of row === -1 ? table.rows.keys() : [row]) {
+    const id = String(table.rows[index][column] ?? '').trim();
+    if (!id || rows.has(id)) return;
+    rows.set(id, index);
+  }
+  return rows;
+}
+
+function missing(cell: Cell | undefined) {
+  return cell == null || (typeof cell === 'string' && !cell.trim());
+}
+
 function numericCell(cell: Cell, positive: boolean) {
   if (typeof cell !== 'number' && typeof cell !== 'string') throw Error('number');
   const text = String(cell).trim();
@@ -125,7 +150,7 @@ function concentrationChange(
   return difference;
 }
 
-// Preview only the first selected record. Never write normalized values back to the table.
+// Never write normalized values back to the table.
 export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
   const row = table.rows[Math.max(rowIndex, 0)];
   const cell = (key: Key) => row[table.headers.indexOf(mapping[key].column)];
@@ -133,13 +158,19 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
     convert(String(numericCell(cell(key), key === 'volume_L')), mapping[key].unit as Unit, unit);
   const distinct = (keys: Key[]) =>
     new Set(keys.map((key) => mapping[key].column)).size === keys.length;
+  let increase: { start: number; end: number } | undefined;
   function water() {
     if (!distinct(['volume_L', 'in_mg_L', 'out_mg_L'])) return;
     try {
       const volume = value('volume_L', 'L');
       const start = concentration(numericCell(cell('in_mg_L'), false), mapping.in_mg_L.unit);
       const end = concentration(numericCell(cell('out_mg_L'), false), mapping.out_mg_L.unit);
-      const mass = removedMass(volume, concentrationChange(start, end));
+      const difference = concentrationChange(start, end);
+      if (difference < 0) {
+        increase = { start: start.mgL, end: end.mgL };
+        return;
+      }
+      const mass = removedMass(volume, difference);
       return { volume, start: start.mgL, end: end.mgL, mass };
     } catch {
       return;
@@ -162,8 +193,21 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
     volume: cell('volume_L'),
     duration: cell('time_min'),
     water: water(),
+    increase,
+    missingPower: missing(cell('power_W')),
+    missingTime: missing(cell('time_min')),
     energy: energy(),
   };
+}
+
+export function reviewRows(table: Table, mapping: Mapping, row: number) {
+  const findings = [];
+  for (const index of row === -1 ? table.rows.keys() : [row]) {
+    const preview = previewRun(table, mapping, index);
+    if (!preview.water?.mass || !preview.energy || preview.energy.kW === 0)
+      findings.push({ index, ...preview });
+  }
+  return findings;
 }
 
 export function makeTaskInput(
@@ -173,6 +217,8 @@ export function makeTaskInput(
   mapping: Mapping,
   study: Study,
   lang: Lang,
+  // Keep the source annotations of the applied input independent of the current UI.
+  sourceLang: Lang = lang,
 ) {
   if (!(study.target > 0) || (task === 'guided' && !(study.production > 0)))
     throw Error(t(lang, ['Target quantities must be positive.', '目标量必须大于零。']));
@@ -203,7 +249,8 @@ export function makeTaskInput(
     if (!id || ids.has(id) || id.toLowerCase().includes('replace-me'))
       throw Error(at + ' · ' + t(lang, ['Enter a unique run ID.', '请填写唯一的实验编号。']));
     ids.add(id);
-    const source = study.source + ' · ' + name + ' · ' + at;
+    const source =
+      study.source + ' · ' + name + ' · ' + t(sourceLang, ['Row ', '行 ']) + (index + 1);
     const declared = (value: number | null, unit: string) => ({
       value,
       unit,
@@ -213,10 +260,7 @@ export function makeTaskInput(
     const quantity = (key: Exclude<Key, 'run'>, positive = false) => {
       const column = indexes[key];
       const cell = row[column];
-      if (
-        !requiredColumn(key) &&
-        (column < 0 || cell === null || (typeof cell === 'string' && !cell.trim()))
-      ) {
+      if (!requiredColumn(key) && missing(cell)) {
         return {
           value: null,
           unit: mapping[key].unit,
@@ -226,7 +270,7 @@ export function makeTaskInput(
             ' · ' +
             (table.headers[column] ?? key) +
             ' · ' +
-            t(lang, ['not recorded', '未记录']),
+            t(sourceLang, ['not recorded', '未记录']),
         };
       }
       let value: number;

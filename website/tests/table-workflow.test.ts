@@ -5,6 +5,8 @@ import {
   defaultMapping,
   makeTaskInput,
   previewRun,
+  reviewRows,
+  sourceRows,
   unitConflict,
 } from '../src/lib/workflows/table-input';
 
@@ -159,3 +161,62 @@ test.each([
     });
   }
 });
+
+function seriesT() {
+  const table = readTable(readFileSync('tests/fixtures/T.csv', 'utf8'), 'csv');
+  const mapping = defaultMapping(table);
+  mapping.volume_L = { column: 'reactor_mL', unit: 'mL' };
+  mapping.power_W = { column: 'meter_kW', unit: 'kW' };
+  return { input: { table, name: 'T.csv' }, mapping };
+}
+test('preflight separates increases, zero removal, blank and zero power without filtering the table', () => {
+  const { input, mapping } = seriesT();
+  const { table } = input;
+  const original = structuredClone(table);
+  expect(reviewRows(table, mapping, -1)).toMatchObject([
+    { index: 1, id: 'T02', increase: { start: 32, end: 36 } },
+    { index: 2, id: 'T03', water: { mass: 0 } },
+    { index: 3, id: 'T04', missingPower: true, energy: undefined },
+    { index: 4, id: 'T05', missingPower: false, energy: { kW: 0, kWh: 0 } },
+  ]);
+  expect(reviewRows(table, mapping, 0)).toHaveLength(0);
+  expect(table).toEqual(original);
+  const settings = { input, mapping, study, row: 3, sourceLang: 'zh' as const };
+  expect([...(sourceRows(settings) ?? [])]).toEqual([['T04', 3]]);
+  expect(sourceRows({ ...settings, row: -1 })?.get('T04')).toBe(3);
+  table.rows[0][0] = ' T04 ';
+  expect(sourceRows({ ...settings, row: -1 })).toBeUndefined();
+});
+test.each(['en', 'zh'] as const)(
+  'preserve %s provenance and localize validation independently',
+  (sourceLang) => {
+    const { input, mapping } = seriesT();
+    const other = sourceLang === 'en' ? 'zh' : 'en';
+    for (const task of ['quick', 'guided'] as const) {
+      const row = task === 'quick' ? -1 : 3;
+      const raw = makeTaskInput(input, task, row, mapping, study, sourceLang);
+      expect(makeTaskInput(input, task, row, mapping, study, other, sourceLang)).toBe(raw);
+      expect(
+        makeTaskInput(input, task, row, mapping, { ...study, target: 45 }, other, sourceLang),
+      ).not.toBe(raw);
+      expect(
+        makeTaskInput(
+          input,
+          task,
+          row,
+          { ...mapping, volume_L: { ...mapping.volume_L, unit: 'L' } },
+          study,
+          other,
+          sourceLang,
+        ),
+      ).not.toBe(raw);
+      expect(
+        makeTaskInput(input, task, row, mapping, { ...study, boundary: 'new' }, other, sourceLang),
+      ).not.toBe(raw);
+    }
+    input.table.rows[3][2] = 'invalid';
+    expect(() => makeTaskInput(input, 'quick', -1, mapping, study, other, sourceLang)).toThrow(
+      other === 'zh' ? /行 4/ : /Row 4/,
+    );
+  },
+);

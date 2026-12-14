@@ -922,7 +922,9 @@ for (const zh of [false, true]) {
       for (const [i, mg] of [15, 14, 16].entries()) {
         const id = 'S0' + (i + 1);
         expect(report.campaigns[i].campaign.apparent_removal_mg).toBe(mg);
-        const run = audit.locator('details').filter({ hasText: id });
+        const run = audit.locator('details').filter({
+          has: page.locator('summary bdi', { hasText: id }),
+        });
         await expect(run.locator('summary')).toContainText(mg + ' mg');
         await run.locator('summary').click();
         await expect(run.locator('li')).toHaveCount(5);
@@ -991,6 +993,210 @@ for (const zh of [false, true]) {
           (flow: { activity_id: string }) => flow.activity_id === 'treatment-energy',
         ).amount,
       ).toBeNull();
+    },
+  );
+}
+
+for (const zh of [false, true]) {
+  test(
+    (zh ? 'zh' : 'en') + ' T01–T05 preflight, report continuity and audited Guided LCA',
+    async ({ page }, info) => {
+      const folder = info.outputDir;
+      await mkdir(folder, { recursive: true });
+      await page.setViewportSize({ width: 360, height: 840 });
+      await page.goto((zh ? 'zh/' : '') + 'data/');
+      const file = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+      await expect(file).toBeEnabled();
+      await file.setInputFiles(resolve('tests/fixtures/T.csv'));
+      await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+      await page.getByRole('button', { name: /Quick Audit/ }).click();
+      const form = page.locator('.table-workflow');
+      const field = (name: string) => form.locator('[name=' + name + ']');
+      const preview = page.locator('.run-preview');
+      const review = page.locator('.row-review');
+      const records = page.getByLabel(zh ? '使用记录' : 'Records to use');
+      const task = page.locator('.workflow-task select');
+      const source = page.locator('#workflow-source');
+      const evidence = page.locator('#workflow-evidence');
+      const audit = page.locator('.audit-summary');
+      const submit = form.locator('[type=submit]');
+      const apply = async () => {
+        await form.getByRole('checkbox').first().check();
+        await submit.click();
+        await expect(form).toHaveCount(0);
+      };
+      await page.locator('#source-volume_L').selectOption('reactor_mL');
+      await page.locator('#unit-volume_L').selectOption('mL');
+      await page.locator('#source-power_W').selectOption('meter_kW');
+      await page.locator('#unit-power_W').selectOption('kW');
+      await expect(preview).toContainText('18 mg');
+      await expect(preview).toContainText('0.02 kWh');
+      await expect(review).toContainText('4 / 5');
+      await expect(review).not.toContainText('T01');
+      for (const [id, note] of [
+        ['T02', '36 > 32 mg/L'],
+        ['T03', '0 mg'],
+        ['T04', zh ? '功率缺测' : 'Power missing'],
+        ['T05', '0 kW × 0.25 h = 0 kWh'],
+      ]) {
+        await review.getByRole('button', { name: new RegExp(id) }).click();
+        await expect(records).toHaveValue('-1');
+        await expect(preview).toContainText(id);
+        await expect(preview).toContainText(note);
+      }
+      await review.screenshot({ path: info.outputPath('preflight.png') });
+      await field('source').fill('Series T');
+      await field('boundary').fill('lab preparation and treatment');
+      await field('target').fill('45');
+      await field('evidence').selectOption('scenario');
+      await apply();
+      const download = zh ? '下载' : 'Download';
+      await save(page, folder, 'campaigns.json', download);
+      const input = join(folder, 'campaigns.json');
+      const bytes = await readFile(input);
+      const body = cli('experimental_quality.py', [input]);
+      const result = JSON.parse(body);
+      expect(result.input_sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
+      expect(result.issues).toHaveLength(30);
+      const report = join(folder, 'quality-result.json');
+      await writeFile(report, body);
+      await evidence.setInputFiles(report);
+      const summaries = audit.locator('summary');
+      await expect(summaries).toHaveCount(6);
+      for (const [index, mass] of [18, -3, 0, 15, 12].entries()) {
+        await expect(summaries.nth(index)).toContainText('T0' + (index + 1));
+        await expect(summaries.nth(index).locator('strong')).toHaveText(mass + ' mg');
+      }
+      await expect(audit.locator('li')).toHaveCount(30);
+      for (const index of [1, 2]) {
+        const run = audit.locator('details').nth(index);
+        await summaries.nth(index).click();
+        await expect(run).toContainText(zh ? '正去除量' : 'positive removal');
+        await expect(run).toContainText('Exact positive campaign removal unavailable');
+        await expect(run.getByRole('button')).toHaveCount(0);
+      }
+      await summaries.last().click();
+      const power = audit
+        .locator('details')
+        .last()
+        .locator('li')
+        .filter({ hasText: 'treatment-energy/power' });
+      await expect(power).toContainText('meter_kW');
+      await expect(power).not.toContainText('T05');
+      await power.getByRole('button', { name: /T04/ }).click();
+      await expect(summaries.nth(3)).toBeFocused();
+      await expect(audit.locator('details').nth(3)).toContainText('meter_kW');
+      await expect(audit.locator('details').nth(4)).not.toContainText('meter_kW');
+      await audit
+        .locator('details')
+        .nth(3)
+        .screenshot({ path: info.outputPath('T04.png') });
+      await expect(page.locator('details[open] pre')).toHaveText(JSON.stringify(result, null, 2));
+      await page.getByRole('link', { name: zh ? 'English' : '中文', exact: true }).click();
+      const reopen = page.getByRole('button', {
+        name: zh ? 'Prepare another input from this table' : '用此表准备另一份输入',
+      });
+      await reopen.click();
+      await expect(field('source')).toHaveValue('Series T');
+      await apply();
+      const again = join(folder, 'again');
+      await mkdir(again);
+      await save(page, again, 'campaigns.json', zh ? 'Download' : '下载');
+      expect((await readFile(join(again, 'campaigns.json'))).equals(bytes)).toBe(true);
+      await expect(summaries).toHaveCount(6);
+      await page.getByRole('link', { name: zh ? '中文' : 'English', exact: true }).click();
+      await expect(task).toHaveAccessibleName(zh ? '研究任务' : 'Research task');
+      await task.selectOption('guided');
+      const draft = (await source.inputValue()) + ' ';
+      await source.fill(draft);
+      const gate = page.getByRole('checkbox', {
+        name: zh ? /人工流程审批/ : /human workflow approval/,
+      });
+      await gate.check();
+      await task.selectOption('quick');
+      const start = async () => {
+        const run = audit.locator('details').nth(3);
+        if ((await run.getAttribute('open')) === null) await summaries.nth(3).click();
+        await run.getByRole('button', { name: /Guided LCA/ }).click();
+        await expect(records).toHaveValue('3');
+        await expect(page.locator('#unit-volume_L')).toHaveValue('mL');
+        await expect(page.locator('#source-power_W')).toHaveValue('meter_kW');
+        await expect(page.locator('#unit-power_W')).toHaveValue('kW');
+        await expect(field('source')).toHaveValue('Series T');
+        await expect(field('boundary')).toHaveValue('lab preparation and treatment');
+        await expect(field('evidence')).toHaveValue('scenario');
+        await expect(field('target')).toHaveValue('45');
+        await expect(preview).toContainText('15 mg');
+        await expect(preview).toContainText('meter_kW');
+        await expect(form.getByRole('checkbox')).toHaveCount(2);
+      };
+      await start();
+      await form.getByRole('checkbox').first().check();
+      await submit.click();
+      await expect(form).toBeVisible();
+      await form.getByRole('button', { name: zh ? '取消' : 'Cancel' }).click();
+      await expect(summaries).toHaveCount(6);
+      await task.selectOption('guided');
+      await expect(source).toHaveValue(draft);
+      await expect(gate).toBeChecked();
+      await gate.uncheck();
+      await task.selectOption('quick');
+      await start();
+      await form.getByRole('checkbox').last().check();
+      await apply();
+      await expect(task).toHaveValue('guided');
+      for (const name of ['case.json', 'workflow.json']) await save(page, folder, name, download);
+      const guided = JSON.parse(await readFile(join(folder, 'case.json'), 'utf8'));
+      expect(guided.system).toBe('T04');
+      expect(guided.treatment.volume).toMatchObject({ value: 750, unit: 'mL' });
+      expect(guided.flows[3].power).toMatchObject({ unit: 'kW', value: null });
+      cli('workflow_state.py', ['resume', join(folder, 'workflow.json'), 'foreground']);
+      const dir = join(folder, 'runs', 'foreground-1');
+      const fg = JSON.parse(await readFile(join(dir, 'foreground.json'), 'utf8'));
+      const amount = (id: string) => fg.treatment.flows.find(
+        (flow: { activity_id: string }) => flow.activity_id === id,
+      ).amount;
+      expect(amount('feed')).toBe(2.25);
+      expect(amount('effluent')).toBe(2.25);
+      expect(amount('precursor')).toBeCloseTo(0.9, 12);
+      expect(amount('treatment-energy')).toBeNull();
+      await evidence.setInputFiles(join(dir, 'workflow-state.json'));
+      await page
+        .getByLabel(zh ? '从 foreground.json 查看折算用量' : 'View amounts from foreground.json')
+        .setInputFiles(join(dir, 'foreground.json'));
+      const notice = page.locator('.missing-energy');
+      await expect(notice).toContainText(zh ? '功率缺测' : 'Power missing');
+      await expect(notice).toContainText('meter_kW');
+      await expect(
+        page.getByText(zh ? /达到处理目标的运行次数.*3/ : /Runs per treatment target.*3/),
+      ).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        360,
+      );
+      await page.getByRole('link', { name: zh ? 'English' : '中文', exact: true }).click();
+      await reopen.click();
+      await apply();
+      await save(page, again, 'case.json', zh ? 'Download' : '下载');
+      expect((await readFile(join(again, 'case.json'))).equals(await readFile(join(folder, 'case.json')))).toBe(true);
+      await expect(notice).toContainText('meter_kW');
+      await page.getByRole('link', { name: zh ? '中文' : 'English', exact: true }).click();
+      await expect(task).toHaveAccessibleName(zh ? '研究任务' : 'Research task');
+      await task.selectOption('quick');
+      await expect(summaries).toHaveCount(6);
+      await page
+        .getByRole('button', {
+          name: zh ? '用此表准备另一份输入' : 'Prepare another input from this table',
+        })
+        .click();
+      await field('target').fill('46');
+      await apply();
+      await expect(audit).toHaveCount(0);
+      await evidence.setInputFiles(report);
+      await expect(page.getByRole('alert')).toContainText('SHA-256');
+      await page.locator('#workflow-file').setInputFiles(input);
+      await evidence.setInputFiles(report);
+      await expect(summaries).toHaveCount(6);
+      await expect(audit.locator('button').filter({ hasText: /Guided LCA/ })).toHaveCount(0);
     },
   );
 }

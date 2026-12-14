@@ -935,6 +935,31 @@ summary {
 .table-source-fields [aria-invalid='true'] {
   border-color: var(--alert);
 }
+.row-review {
+  margin-top: 1rem;
+  padding: 0.8rem 1rem;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--wash);
+  overflow-wrap: anywhere;
+}
+.row-review h3, .row-review p {
+  margin-block: 0.4rem;
+}
+.row-review ul {
+  padding: 0;
+  list-style: none;
+}
+.row-review button, .audit-summary li button {
+  padding: 0.35rem 0.6rem;
+  background: var(--panel);
+  color: var(--accent);
+  text-align: start;
+  margin-block: 0.15rem;
+  overflow-wrap: anywhere;
+}
+.row-review button:hover, .audit-summary li button:hover {
+  text-decoration: underline;
+}
 .run-preview,
 .audit-summary {
   background: var(--wash);

@@ -1,7 +1,18 @@
 import { t, type Lang } from '../lib/site';
-import { auditSummary, advice, type Gap } from '../lib/workflows/audit';
+import { sourceRows, type Preparation, type TableInput } from '../lib/workflows/table-input';
+import { auditSummary, advice, warningNote, type Gap } from '../lib/workflows/audit';
 
-export default function AuditSummary({ report, lang }: { report: string; lang: Lang }) {
+export default function AuditSummary({
+  report,
+  lang,
+  prepared,
+  onContinue,
+}: {
+  report: string;
+  lang: Lang;
+  prepared?: Preparation;
+  onContinue: (input: TableInput, row: number) => void;
+}) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const record = JSON.parse(report);
   const summary = auditSummary(record);
@@ -14,6 +25,15 @@ export default function AuditSummary({ report, lang }: { report: string; lang: L
         )}
       </p>
     );
+  const rows = prepared && sourceRows(prepared);
+  const traceable =
+    rows && rows.size === summary.runs.length && summary.runs.every((run) => rows.has(run.id));
+  const powerSources = new Map<string, string>();
+  for (const gap of summary.shared) {
+    if (gap.field !== 'cycle/1/activity/treatment-energy/power') continue;
+    for (const location of gap.locations ?? []) powerSources.set(location.id, location.source);
+  }
+  const details = new Map<string, HTMLDetailsElement>();
   const gaps = (items: Gap[]) =>
     items.length ? (
       <ul>
@@ -25,6 +45,25 @@ export default function AuditSummary({ report, lang }: { report: string; lang: L
               {item.field} · {item.status}
             </code>
             {item.detail && <div>{item.detail}</div>}
+            {item.locations?.map((location) => (
+              <div key={location.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = details.get(location.id);
+                    if (!target) return;
+                    target.open = true;
+                    target.querySelector('summary')?.focus();
+                  }}
+                >
+                  {tr('Locate run ', '定位实验 ')}
+                  <bdi>{location.id}</bdi>
+                </button>{' '}
+                {item.field.endsWith('/power') &&
+                  tr('Check the power record. ', '请核对功率记录。')}
+                <bdi>{location.source}</bdi>
+              </div>
+            ))}
           </li>
         ))}
       </ul>
@@ -49,8 +88,22 @@ export default function AuditSummary({ report, lang }: { report: string; lang: L
           '表观去除量取自本地报告。展开实验查看证据缺口与补充建议，仍需科研签审。',
         )}
       </p>
+      {!traceable && (
+        <p>
+          {tr(
+            'To continue from a run, prepare Quick Audit from its source table in this tab.',
+            '如需从实验继续建模，请在当前标签页从原表准备 Quick Audit。',
+          )}
+        </p>
+      )}
       {summary.runs.map((run) => (
-        <details key={run.id}>
+        <details
+          key={run.id}
+          ref={(element) => {
+            if (element) details.set(run.id, element);
+            else details.delete(run.id);
+          }}
+        >
           <summary>
             <bdi>{run.id}</bdi>
             <strong>
@@ -62,10 +115,43 @@ export default function AuditSummary({ report, lang }: { report: string; lang: L
             </strong>
             {count(run.gaps.length)}
           </summary>
+          {powerSources.has(run.id) && (
+            <p>
+              {tr(
+                'Shared finding · Power missing. Verify the meter record before using electricity totals.',
+                '跨实验核查 · 功率缺测。请核对电表记录后再使用用电总量。',
+              )}{' '}
+              <bdi>{powerSources.get(run.id)}</bdi>
+            </p>
+          )}
+          {run.mass === null || run.mass <= 0 ? (
+            <p>
+              {tr(
+                'Target scaling needs an exact positive removal. Check the water records and units.',
+                '按目标折算需要确定的正去除量，请核对水量、浓度和单位。',
+              )}
+            </p>
+          ) : (
+            traceable &&
+            prepared && (
+              <button
+                type="button"
+                onClick={() => {
+                  const row = rows.get(run.id);
+                  if (row !== undefined) onContinue(prepared.input, row);
+                }}
+              >
+                {tr('Continue to Guided LCA', '继续 Guided LCA')} · <bdi>{run.id}</bdi>
+              </button>
+            )
+          )}
           {gaps(run.gaps)}
           {run.warnings.length > 0 && (
             <p>
-              {tr('CLI warnings', '本地程序警告')} · {run.warnings.join(' ')}
+              {tr('CLI warnings', '本地程序警告')} ·{' '}
+              {lang === 'zh' && run.warnings.map(warningNote).filter(Boolean).join('')}
+              <br />
+              {run.warnings.join(' ')}
             </p>
           )}
         </details>
