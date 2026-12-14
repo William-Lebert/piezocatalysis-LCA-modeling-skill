@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import read from 'read-excel-file/browser';
 import { expect, it } from 'vitest';
-import { contributionBook } from '../src/lib/io/contributions';
+import { contributionBook, directSheet, header, worksheet } from '../src/lib/io/contributions';
 import { readJson } from '../src/lib/io/files';
 import { reviewSource } from '../src/lib/io/plot-source';
 
@@ -22,6 +22,32 @@ it('checks workbook content, independent of the process ordering', () => {
   expect(reviewSource(book, [foreground, links, { ...result, value: data }]).proof.status).toBe(
     'matched',
   );
+});
+it('requires exactly the same category IDs in both sheets and the calculation', async () => {
+  const sheets = await read(new Uint8Array(bytes('U02-openLCA.xlsx')));
+  const totals = worksheet(sheets, 'Impacts');
+  const direct = worksheet(sheets, directSheet);
+  const data = JSON.parse(bytes('impact-system-1.json').toString());
+  const check = () =>
+    reviewSource(contributionBook(sheets), [foreground, links, { ...result, value: data }]);
+  const id = 'f0cc10cf-ba43-479e-ae88-72e45d7dc9d0';
+  for (const rows of [totals, direct]) {
+    const extra = rows.at(-1)?.slice();
+    if (!extra) throw Error('missing fixture row');
+    extra[header(rows, 'Impact category UUID').indexOf('Impact category UUID')] = id;
+    rows.push(extra);
+    expect(check().proof.status).toBe('mismatch');
+  }
+  // A second category in the workbook must also occur exactly once in the report.
+  const second = structuredClone(data.impacts[0]);
+  data.impacts.unshift(second);
+  expect(check().proof.status).toBe('mismatch');
+  second.category['@id'] = 'f0cc10d0-ba43-479e-ae88-72e45d7dc9d0';
+  expect(check().proof.status).toBe('mismatch');
+  second.category['@id'] = id;
+  expect(check().proof.status).toBe('matched');
+  totals.pop();
+  expect(check().proof.status).toBe('mismatch');
 });
 it('rejects a changed method, target UUID, unit or model reference amount', () => {
   const data = JSON.parse(bytes('impact-system-1.json').toString());

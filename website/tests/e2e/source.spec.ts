@@ -159,6 +159,18 @@ for (const zh of [false, true]) {
       await files.nth(2).setInputFiles(fixture('impact-system-1.json'));
       await expect(panel).toContainText('7/7');
       await exportPair('linked', complete, 0.08282, 'matched', 7);
+      const report = JSON.parse(readFileSync(fixture('impact-system-1.json'), 'utf8'));
+      report.impacts = [];
+      await files.nth(2).setInputFiles({
+        name: 'missing-category.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(report)),
+      });
+      await expect(panel).toHaveAttribute('data-state', 'mismatch');
+      await expect(chart).not.toContainText('7/7');
+      await exportPair('category-mismatch', complete, 0.08282, 'mismatch');
+      await files.nth(2).setInputFiles(fixture('impact-system-1.json'));
+      await expect(panel).toContainText('7/7');
       await load(incomplete);
       await expect(panel).toHaveAttribute('data-state', 'mismatch');
       await expect(chart).not.toContainText('7/7');

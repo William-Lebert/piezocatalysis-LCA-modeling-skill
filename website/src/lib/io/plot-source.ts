@@ -21,7 +21,13 @@ function agrees(value: unknown, expected: number) {
   );
 }
 function matchesImpacts(book: Book, impacts: unknown) {
-  if (!Array.isArray(impacts) || impacts.length !== book.categories.length) return false;
+  // series(id) requires one matching total per direct category. Also exclude extra totals.
+  if (
+    !Array.isArray(impacts) ||
+    impacts.length !== book.categories.length ||
+    impacts.length !== book.impactCount
+  )
+    return false;
   const remaining = new Set(book.categories.map((c) => c.id));
   for (const impact of impacts) {
     if (!object(impact) || !object(impact.category) || !Array.isArray(impact.contributions))

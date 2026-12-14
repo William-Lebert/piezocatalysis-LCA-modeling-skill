@@ -58,7 +58,11 @@ For bar, radar and rose charts, you can plot a standalone Excel workbook or expa
 2. The `foreground_links.py` report from the target mapping and product system.
 3. The JSON output of `openlca_readonly.py calculate` including contributions. Keep zero rows when exporting the Excel workbook.
 
+The category UUIDs in Impacts, Direct impact contributions and the calculation JSON must match one-to-one, in any order. A category listed only in Impacts prevents a source match even when the plotted values agree.
+
 The check compares the foreground digest and exchange keys, system UUID between reports, workbook system and method names, reference amount and unit, category and process IDs, units, totals and individual contributions. The relative tolerance is 1e-9 with zero absolute tolerance. A report can agree with a workbook and still flag unresolved exchanges. Check the user-declared service, database identity and model quantities manually. This check covers file consistency only. Digital signatures and scientific approval are separate. The upstream tree and multi-workbook trend are labelled unverified. Review SVG metadata before sharing.
+
+影响结果表、直接贡献表和核算 JSON 的影响类别 UUID 须一一对应，顺序不限。即使当前图中的数值一致，任何一方多列或漏列类别也不能判为来源相符。
 
 可用[合成 U 系列](tests/fixtures/u/README.md)复验。两组共用 `foreground.json`。漏连组选择 `U02-incomplete.xlsx`、`baseline.json`、`impact-baseline-1.json`，完整组选择 `U02-openLCA.xlsx`、`system.json`、`impact-system-1.json`。切换工作簿会重新核对当前报告。单独导入、清除证据或证据不相符时都不会沿用原有连接计数。桑基图与跨工作簿折线图标为未核验。
 
