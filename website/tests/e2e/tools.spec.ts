@@ -2,6 +2,9 @@ import { test, expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readTable } from '../../src/lib/io/table';
 import { readFile } from 'node:fs/promises';
+
+test.use({ trace: 'retain-on-failure' });
+
 async function ready(page: Page, path: string) {
   await page.goto(path);
   await page.waitForFunction(() => !document.querySelector('astro-island[ssr]'));
@@ -144,29 +147,113 @@ for (const tool of ['energy', 'preparation', 'conversion']) {
   });
 }
 
-test('preparation keeps edits entered before hydration when switching languages', async ({
-  page,
-}) => {
+async function editBeforeHydration(page: Page, path: string, edit: () => Promise<void>) {
   const calculator = Promise.withResolvers<void>();
   await page.route('**/_astro/Calculator.*.js', async (route) => {
     await calculator.promise;
     await route.continue();
   });
   try {
-    await page.goto('tools/preparation/', { waitUntil: 'domcontentloaded' });
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('astro-island[ssr]')).toHaveCount(1);
     await page.getByLabel('Source and assumptions').fill('Bench α');
     await page.getByLabel('System boundary').fill('Pilot B');
+    await edit();
+  } finally {
+    calculator.resolve();
+  }
+  await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
+}
+
+for (const tool of ['conversion', 'energy', 'removal'] as const) {
+  test(
+    tool + ' keeps edits entered before hydration when switching languages',
+    async ({ page }) => {
+      const path = tool === 'removal' ? 'tools/removal/?example=removal' : 'tools/' + tool + '/';
+      await editBeforeHydration(page, path, async () => {
+        if (tool === 'conversion') {
+          await page.getByLabel('From unit').selectOption('kWh');
+          await page.getByLabel('To unit').selectOption('Wh');
+          await page.getByLabel('Quantity', { exact: true }).fill('0.25');
+        } else {
+          await page.locator('#calc-basis').selectOption('unconfirmed');
+          if (tool === 'energy') {
+            await page.getByLabel('Input power (W)').fill('250');
+            await page.getByLabel('Duration (h)').fill('2');
+          } else {
+            await page.locator('#calc-volume').fill('2000');
+            await page.locator('#calc-volumeUnit').selectOption('mL');
+            await page.locator('#calc-concentrationUnit').selectOption('µg/L');
+            await page.locator('#calc-cin').fill('18000');
+            await page.locator('#calc-cout').fill('6000');
+            await page.locator('#calc-goal').fill('96');
+            await page.locator('#calc-energy').fill('');
+          }
+        }
+      });
+      await page.getByRole('link', { name: '中文', exact: true }).click();
+      await expect(page.getByLabel('来源与假设')).toHaveValue('Bench α');
+      await expect(page.getByLabel('系统边界')).toHaveValue('Pilot B');
+      await expect(page.locator('.result-sheet')).toHaveCount(0);
+      const calculate = page.getByRole('button', { name: '计算', exact: true });
+      if (tool !== 'conversion') {
+        const basis = page.locator('#calc-basis');
+        await expect(basis).toHaveValue('unconfirmed');
+        await calculate.click();
+        await expect(basis).toHaveAttribute('aria-invalid', 'true');
+        await expect(page.locator('.result-sheet')).toHaveCount(0);
+        await basis.selectOption('exact');
+      }
+      await calculate.click();
+      const report = JSON.parse(await output(page, 'JSON'));
+      expect(report).toMatchObject({ source: 'Bench α', boundary: 'Pilot B' });
+      if (tool === 'conversion') {
+        expect(report.inputs).toEqual({ value: '0.25', from: 'kWh', to: 'Wh' });
+        expect(report.rows[0].value).toBe(250);
+      } else if (tool === 'energy') {
+        expect(report.inputs.segments).toEqual([{ power: '250', hours: '2' }]);
+        expect(report.rows[0].value).toBe(0.5);
+      } else {
+        expect(report.inputs).toMatchObject({
+          volume: '2000',
+          volume_unit: 'mL',
+          cin: '18000',
+          cout: '6000',
+          concentration_unit: 'µg/L',
+          electricity_kWh: '',
+          target_removed_mg: '96',
+        });
+        expect(report.rows).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ quantity: 'mass', value: 24 }),
+            expect.objectContaining({ quantity: 'runs', value: 4 }),
+            expect.objectContaining({ quantity: 'serviceEnergy', value: null }),
+          ]),
+        );
+      }
+      await page.getByRole('link', { name: 'English', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Result', exact: true })).toBeVisible();
+      expect(JSON.parse(await output(page, 'JSON'))).toMatchObject({
+        inputs: report.inputs,
+        rows: report.rows,
+        source: report.source,
+        boundary: report.boundary,
+      });
+    },
+  );
+}
+
+test('preparation keeps edits entered before hydration when switching languages', async ({
+  page,
+}) => {
+  await editBeforeHydration(page, 'tools/preparation/', async () => {
     await page.getByLabel('Effective dry yield (g)').fill('8');
     await page.getByLabel('Target catalyst mass (g)').fill('125');
     await page.getByLabel('Flow name').fill('substrate');
     await page.getByLabel('Amount (blank = unknown)').fill('12');
     await page.getByLabel('Flow unit').selectOption('mL');
     await page.getByLabel('Linear scaling supported').uncheck();
-  } finally {
-    calculator.resolve();
-  }
-  await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
+  });
   await page.getByRole('button', { name: 'Add flow' }).click();
   await page.getByLabel('Flow name').last().fill('water');
   await page.getByLabel('Flow unit').last().selectOption('mL');
@@ -406,7 +493,9 @@ for (const lang of ['en', 'zh']) {
     await previous.click();
     await expect(first).toBeDisabled();
     await last.click();
-    await expect(page.getByRole('status')).toHaveText(zh ? '第 41–41 行，共 41 行' : 'Rows 41–41 of 41');
+    await expect(page.getByRole('status')).toHaveText(
+      zh ? '第 41–41 行，共 41 行' : 'Rows 41–41 of 41',
+    );
     await expect(next).toBeDisabled();
     await expect(preview.locator('tbody tr')).toHaveCount(1);
     await expect(preview.getByRole('cell', { name: 'sample-41' })).toBeVisible();
@@ -575,13 +664,11 @@ for (const lang of ['en', 'zh']) {
       ]);
       const headers = ['sample', 'volume', 'note'];
       const source = { schemaVersion: 'piezolca.web-table/1', headers, rows };
-      await page
-        .locator('input[type=file]')
-        .setInputFiles({
-          name: 'study.json',
-          mimeType: 'application/json',
-          buffer: Buffer.from(JSON.stringify(source)),
-        });
+      await page.locator('input[type=file]').setInputFiles({
+        name: 'study.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(source)),
+      });
       const confirm = page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' });
       const fields = headers.map((name) => page.getByRole('textbox', { name, exact: true }));
       const jsonButton = page.getByRole('button', { name: 'JSON ↓' });
