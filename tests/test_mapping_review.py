@@ -141,6 +141,50 @@ class MappingReviewTests(unittest.TestCase):
     if m=='data/get/descriptors':return [{'@id':str(__import__('uuid').UUID(int=i+1)),'name':'fictional electricity','location':'CN'} for i in range(21)]
     uid=p['@id'];return {'@type':'Process','@id':uid,'name':'fictional electricity','location':{'name':'CN'},'exchanges':[]}
   self.assertTrue(collect(self.h,self.q,Many(),context())['rows'][0]['truncated'])
+ def test_finalize_rejects_malformed_review_before_export(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root = Path(tmp)
+   review = root / 'review.json'
+   table = root / 'decisions.csv'
+   output = root / 'export'
+   write_csv(table, list(decisions(self.report)[0]), decisions(self.report))
+   args = ['mapping_review.py', 'finalize', '--inventory', 'inventory.csv',
+           '--manifest', 'manifest.json', '--review', str(review),
+           '--decisions', str(table), '--output-dir', str(output)]
+   for path, value, label in (
+       ((), [], 'review'),
+       (('rows',), {}, 'rows'),
+       (('rows', 0), None, 'rows[0]'),
+       (('rows', 0, 'candidates'), {}, 'rows[0].candidates'),
+       (('rows', 0, 'candidates', 1), None, 'rows[0].candidates[1]'),
+       (('rows', 0, 'candidates', 1, 'actual_reference'), [], 'rows[0].candidates[1].actual_reference'),
+       (('rows', 0, 'candidates', 0, 'issues'), '', 'rows[0].candidates[0].issues'),
+       (('code_sha256',), 'bad', 'code_sha256'),
+       (('database_user_asserted',), None, 'database_user_asserted'),
+   ):
+    with self.subTest(label=label):
+     data = copy.deepcopy(self.report)
+     target = data
+     for key in path[:-1]:
+      target = target[key]
+     if path:
+      target[path[-1]] = value
+     review.write_text(json.dumps(data if path else value), encoding='utf-8')
+     errors = io.StringIO()
+     with patch.object(sys, 'argv', args), patch('mapping_review.load_handoff', return_value=self.h), redirect_stderr(errors):
+      self.assertEqual(main(), 1)
+     self.assertIn(label, errors.getvalue())
+     self.assertFalse(output.exists())
+
+ def test_database_metadata_cannot_override_mapping_fields(self):
+  self.report['database_user_asserted'].update(mapping_id='wrong', foreground_unit='kg', extra='note')
+  _, mapping, assignments = finalize(self.report, decisions(self.report), self.h, 'd', 'r')
+  self.assertEqual(mapping[0]['mapping_id'], assignments[0]['mapping_id'])
+  self.assertEqual(mapping[0]['foreground_unit'], 'kWh')
+  self.assertNotIn('extra', mapping[0])
+  for key, value in context().items():
+   self.assertEqual(mapping[0][key], value)
+
  def test_duplicate_activity_in_review_cannot_be_finalized(self):
   report=copy.deepcopy(self.report);extra=copy.deepcopy(report['rows'][0]);extra['candidates']=[];report['rows'].append(extra)
   with self.assertRaisesRegex(ValueError,'duplicate activity'):finalize(report,decisions(report),self.h,'d','r')
