@@ -4,7 +4,7 @@
 
 - Check Windows device names in batch case IDs and workflow paths without `PurePath.is_reserved()`, which is deprecated in Python 3.13 and removed in 3.15. Accepted and rejected names are unchanged.
 
-- Publish a cyclic inventory CSV and its manifest only after each is written completely, without replacing existing files. If the manifest cannot be published, remove the CSV only while it is still the file this run created. The original error or interrupt is kept, and any cleanup that could not be completed is listed with the remaining paths.
+- Publish a cyclic inventory CSV and its manifest only after each is written completely, without replacing existing files. Before reporting success, check that both files are still the ones this run wrote; if either was replaced or changed, fail instead of returning a mismatched pair. Cleanup moves each file this run created to a private name before deleting it, so a file that another writer puts in its place is never deleted. A link error other than "hard links not supported" is reported instead of falling back to writing the target in place. The original error or interrupt is kept, and any cleanup that could not be completed, including leftover temporary files, is listed with the remaining paths; leftover temporary files after a successful write are reported as a warning.
 
 - Add optional model reference and exchange quantities to read-only foreground link reports for fixed treatment and preparation processes. Existing link statuses and CLI arguments are unchanged.
 

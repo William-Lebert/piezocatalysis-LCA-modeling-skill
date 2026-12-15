@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import argparse
 import csv
+import errno
 import hashlib
 import io
 import json
 import math
 import os
 from pathlib import Path
+import secrets
 import sys
 import tempfile
+import warnings
 
 from audit_and_scale_inventory import UNITS, finite, scaled_product, unit_factor
 from experimental_foreground import CANONICAL, CONCENTRATION, CSV_FIELDS, POWER, TIME, balance_number, quantity, units_for
@@ -250,9 +253,19 @@ def check_disposal_evidence(expected_campaign, declared_campaign):
         raise ValueError('disposal evidence in the inventory manifest differs from the foreground')
 
 
+# Errors that mean the volume cannot make hard links. Anything else (for example EIO) is a real failure.
+_NO_LINK_ERRNOS = {errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS}
+_NO_LINK_WINERRORS = {1, 50}  # ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED
+
+
 def _identity(stat_result):
     # Size and modification time guard against a reused inode number.
     return stat_result.st_dev, stat_result.st_ino, stat_result.st_size, stat_result.st_mtime_ns
+
+
+def _links_unsupported(exc):
+    return (not isinstance(exc, FileExistsError)
+            and (exc.errno in _NO_LINK_ERRNOS or getattr(exc, 'winerror', None) in _NO_LINK_WINERRORS))
 
 
 def _note_cleanup(exc, failures):
@@ -260,38 +273,69 @@ def _note_cleanup(exc, failures):
         exc.add_note('cleanup incomplete: ' + '; '.join(failures))
 
 
-def _remove_if_owned(path, identity, failures):
-    """Delete path only if it is still the file this process created; record anything left behind."""
+def _restore(aside, path):
+    """Put another writer's file back without replacing anything now at path."""
     try:
-        current = os.stat(path, follow_symlinks=False)
+        os.link(aside, path)
+    except OSError as exc:
+        if os.name != 'nt' or not _links_unsupported(exc):
+            raise
+        os.rename(aside, path)  # Windows rename refuses an existing target.
+        return
+    aside.unlink()
+
+
+def _remove_if_owned(path, identity, failures):
+    """Delete path only if it is the file this process created; never delete another writer's file.
+
+    The current file is first renamed to a private name, so a file that replaces it afterwards stays
+    at path. Ownership is then checked on the private name. A file that turns out not to be ours is
+    restored without overwriting, or left under the private name and reported.
+    """
+    aside = path.with_name(f'.{path.name}.{secrets.token_hex(8)}.discard')
+    try:
+        os.rename(path, aside)
     except FileNotFoundError:
         return
     except OSError as exc:
         failures.append(f'{path} left in place ({exc})')
         return
-    if _identity(current) != identity:
-        failures.append(f'{path} was replaced by another file and was left in place')
+    try:
+        owned = _identity(os.stat(aside, follow_symlinks=False)) == identity
+    except OSError as exc:
+        failures.append(f'{path} was moved to {aside} and left there ({exc})')
+        return
+    if owned:
+        try:
+            aside.unlink()
+        except OSError as exc:
+            failures.append(f'{path} was moved to {aside} and left there ({exc})')
         return
     try:
-        path.unlink()
+        _restore(aside, path)
     except OSError as exc:
-        failures.append(f'{path} left in place ({exc})')
+        failures.append(f'{path} was replaced by another file, which was kept as {aside} ({exc})')
+        return
+    failures.append(f'{path} was replaced by another file and was left in place')
 
 
-def _discard(temp):
+def _discard(temp, failures):
     try:
         temp.unlink()
-    except OSError:
-        pass  # A hidden leftover temporary file does not change the published outputs.
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        failures.append(f'temporary file {temp} left in place ({exc})')
 
 
-def _publish_new(path, data):
+def _publish_new(path, data, temp_failures):
     """Write data completely, then create path without replacing an existing file.
 
-    The content goes to a hidden temporary file in the same directory and is published with
-    a hard link, which fails if the target exists. The temporary name is returned and must be
-    discarded by the caller after any cleanup, so the inode cannot be reused meanwhile.
-    Volumes without hard links fall back to exclusive creation.
+    The content goes to a hidden temporary file in the same directory and is published with a
+    hard link, which fails if the target exists. The temporary name is returned and must be
+    discarded by the caller after any cleanup, so the inode cannot be reused meanwhile. Only a
+    volume that cannot make hard links falls back to exclusive creation, which writes the
+    target in place; other link errors are raised.
     """
     descriptor, temp_name = tempfile.mkstemp(prefix='.' + path.name + '.', suffix='.tmp', dir=path.parent)
     temp = Path(temp_name)
@@ -303,14 +347,13 @@ def _publish_new(path, data):
         try:
             os.link(temp, path)
             return identity, temp
-        except FileExistsError:
-            raise
-        except OSError:
-            pass  # No hard links on this volume.
+        except OSError as exc:
+            if not _links_unsupported(exc):
+                raise
     except BaseException:
-        _discard(temp)
+        _discard(temp, temp_failures)  # reported by the caller together with its own cleanup
         raise
-    _discard(temp)
+    _discard(temp, temp_failures)
     with path.open('xb') as stream:
         try:
             stream.write(data)
@@ -323,6 +366,18 @@ def _publish_new(path, data):
             _note_cleanup(exc, failures)
             raise
         return _identity(os.fstat(stream.fileno())), None
+
+
+def _check_published(published):
+    """Fail if a published output was replaced or modified before the call returns."""
+    for path, identity in published:
+        try:
+            current = _identity(os.stat(path, follow_symlinks=False))
+        except OSError as exc:
+            raise FileNotFoundError(errno.ENOENT, f'output disappeared during the write ({exc})', str(path)) from exc
+        if current != identity:
+            raise FileExistsError(errno.EEXIST, 'output was replaced or modified during the write; '
+                                  'the inventory and manifest were not accepted', str(path))
 
 
 def write_inventory(result, raw, input_name, inventory_path):
@@ -358,23 +413,29 @@ def write_inventory(result, raw, input_name, inventory_path):
     if result['campaign']['final_recovered_fate'] is not None:
         manifest['campaign']['final_recovered_fate'] = result['campaign']['final_recovered_fate']
     manifest_bytes = (json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
-    published, temps = [], []
+    published, temps, temp_failures = [], [], []
     try:
         for path, data in ((inventory_path, csv_bytes), (manifest_path, manifest_bytes)):
-            identity, temp = _publish_new(path, data)
+            identity, temp = _publish_new(path, data, temp_failures)
             published.append((path, identity))
             temps.append(temp)
+        # A file replaced after publication must not be reported as a matching pair.
+        _check_published(published)
     except BaseException as exc:
         # Keep the original error or interrupt. Remove only files that are still the ones created here.
         failures = []
         for path, identity in reversed(published):
             _remove_if_owned(path, identity, failures)
-        _note_cleanup(exc, failures)
-        raise
-    finally:
         for temp in temps:
             if temp is not None:
-                _discard(temp)
+                _discard(temp, failures)
+        _note_cleanup(exc, failures + temp_failures)
+        raise
+    for temp in temps:
+        if temp is not None:
+            _discard(temp, temp_failures)
+    if temp_failures:
+        warnings.warn('inventory written; ' + '; '.join(temp_failures), RuntimeWarning, stacklevel=2)
     return manifest_path
 
 

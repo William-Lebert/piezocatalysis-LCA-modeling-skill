@@ -271,10 +271,10 @@ class InventoryWriteTests(unittest.TestCase):
         from unittest import mock
         real = self.module._publish_new
 
-        def publish(path, data):
+        def publish(path, data, temp_failures):
             if path == self.manifest:
                 return action()
-            return real(path, data)
+            return real(path, data, temp_failures)
         return mock.patch.object(self.module, '_publish_new', publish)
 
     def assert_no_temporary_files(self):
@@ -334,7 +334,7 @@ class InventoryWriteTests(unittest.TestCase):
         real_unlink = Path.unlink
 
         def unlink(path, *args, **kwargs):
-            if path == self.inventory:
+            if path.name.startswith('.inventory.csv.') and path.name.endswith('.discard'):
                 raise PermissionError(errno.EACCES, 'Permission denied')
             return real_unlink(path, *args, **kwargs)
 
@@ -375,7 +375,7 @@ class InventoryWriteTests(unittest.TestCase):
     def test_target_created_by_another_writer_is_not_replaced(self):
         def race():
             self.manifest.write_text('other writer', encoding='utf-8')
-            return self.real_publish(self.manifest, b'ours')
+            return self.real_publish(self.manifest, b'ours', [])
         with self.second_publish(race), self.assertRaises(FileExistsError):
             self.write()
         self.assertEqual(self.manifest.read_text(encoding='utf-8'), 'other writer')
@@ -392,6 +392,127 @@ class InventoryWriteTests(unittest.TestCase):
         self.assertEqual(self.inventory.read_bytes(), (expected_dir / 'inventory.csv').read_bytes())
         self.assert_no_temporary_files()
 
+    def leftovers(self):
+        return sorted(p.name for p in self.dir.iterdir() if p.name.startswith('.'))
+
+    def test_replacement_after_ownership_check_is_kept(self):
+        """A file that lands at the target while ours is being removed must survive (Codex late race)."""
+        from unittest import mock
+        real_rename = os.rename
+
+        def rename(src, dst):
+            real_rename(src, dst)
+            if Path(src) == self.inventory:
+                self.inventory.write_bytes(b'late writer')
+
+        def fail():
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        with self.second_publish(fail), mock.patch.object(self.module.os, 'rename', rename), \
+                self.assertRaises(OSError) as caught:
+            self.write()
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assertEqual(self.inventory.read_bytes(), b'late writer')
+        self.assertFalse(self.manifest.exists())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_replacement_restore_failure_keeps_file_and_names_it(self):
+        from unittest import mock
+        real_link = os.link
+
+        def link(src, dst):
+            if Path(src).name.endswith('.discard'):
+                raise OSError(errno.EIO, 'Input/output error')
+            return real_link(src, dst)
+
+        def replace_then_fail():
+            self.inventory.unlink()
+            self.inventory.write_bytes(b'other writer')
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        with self.second_publish(replace_then_fail), mock.patch.object(self.module.os, 'link', link), \
+                self.assertRaises(OSError) as caught:
+            self.write()
+        kept = [p for p in self.dir.iterdir() if p.name.endswith('.discard')]
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0].read_bytes(), b'other writer')
+        self.assertIn(str(kept[0]), ' '.join(caught.exception.__notes__))
+
+    def test_inventory_replaced_before_manifest_is_not_reported_as_success(self):
+        def replace_then_publish():
+            self.inventory.unlink()
+            self.inventory.write_bytes(b'other writer')
+            return self.real_publish(self.manifest, b'{}\n', [])
+        with self.second_publish(replace_then_publish), self.assertRaises(FileExistsError) as caught:
+            self.write()
+        self.assertIn('replaced or modified', str(caught.exception))
+        self.assertEqual(self.inventory.read_bytes(), b'other writer')
+        self.assertFalse(self.manifest.exists())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_cli_mismatched_pair_exits_nonzero(self):
+        probe = (
+            'import runpy, sys\n'
+            'from pathlib import Path\n'
+            f'sys.path.insert(0, {str(SKILL / "scripts")!r})\n'
+            'import cyclic_foreground as m\n'
+            'real = m._publish_new\n'
+            'def publish(path, data, temp_failures):\n'
+            '    if path.name.endswith(".manifest.json"):\n'
+            '        csv = path.with_name(path.name[:-len(".manifest.json")])\n'
+            '        csv.unlink(); csv.write_bytes(b"other writer")\n'
+            '    return real(path, data, temp_failures)\n'
+            'm._publish_new = publish\n'
+            f'sys.argv = ["cyclic_foreground.py", {str(EXAMPLES / "constant.json")!r}, "--inventory-csv", {str(self.inventory)!r}]\n'
+            'sys.exit(m.main())\n'
+        )
+        done = subprocess.run([sys.executable, '-c', probe], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertEqual(self.inventory.read_bytes(), b'other writer')
+        self.assertFalse(self.manifest.exists())
+
+    def test_link_io_error_is_not_masked_by_fallback(self):
+        from unittest import mock
+        with mock.patch.object(self.module.os, 'link', side_effect=OSError(errno.EIO, 'Input/output error')), \
+                self.assertRaises(OSError) as caught:
+            self.write()
+        self.assertEqual(caught.exception.errno, errno.EIO)
+        self.assertFalse(self.inventory.exists() or self.manifest.exists())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_temporary_file_left_after_success_is_reported(self):
+        from unittest import mock
+        real_unlink = Path.unlink
+
+        def unlink(path, *args, **kwargs):
+            if path.name.endswith('.tmp'):
+                raise PermissionError(errno.EACCES, 'Permission denied')
+            return real_unlink(path, *args, **kwargs)
+        with mock.patch.object(Path, 'unlink', unlink), self.assertWarns(RuntimeWarning) as caught:
+            self.assertEqual(self.write(), self.manifest)
+        message = str(caught.warning)
+        self.assertIn('temporary file', message)
+        for name in [p.name for p in self.dir.iterdir() if p.name.endswith('.tmp')]:
+            self.assertIn(name, message)
+        manifest = json.loads(self.manifest.read_text(encoding='utf-8'))
+        self.assertEqual(manifest['inventory_sha256'], hashlib.sha256(self.inventory.read_bytes()).hexdigest())
+
+    def test_temporary_file_left_after_failure_is_in_notes(self):
+        from unittest import mock
+        real_unlink = Path.unlink
+
+        def unlink(path, *args, **kwargs):
+            if path.name.endswith('.tmp'):
+                raise PermissionError(errno.EACCES, 'Permission denied')
+            return real_unlink(path, *args, **kwargs)
+
+        def fail():
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        with self.second_publish(fail), mock.patch.object(Path, 'unlink', unlink), \
+                self.assertRaises(OSError) as caught:
+            self.write()
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assertIn('temporary file', ' '.join(caught.exception.__notes__))
+        self.assertFalse(self.inventory.exists())
+
     def test_cli_reports_original_error_and_cleanup_residue(self):
         script = SKILL / 'scripts/cyclic_foreground.py'
         probe = (
@@ -400,10 +521,10 @@ class InventoryWriteTests(unittest.TestCase):
             f'sys.path.insert(0, {str(SKILL / "scripts")!r})\n'
             'import cyclic_foreground as m\n'
             'real = m._publish_new\n'
-            'def publish(path, data):\n'
+            'def publish(path, data, temp_failures):\n'
             '    if path.name.endswith(".manifest.json"):\n'
             '        raise OSError(errno.ENOSPC, "No space left on device")\n'
-            '    return real(path, data)\n'
+            '    return real(path, data, temp_failures)\n'
             'm._publish_new = publish\n'
             'Path.unlink = lambda self, *a, **k: (_ for _ in ()).throw(PermissionError(errno.EACCES, "Permission denied"))\n'
             f'sys.argv = ["cyclic_foreground.py", {str(EXAMPLES / "constant.json")!r}, "--inventory-csv", {str(self.inventory)!r}]\n'
