@@ -1219,3 +1219,132 @@ for (const zh of [false, true]) {
     },
   );
 }
+
+// Synthetic V21. The old system consumes 0.2 g catalyst per 96 mg of service.
+for (const zh of [false, true]) {
+  test(
+    (zh ? 'zh' : 'en') + ' V21 inherits effective uses and separates 7/7 from model amounts',
+    async ({ page }, info) => {
+      await page.goto((zh ? 'zh/' : '') + 'data/');
+      const file = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+      await expect(file).toBeEnabled();
+      await file.setInputFiles({
+        name: 'V.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(
+          [
+            'run,volume_mL,in_mg_L,out_mg_L,power_W,time_min,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_mL,effective_uses',
+            'V20,2000,18,6,50,36,200,4,12,500,800,1',
+            'V21,2000,18,6,50,36,200,4,12,500,800,4',
+          ].join('\n'),
+        ),
+      });
+      await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+      await page.getByRole('button', { name: /Quick Audit/ }).click();
+      const form = page.locator('.table-workflow');
+      const field = (key: string) => form.locator('[name=' + key + ']');
+      await field('source').fill('V series');
+      await field('boundary').fill('lab');
+      await field('target').fill('96');
+      await field('evidence').selectOption('scenario');
+      const apply = async () => {
+        await form.getByRole('checkbox').first().check();
+        await form.locator('[type=submit]').click();
+        await expect(form).toHaveCount(0);
+      };
+      await apply();
+      const dir = info.outputPath('v21');
+      await mkdir(dir, { recursive: true });
+      const label = zh ? '下载' : 'Download';
+      await save(page, dir, 'campaigns.json', label);
+      const evidence = page.locator('#workflow-evidence');
+      await evidence.setInputFiles({
+        name: 'audit.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(cli('experimental_quality.py', [join(dir, 'campaigns.json')])),
+      });
+      const row = page.locator('.audit-summary details').nth(1);
+      await row.locator('summary').click();
+      await row.getByRole('button', { name: /Guided LCA/ }).click();
+      await expect(field('uses')).toHaveValue('4');
+      await expect(page.locator('#uses-source')).toContainText('0.6 g');
+      const records = form.getByLabel(zh ? '使用记录' : 'Records to use');
+      await records.selectOption('0');
+      await expect(field('uses')).toHaveValue('1');
+      await records.selectOption('1');
+      await expect(field('uses')).toHaveValue('4');
+      await form.getByRole('checkbox').first().check();
+      await field('uses').fill('1');
+      await expect(form.getByRole('checkbox').first()).not.toBeChecked();
+      await expect(page.locator('#uses-source')).toContainText('2.4 g');
+      await apply();
+      for (const f of ['case.json', 'workflow.json']) await save(page, dir, f, label);
+      cli('workflow_state.py', ['resume', join(dir, 'workflow.json'), 'foreground']);
+      const run = join(dir, 'runs/foreground-1');
+      await evidence.setInputFiles(join(run, 'workflow-state.json'));
+      const foreground = join(run, 'foreground.json');
+      await page
+        .getByLabel(zh ? '从 foreground.json 查看折算用量' : 'View amounts from foreground.json')
+        .setInputFiles(foreground);
+      const mapping = page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ });
+      const download = page.waitForEvent('download');
+      await mapping.click();
+      const csv = await readFile(await (await download).path(), 'utf8');
+      const rows = Papa.parse<Record<string, string>>(csv, {
+        header: true,
+        skipEmptyLines: true,
+      }).data;
+      const actual: Record<string, number> = {
+        'activity:precursor': 0.6,
+        'activity:prep-energy': 0.025,
+        'activity:wash': 0.04,
+        'activity:treatment-energy': 0.12,
+        'activity:feed': 8,
+        'activity:effluent': 8,
+        'internal:dry-catalyst': 0.2,
+      };
+      const links = {
+        schema_version: 'piezolca.foreground-links/1',
+        foreground_sha256: createHash('sha256')
+          .update(await readFile(foreground))
+          .digest('hex'),
+        system_name: 'V21',
+        system_uuid: 'system',
+        model_reference: {
+          amount: 1,
+          unit: 'service',
+          unit_uuid: 'unit',
+          property_uuid: 'property',
+        },
+        exchanges: rows.map((r) => ({
+          exchange_key: r.exchange_key,
+          status: 'linked',
+          selected_provider: 'V',
+          actual_providers: ['V'],
+          waste_output: r.direction === 'output',
+          model_amount: actual[r.exchange_key],
+          model_unit: r.target_unit,
+        })),
+      };
+      await page
+        .getByLabel(zh ? '导入本地连接报告' : 'Open the local connection report')
+        .setInputFiles({
+          name: 'links.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(links)),
+        });
+      await expect(page.getByText(/7\/7/).first()).toContainText('3/7');
+      await expect(
+        page
+          .getByRole('listitem')
+          .filter({ hasText: 'precursor' })
+          .filter({ hasText: '2.4 g' })
+          .first(),
+      ).toContainText(
+        zh
+          ? '用量不一致 · 模型 0.6 g · 目标 2.4 g'
+          : 'Quantity mismatch · Model 0.6 g · Target 2.4 g',
+      );
+    },
+  );
+}

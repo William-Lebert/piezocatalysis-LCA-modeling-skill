@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { readTable } from '../src/lib/io/table';
 import {
   defaultMapping,
+  effectiveUses,
   makeTaskInput,
   previewRun,
   reviewRows,
@@ -220,3 +221,29 @@ test.each(['en', 'zh'] as const)(
     );
   },
 );
+
+test('V21 inherits only explicit effective uses and preserves scenario provenance', () => {
+  const { input } = fixture();
+  const { table } = input;
+  table.headers.push('cycles');
+  table.rows[0].push('4');
+  expect(effectiveUses(table, defaultMapping(table), 0).kind).toBe('default');
+  table.headers[table.headers.length - 1] = 'effective_uses';
+  const mapping = defaultMapping(table);
+  expect(effectiveUses(table, mapping, 0)).toEqual({ kind: 'table', value: 4 });
+  const draft = (uses: number) =>
+    JSON.parse(makeTaskInput(input, 'guided', 0, mapping, { ...study, uses }, 'en')).treatment
+      .effective_uses;
+  expect(draft(4)).toMatchObject({
+    value: 4,
+    unit: 'uses',
+    evidence_class: 'scenario',
+    source: expect.stringContaining('Row 1 · effective_uses'),
+  });
+  expect(draft(1).source).toContain('manual effective uses');
+  expect(() => draft(0)).toThrow(/at least 1/);
+  for (const value of ['0', '0.9', 'NaN', '1.00000000000000001', '<2']) {
+    table.rows[0][table.headers.length - 1] = value;
+    expect(effectiveUses(table, mapping, 0).kind).toBe('invalid');
+  }
+});

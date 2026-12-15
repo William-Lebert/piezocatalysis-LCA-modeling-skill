@@ -18,6 +18,8 @@ export default function BackgroundLinks({
   const seq = useRef(0);
   const linked = [...(report?.rows.values() ?? [])].filter((r) => r.status === 'linked').length;
   const count = mapping.rows.length;
+  const fmt = (n: number) =>
+    new Intl.NumberFormat(lang, { maximumSignificantDigits: 10 }).format(n);
   return (
     <section>
       <h3>{tr('Background exchange connections', '背景交换的实际连接')}</h3>
@@ -90,8 +92,8 @@ export default function BackgroundLinks({
       {report && (
         <p>
           {tr(
-            'Quantities are foreground targets. The count covers selected provider links in the imported snapshot; review modeled quantities and scientific suitability separately.',
-            '用量取自前景目标，计数取自导入报告中的实际连接；请另行核对模型用量及科研适用性。',
+            'Connections and quantities are separate checks. Confirm the model service covers this foreground target. Older reports and unsupported scales require manual review.',
+            '连接与用量分别核对。请确认模型参考服务与前景目标等价。旧报告或无法折算的用量需人工复核。',
           )}
         </p>
       )}
@@ -100,15 +102,44 @@ export default function BackgroundLinks({
           {report.system} · {report.uuid}
           <br />
           {tr('Connected to intended provider', '已连接到预期过程')} · {linked}/{count}
+          <br />
+          {report.reference && (
+            <>
+              {tr('Model reference', '模型参考量')} {report.reference.amount}{' '}
+              {report.reference.unit}
+              {' · '}
+              {tr('Foreground target', '前景目标')} {mapping.target} {mapping.targetUnit}
+              <br />
+            </>
+          )}
+          <strong className={report.conflicts.length ? 'amount-conflict' : undefined}>
+            {report.checked === 0
+              ? tr(
+                  'Quantities unchecked. Re-run the current link script or review the model manually.',
+                  '用量未核验。请用新版连接脚本重新生成报告，或人工核对模型。',
+                )
+              : tr('Quantities matched', '用量一致') +
+                ' · ' +
+                (report.checked - report.conflicts.length) +
+                '/' +
+                count}
+            {report.conflicts.length > 0 &&
+              ' · ' + tr('Mismatch', '用量不一致') + ' ' + report.conflicts.length}
+            {report.checked > 0 &&
+              report.checked < count &&
+              ' · ' + tr('Unchecked', '用量未核验') + ' ' + (count - report.checked)}
+          </strong>
         </p>
       )}
       {report && (
         <p>
           <a href={route(lang, 'data/contributions')} target="_blank" rel="noreferrer">
-            {tr('Plot and check sources ↗','绘图并核对来源 ↗')}
+            {tr('Plot and check sources ↗', '绘图并核对来源 ↗')}
           </a>{' '}
-          {tr('Keep foreground.json, this connection report and the JSON from openlca_readonly.py calculate (with contributions). Select them alongside the result Excel in the new tab.',
-          '请保留 foreground.json、本次连接报告和 openlca_readonly.py calculate 生成的含贡献明细的 JSON。在新标签页导入结果 Excel 后选择这三份文件。')}
+          {tr(
+            'Keep foreground.json, this connection report and the JSON from openlca_readonly.py calculate (with contributions). Select them alongside the result Excel in the new tab.',
+            '请保留 foreground.json、本次连接报告和 openlca_readonly.py calculate 生成的含贡献明细的 JSON。在新标签页导入结果 Excel 后选择这三份文件。',
+          )}
         </p>
       )}
       <ul>
@@ -116,11 +147,7 @@ export default function BackgroundLinks({
           const check = report?.rows.get(r.key);
           const status = check?.status;
           const amount =
-            r.amount === null
-              ? tr('Unavailable', '不可用')
-              : new Intl.NumberFormat(lang, { maximumSignificantDigits: 8 }).format(r.amount) +
-                ' ' +
-                r.unit;
+            r.amount === null ? tr('Unavailable', '不可用') : fmt(r.amount) + ' ' + r.unit;
           const message =
             status === 'linked'
               ? tr('Connected', '已连接')
@@ -141,6 +168,23 @@ export default function BackgroundLinks({
                   : r.name}
               </strong>
               {' · ' + amount + ' · ' + message}
+              {check && (
+                <div className={check.mismatch ? 'amount-conflict' : undefined}>
+                  {check.model === undefined || r.amount === null ? (
+                    tr('Quantity unchecked', '用量未核验')
+                  ) : (
+                    <>
+                      {check.mismatch
+                        ? tr('Quantity mismatch', '用量不一致')
+                        : tr('Quantity matches', '用量一致')}
+                      {' · '}
+                      {tr('Model', '模型')} {fmt(check.model)} {r.unit}
+                      {' · '}
+                      {tr('Target', '目标')} {amount}
+                    </>
+                  )}
+                </div>
+              )}
               {check?.selected && (
                 <div>
                   {tr('Intended', '预期过程')} · {check.selected}

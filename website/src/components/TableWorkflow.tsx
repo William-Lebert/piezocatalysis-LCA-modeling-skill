@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { retainsPrecision } from '../lib/io/files';
 import { t, type Lang } from '../lib/site';
 import {
   defaultMapping,
+  effectiveUses,
+  previewPrecursor,
   previewRun,
   reviewRows,
   type Preparation,
@@ -38,6 +41,10 @@ export default function TableWorkflow({
   const [row, setRow] = useState(initial?.row ?? (task === 'quick' ? -1 : 0));
   const [inspect, setInspect] = useState(-1);
   const study = initial?.study;
+  const [editedUses, setEditedUses] = useState<string | undefined>(
+    study?.uses ? String(study.uses) : undefined,
+  );
+  const [target, setTarget] = useState(String(study?.target ?? ''));
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     title.current?.focus();
@@ -58,6 +65,12 @@ export default function TableWorkflow({
     mapping,
     selected,
   );
+  const origin = effectiveUses(table, mapping, row);
+  const uses = editedUses ?? String(origin.value ?? '');
+  const precursor =
+    task === 'guided' && !blocked
+      ? previewPrecursor(table, mapping, row, water?.mass, target, uses)
+      : undefined;
   const column = (key: keyof Mapping) => {
     const name = mapping[key].column;
     return table.originalHeaders?.[table.headers.indexOf(name)] ?? name;
@@ -79,6 +92,7 @@ export default function TableWorkflow({
     setInspect(-1);
     setOverrides({ ...overrides, [key]: false });
     setError('');
+    if (key === 'effective_uses') setEditedUses(undefined);
     setMapping({ ...mapping, [key]: value });
   }
   return (
@@ -105,6 +119,13 @@ export default function TableWorkflow({
             production: Number(text('production')),
             uses: Number(text('uses')),
           };
+          if (task === 'guided' && !retainsPrecision(text('uses'), parameters.uses)) {
+            setError(
+              tr('Effective uses exceed supported precision.', '有效使用次数超出可保留的精度。'),
+            );
+            event.currentTarget.querySelector<HTMLInputElement>('[name=uses]')?.focus();
+            return;
+          }
           const sourceLang = initial?.sourceLang ?? lang;
           const raw = makeTaskInput(input, task, row, mapping, parameters, lang, sourceLang);
           onApply(raw, { input, mapping, row, study: parameters, sourceLang });
@@ -142,6 +163,7 @@ export default function TableWorkflow({
         <select
           value={row}
           onChange={(e) => {
+            setEditedUses(undefined);
             setRow(Number(e.target.value));
             setInspect(-1);
             setError('');
@@ -407,7 +429,8 @@ export default function TableWorkflow({
             step="any"
             min="0"
             name="target"
-            defaultValue={study?.target}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
           />
         </label>
         {task === 'guided' && (
@@ -431,12 +454,42 @@ export default function TableWorkflow({
                 min="1"
                 step="any"
                 name="uses"
-                defaultValue={study?.uses || 1}
+                aria-describedby="uses-source"
+                value={uses}
+                onChange={(e) => setEditedUses(e.target.value)}
               />
             </label>
           </>
         )}
       </div>
+      {task === 'guided' && (
+        <div id="uses-source" aria-live="polite">
+          <bdi>{String(id ?? '')}</bdi> · {tr('Effective uses', '有效使用次数')} ·{' '}
+          {origin.kind === 'default' ? (
+            tr('Missing from data, default assumption 1', '未提供，默认假设为 1')
+          ) : (
+            <>
+              <bdi>{column('effective_uses')}</bdi> ·{' '}
+              {origin.value ??
+                tr(
+                  'Invalid value. Enter a value of at least 1.',
+                  '原值无效，请填写至少为 1 的数值。',
+                )}
+            </>
+          )}
+          {uses && Number(uses) !== origin.value && (
+            <strong>
+              {' '}
+              · {tr('Manual assumption', '手动假设')} {uses}
+            </strong>
+          )}
+          {precursor != null && (
+            <p>
+              {tr('Estimated precursor for target', '目标前驱体预览')} · {display(precursor)} g
+            </p>
+          )}
+        </div>
+      )}
       <p>
         {tr(
           'The input includes the listed water, precursor and electricity. Review any additional flows, catalyst recovery and waste treatment before background mapping.',
@@ -444,11 +497,19 @@ export default function TableWorkflow({
         )}
       </p>
       <label>
-        <input type="checkbox" required />{' '}
+        <input
+          key={
+            task === 'guided' ? JSON.stringify([row, mapping.effective_uses.column, uses]) : 'quick'
+          }
+          type="checkbox"
+          required
+        />{' '}
         {tr(
           'I confirm each selected row represents one run with equal water volumes, exact concentrations, dry catalyst and no additional dosing. I checked the source units and targets.',
           '已核对来源单位与目标量。每条选中记录为单次实验，进出水等体积、浓度为确值、催化剂为干基且无中途补投。',
         )}
+        {task === 'guided' &&
+          tr(' I confirm the effective uses assumption.', ' 我已确认有效使用次数假设。')}
       </label>
       {replacing && (
         <p>

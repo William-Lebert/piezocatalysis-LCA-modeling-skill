@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import math
 import re
 import sys
 from functools import lru_cache
@@ -13,6 +14,69 @@ from mapping_coverage import ident, read_entity, review_link
 from openlca_readonly import Client, IPCError, valid_uuid
 
 
+def fixed_amount(exchange):
+    """Only use explicit, deterministic exchanges. Never evaluate model formulas here."""
+    value = exchange.get('amount')
+    if (type(value) in (int, float) and math.isfinite(value) and value >= 0
+            and not exchange.get('amountFormula') and not exchange.get('isAvoidedProduct')):
+        return value
+
+
+def reference(process):
+    if not process or process.get('allocationFactors'):
+        return
+    refs = [e for e in process.get('exchanges', []) if e.get('isQuantitativeReference')]
+    if len(refs) == 1 and refs[0].get('isInput') is False and fixed_amount(refs[0]):
+        return refs[0]
+
+
+def model_amounts(system, process, bindings):
+    """Snapshot a single treatment reference and its optional direct preparation process.
+
+    Scale by the system's own demand, never by the CSV target or its batch factor.
+    Multiple paths, loops and unbound or parameterized quantities stay unchecked.
+    """
+    root = ident(system.get('refProcess'))
+    if not root or not any(uid == root for uid, *_ in bindings):
+        return
+    ref = reference(process(root))
+    selected = system.get('refExchange') or {}
+    unit = system.get('targetUnit') or {}
+    prop = ident(system.get('targetFlowProperty'))
+    demand = system.get('targetAmount')
+    providers = [ident(link.get('provider')) for link in system['processLinks']]
+    if (not ref or root in providers or not ident(unit) or not unit.get('name')
+            or ident(unit) != ident(ref.get('unit')) or not prop or prop != ident(ref.get('flowProperty'))
+            or not ident(selected.get('flow')) or ident(selected['flow']) != ident(ref.get('flow'))
+            or selected.get('internalId') is None or selected['internalId'] != ref.get('internalId')
+            or type(demand) not in (float, int) or not math.isfinite(demand) or demand <= 0):
+        return
+    scales = {root: demand / ref['amount']}
+    if not math.isfinite(scales[root]) or scales[root] <= 0:
+        return
+    for uid, exchange, pid, row, check in bindings:
+        if (uid != root or row['exchange_key'] != 'internal:dry-catalyst'
+                or providers.count(pid) != 1 or check['status'] != 'linked'
+                or exchange.get('isInput') is not True):
+            continue
+        output = reference(process(pid))
+        amount = fixed_amount(exchange)
+        if output and amount is not None:
+            factor = unit_factor(exchange['unit']['name'], output['unit']['name'])
+            batches = scales[root] * amount * factor / output['amount']
+            if math.isfinite(batches) and (batches > 0 or amount == 0):
+                scales[pid] = batches
+    for uid, exchange, _, row, check in bindings:
+        amount = fixed_amount(exchange)
+        if uid not in scales or amount is None or check['status'] not in ('linked', 'not_linked'):
+            continue
+        factor = unit_factor(exchange['unit']['name'], row['target_unit'])
+        modeled = amount * scales[uid] * factor
+        if math.isfinite(modeled) and (modeled > 0 or amount == 0 or scales[uid] == 0):
+            check.update(model_amount=modeled, model_unit=row['target_unit'])
+    return {'amount': demand, 'unit': unit['name'], 'unit_uuid': ident(unit), 'property_uuid': prop}
+
+
 def inspect(client, system_id, rows):
     system = read_entity(client, 'ProductSystem', system_id)
     if not system or not isinstance(system.get('processes'), list) or not isinstance(system.get('processLinks'), list):
@@ -20,6 +84,7 @@ def inspect(client, system_id, rows):
     members = {ident(p) for p in system['processes']}
     process = lru_cache(maxsize=None)(lambda uid: read_entity(client, 'Process', uid))
     seen, assigned, checks = set(), set(), []
+    bindings = []
     hashes = {row['foreground_sha256'] for row in rows}
     if len(hashes) != 1 or not re.fullmatch(r'[a-f0-9]{64}', next(iter(hashes))):
         raise ValueError('one verified foreground SHA-256 required')
@@ -69,8 +134,13 @@ def inspect(client, system_id, rows):
             check['status'] = 'not_linked'
         elif status == 'linked_to_selected_provider' and provider_id in members:
             check['status'] = 'linked'
-    return {'schema_version': 'piezolca.foreground-links/1', 'foreground_sha256': hashes.pop(),
-            'system_uuid': system_id, 'system_name': system.get('name') or system_id, 'exchanges': checks}
+        bindings.append((consumer_id, e, provider_id, row, check))
+    report = {'schema_version': 'piezolca.foreground-links/1', 'foreground_sha256': hashes.pop(),
+              'system_uuid': system_id, 'system_name': system.get('name') or system_id, 'exchanges': checks}
+    model = model_amounts(system, process, bindings)
+    if model:
+        report['model_reference'] = model
+    return report
 
 
 def main():

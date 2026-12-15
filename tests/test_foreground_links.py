@@ -102,3 +102,58 @@ class ForegroundLinksTest(unittest.TestCase):
                     self.assertEqual((code, error), (0, ''))
                     client.assert_called_once()
                     self.assertEqual(json.loads(report), expected)
+
+    def v21(self):
+        root, prep, source = [str(UUID(int=n)) for n in range(2, 5)]
+        service = {'@id': 's', 'name': 'service'}
+        kg = {'@id': 'kg', 'name': 'kg'}
+
+        def product(flow, unit, amount):
+            return dict(internalId=1, isQuantitativeReference=True, isInput=False, amount=amount,
+                        flow={'@id': flow}, flowProperty={'@id': unit['name']}, unit=unit)
+        target = product('removal', service, 1)
+        catalyst = product('catalyst', kg, 0.004)
+        precursor = product('precursor', kg, 1)
+        system = self.entities[self.system]
+        system.update(refProcess={'@id': root}, refExchange=target, targetAmount=1, targetUnit=service,
+                      targetFlowProperty=target['flowProperty'], processLinks=[])
+        self.entities[source] = {'@type': 'Process', '@id': source, 'exchanges': [precursor]}
+        rows = []
+        for uid, ref, pid, flow, amount, key in (
+                (root, target, prep, catalyst, 0.0002, 'internal:dry-catalyst'),
+                (prep, catalyst, source, precursor, 0.012, 'activity:precursor')):
+            exchange = dict(flow, internalId=4, isInput=True, isQuantitativeReference=False, amount=amount)
+            self.entities[uid]['exchanges'] = [ref, exchange]
+            system['processLinks'].append(dict(process={'@id': uid}, exchange={'internalId': 4},
+                                               provider={'@id': pid}, flow=flow['flow']))
+            rows.append(dict(self.row, consumer_uuid=uid, provider_uuid=pid, exchange_key=key, direction='input',
+                             target_unit='g', target_amount='2.4', scale_factor='0.2'))
+        return system, rows
+
+    def test_v21_scales_from_actual_internal_demand_independent_of_target_sheet(self):
+        system, rows = self.v21()
+        for demand in (1, 2):
+            system['targetAmount'] = demand
+            report = inspect(self.entities, self.system, rows[::-1])
+            self.assertEqual(report['model_reference']['amount'], demand)
+            precursor, catalyst = report['exchanges']
+            self.assertEqual(precursor['model_unit'], 'g')
+            self.assertAlmostEqual(precursor['model_amount'], 0.6 * demand)
+            self.assertAlmostEqual(catalyst['model_amount'], 0.2 * demand)
+        self.entities[rows[1]['consumer_uuid']]['exchanges'][1]['amount'] = 0
+        self.assertEqual(inspect(self.entities, self.system, rows)['exchanges'][1]['model_amount'], 0)
+
+    def test_unresolved_quantity_never_changes_verified_links(self):
+        system, rows = self.v21()
+        root = self.entities[rows[0]['consumer_uuid']]
+        prep = self.entities[rows[1]['consumer_uuid']]
+        for obj, change in [(root['exchanges'][1], {'amountFormula': 'dose'}),
+                            (prep['exchanges'][0], {'amount': 0}),
+                            (prep['exchanges'][1], {'amount': float('nan')}),
+                            (system, {'targetUnit': {'@id': 'unknown'}}),
+                            (system, {'processLinks': system['processLinks'] + [
+                                {'provider': {'@id': rows[0]['provider_uuid']}}]})]:
+            with self.subTest(change=change), patch.dict(obj, change):
+                report = inspect(self.entities, self.system, rows)
+                self.assertEqual([x['status'] for x in report['exchanges']], ['linked', 'linked'])
+                self.assertNotIn('model_amount', report['exchanges'][1])

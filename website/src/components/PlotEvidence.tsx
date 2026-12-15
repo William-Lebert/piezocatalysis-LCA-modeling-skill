@@ -75,6 +75,13 @@ export default function PlotEvidence({ book, lang, source, reason, onChange }: P
         )}
         {'linked' in source && (
           <>
+            {source.quantity_conflicts.map(({ key, model, target, unit }) => (
+              <p key={key} className="amount-conflict">
+                {key} · {tr('Model', '模型')} {Number(model.toPrecision(10))} {unit}
+                {' · '}
+                {tr('Target', '目标')} {Number(target.toPrecision(10))} {unit}
+              </p>
+            ))}
             {source.unresolved.length > 0 && (
               <p>
                 {tr('Review before use', '使用前请复核')} ·{' '}
@@ -99,8 +106,8 @@ export default function PlotEvidence({ book, lang, source, reason, onChange }: P
             </p>
             <p>
               {tr(
-                'File agreement only. Review the service definition, model quantities and scientific suitability separately.',
-                '仅核对文件一致性。服务定义、模型用量与科研适用性仍需人工审核。',
+                'Review service equivalence, unchecked quantities and scientific suitability separately.',
+                '请人工审核服务等价性、未核验的用量及科研适用性。',
               )}
             </p>
           </>

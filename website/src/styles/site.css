@@ -960,6 +960,7 @@ summary {
 .row-review button:hover, .audit-summary li button:hover {
   text-decoration: underline;
 }
+#uses-source,
 .run-preview,
 .audit-summary {
   background: var(--wash);
@@ -1013,6 +1014,7 @@ summary {
   border-color: var(--alert);
 }
 .plot-evidence:is([data-state='incomplete'], [data-state='mismatch']) strong { color: var(--alert); }
+.amount-conflict { color: var(--alert); font-weight: 700; }
 .plot-evidence form { display: grid; gap: .8rem; }
 .plot-evidence label { min-width: 0; }
 .plot-evidence button { justify-self: start; }

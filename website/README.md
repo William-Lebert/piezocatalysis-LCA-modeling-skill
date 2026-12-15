@@ -50,6 +50,14 @@ The table and calculation exports have website schemas. Calculator JSON reports 
 
 ## 绘图来源核对 / Checking plot sources
 
+从工作台或 Quick Audit 进入 Guided LCA 时，核对所选行的 `effective_uses`（含首次使用，情景假设，至少为 1）。缺失时显示默认值 1，无效时须手填。更换行或来源列后重新读取该行。手动覆盖会标注在输入来源中。循环记录条数不能直接证明有效使用次数。
+
+Guided LCA reads `effective_uses` for the selected row as a scenario assumption including first use. Review the explicit default of 1 when missing. Correct invalid values before applying. The precursor preview assumes linear scaling. Use the local foreground run for the final values.
+
+用同版本的 `foreground_links.py` 重新生成连接报告。模型用量按产品系统参考量和处理过程参考产出折算。单一路径制备过程按模型中干催化剂的实际需求除以制备参考产量折算。网站与已核验前景逐项对比，相对容差 1e-9，绝对容差 0。V21 的 1 service 对应 96 mg 表观去除量是本例的人工约定。核对其他模型时请先确认服务定义和目标规模。旧报告、参数公式或多路径等缺少可靠折算依据的行保留未核验状态。
+
+Recreate the report with the matching `foreground_links.py`. Optional `model_reference`, `model_amount` and `model_unit` fields describe the product system's configured demand and fixed exchanges. The treatment factor is system demand divided by its reference output. Direct preparation scales from the linked dry catalyst input divided by the preparation reference output, with unit conversion. The comparison uses verified foreground values. Legacy reports and unsupported quantities remain unchecked. Confirm service equivalence manually.
+
 导入任务 JSON 后核对文件名、总数和前六个编号。修改输入会移除文件标记。绘图时可直接选择 openLCA 结果 Excel，或展开“核对背景连接”依次选择下列文件。文件仅在本标签页读取。图件包含核验状态，分享 SVG 前请检查其中的过程信息、功能单位、UUID 和文件摘要。
 
 For bar, radar and rose charts, you can plot a standalone Excel workbook or expand **Check background links**. Select three UTF-8 JSON files, each up to 1 MiB, from the same study.
@@ -60,11 +68,11 @@ For bar, radar and rose charts, you can plot a standalone Excel workbook or expa
 
 The category UUIDs in Impacts, Direct impact contributions and the calculation JSON must match one-to-one, in any order. A category listed only in Impacts prevents a source match even when the plotted values agree.
 
-The check compares the foreground digest and exchange keys, system UUID between reports, workbook system and method names, reference amount and unit, category and process IDs, units, totals and individual contributions. The relative tolerance is 1e-9 with zero absolute tolerance. A report can agree with a workbook and still flag unresolved exchanges. Check the user-declared service, database identity and model quantities manually. This check covers file consistency only. Digital signatures and scientific approval are separate. The upstream tree and multi-workbook trend are labelled unverified. Review SVG metadata before sharing.
+The check compares the foreground digest and exchange keys, system UUID between reports, workbook system and method names, reference amount and unit, category and process IDs, units, totals and individual contributions. The relative tolerance is 1e-9 with zero absolute tolerance. A report can agree with a workbook and still flag unresolved exchanges. Check the user-declared service, database identity and model quantities manually. Quantity comparisons cover the selected snapshot only. Digital signatures and scientific approval are separate. The upstream tree and multi-workbook trend are labelled unverified. Review SVG metadata before sharing.
 
 影响结果表、直接贡献表和核算 JSON 的影响类别 UUID 须一一对应，顺序不限。即使当前图中的数值一致，任何一方多列或漏列类别也不能判为来源相符。
 
-可用[合成 U 系列](tests/fixtures/u/README.md)复验。两组共用 `foreground.json`。漏连组选择 `U02-incomplete.xlsx`、`baseline.json`、`impact-baseline-1.json`，完整组选择 `U02-openLCA.xlsx`、`system.json`、`impact-system-1.json`。切换工作簿会重新核对当前报告。单独导入、清除证据或证据不相符时都不会沿用原有连接计数。桑基图与跨工作簿折线图标为未核验。
+可用[合成 U 系列](tests/fixtures/u/README.md)复验。两组共用 `foreground.json`。漏连组选择 `U02-incomplete.xlsx`、`baseline.json`、`impact-baseline-1.json`，完整组选择 `U02-openLCA.xlsx`、`system.json`、`impact-system-1.json`。切换工作簿会重新核对当前报告。单独导入、清除证据或来源文件无法匹配时不会沿用原有连接计数。来源文件能匹配但用量有差异时，同时显示当前连接数与差异项。桑基图与跨工作簿折线图标为未核验。
 
 After building, run `npm run test:e2e -- source.spec.ts` for the bilingual cold-start, local Quick Audit and plot checks. Repeat the import with `npm run test:e2e -- source.spec.ts --project=chromium --project=firefox -g U01 --repeat-each=4`.
 

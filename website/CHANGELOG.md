@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 有效使用次数与模型用量核对
+
+Guided LCA reads the selected row’s `effective_uses` assumption and previews precursor demand. Workflow and chart checks flag quantity differences even when every selected provider is connected. Excel-only plotting remains available.
+
+Guided LCA 沿用所选实验的有效使用次数假设，可修改并预览前驱体需求。工作流和绘图分别显示连接与用量的核对结果。单独上传 Excel 仍可绘图。
+
 ## Unreleased · 首次导入与绘图来源核对
 
 Workflow input and downloads wait for startup. After a local JSON import, check the filename, record count and IDs. Direct contribution charts can now compare the workbook with foreground, connection and calculation files. PNG and SVG show the check status. Excel alone still works. A category listed only in Impacts now prevents a source match.
