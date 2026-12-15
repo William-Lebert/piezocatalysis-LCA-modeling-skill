@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Accept per-run meter energy in Wh or kWh in Quick Audit and Guided LCA. The workbench keeps meter energy separate from average-power and nameplate scenarios and preserves the recorded equipment boundary.
+- List additional non-reference exchanges in mapped foreground processes in read-only openLCA link reports. The workbench and contribution figures distinguish mapped-row matches from possible double counting. Older reports remain readable with coverage unchecked.
+
 - Add optional model reference and exchange quantities to read-only foreground link reports for fixed treatment and preparation processes. Existing link statuses and CLI arguments are unchanged.
 
 - Reject a mapping query document or entry that is not a JSON object before launching openLCA or connecting to IPC. The diagnostic identifies the document or entry, and no report is written. Thanks to @jia1ovo.

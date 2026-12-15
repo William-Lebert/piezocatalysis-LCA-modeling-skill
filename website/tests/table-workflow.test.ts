@@ -247,3 +247,46 @@ test('V21 inherits only explicit effective uses and preserves scenario provenanc
     expect(effectiveUses(table, mapping, 0).kind).toBe('invalid');
   }
 });
+
+test('W03 chooses exactly one energy path and retains the original metering boundary', () => {
+  const table = readTable(readFileSync('tests/fixtures/W.csv', 'utf8'), 'csv');
+  const input = { table, name: 'W.csv' },
+    mapping = defaultMapping(table);
+  const options = {
+    ...study,
+    evidence: 'measured',
+    energyScope: 'whole system including pump, 30 min',
+    energyMode: 'meter' as const,
+  };
+  const guided = () =>
+    JSON.parse(makeTaskInput(input, 'guided', 2, mapping, options, 'zh')).flows[3];
+  expect(() => makeTaskInput(input, 'quick', -1, mapping, study, 'en')).toThrow(/nameplate/);
+  expect(guided().quantity).toMatchObject({ value: 32, unit: 'Wh', evidence_class: 'measured' });
+  expect(guided().quantity.source).toContain(options.energyScope);
+  expect(guided()).not.toHaveProperty('power');
+  expect(guided()).not.toHaveProperty('duration');
+  const estimate = JSON.parse(
+    makeTaskInput(input, 'guided', 2, mapping, { ...options, energyMode: 'nameplate' }, 'zh'),
+  ).flows[3];
+  expect(estimate.power).toMatchObject({ value: 100, evidence_class: 'scenario' });
+  expect(estimate.power.source).toContain('铭牌估算');
+  expect(estimate).not.toHaveProperty('quantity');
+  table.rows[2][table.headers.indexOf('power_basis')] = 'calibrated';
+  expect(() => makeTaskInput(input, 'guided', 2, mapping, study, 'en')).not.toThrow();
+  const j = table.headers.indexOf('meter_Wh');
+  table.rows[0][j] = null;
+  table.rows[1][j] = '0';
+  const records = JSON.parse(makeTaskInput(input, 'quick', -1, mapping, options, 'en')).campaigns;
+  expect(records[0].record.cycles[0].activities[0].quantity.value).toBeNull();
+  expect(records[1].record.cycles[0].activities[0].quantity.value).toBe(0);
+  expect(reviewRows(table, mapping, -1, 'meter')).toMatchObject([
+    { index: 0, missingMeter: true },
+    { index: 1, energy: { kWh: 0 } },
+  ]);
+  table.rows[2][j] = '0.032';
+  mapping.meter_Wh.unit = 'kWh';
+  expect(previewRun(table, mapping, 2, 'meter').energy?.kWh).toBe(0.032);
+  expect(guided().quantity).toMatchObject({ value: 0.032, unit: 'kWh' });
+  table.rows[2][j] = '-1';
+  expect(guided).toThrow();
+});

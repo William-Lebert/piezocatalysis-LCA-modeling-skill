@@ -1,3 +1,4 @@
+import ExchangeCoverage from './ExchangeCoverage';
 import { useRef, useState } from 'react';
 import { download, localText, readJson } from '../lib/io/files';
 import { route, t, type Lang } from '../lib/site';
@@ -13,7 +14,7 @@ export default function BackgroundLinks({
   windows: boolean;
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
-  const [report, setReport] = useState<ReturnType<typeof readLinks>>();
+  const [report, setReport] = useState<ReturnType<typeof readLinks> & { loadId: number }>();
   const [error, setError] = useState(false);
   const seq = useRef(0);
   const linked = [...(report?.rows.values() ?? [])].filter((r) => r.status === 'linked').length;
@@ -71,7 +72,7 @@ export default function BackgroundLinks({
             try {
               const checked = readLinks(readJson(await localText(f)), mapping);
               if (id === seq.current) {
-                setReport(checked);
+                setReport({ ...checked, loadId: id });
                 setError(false);
               }
             } catch {
@@ -130,6 +131,9 @@ export default function BackgroundLinks({
               ' · ' + tr('Unchecked', '用量未核验') + ' ' + (count - report.checked)}
           </strong>
         </p>
+      )}
+      {report && (
+        <ExchangeCoverage key={report.loadId} review coverage={report.coverage} lang={lang} />
       )}
       {report && (
         <p>

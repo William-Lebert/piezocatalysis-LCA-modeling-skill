@@ -77,6 +77,47 @@ def model_amounts(system, process, bindings):
     return {'amount': demand, 'unit': unit['name'], 'unit_uuid': ident(unit), 'property_uuid': prop}
 
 
+def foreground_coverage(system, process, bindings, checks):
+    """Inventory non-reference exchanges only in the mapped consuming processes.
+
+    Keep the amount per process as recorded, never infer total demand or remove a
+    suspected duplicate. Process-local identifiers distinguish parallel inputs.
+    """
+    mapped = {}
+    for uid, exchange, *_ in bindings:
+        mapped.setdefault(uid, set()).add(exchange['internalId'])
+    complete = (ident(system.get('refProcess')) in mapped and len(bindings) == len(checks)
+                and all(c['status'] in ('linked', 'not_linked') for c in checks))
+    providers = {}
+    for link in system['processLinks']:
+        key = (ident(link.get('process')), (link.get('exchange') or {}).get('internalId'))
+        provider = link.get('provider') or {}
+        providers.setdefault(key, []).append(provider.get('name') or ident(provider) or '?')
+    extras = []
+    for uid, ids in mapped.items():
+        consumer = process(uid)
+        exchanges = consumer['exchanges']
+        flows = {(ident(e.get('flow')), e.get('isInput')) for e in exchanges if e.get('internalId') in ids}
+        for exchange in exchanges:
+            eid = exchange.get('internalId')
+            if exchange.get('isQuantitativeReference') or eid in ids:
+                continue
+            flow = exchange.get('flow') or {}
+            incoming = exchange.get('isInput')
+            if type(eid) is not int or type(incoming) is not bool:
+                complete = False
+                continue
+            extras.append({
+                'consumer': consumer.get('name') or uid, 'consumer_uuid': uid, 'exchange_id': eid,
+                'flow': flow.get('name') or ident(flow) or '?',
+                'direction': 'input' if incoming else 'output',
+                'amount': fixed_amount(exchange), 'unit': (exchange.get('unit') or {}).get('name') or '?',
+                'providers': providers.get((uid, eid), []),
+                'same_flow': bool(ident(flow)) and (ident(flow), incoming) in flows,
+            })
+    return {'status': 'checked' if complete else 'partial', 'extras': extras}
+
+
 def inspect(client, system_id, rows):
     system = read_entity(client, 'ProductSystem', system_id)
     if not system or not isinstance(system.get('processes'), list) or not isinstance(system.get('processLinks'), list):
@@ -137,6 +178,7 @@ def inspect(client, system_id, rows):
         bindings.append((consumer_id, e, provider_id, row, check))
     report = {'schema_version': 'piezolca.foreground-links/1', 'foreground_sha256': hashes.pop(),
               'system_uuid': system_id, 'system_name': system.get('name') or system_id, 'exchanges': checks}
+    report['foreground_coverage'] = foreground_coverage(system, process, bindings, checks)
     model = model_amounts(system, process, bindings)
     if model:
         report['model_reference'] = model
