@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · openLCA 影响表头核对
+
+Contribution plots and target comparisons reject duplicate result or category columns in Impacts, even when both values agree. Check the original export if a previous chart used duplicate columns.
+
+过程贡献图和目标比较会拒绝 Impacts 表中重复的结果、类别标识、名称或单位列，即使两列数值相同。若旧图使用了重复列，请核对原始导出表后重新绘图。
+
 ## Unreleased · 有效使用次数与模型用量核对
 
 Guided LCA reads the selected row’s `effective_uses` assumption and previews precursor demand. Workflow and chart checks flag quantity differences even when every selected provider is connected. Excel-only plotting remains available.
