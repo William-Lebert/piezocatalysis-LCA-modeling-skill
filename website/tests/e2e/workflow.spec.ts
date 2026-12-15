@@ -904,6 +904,11 @@ for (const zh of [false, true]) {
       await power.selectOption('kW');
       await expect(page.locator('.unit-warning')).toHaveCount(0);
       await expect(preview).toContainText('15 mg');
+      const confirmBasis = page.getByRole('checkbox', {
+        name: zh ? /已核对来源单位/ : /I confirm each/,
+      });
+      await expect(confirmBasis).not.toBeChecked();
+      await confirmBasis.check();
       await preview.screenshot({ path: info.outputPath('preview.png') });
       await submit.click();
       await save(page, folder, 'campaigns.json', zh ? '下载' : 'Download');
@@ -1345,6 +1350,133 @@ for (const zh of [false, true]) {
           ? '用量不一致 · 模型 0.6 g · 目标 2.4 g'
           : 'Quantity mismatch · Model 0.6 g · Target 2.4 g',
       );
+    },
+  );
+}
+
+for (const zh of [true, false]) {
+  test(
+    (zh ? 'zh' : 'en') + ' W03 selects metered electricity and reviews extra foreground exchanges',
+    async ({ page }, info) => {
+      await page.goto((zh ? 'zh/' : '') + 'data/');
+      const file = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+      await expect(file).toBeEnabled();
+      await file.setInputFiles(resolve('tests/fixtures/W.csv'));
+      await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+      await page.getByRole('button', { name: /Quick Audit/ }).click();
+      const form = page.locator('.table-workflow');
+      const field = (key: string) => form.locator('[name=' + key + ']');
+      const mode = page.locator('#energy-mode');
+      await expect(mode).toHaveValue('');
+      await mode.selectOption('average');
+      await expect(mode).toHaveAttribute('aria-invalid', 'true');
+      await mode.selectOption('nameplate');
+      await expect(form.locator('.run-preview')).toContainText('0.05 kWh');
+      await form.getByRole('checkbox').first().check();
+      await mode.selectOption('meter');
+      await expect(form.getByRole('checkbox').first()).not.toBeChecked();
+      await expect(form.locator('.run-preview')).toContainText('30 Wh = 0.03 kWh');
+      await field('energyScope').fill('whole system including pump, 30 min');
+      await field('source').fill('W synthetic');
+      await field('boundary').fill('lab');
+      await field('target').fill('120');
+      await field('evidence').selectOption('scenario');
+      const apply = async () => {
+        await form.getByRole('checkbox').first().check();
+        await form.locator('[type=submit]').click();
+        await expect(form).toHaveCount(0);
+      };
+      await apply();
+      const dir = info.outputPath('w03');
+      await mkdir(dir, { recursive: true });
+      const label = zh ? '下载' : 'Download';
+      await save(page, dir, 'campaigns.json', label);
+      const evidence = page.locator('#workflow-evidence');
+      await evidence.setInputFiles({
+        name: 'audit.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(cli('experimental_quality.py', [join(dir, 'campaigns.json')])),
+      });
+      const row = page.locator('.audit-summary details').nth(2);
+      await row.locator('summary').click();
+      await row.getByRole('button', { name: /Guided LCA/ }).click();
+      await expect(mode).toHaveValue('meter');
+      await expect(field('energyScope')).toHaveValue('whole system including pump, 30 min');
+      await expect(form.locator('.run-preview')).toContainText('32 Wh = 0.032 kWh');
+      await apply();
+      for (const f of ['case.json', 'workflow.json']) await save(page, dir, f, label);
+      cli('workflow_state.py', ['resume', join(dir, 'workflow.json'), 'foreground']);
+      const run = join(dir, 'runs/foreground-1');
+      await evidence.setInputFiles(join(run, 'workflow-state.json'));
+      const foreground = join(run, 'foreground.json');
+      await page
+        .getByLabel(zh ? '从 foreground.json 查看折算用量' : 'View amounts from foreground.json')
+        .setInputFiles(foreground);
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
+      const csv = await readFile(await (await download).path(), 'utf8');
+      const rows = Papa.parse<Record<string, string>>(csv, {
+        header: true,
+        skipEmptyLines: true,
+      }).data;
+      expect(rows.find((r) => r.exchange_key === 'activity:treatment-energy')).toMatchObject({
+        original_amount: '32',
+        original_unit: 'Wh',
+        target_amount: '0.128',
+        target_unit: 'kWh',
+      });
+      const links = {
+        schema_version: 'piezolca.foreground-links/1',
+        system_name: 'W03',
+        system_uuid: 'w03',
+        foreground_sha256: createHash('sha256')
+          .update(await readFile(foreground))
+          .digest('hex'),
+        exchanges: rows.map((r) => ({
+          exchange_key: r.exchange_key,
+          status: 'linked',
+          selected_provider: 'W',
+          actual_providers: ['W'],
+          waste_output: r.direction === 'output',
+        })),
+        foreground_coverage: {
+          status: 'checked',
+          extras: [
+            {
+              consumer: 'Treatment',
+              consumer_uuid: 'w',
+              exchange_id: 8,
+              flow: 'Grid',
+              direction: 'input',
+              unit: 'kWh',
+              amount: 0.04,
+              same_flow: true,
+              providers: ['Electricity supplier'],
+            },
+          ],
+        },
+      };
+      await page
+        .getByLabel(zh ? '导入本地连接报告' : 'Open the local connection report')
+        .setInputFiles({
+          name: 'links.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(links)),
+        });
+      await expect(page.locator('.exchange-coverage')).toContainText('0.04 kWh');
+      await expect(page.locator('.exchange-coverage')).toContainText(
+        zh ? '同流同方向' : 'Same flow and direction',
+      );
+      const review = page.locator('.exchange-coverage select');
+      await review.selectOption('included');
+      await expect(page.locator('.exchange-coverage')).toContainText(
+        zh ? '重新核算' : 'recalculate',
+      );
+      await review.selectOption('separate');
+      await expect(page.locator('.exchange-coverage')).toContainText(
+        zh ? '仍在映射表外' : 'still excludes',
+      );
+      await expect(page.locator('main')).toContainText('7/7');
     },
   );
 }

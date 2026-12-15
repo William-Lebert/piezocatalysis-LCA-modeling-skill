@@ -48,7 +48,20 @@ For the bilingual cancellation check, run `npm run test:e2e -- --project=firefox
 
 The table and calculation exports have website schemas. Calculator JSON reports include the full build commit in the top-level `build_git_sha` field. Calculator CSV files append the same field to every result row. CLI-compatible files are specifically named in the workflow instructions. Result import compares SHA-256 against the UTF-8 bytes of the exported source input and displays the local file's reported status. The CLI remains the verifier for output hashes and the approval record. A workflow approval does not establish independent scientific review.
 
+## 处理用电 / Treatment electricity
+
+每次处理只选一种依据。电表列用 `meter_Wh` 或 `meter_kWh`，填写本次运行起止读数之差。平均输入功率用 `power_W` 或 `power_kW` 配合时长。若功率来自铭牌，可在 `power_basis` 标注 `nameplate`，选择情景估算。两种来源并存时须明确选择。设备范围和时段会随用电来源进入本地输入，切勿将整机用电与已包含的泵用电相加。同一批次中需要不同依据的记录请分开准备。
+
+Choose one basis per table selection. Use the meter difference over one run (`meter_Wh` or `meter_kWh`), average electrical input multiplied by duration, or a nameplate scenario. Mark nameplate power with `power_basis=nameplate`. The meter path writes only `quantity`, preserving missing and zero readings. The other paths write only `power` and `duration`. Nameplate power carries scenario evidence. Record equipment and interval in the scope field. Split mixed-basis records before applying a task.
+
+[W03](tests/fixtures/W.csv) 是合成回归示例。每次 2.5 L × (22 − 10) mg/L = 30 mg 表观去除量。以 120 mg 为目标，整机含泵 32 Wh/次 × 4 = 0.128 kWh。100 W × 30 min × 4 = 0.200 kWh 仅为铭牌情景。
+
 ## 绘图来源核对 / Checking plot sources
+
+7/7 只表示映射表中七项连接符合预期。新版报告对已映射前景消费过程的非参考交换另做检查，列出表外项的过程原始用量。若发现同流同方向的额外交换，逐项核对边界。自查选择留在当前页面，不改变数值或核验结论。旧报告需重新生成以检查表外项。
+
+The coverage check is limited to mapped consuming processes. Extra rows show raw process amounts, which may differ from scaled demand. Review overlaps before using a result. Changing a self-check selection never alters the model or clears the warning. SVG metadata can contain process IDs, names and supplier details. Check sharing rights before distribution.
+
 
 从工作台或 Quick Audit 进入 Guided LCA 时，核对所选行的 `effective_uses`（含首次使用，情景假设，至少为 1）。缺失时显示默认值 1，无效时须手填。更换行或来源列后重新读取该行。手动覆盖会标注在输入来源中。循环记录条数不能直接证明有效使用次数。
 

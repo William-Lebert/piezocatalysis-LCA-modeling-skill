@@ -1,0 +1,6 @@
+run,volume_L,in_mg_L,out_mg_L,power_W,power_basis,time_min,meter_Wh,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses
+W01,2,21,7,100,nameplate,30,30,240,6,15,600,1.2,1
+W02,2,24,8,100,nameplate,30,31,240,6,15,600,1.2,2
+W03,2.5,22,10,100,nameplate,30,32,300,6,15,600,1.2,2
+W04,3,19,8,100,nameplate,30,35,360,6,15,600,1.2,3
+W05,3,20,8,100,nameplate,30,36,360,6,15,600,1.2,3

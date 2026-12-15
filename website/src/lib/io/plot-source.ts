@@ -130,11 +130,12 @@ export function verifyPlot(
       throw Error('provider');
   }
   return {
+    foreground_coverage: report.coverage,
     quantities_checked: report.checked,
     quantity_conflicts: report.conflicts,
     status: report.conflicts.length
       ? ('mismatch' as const)
-      : missing.length
+      : missing.length || report.coverage.extras.length || report.coverage.status === 'partial'
         ? ('incomplete' as const)
         : ('matched' as const),
     linked: report.rows.size - missing.length,
@@ -175,8 +176,25 @@ export function sourceLabel(source: PlotSource, lang: 'en' | 'zh') {
   if (!('linked' in source))
     return zh ? '来源不匹配 · 背景连接未核验' : 'Source mismatch · background links unverified';
   const count = source.linked + '/' + source.total;
+  const coverage = source.foreground_coverage;
+  const extra = coverage.extras.length;
+  const scope = extra
+    ? (zh ? ' · 表外待核对 ' : ' · review extras ') + extra
+    : coverage.status === 'unchecked'
+      ? zh
+        ? ' · 表外未查'
+        : ' · extras unchecked'
+      : coverage.status === 'partial'
+        ? zh
+          ? ' · 覆盖不完整'
+          : ' · partial coverage'
+        : zh
+          ? ' · 无表外项'
+          : ' · no extras';
   if (source.quantity_conflicts.length)
-    return (zh ? '用量不一致 · 背景连接 ' : 'Quantity mismatch · background links ') + count;
+    return (
+      (zh ? '用量不一致 · 背景连接 ' : 'Quantity mismatch · background links ') + count + scope
+    );
   const quantities =
     source.quantities_checked === source.total
       ? zh
@@ -185,6 +203,8 @@ export function sourceLabel(source: PlotSource, lang: 'en' | 'zh') {
       : zh
         ? ' · 用量未全部核验'
         : ' · amounts not fully checked';
+  if (extra || coverage.status === 'partial')
+    return (zh ? '表内连接 ' : 'Mapped links ') + count + quantities + scope;
   return (
     (source.status === 'matched'
       ? zh
@@ -194,6 +214,7 @@ export function sourceLabel(source: PlotSource, lang: 'en' | 'zh') {
         ? '背景连接不完整 '
         : 'Incomplete background links ') +
     count +
-    quantities
+    quantities +
+    scope
   );
 }

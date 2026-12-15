@@ -1,3 +1,4 @@
+import ExchangeCoverage from './ExchangeCoverage';
 import { useRef } from 'react';
 import type { contributionBook } from '../lib/io/contributions';
 import {
@@ -75,6 +76,7 @@ export default function PlotEvidence({ book, lang, source, reason, onChange }: P
         )}
         {'linked' in source && (
           <>
+            <ExchangeCoverage coverage={source.foreground_coverage} lang={lang} />
             {source.quantity_conflicts.map(({ key, model, target, unit }) => (
               <p key={key} className="amount-conflict">
                 {key} · {tr('Model', '模型')} {Number(model.toPrecision(10))} {unit}

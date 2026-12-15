@@ -115,3 +115,38 @@ it('keeps a quantity mismatch visible with all providers linked and checks the c
   first.model_unit = 'kg';
   expect(review().proof.status).toBe('mismatch');
 });
+
+it('separates mapped links from extra inputs and refuses invalid coverage evidence', () => {
+  const extra = {
+    consumer: 'Treatment',
+    consumer_uuid: 'c',
+    exchange_id: 8,
+    direction: 'input',
+    flow: 'Grid',
+    amount: 0.04,
+    unit: 'kWh',
+    providers: ['Grid supplier'],
+    same_flow: true,
+  };
+  const data = JSON.parse(bytes('system.json').toString());
+  const verify = () => reviewSource(book, [foreground, { ...links, value: data }, result]).proof;
+  expect(verify()).toMatchObject({ foreground_coverage: { status: 'unchecked' } });
+  data.foreground_coverage = { status: 'checked', extras: [extra] };
+  expect(verify()).toMatchObject({
+    status: 'incomplete',
+    linked: 7,
+    foreground_coverage: { extras: [extra] },
+  });
+  data.foreground_coverage.extras = [];
+  expect(verify().status).toBe('matched');
+  data.foreground_coverage.status = 'partial';
+  expect(verify().status).toBe('incomplete');
+  for (const extras of [
+    [extra, extra],
+    [{ ...extra, amount: '0.04' }],
+    [{ ...extra, same_flow: 1 }],
+  ]) {
+    data.foreground_coverage = { status: 'checked', extras };
+    expect(verify().status).toBe('mismatch');
+  }
+});

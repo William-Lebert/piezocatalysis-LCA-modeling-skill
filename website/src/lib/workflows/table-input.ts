@@ -34,6 +34,7 @@ export const fields = [
   ['volume_L', ['Common water volume', '进出水共同体积'], volume],
   ['in_mg_L', ['Influent concentration', '进水浓度'], concentrationUnits],
   ['out_mg_L', ['Effluent concentration', '出水浓度'], concentrationUnits],
+  ['meter_Wh', ['Metered electricity per run', '每次处理的电表用电量'], ['Wh', 'kWh']],
   ['power_W', ['Treatment power', '处理功率'], ['W', 'kW']],
   ['time_min', ['Treatment duration', '处理时间'], ['min', 'h']],
   ['catalyst_g', ['Dry catalyst dose', '催化剂干投加量'], mass],
@@ -93,7 +94,25 @@ export function defaultMapping(table: Table): Mapping {
   ) as Mapping;
 }
 
+export type EnergyMode = 'meter' | 'average' | 'nameplate';
+export function activeField(key: Key, mode: EnergyMode | '') {
+  if (key === 'meter_Wh') return mode === 'meter';
+  if (key === 'time_min' || key === 'power_W') return mode === 'average' || mode === 'nameplate';
+  return true;
+}
+export function nameplateRows(table: Table, mapping: Mapping, row: number) {
+  const headers = table.originalHeaders ?? table.headers;
+  const power = headers[table.headers.indexOf(mapping.power_W.column)];
+  if (!power) return false;
+  const rating = /nameplate|(?:^|[ _-])rated(?:$|[ _-])|铭牌|额定/i;
+  if (rating.test(power)) return true;
+  const basis = headers.indexOf('power_basis');
+  if (basis < 0 || !/^power_(k?W)$/.test(power)) return false;
+  return table.rows.some((r, i) => (row === -1 || row === i) && rating.test(String(r[basis])));
+}
 type Study = {
+  energyMode?: EnergyMode;
+  energyScope?: string;
   source: string;
   boundary: string;
   evidence: string;
@@ -202,7 +221,12 @@ function concentrationChange(
 }
 
 // Never write normalized values back to the table.
-export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
+export function previewRun(
+  table: Table,
+  mapping: Mapping,
+  rowIndex: number,
+  mode: EnergyMode | '' = 'average',
+) {
   const row = table.rows[Math.max(rowIndex, 0)];
   const cell = (key: Key) => row[table.headers.indexOf(mapping[key].column)];
   const value = (key: Key, unit: Unit) =>
@@ -228,6 +252,14 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
     }
   }
   function energy() {
+    if (!mode) return;
+    if (mode === 'meter') {
+      try {
+        return { kWh: value('meter_Wh', 'kWh'), reading: cell('meter_Wh') };
+      } catch {
+        return;
+      }
+    }
     if (!distinct(['power_W', 'time_min'])) return;
     try {
       const power = numericCell(cell('power_W'), false);
@@ -245,17 +277,23 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
     duration: cell('time_min'),
     water: water(),
     increase,
-    missingPower: missing(cell('power_W')),
-    missingTime: missing(cell('time_min')),
+    missingMeter: mode === 'meter' && missing(cell('meter_Wh')),
+    missingPower: activeField('power_W', mode) && missing(cell('power_W')),
+    missingTime: activeField('time_min', mode) && missing(cell('time_min')),
     energy: energy(),
   };
 }
 
-export function reviewRows(table: Table, mapping: Mapping, row: number) {
+export function reviewRows(
+  table: Table,
+  mapping: Mapping,
+  row: number,
+  mode: EnergyMode = 'average',
+) {
   const findings = [];
   for (const index of row === -1 ? table.rows.keys() : [row]) {
-    const preview = previewRun(table, mapping, index);
-    if (!preview.water?.mass || !preview.energy || preview.energy.kW === 0)
+    const preview = previewRun(table, mapping, index, mode);
+    if (!preview.water?.mass || !preview.energy || preview.energy.kWh === 0)
       findings.push({ index, ...preview });
   }
   return findings;
@@ -275,11 +313,20 @@ export function makeTaskInput(
     throw Error(t(lang, ['Target quantities must be positive.', '目标量必须大于零。']));
   const { table, name } = input;
   const selected = task === 'quick' && rowIndex === -1 ? table.rows.keys() : [rowIndex];
+  const mode = study.energyMode ?? 'average';
+  if (mode === 'average' && nameplateRows(table, mapping, rowIndex))
+    throw Error(
+      t(lang, [
+        'Use the nameplate scenario or choose a measured column.',
+        '请使用铭牌估算情景或改选实测列。',
+      ]),
+    );
   const indexes = Object.fromEntries(
     fields.map(([key]) => [key, table.headers.indexOf(mapping[key].column)]),
   ) as Record<Key, number>;
   const used = new Set<number>();
   for (const [key, label] of fields) {
+    if (!activeField(key, mode)) continue;
     if (task === 'quick' && key === 'effective_uses') continue;
     const index = indexes[key];
     if (index < 0 && !requiredColumn(key)) continue;
@@ -400,13 +447,28 @@ export function makeTaskInput(
         quantity: quantity('wash_L'),
       },
     ];
+    const energyInput = (key: 'meter_Wh' | 'power_W') => {
+      const q = quantity(key);
+      const basis =
+        mode === 'nameplate'
+          ? t(sourceLang, ['nameplate estimate', '铭牌估算'])
+          : mode === 'meter'
+            ? t(sourceLang, ['meter per run', '每次电表用电量'])
+            : '';
+      return {
+        ...q,
+        evidence_class: mode === 'nameplate' ? 'scenario' : q.evidence_class,
+        source: [q.source, basis, study.energyScope].filter(Boolean).join(' · '),
+      };
+    };
     const energy = {
       activity_id: 'treatment-energy',
       flow_name: 'treatment electricity',
       kind: 'energy',
       direction: 'input',
-      power: quantity('power_W'),
-      duration: quantity('time_min'),
+      ...(mode === 'meter'
+        ? { quantity: energyInput('meter_Wh') }
+        : { power: energyInput('power_W'), duration: quantity('time_min') }),
     };
     const shared = {
       system: id,

@@ -130,6 +130,36 @@ class ForegroundLinksTest(unittest.TestCase):
                              target_unit='g', target_amount='2.4', scale_factor='0.2'))
         return system, rows
 
+    def test_extra_input_same_flow_different_exchange_and_unlinked_output(self):
+        system, rows = self.v21()
+        uid = rows[0]['consumer_uuid']
+        exchanges = self.entities[uid]['exchanges']
+        exchanges.append(dict(exchanges[1], internalId=5, amount=0.04))
+        system['processLinks'].append(dict(system['processLinks'][0], exchange={'internalId': 5}))
+        exchanges.append(dict(exchanges[1], internalId=6, isInput=False, amountFormula='param'))
+        report = inspect(self.entities, self.system, rows)
+        self.assertEqual([r['status'] for r in report['exchanges']], ['linked', 'linked'])
+        coverage = report['foreground_coverage']
+        self.assertEqual(coverage['status'], 'checked')
+        extra, output = coverage['extras']
+        self.assertEqual(extra['exchange_id'], 5)
+        self.assertEqual(extra['amount'], 0.04)
+        self.assertEqual(extra['providers'], [rows[0]['provider_uuid']])
+        self.assertTrue(extra['same_flow'])
+        self.assertEqual(output['direction'], 'output')
+        self.assertIsNone(output['amount'])
+        self.assertFalse(output['same_flow'])
+        self.assertEqual(output['providers'], [])
+
+    def test_coverage_is_scoped_to_mapped_consumers(self):
+        system, rows = self.v21()
+        source = self.entities[rows[1]['provider_uuid']]
+        source['exchanges'].append(dict(source['exchanges'][0], internalId=2, isQuantitativeReference=False))
+        coverage = inspect(self.entities, self.system, rows)['foreground_coverage']
+        self.assertEqual(coverage, {'status': 'checked', 'extras': []})
+        rows[1]['consumer_uuid'] = ''
+        self.assertEqual(inspect(self.entities, self.system, rows)['foreground_coverage']['status'], 'partial')
+
     def test_v21_scales_from_actual_internal_demand_independent_of_target_sheet(self):
         system, rows = self.v21()
         for demand in (1, 2):

@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { retainsPrecision } from '../lib/io/files';
 import { t, type Lang } from '../lib/site';
 import {
+  activeField,
+  nameplateRows,
+  type EnergyMode,
   defaultMapping,
   effectiveUses,
   previewPrecursor,
@@ -52,18 +55,35 @@ export default function TableWorkflow({
   const [error, setError] = useState('');
   const [replacementError, setReplacementError] = useState(false);
   const { table } = input;
+  const nameplate = useMemo(() => nameplateRows(table, mapping, row), [table, mapping, row]);
+  const [mode, setMode] = useState<EnergyMode | ''>(
+    () =>
+      study?.energyMode ??
+      (mapping.meter_Wh.column
+        ? mapping.power_W.column
+          ? ''
+          : 'meter'
+        : nameplate
+          ? ''
+          : 'average'),
+  );
+  const [scope, setScope] = useState(study?.energyScope ?? '');
+  const invalidBasis = mode === 'average' && nameplate;
   const [overrides, setOverrides] = useState<Partial<Record<keyof Mapping, boolean>>>({});
-  const conflict = fields.find(([key]) => !overrides[key] && unitConflict(table, mapping[key]));
+  const conflict = fields.find(
+    ([key]) => activeField(key, mode) && !overrides[key] && unitConflict(table, mapping[key]),
+  );
   const blocked = !!conflict || fields.some(([key]) => requiredColumn(key) && !mapping[key].column);
   const findings = useMemo(
-    () => (blocked ? [] : reviewRows(table, mapping, row)),
-    [blocked, table, mapping, row],
+    () => (blocked || !mode || invalidBasis ? [] : reviewRows(table, mapping, row, mode)),
+    [blocked, table, mapping, row, mode, invalidBasis],
   );
   const selected = row === -1 ? inspect : row;
   const { id, water, energy, volume, duration, increase, missingPower, missingTime } = previewRun(
     table,
     mapping,
     selected,
+    invalidBasis ? '' : mode,
   );
   const origin = effectiveUses(table, mapping, row);
   const uses = editedUses ?? String(origin.value ?? '');
@@ -80,11 +100,14 @@ export default function TableWorkflow({
     if (item.increase) messages.push(tr('Effluent exceeds influent', '出水高于进水'));
     else if (!item.water) messages.push(tr('Check water data', '核对水量和浓度'));
     else if (item.water.mass === 0) messages.push(tr('Zero removal', '去除量为零'));
+    if (item.missingMeter) messages.push(tr('Meter reading missing', '电表用电量缺测'));
+    if (mode === 'meter' && item.energy?.kWh === 0)
+      messages.push(tr('Meter reading is 0', '电表用电量为 0'));
     if (item.missingPower) messages.push(tr('Power missing', '功率缺测'));
     if (item.missingTime) messages.push(tr('Duration missing', '时长缺测'));
     if (item.energy?.kW === 0) messages.push(tr('Recorded power is 0', '功率记录为 0'));
-    if (!item.energy && !item.missingPower && !item.missingTime)
-      messages.push(tr('Check energy data', '核对功率与时长'));
+    if (!item.energy && !item.missingMeter && !item.missingPower && !item.missingTime)
+      messages.push(tr('Check energy data', '核对用电数据'));
     return messages.join(' · ');
   }
   const display = (n: number) => Number(n.toPrecision(10));
@@ -100,6 +123,10 @@ export default function TableWorkflow({
       className="box table-workflow"
       onSubmit={(event) => {
         event.preventDefault();
+        if (!mode || invalidBasis) {
+          document.getElementById('energy-mode')?.focus();
+          return;
+        }
         if (conflict) {
           document.getElementById('unit-' + conflict[0])?.focus();
           return;
@@ -112,6 +139,8 @@ export default function TableWorkflow({
         }
         try {
           const parameters = {
+            energyMode: mode,
+            energyScope: scope.trim(),
             source: text('source'),
             boundary: text('boundary'),
             evidence: text('evidence'),
@@ -181,9 +210,85 @@ export default function TableWorkflow({
         </select>
       </label>
       <fieldset>
+        <legend>{tr('Treatment electricity per run', '每次处理用电')}</legend>
+        <label>
+          {tr('Electricity basis', '用电依据')}
+          <select
+            id="energy-mode"
+            required
+            value={mode}
+            aria-invalid={invalidBasis || undefined}
+            onChange={(e) => {
+              setMode(e.target.value as EnergyMode | '');
+              setInspect(-1);
+              setError('');
+              setOverrides((prev) => ({
+                ...prev,
+                power_W: false,
+                time_min: false,
+                meter_Wh: false,
+              }));
+            }}
+          >
+            <option value="">{tr('Choose one basis', '请选择一种依据')}</option>
+            <option value="meter">
+              {tr('Metered energy (Wh or kWh)', '电表用电量（Wh 或 kWh）')}
+            </option>
+            <option value="average">
+              {tr('Average electrical input × duration', '平均输入功率 × 时长')}
+            </option>
+            <option value="nameplate">
+              {tr('Nameplate × duration (scenario)', '铭牌功率 × 时长（情景估算）')}
+            </option>
+          </select>
+        </label>
+        {!mode && mapping.meter_Wh.column && (
+          <p role="status">
+            {tr(
+              'Both meter and power columns were found. Select one.',
+              '同时发现电表用电量与功率列，请选择一种。',
+            )}
+          </p>
+        )}
+        {nameplate && mode !== 'meter' && mode !== 'nameplate' && (
+          <p role="alert" className="amount-conflict">
+            {tr(
+              'Power marked as nameplate. Choose the meter, another power column or the nameplate scenario.',
+              '功率标注为铭牌值。请选择电表用电量、其他功率列或铭牌估算情景。',
+            )}
+          </p>
+        )}
+        {mode === 'nameplate' && (
+          <p className="amount-conflict">
+            {tr(
+              'Power will be recorded as a scenario even if other data are measured.',
+              '铭牌功率将标为情景值，即使其他数据是实测值。',
+            )}
+          </p>
+        )}
+        {mode === 'meter' && (
+          <p>
+            {tr(
+              'Use the change in the meter reading over one run. Do not add power × time or count the pump twice.',
+              '填写单次处理起止读数之差。不要再加功率乘时长或重复计算泵耗电。',
+            )}
+          </p>
+        )}
+        <label>
+          {tr('Equipment and interval covered', '设备范围和计量时段')}
+          <input
+            name="energyScope"
+            value={scope}
+            onChange={(e) => setScope(e.target.value)}
+            placeholder={tr('e.g. entire system including pump, 30 min', '例如整机含泵，30 分钟')}
+          />
+        </label>
+      </fieldset>
+      <fieldset>
         <legend>{tr('Match columns and source units', '匹配来源列和原单位')}</legend>
         <div className="table-source-fields">
           {fields.map(([key, label, units]) => {
+            if (!activeField(key, mode)) return null;
             const name = t(lang, label),
               current = mapping[key],
               warning = unitConflict(table, current);
@@ -344,7 +449,21 @@ export default function TableWorkflow({
             </p>
             <p>
               {tr('Treatment electricity', '处理用电')} ·{' '}
-              {energy ? (
+              {!mode || invalidBasis ? (
+                tr('Choose a valid electricity basis above.', '请先选择有效的用电依据。')
+              ) : mode === 'meter' ? (
+                energy ? (
+                  <strong>
+                    {String(energy.reading)} {mapping.meter_Wh.unit} = {display(energy.kWh)} kWh
+                    {energy.kWh === 0 && tr(' · recorded zero', ' · 记录为零')}
+                  </strong>
+                ) : (
+                  tr(
+                    'Check the meter reading. Missing values are not zero.',
+                    '请核对电表用电量，缺测值不按零计算。',
+                  )
+                )
+              ) : energy && energy.kW !== undefined ? (
                 <strong>
                   {mapping.time_min.unit !== 'h' && (
                     <>
@@ -387,10 +506,20 @@ export default function TableWorkflow({
               </p>
             )}
             <small>
-              {tr(
-                'Assumes equal water volumes, exact concentrations and average electrical input. A nameplate rating alone cannot establish actual use.',
-                '按等体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
-              )}
+              {mode === 'meter'
+                ? tr(
+                    'Assumes equal water volumes and exact concentrations.',
+                    '按等体积和浓度确值预览。',
+                  )
+                : mode === 'nameplate'
+                  ? tr(
+                      'Scenario estimate only. Check actual electricity with a meter.',
+                      '仅为情景估算，请用电表核实实际用电。',
+                    )
+                  : tr(
+                      'Assumes equal water volumes, exact concentrations and average electrical input. A nameplate rating alone cannot establish actual use.',
+                      '按等体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
+                    )}
             </small>
           </>
         )}
@@ -498,9 +627,17 @@ export default function TableWorkflow({
       </p>
       <label>
         <input
-          key={
-            task === 'guided' ? JSON.stringify([row, mapping.effective_uses.column, uses]) : 'quick'
-          }
+          key={JSON.stringify([
+            task,
+            row,
+            mode,
+            scope,
+            mapping.meter_Wh,
+            mapping.power_W,
+            mapping.time_min,
+            mapping.effective_uses.column,
+            uses,
+          ])}
           type="checkbox"
           required
         />{' '}

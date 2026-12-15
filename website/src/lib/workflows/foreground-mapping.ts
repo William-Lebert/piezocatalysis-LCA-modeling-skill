@@ -104,6 +104,49 @@ export function mappingCSV(m: TargetMapping) {
     ]),
   });
 }
+type ExtraExchange = {
+  consumer: string;
+  consumer_uuid: string;
+  exchange_id: number;
+  flow: string;
+  direction: 'input' | 'output';
+  amount: number | null;
+  unit: string;
+  providers: string[];
+  same_flow: boolean;
+};
+export type Coverage = { status: 'unchecked' | 'partial' | 'checked'; extras: ExtraExchange[] };
+function coverage(value: unknown): Coverage {
+  if (value === undefined) return { status: 'unchecked', extras: [] };
+  if (
+    !object(value) ||
+    (value.status !== 'checked' && value.status !== 'partial') ||
+    !Array.isArray(value.extras)
+  )
+    throw Error();
+  const ids = new Set<string>();
+  for (const x of value.extras) {
+    if (
+      !object(x) ||
+      ![x.consumer, x.consumer_uuid, x.flow, x.unit].every(
+        (v) => typeof v === 'string' && v.trim(),
+      ) ||
+      !Number.isSafeInteger(x.exchange_id) ||
+      (x.direction !== 'input' && x.direction !== 'output') ||
+      !quantity(x.amount) ||
+      (x.amount !== null && x.amount < 0) ||
+      typeof x.same_flow !== 'boolean' ||
+      !Array.isArray(x.providers) ||
+      !x.providers.every((v: unknown) => typeof v === 'string' && v.trim())
+    )
+      throw Error();
+    const id = x.consumer_uuid + '/' + x.exchange_id;
+    if (ids.has(id)) throw Error();
+    ids.add(id);
+  }
+  return { status: value.status === 'checked' ? 'checked' : 'partial', extras: value.extras };
+}
+
 export function readLinks(v: unknown, m: TargetMapping) {
   if (
     !object(v) ||
@@ -196,5 +239,13 @@ export function readLinks(v: unknown, m: TargetMapping) {
       waste: e.waste_output,
     });
   }
-  return { system: v.system_name, uuid: v.system_uuid, rows, reference, checked, conflicts };
+  return {
+    coverage: coverage(v.foreground_coverage),
+    system: v.system_name,
+    uuid: v.system_uuid,
+    rows,
+    reference,
+    checked,
+    conflicts,
+  };
 }
