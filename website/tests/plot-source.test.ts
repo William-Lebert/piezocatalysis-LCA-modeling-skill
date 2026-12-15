@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import read from 'read-excel-file/browser';
 import { expect, it } from 'vitest';
 import { contributionBook, directSheet, header, worksheet } from '../src/lib/io/contributions';
+import { scenarioBook } from '../src/lib/io/target-trend';
 import { readJson } from '../src/lib/io/files';
 import { reviewSource } from '../src/lib/io/plot-source';
 
@@ -23,6 +24,48 @@ it('checks workbook content, independent of the process ordering', () => {
     'matched',
   );
 });
+it.each([
+  ['Result', 0.07082],
+  ['Impact category UUID', 'f0cc10cf-ba43-479e-ae88-72e45d7dc9d0'],
+  ['Impact category', 'Other score'],
+  ['Reference unit', 'kg'],
+] as const)(
+  'rejects duplicate %s columns in Impacts regardless of order',
+  async (label, conflict) => {
+    const sheets = await read(new Uint8Array(bytes('U02-openLCA.xlsx')));
+    const totals = worksheet(sheets, 'Impacts');
+    const labels = header(totals, 'Impact category UUID');
+    const row = totals[totals.length - 1];
+    const index = labels.indexOf(label);
+    const original = row[index];
+    labels.push(label);
+    for (const [first, last] of [
+      [original, conflict],
+      [conflict, original],
+      [original, original],
+    ]) {
+      row[index] = first;
+      row[labels.length - 1] = last;
+      expect(() => contributionBook(sheets)).toThrow('duplicateColumn');
+      expect(() => scenarioBook(sheets)).toThrow('duplicateColumn');
+    }
+  },
+);
+
+it('checks direct category columns without restricting unrelated columns in Impacts', async () => {
+  const sheets = await read(new Uint8Array(bytes('U02-openLCA.xlsx')));
+  const totals = worksheet(sheets, 'Impacts');
+  header(totals, 'Impact category UUID').push(null, 'Notes');
+  totals[totals.length - 1].push(null, 'U02');
+  expect(scenarioBook(sheets).results[0].value).toBe(0.08282);
+  expect(reviewSource(contributionBook(sheets), [foreground, links, result]).proof.status).toBe(
+    'matched',
+  );
+  const direct = worksheet(sheets, directSheet);
+  header(direct, 'Impact category UUID').push('Impact category UUID');
+  expect(() => contributionBook(sheets)).toThrow('duplicateColumn');
+});
+
 it('requires exactly the same category IDs in both sheets and the calculation', async () => {
   const sheets = await read(new Uint8Array(bytes('U02-openLCA.xlsx')));
   const totals = worksheet(sheets, 'Impacts');

@@ -71,6 +71,10 @@ export default function TargetTrend({ lang, buildSha }: { lang: Lang; buildSha: 
       'The calculation settings or reference units differ. Check the exports before comparing.',
       '计算设置或参考单位不同，请核对导出表后再比较。',
     ),
+    duplicateColumn: tr(
+      'A required column appears more than once. Check the headers in Impacts.',
+      '必需列重复，请核对 Impacts 工作表的表头。',
+    ),
     identity: tr(
       'Impact category identifiers, labels or units conflict.',
       '影响指标标识、名称或单位存在冲突。',

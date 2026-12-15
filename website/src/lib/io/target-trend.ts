@@ -1,5 +1,5 @@
 import type { Sheet } from 'read-excel-file/browser';
-import { header, records, worksheet } from './contributions';
+import { header, impactTotals, worksheet } from './contributions';
 
 export function scenarioBook(sheets: Sheet[]) {
   const setup = worksheet(sheets, 'Calculation setup');
@@ -27,11 +27,9 @@ export function scenarioBook(sheets: Sheet[]) {
     .match(/^([+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s+(.+)$/i);
   if (!amount || !Number.isFinite(Number(amount[1])) || Number(amount[1]) <= 0)
     throw Error('amount');
-  const impacts = worksheet(sheets, 'Impacts');
-  const index = header(impacts, 'Impact category UUID').indexOf('Result');
-  if (index < 0) throw Error('format');
-  const results = records(impacts).map(({ id, name, unit, cells }) => {
-    const value = cells[index];
+  const { totals, resultColumn } = impactTotals(sheets);
+  const results = totals.map(({ id, name, unit, cells }) => {
+    const value = cells[resultColumn];
     if (value != null && (typeof value !== 'number' || !Number.isFinite(value)))
       throw Error('format');
     return { id, name, unit, value: value ?? null };

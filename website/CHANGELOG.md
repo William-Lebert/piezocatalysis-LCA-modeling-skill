@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · openLCA 影响表头核对
+
+Contribution plots and target comparisons reject duplicate result or category columns in Impacts, even when both values agree. Check the original export if a previous chart used duplicate columns.
+
+过程贡献图和目标比较会拒绝 Impacts 表中重复的结果、类别标识、名称或单位列，即使两列数值相同。若旧图使用了重复列，请核对原始导出表后重新绘图。
+
 ## Unreleased · 首次导入与绘图来源核对
 
 Workflow input and downloads wait for startup. After a local JSON import, check the filename, record count and IDs. Direct contribution charts can now compare the workbook with foreground, connection and calculation files. PNG and SVG show the check status. Excel alone still works. A category listed only in Impacts now prevents a source match.
