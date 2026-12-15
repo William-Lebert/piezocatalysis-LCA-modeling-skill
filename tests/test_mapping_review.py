@@ -176,6 +176,58 @@ class MappingReviewTests(unittest.TestCase):
      self.assertIn(label, errors.getvalue())
      self.assertFalse(output.exists())
 
+ def test_selected_candidate_needs_complete_reference_even_without_issues(self):
+  for field, value, expected in (
+      ('reference_flow_uuid', None, 'missing reference_flow_uuid'),
+      ('unit_uuid', '', 'missing unit_uuid'),
+      ('flow_property_uuid', 'not-a-uuid', 'flow_property_uuid is not a UUID'),
+      ('geography', None, 'missing geography'),
+      ('reference_is_input', None, 'reference direction is missing or differs'),
+      ('reference_is_input', True, 'reference direction is missing or differs'),
+  ):
+   with self.subTest(field=field, value=value):
+    report = copy.deepcopy(self.report)
+    candidate = report['rows'][0]['candidates'][0]
+    candidate['actual_reference'][field] = value
+    candidate['issues'] = []
+    table = decisions(report)
+    with self.assertRaises(ValueError) as error:
+     finalize(report, table, self.h, 'd', 'r')
+    self.assertIn('power [' + A + ']', str(error.exception))
+    self.assertIn(expected, str(error.exception))
+
+ def test_unselected_candidate_may_keep_null_observations(self):
+  report = copy.deepcopy(self.report)
+  other = report['rows'][0]['candidates'][1]['actual_reference']
+  other.update(reference_flow_uuid=None, unit_uuid=None, geography=None, process_version=None, reference_is_input=None)
+  _, mapping, _ = finalize(report, decisions(report), self.h, 'd', 'r')
+  self.assertEqual([m['process_uuid'] for m in mapping], [A])
+
+ def test_absent_decision_field_is_reported_with_location(self):
+  report = copy.deepcopy(self.report)
+  del report['rows'][0]['candidates'][1]['actual_reference']['location_code']
+  with self.assertRaisesRegex(ValueError, r'rows\[0\]\.candidates\[1\]\.actual_reference is missing location_code'):
+   finalize(report, decisions(self.report), self.h, 'd', 'r')
+
+ def test_cli_refuses_selected_reference_with_null_uuid(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root = Path(tmp)
+   report = copy.deepcopy(self.report)
+   report['rows'][0]['candidates'][0]['actual_reference']['reference_flow_uuid'] = None
+   report['rows'][0]['candidates'][0]['issues'] = []
+   review = root / 'review.json'
+   review.write_text(json.dumps(report), encoding='utf-8')
+   table = root / 'decisions.csv'
+   write_csv(table, list(decisions(report)[0]), decisions(report))
+   output = root / 'export'
+   args = ['mapping_review.py', 'finalize', '--inventory', 'inventory.csv', '--manifest', 'manifest.json',
+           '--review', str(review), '--decisions', str(table), '--output-dir', str(output)]
+   errors = io.StringIO()
+   with patch.object(sys, 'argv', args), patch('mapping_review.load_handoff', return_value=self.h), redirect_stderr(errors):
+    self.assertEqual(main(), 1)
+   self.assertIn('selected candidate reference is missing reference_flow_uuid', errors.getvalue())
+   self.assertFalse(output.exists())
+
  def test_database_metadata_cannot_override_mapping_fields(self):
   self.report['database_user_asserted'].update(mapping_id='wrong', foreground_unit='kg', extra='note')
   _, mapping, assignments = finalize(self.report, decisions(self.report), self.h, 'd', 'r')

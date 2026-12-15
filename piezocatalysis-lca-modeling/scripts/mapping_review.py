@@ -160,12 +160,39 @@ def _review_entries(entries, path):
         yield _review_object(entry, label), label
 
 
+REVIEW_REFERENCE_FIELDS = ('name', 'process_version', 'process_type', 'geography', 'geography_name', 'location_code',
+                           'location_verification', 'reference_product', 'dataset_unit', 'reference_is_input')
+# The fields collect() flags as *_missing, plus the identifiers written to mapping.csv.
+SELECTED_REFERENCE_FIELDS = ('process_uuid', 'name', 'geography', 'reference_flow_uuid', 'reference_product',
+                             'flow_property_uuid', 'unit_uuid', 'dataset_unit')
+SELECTED_REFERENCE_UUIDS = ('process_uuid', 'reference_flow_uuid', 'flow_property_uuid', 'unit_uuid')
+
+
+def _selected_reference(reference, direction, label):
+    """Recheck what a handed-off mapping needs instead of trusting a stored empty issue list."""
+    missing = [key for key in SELECTED_REFERENCE_FIELDS
+               if not isinstance(reference.get(key), str) or not reference[key].strip()]
+    if missing:
+        raise ValueError(f'{label}: selected candidate reference is missing ' + ', '.join(missing))
+    for key in SELECTED_REFERENCE_UUIDS:
+        try:
+            uuid.UUID(reference[key])
+        except ValueError:
+            raise ValueError(f'{label}: selected candidate {key} is not a UUID') from None
+    if not isinstance(reference.get('reference_is_input'), bool) or reference['reference_is_input'] != (direction == 'output'):
+        raise ValueError(f'{label}: selected candidate reference direction is missing or differs from the foreground')
+
+
 def _validate_review_rows(report):
     for row, path in _review_entries(report.get('rows'), 'rows'):
         txt(row.get('activity_id'), path + '.activity_id')
         for candidate, label in _review_entries(row.get('candidates'), path + '.candidates'):
             ref = _review_object(candidate.get('actual_reference'), label + '.actual_reference')
             txt(ref.get('process_uuid'), label + '.actual_reference.process_uuid')
+            # Observations may be null, but every field read for the decision table must be present.
+            absent = [key for key in REVIEW_REFERENCE_FIELDS if key not in ref]
+            if absent:
+                raise ValueError(f'{label}.actual_reference is missing ' + ', '.join(absent))
             issues = candidate.get('issues')
             if not isinstance(issues, list) or not all(isinstance(issue, str) for issue in issues):
                 raise ValueError(f'{label}.issues must be a list of strings')
@@ -212,6 +239,7 @@ def finalize(report,decisions,handoff,decision_hash,review_hash):
    row=rows[key[0]];cand=next(x for x in row['candidates'] if x['actual_reference']['process_uuid']==key[1]);a=cand['actual_reference']
    issues=[i for i in cand['issues'] if i!='direct_unit_conversion_unavailable']
    if issues:raise ValueError('selected candidate reference cannot be handed off: '+', '.join(issues))
+   _selected_reference(a, row['direction'], f'{key[0]} [{key[1]}]')
    kind = d.get('conversion_type', '').strip() or 'unit'
    conversion = {**d, 'conversion_type': kind, 'dataset_unit': a['dataset_unit']}
    try:
