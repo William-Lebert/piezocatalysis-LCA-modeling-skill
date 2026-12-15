@@ -227,9 +227,9 @@ export default function Calculator({
     [notice, setNotice] = useState<Pair>(),
     [copied, setCopied] = useState(false);
   const rows = calculation?.rows;
-  const adoptPreparationDraft = useEffectEvent(() => {
+  const adoptDraft = useEffectEvent(() => {
     const controls = form.current?.elements;
-    if (tool !== 'preparation' || !controls) return;
+    if (!controls) return;
     const control = (name: string) => controls.namedItem('calc-' + name);
     const read = (name: string, fallback: string) => {
       const element = control(name);
@@ -243,9 +243,52 @@ export default function Calculator({
     if (draftSource !== source) setSource(draftSource);
     if (draftBoundary !== boundary) setBoundary(draftBoundary);
 
-    const dryYield = read('yield', v.yield);
-    const target = read('target', v.target);
-    if (dryYield !== v.yield || target !== v.target) setV({ ...v, yield: dryYield, target });
+    // Adopt only fields present on this page, including deliberately cleared values.
+    const draft = { ...v };
+    let valuesChanged = false;
+    for (const key of Object.keys(v) as (keyof typeof v)[]) {
+      draft[key] = read(key, v[key]);
+      if (draft[key] !== v[key]) valuesChanged = true;
+    }
+    if (valuesChanged) setV(draft);
+
+    if (tool === 'conversion') {
+      setFrom(read('from', from) as Unit);
+      setTo(read('to', to) as Unit);
+      return;
+    }
+
+    const draftBasis = read('basis', basis);
+    if (draftBasis !== basis) setBasis(draftBasis);
+    if (tool === 'energy') {
+      const [segment, ...rest] = segments;
+      const power = read('segment-0-power', segment.power);
+      const hours = read('segment-0-hours', segment.hours);
+      if (power !== segment.power || hours !== segment.hours)
+        setSegments([{ ...segment, power, hours }, ...rest]);
+      return;
+    }
+    if (tool === 'removal') {
+      const draftVolumeUnit = read('volumeUnit', volumeUnit) as Unit;
+      const draftConcentrationUnit = read('concentrationUnit', concentrationUnit) as Unit;
+      setVolumeUnit(draftVolumeUnit);
+      setConcentrationUnit(draftConcentrationUnit);
+      // The automatic example must never replace an edited draft or imply confirmation.
+      if (
+        !valuesChanged &&
+        draftSource === source &&
+        draftBoundary === boundary &&
+        draftVolumeUnit === volumeUnit &&
+        draftConcentrationUnit === concentrationUnit &&
+        draftBasis === basis &&
+        new URLSearchParams(window.location.search).get('example') === 'removal'
+      ) {
+        const example = removalCalculation(values, 'L', 'mg/L', 'exact');
+        lastRows.current = example.rows;
+        setCalculation(example);
+      }
+      return;
+    }
 
     const [first, ...rest] = flows;
     const name = read('flow-0-name', first.name);
@@ -264,19 +307,8 @@ export default function Calculator({
   });
   useLayoutEffect(() => {
     // Native controls can take edits before the calculator's script attaches.
-    adoptPreparationDraft();
+    adoptDraft();
   }, []);
-  useEffect(() => {
-    if (
-      tool === 'removal' &&
-      new URLSearchParams(window.location.search).get('example') === 'removal'
-    ) {
-      const example = removalCalculation(values, 'L', 'mg/L', 'exact');
-      lastRows.current = example.rows;
-      setCalculation(example);
-    }
-  }, [tool]);
-
   useEffect(() => {
     if (invalid) document.getElementById('calc-' + invalid.field)?.focus();
   }, [invalid]);

@@ -118,6 +118,10 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
       'The direct contributions do not add up to the Impacts result. Check the workbook.',
       '直接贡献之和与 Impacts 总值不符，请核对原始工作簿。',
     ),
+    duplicateColumn: tr(
+      'A required column appears more than once. Check the headers in Impacts or Direct impact contributions.',
+      '必需列重复，请核对 Impacts 或 Direct impact contributions 工作表的表头。',
+    ),
     identity: tr(
       'The category identity or unit differs between sheets.',
       '两张工作表的指标身份或单位不一致。',

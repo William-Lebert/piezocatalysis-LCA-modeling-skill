@@ -1,5 +1,17 @@
 # PiezoLCA web
 
+## Unreleased · 计算器草稿与语言切换
+
+Conversion, electricity and removal calculators keep entries made while the page is loading. Switching languages preserves the source, boundary, units and unconfirmed selections. Editing the removal example before startup keeps it as a draft until you calculate.
+
+换算、用电和去除量计算器会保留页面加载时填写的数据。切换语言后，来源、边界、单位和未确认状态保持不变。加载期间修改去除量示例时保留草稿，点击计算后再生成报告。
+
+## Unreleased · openLCA 影响表头核对
+
+Contribution plots and target comparisons reject duplicate result or category columns in Impacts, even when both values agree. Check the original export if a previous chart used duplicate columns.
+
+过程贡献图和目标比较会拒绝 Impacts 表中重复的结果、类别标识、名称或单位列，即使两列数值相同。若旧图使用了重复列，请核对原始导出表后重新绘图。
+
 ## Unreleased · 有效使用次数与模型用量核对
 
 Guided LCA reads the selected row’s `effective_uses` assumption and previews precursor demand. Workflow and chart checks flag quantity differences even when every selected provider is connected. Excel-only plotting remains available.

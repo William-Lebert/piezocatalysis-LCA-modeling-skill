@@ -28,12 +28,16 @@ function number(value: unknown) {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw Error('missing');
   return value;
 }
-export function records(data: SheetData) {
-  const labels = header(data, 'Impact category UUID');
-  const id = labels.indexOf('Impact category UUID');
-  const category = labels.indexOf('Impact category');
-  const unit = labels.indexOf('Reference unit');
-  if (category < 0 || unit < 0) throw Error('format');
+function requiredColumn(labels: SheetData[number], label: string) {
+  const index = labels.indexOf(label);
+  if (index < 0) throw Error('format');
+  if (labels.lastIndexOf(label) !== index) throw Error('duplicateColumn');
+  return index;
+}
+export function records(data: SheetData, labels = header(data, 'Impact category UUID')) {
+  const id = requiredColumn(labels, 'Impact category UUID');
+  const category = requiredColumn(labels, 'Impact category');
+  const unit = requiredColumn(labels, 'Reference unit');
   return data
     .slice(data.indexOf(labels) + 1)
     .filter((r) => r.some((v) => v !== null))
@@ -44,17 +48,20 @@ export function records(data: SheetData) {
       cells: r,
     }));
 }
+export function impactTotals(sheets: Sheet[]) {
+  const data = worksheet(sheets, 'Impacts');
+  const labels = header(data, 'Impact category UUID');
+  const resultColumn = requiredColumn(labels, 'Result');
+  return { totals: records(data, labels), resultColumn };
+}
 export function contributionBook(sheets: Sheet[]) {
   const data = worksheet(sheets, directSheet);
-  const impacts = worksheet(sheets, 'Impacts');
   const setup = worksheet(sheets, 'Calculation setup');
   const field = (key: string) => {
     const row = header(setup, key);
     return title(row[row.indexOf(key) + 1]);
   };
-  const totals = records(impacts);
-  const resultColumn = header(impacts, 'Impact category UUID').indexOf('Result');
-  if (resultColumn < 0) throw Error('format');
+  const { totals, resultColumn } = impactTotals(sheets);
   const ids = header(data, 'Process UUID');
   const names = header(data, 'Process');
   const start = ids.indexOf('Process UUID') + 1;
