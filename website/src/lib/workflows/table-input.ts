@@ -1,6 +1,14 @@
 import { decimalIdentity, jsonText, maxBytes, retainsPrecision, type Cell } from '../io/files';
 import type { Table } from '../io/table';
-import { convert, electricity, numeric, removedMass, units, type Unit } from '../science/inventory';
+import {
+  convert,
+  electricity,
+  numeric,
+  removedMass,
+  scale,
+  units,
+  type Unit,
+} from '../science/inventory';
 import { t, type Lang, type Pair } from '../site';
 import { validateSource } from './handoff';
 
@@ -32,6 +40,7 @@ export const fields = [
   ['yield_g', ['Dry yield per batch', '每批干产量'], mass],
   ['precursor_g', ['Precursor per batch', '每批前驱体'], mass],
   ['prep_kWh', ['Preparation electricity per batch', '每批制备用电'], ['kWh', 'Wh', 'MJ']],
+  ['effective_uses', ['Effective uses column', '有效使用次数来源列'], []],
   ['wash_L', ['Wash water per batch', '每批洗水'], volume],
 ] as const satisfies readonly (readonly [string, Pair, readonly string[]])[];
 type Key = (typeof fields)[number][0];
@@ -123,6 +132,48 @@ function numericCell(cell: Cell, positive: boolean) {
   const value = numeric(text, positive);
   if (!retainsPrecision(text, value)) throw Error('precision');
   return value;
+}
+// Reuse is a scenario assumption. A cycle count alone never establishes effective uses.
+export function effectiveUses(table: Table, mapping: Mapping, index: number) {
+  const column = table.headers.indexOf(mapping.effective_uses.column);
+  const cell = table.rows[index]?.[column];
+  if (column < 0 || missing(cell)) return { kind: 'default', value: 1 } as const;
+  try {
+    const value = numericCell(cell, true);
+    if (value >= 1) return { kind: 'table', value } as const;
+  } catch {
+    // Invalid values must be explicitly corrected, never silently replaced by one.
+  }
+  return { kind: 'invalid', value: undefined } as const;
+}
+
+export function previewPrecursor(
+  table: Table,
+  mapping: Mapping,
+  index: number,
+  mass: number | undefined,
+  target: string,
+  uses: string,
+) {
+  if (!mass) return;
+  const grams = (key: 'catalyst_g' | 'yield_g' | 'precursor_g') => {
+    const field = mapping[key];
+    const amount = numericCell(
+      table.rows[index][table.headers.indexOf(field.column)],
+      key !== 'precursor_g',
+    );
+    return convert(String(amount), field.unit as Unit, 'g');
+  };
+  try {
+    const count = numericCell(uses, true);
+    if (count < 1) return;
+    const demand = ((numericCell(target, true) / mass) * grams('catalyst_g')) / count;
+    return scale(String(grams('yield_g')), String(demand), [
+      { name: 'precursor', amount: String(grams('precursor_g')), unit: 'g', linear: true },
+    ]).rows[0].value;
+  } catch {
+    return;
+  }
 }
 // Align decimal places before subtraction. Rounding each side to a Number first can
 // turn a true zero into a positive denominator, or erase a small reported change.
@@ -229,6 +280,7 @@ export function makeTaskInput(
   ) as Record<Key, number>;
   const used = new Set<number>();
   for (const [key, label] of fields) {
+    if (task === 'quick' && key === 'effective_uses') continue;
     const index = indexes[key];
     if (index < 0 && !requiredColumn(key)) continue;
     if (index < 0 || used.has(index))
@@ -364,6 +416,15 @@ export function makeTaskInput(
     };
     const effluent = { ...cout, qualifier: 'exact' };
     if (task === 'guided') {
+      if (!Number.isFinite(study.uses) || study.uses < 1)
+        throw Error(t(lang, ['Effective uses must be at least 1.', '有效使用次数至少为 1。']));
+      const origin = effectiveUses(table, mapping, index);
+      const usesSource =
+        origin.kind === 'table' && origin.value === study.uses
+          ? source + ' · ' + (table.originalHeaders ?? table.headers)[indexes.effective_uses]
+          : origin.kind === 'default' && study.uses === 1
+            ? study.source
+            : source + ' · ' + t(sourceLang, ['manual effective uses', '手动设定有效使用次数']);
       const draft = {
         ...shared,
         production_target: declared(study.production, 'g'),
@@ -372,7 +433,10 @@ export function makeTaskInput(
           influent: cin,
           effluent,
           catalyst_dose: dose,
-          effective_uses: declared(study.uses, 'uses'),
+          effective_uses: {
+            ...declared(study.uses, 'uses'),
+            source: usesSource,
+          },
         },
         flows: [
           ...prep.map((flow) => ({ ...flow, stage: 'preparation', included: true })),

@@ -86,3 +86,32 @@ it('requires matching exchange keys and consistent providers even if all statuse
   data.exchanges[0].exchange_key = data.exchanges[1].exchange_key;
   expect(check().proof.status).toBe('mismatch');
 });
+
+it('keeps a quantity mismatch visible with all providers linked and checks the calculation basis', () => {
+  const data = JSON.parse(bytes('system.json').toString());
+  const { setup, unit_label_user_asserted } = JSON.parse(bytes('impact-system-1.json').toString());
+  data.model_reference = {
+    amount: setup.amount,
+    unit: unit_label_user_asserted,
+    unit_uuid: setup.unit['@id'],
+    property_uuid: setup.flowProperty['@id'],
+  };
+  const first = data.exchanges.find(
+    (r: { exchange_key: string }) => r.exchange_key === 'activity:precursor',
+  );
+  Object.assign(first, { model_unit: 'g', model_amount: 0.6 });
+  const review = () => reviewSource(book, [foreground, { ...links, value: data }, result]);
+  expect(review().proof).toMatchObject({
+    status: 'mismatch',
+    linked: 7,
+    quantities_checked: 1,
+    quantity_conflicts: [{ key: 'activity:precursor', model: 0.6 }],
+  });
+  first.model_amount = 0.9;
+  expect(review().proof).toMatchObject({ status: 'matched', quantity_conflicts: [] });
+  data.model_reference.amount = 2;
+  expect(review().reason).toBe('amount');
+  data.model_reference.amount = 1;
+  first.model_unit = 'kg';
+  expect(review().proof.status).toBe('mismatch');
+});

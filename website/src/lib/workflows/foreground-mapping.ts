@@ -115,16 +115,46 @@ export function readLinks(v: unknown, m: TargetMapping) {
     v.exchanges.length !== m.rows.length
   )
     throw Error();
-  const expected = new Set(m.rows.map((r) => r.key));
+  // Old link reports contain no quantitative evidence.
+  const ref = v.model_reference;
+  if (
+    ref !== undefined &&
+    (!object(ref) ||
+      typeof ref.amount !== 'number' ||
+      !Number.isFinite(ref.amount) ||
+      ref.amount <= 0 ||
+      typeof ref.unit !== 'string' ||
+      !ref.unit.trim() ||
+      typeof ref.unit_uuid !== 'string' ||
+      !ref.unit_uuid ||
+      typeof ref.property_uuid !== 'string' ||
+      !ref.property_uuid)
+  )
+    throw Error();
+  const reference = ref && {
+    amount: ref.amount,
+    unit: ref.unit,
+    unitId: ref.unit_uuid,
+    propertyId: ref.property_uuid,
+  };
+  const expected = new Map(m.rows.map((r) => [r.key, r]));
+  const conflicts: { key: string; target: number; model: number; unit: string }[] = [];
+  let checked = 0;
   const rows = new Map<
     string,
-    { status: string; selected: string | null; actual: string[]; waste: boolean }
+    {
+      status: string;
+      selected: string | null;
+      actual: string[];
+      waste: boolean;
+      model?: number;
+      mismatch: boolean;
+    }
   >();
   for (const e of v.exchanges) {
     if (
       !object(e) ||
       typeof e.exchange_key !== 'string' ||
-      !expected.delete(e.exchange_key) ||
       typeof e.status !== 'string' ||
       !['linked', 'not_linked', 'requires_review', 'not_checked'].includes(e.status) ||
       !(typeof e.selected_provider === 'string' || e.selected_provider === null) ||
@@ -135,12 +165,36 @@ export function readLinks(v: unknown, m: TargetMapping) {
       (e.status === 'not_linked' && e.actual_providers.length !== 0)
     )
       throw Error();
+    const row = expected.get(e.exchange_key);
+    if (!row) throw Error();
+    expected.delete(e.exchange_key);
+    const model = e.model_amount;
+    let mismatch = false;
+    if (model !== undefined || e.model_unit !== undefined) {
+      if (
+        !reference ||
+        typeof model !== 'number' ||
+        !Number.isFinite(model) ||
+        model < 0 ||
+        e.model_unit !== row.unit ||
+        !['linked', 'not_linked'].includes(e.status)
+      )
+        throw Error();
+      // Use the verified foreground, never the editable mapping's target_amount.
+      if (row.amount !== null) {
+        checked++;
+        mismatch = Math.abs(model - row.amount) > 1e-9 * Math.max(model, Math.abs(row.amount));
+        if (mismatch) conflicts.push({ key: row.key, target: row.amount, model, unit: row.unit });
+      }
+    }
     rows.set(e.exchange_key, {
+      model,
+      mismatch,
       status: e.status,
       selected: e.selected_provider,
       actual: e.actual_providers,
       waste: e.waste_output,
     });
   }
-  return { system: v.system_name, uuid: v.system_uuid, rows };
+  return { system: v.system_name, uuid: v.system_uuid, rows, reference, checked, conflicts };
 }

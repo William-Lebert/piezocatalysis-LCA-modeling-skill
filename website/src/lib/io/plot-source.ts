@@ -108,6 +108,17 @@ export function verifyPlot(
     match[2] !== result.unit_label_user_asserted
   )
     throw Error('amount');
+  const ref = report.reference;
+  if (
+    ref &&
+    (ref.amount !== result.setup.amount ||
+      ref.unit !== result.unit_label_user_asserted ||
+      !object(result.setup.unit) ||
+      result.setup.unit['@id'] !== ref.unitId ||
+      !object(result.setup.flowProperty) ||
+      result.setup.flowProperty['@id'] !== ref.propertyId)
+  )
+    throw Error('amount');
   if (!matchesImpacts(book, result.impacts)) throw Error('results');
   const missing: string[] = [];
   for (const [key, row] of report.rows) {
@@ -119,7 +130,13 @@ export function verifyPlot(
       throw Error('provider');
   }
   return {
-    status: missing.length ? ('incomplete' as const) : ('matched' as const),
+    quantities_checked: report.checked,
+    quantity_conflicts: report.conflicts,
+    status: report.conflicts.length
+      ? ('mismatch' as const)
+      : missing.length
+        ? ('incomplete' as const)
+        : ('matched' as const),
     linked: report.rows.size - missing.length,
     total: report.rows.size,
     unresolved: missing,
@@ -158,6 +175,16 @@ export function sourceLabel(source: PlotSource, lang: 'en' | 'zh') {
   if (!('linked' in source))
     return zh ? '来源不匹配 · 背景连接未核验' : 'Source mismatch · background links unverified';
   const count = source.linked + '/' + source.total;
+  if (source.quantity_conflicts.length)
+    return (zh ? '用量不一致 · 背景连接 ' : 'Quantity mismatch · background links ') + count;
+  const quantities =
+    source.quantities_checked === source.total
+      ? zh
+        ? ' · 用量一致'
+        : ' · amounts match'
+      : zh
+        ? ' · 用量未全部核验'
+        : ' · amounts not fully checked';
   return (
     (source.status === 'matched'
       ? zh
@@ -165,6 +192,8 @@ export function sourceLabel(source: PlotSource, lang: 'en' | 'zh') {
         : 'Sources agree · background links '
       : zh
         ? '背景连接不完整 '
-        : 'Incomplete background links ') + count
+        : 'Incomplete background links ') +
+    count +
+    quantities
   );
 }
