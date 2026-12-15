@@ -8,8 +8,10 @@ import hashlib
 import io
 import json
 import math
+import os
 from pathlib import Path
 import sys
+import tempfile
 
 from audit_and_scale_inventory import UNITS, finite, scaled_product, unit_factor
 from experimental_foreground import CANONICAL, CONCENTRATION, CSV_FIELDS, POWER, TIME, balance_number, quantity, units_for
@@ -248,6 +250,81 @@ def check_disposal_evidence(expected_campaign, declared_campaign):
         raise ValueError('disposal evidence in the inventory manifest differs from the foreground')
 
 
+def _identity(stat_result):
+    # Size and modification time guard against a reused inode number.
+    return stat_result.st_dev, stat_result.st_ino, stat_result.st_size, stat_result.st_mtime_ns
+
+
+def _note_cleanup(exc, failures):
+    if failures and hasattr(exc, 'add_note'):
+        exc.add_note('cleanup incomplete: ' + '; '.join(failures))
+
+
+def _remove_if_owned(path, identity, failures):
+    """Delete path only if it is still the file this process created; record anything left behind."""
+    try:
+        current = os.stat(path, follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        failures.append(f'{path} left in place ({exc})')
+        return
+    if _identity(current) != identity:
+        failures.append(f'{path} was replaced by another file and was left in place')
+        return
+    try:
+        path.unlink()
+    except OSError as exc:
+        failures.append(f'{path} left in place ({exc})')
+
+
+def _discard(temp):
+    try:
+        temp.unlink()
+    except OSError:
+        pass  # A hidden leftover temporary file does not change the published outputs.
+
+
+def _publish_new(path, data):
+    """Write data completely, then create path without replacing an existing file.
+
+    The content goes to a hidden temporary file in the same directory and is published with
+    a hard link, which fails if the target exists. The temporary name is returned and must be
+    discarded by the caller after any cleanup, so the inode cannot be reused meanwhile.
+    Volumes without hard links fall back to exclusive creation.
+    """
+    descriptor, temp_name = tempfile.mkstemp(prefix='.' + path.name + '.', suffix='.tmp', dir=path.parent)
+    temp = Path(temp_name)
+    try:
+        with os.fdopen(descriptor, 'wb') as stream:
+            stream.write(data)
+            stream.flush()
+            identity = _identity(os.fstat(stream.fileno()))
+        try:
+            os.link(temp, path)
+            return identity, temp
+        except FileExistsError:
+            raise
+        except OSError:
+            pass  # No hard links on this volume.
+    except BaseException:
+        _discard(temp)
+        raise
+    _discard(temp)
+    with path.open('xb') as stream:
+        try:
+            stream.write(data)
+            stream.flush()
+        except BaseException as exc:
+            failures = []
+            identity = _identity(os.fstat(stream.fileno()))
+            stream.close()
+            _remove_if_owned(path, identity, failures)
+            _note_cleanup(exc, failures)
+            raise
+        return _identity(os.fstat(stream.fileno())), None
+
+
 def write_inventory(result, raw, input_name, inventory_path):
     manifest_path = inventory_path.with_name(inventory_path.name + '.manifest.json')
     if inventory_path.exists() or manifest_path.exists():
@@ -280,20 +357,24 @@ def write_inventory(result, raw, input_name, inventory_path):
                 'warnings': result['warnings']}
     if result['campaign']['final_recovered_fate'] is not None:
         manifest['campaign']['final_recovered_fate'] = result['campaign']['final_recovered_fate']
-    # Serialize first; if either write fails, remove only the files this call created.
-    manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + '\n'
-    created = []
+    manifest_bytes = (json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
+    published, temps = [], []
     try:
-        with inventory_path.open('xb') as f:
-            created.append(inventory_path)
-            f.write(csv_bytes)
-        with manifest_path.open('x', encoding='utf-8') as f:
-            created.append(manifest_path)
-            f.write(manifest_text)
-    except BaseException:
-        for path in reversed(created):
-            path.unlink(missing_ok=True)
+        for path, data in ((inventory_path, csv_bytes), (manifest_path, manifest_bytes)):
+            identity, temp = _publish_new(path, data)
+            published.append((path, identity))
+            temps.append(temp)
+    except BaseException as exc:
+        # Keep the original error or interrupt. Remove only files that are still the ones created here.
+        failures = []
+        for path, identity in reversed(published):
+            _remove_if_owned(path, identity, failures)
+        _note_cleanup(exc, failures)
         raise
+    finally:
+        for temp in temps:
+            if temp is not None:
+                _discard(temp)
     return manifest_path
 
 
@@ -314,7 +395,10 @@ def main():
         print(report)
         return 0
     except (OSError, UnicodeError, ValueError, TypeError, KeyError, OverflowError, ZeroDivisionError) as exc:
-        print('ERROR:', exc, file=sys.stderr); return 1
+        print('ERROR:', exc, file=sys.stderr)
+        for note in getattr(exc, '__notes__', ()):
+            print('ERROR:', note, file=sys.stderr)
+        return 1
 
 
 if __name__ == '__main__': sys.exit(main())
