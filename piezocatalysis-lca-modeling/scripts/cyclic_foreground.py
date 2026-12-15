@@ -280,10 +280,20 @@ def write_inventory(result, raw, input_name, inventory_path):
                 'warnings': result['warnings']}
     if result['campaign']['final_recovered_fate'] is not None:
         manifest['campaign']['final_recovered_fate'] = result['campaign']['final_recovered_fate']
-    with inventory_path.open('xb') as f:
-        f.write(csv_bytes)
-    with manifest_path.open('x', encoding='utf-8') as f:
-        json.dump(manifest, f, ensure_ascii=False, indent=2, allow_nan=False); f.write('\n')
+    # Serialize first; if either write fails, remove only the files this call created.
+    manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + '\n'
+    created = []
+    try:
+        with inventory_path.open('xb') as f:
+            created.append(inventory_path)
+            f.write(csv_bytes)
+        with manifest_path.open('x', encoding='utf-8') as f:
+            created.append(manifest_path)
+            f.write(manifest_text)
+    except BaseException:
+        for path in reversed(created):
+            path.unlink(missing_ok=True)
+        raise
     return manifest_path
 
 

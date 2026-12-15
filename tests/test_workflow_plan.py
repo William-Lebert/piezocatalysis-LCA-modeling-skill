@@ -365,5 +365,37 @@ class PortableWorkflowTests(unittest.TestCase):
         self.assertTrue(all(row['status'] == 'PASS' for row in self.states().values()))
 
 
+class WindowsReservedNameTests(unittest.TestCase):
+    """Device-name checks must not depend on PurePath.is_reserved(), removed in Python 3.15."""
+
+    def setUp(self):
+        sys.path.insert(0, str(SCRIPTS))
+        self.addCleanup(sys.path.remove, str(SCRIPTS))
+        from workflow_plan import windows_reserved
+        self.reserved = windows_reserved
+
+    def test_device_names_with_case_extensions_and_superscripts(self):
+        for name in ('CON', 'con', 'Nul', 'PRN.txt', 'aux.tar.gz', 'com1', 'LPT9', 'CON .txt',
+                     'CONIN$', 'conout$', 'COM\u00b9', 'LPT\u00b3', 'NUL:stream'):
+            with self.subTest(name=name):
+                self.assertTrue(self.reserved(name))
+
+    def test_ordinary_names_are_not_reserved(self):
+        for name in ('COM0', 'LPT10', 'CONSOLE', 'console.json', 'case-1', 'nul_case', 'AUXILIARY', '.', ''):
+            with self.subTest(name=name):
+                self.assertFalse(self.reserved(name))
+
+    def test_matches_standard_library_where_still_available(self):
+        from pathlib import PureWindowsPath
+        if not hasattr(PureWindowsPath, 'is_reserved'):
+            self.skipTest('PurePath.is_reserved() is unavailable')
+        import warnings
+        for name in ('CON', 'prn.txt', 'COM1', 'LPT\u00b2', 'COM0', 'case-1', 'CONSOLE'):
+            with self.subTest(name=name), warnings.catch_warnings():
+                warnings.simplefilter('ignore', DeprecationWarning)
+                expected = PureWindowsPath(name).is_reserved()
+            self.assertEqual(self.reserved(name), expected)
+
+
 if __name__ == '__main__':
     unittest.main()

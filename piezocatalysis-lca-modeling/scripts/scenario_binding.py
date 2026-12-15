@@ -16,7 +16,6 @@ from cycle_model_plan import preflight
 from openlca_readonly import Client,IPCError,calculate,numeric
 from mapping_coverage import ident,read_entity
 from result_coverage import analyze
-from parameter_sensitivity import compare_impacts
 from cycle_scenario_compare import compare
 from validate_model_spec import parse_json
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Check Windows device names in batch case IDs and workflow paths without `PurePath.is_reserved()`, which is deprecated in Python 3.13 and removed in 3.15. Accepted and rejected names are unchanged.
+
+- Remove a newly written cyclic inventory CSV when its manifest cannot be created, so a retry is not blocked by a partial output. Existing files are never removed.
+
 - Add optional model reference and exchange quantities to read-only foreground link reports for fixed treatment and preparation processes. Existing link statuses and CLI arguments are unchanged.
 
 - Reject a mapping query document or entry that is not a JSON object before launching openLCA or connecting to IPC. The diagnostic identifies the document or entry, and no report is written. Thanks to @jia1ovo.

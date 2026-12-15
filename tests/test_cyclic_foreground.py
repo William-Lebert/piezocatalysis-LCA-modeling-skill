@@ -245,4 +245,43 @@ class CyclicForegroundTests(unittest.TestCase):
             validation=subprocess.run([sys.executable,str(SKILL/'scripts/validate_inventory.py'),str(output)],capture_output=True,text=True)
             self.assertNotEqual(validation.returncode,0)
 
+class InventoryWriteTests(unittest.TestCase):
+    def test_failed_manifest_write_leaves_no_partial_inventory(self):
+        from unittest import mock
+        import cyclic_foreground
+        raw = (EXAMPLES / 'constant.json').read_bytes()
+        result = build(json.loads(raw))
+        with tempfile.TemporaryDirectory() as temp:
+            inventory = Path(temp) / 'inventory.csv'
+            manifest = Path(temp) / 'inventory.csv.manifest.json'
+            real_open = Path.open
+
+            def failing_open(path, *args, **kwargs):
+                if path == manifest:
+                    raise OSError('simulated manifest failure')
+                return real_open(path, *args, **kwargs)
+
+            with mock.patch.object(Path, 'open', failing_open):
+                with self.assertRaises(OSError):
+                    cyclic_foreground.write_inventory(result, raw, 'constant.json', inventory)
+            self.assertFalse(inventory.exists())
+            self.assertFalse(manifest.exists())
+            # The same call succeeds afterwards instead of reporting an existing inventory.
+            self.assertEqual(cyclic_foreground.write_inventory(result, raw, 'constant.json', inventory), manifest)
+            self.assertTrue(inventory.is_file() and manifest.is_file())
+
+    def test_existing_manifest_is_not_removed(self):
+        import cyclic_foreground
+        raw = (EXAMPLES / 'constant.json').read_bytes()
+        result = build(json.loads(raw))
+        with tempfile.TemporaryDirectory() as temp:
+            inventory = Path(temp) / 'inventory.csv'
+            manifest = Path(temp) / 'inventory.csv.manifest.json'
+            manifest.write_text('keep', encoding='utf-8')
+            with self.assertRaises(FileExistsError):
+                cyclic_foreground.write_inventory(result, raw, 'constant.json', inventory)
+            self.assertEqual(manifest.read_text(encoding='utf-8'), 'keep')
+            self.assertFalse(inventory.exists())
+
+
 if __name__=='__main__': unittest.main()
