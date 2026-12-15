@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep mapping IDs and foreground units consistent with the inventory when mapping review reports contain extra database metadata. Reject malformed review structures before exporting files and identify the affected field. Thanks to @jia1ovo.
+
 - Add optional model reference and exchange quantities to read-only foreground link reports for fixed treatment and preparation processes. Existing link statuses and CLI arguments are unchanged.
 
 - Reject a mapping query document or entry that is not a JSON object before launching openLCA or connecting to IPC. The diagnostic identifies the document or entry, and no report is written. Thanks to @jia1ovo.

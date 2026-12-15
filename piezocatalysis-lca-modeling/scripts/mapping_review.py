@@ -146,8 +146,39 @@ def parse_decisions(raw: bytes) -> list[dict[str, str]]:
   raise ValueError(f'malformed decision CSV near line {reader.line_num + 1}: {exc}') from exc
  return decisions
 
+def _review_object(value, path):
+    if not isinstance(value, dict):
+        raise ValueError(f'{path} must be a JSON object')
+    return value
+
+
+def _review_entries(entries, path):
+    if not isinstance(entries, list):
+        raise ValueError(f'{path} must be a list')
+    for index, entry in enumerate(entries):
+        label = f'{path}[{index}]'
+        yield _review_object(entry, label), label
+
+
+def _validate_review_rows(report):
+    for row, path in _review_entries(report.get('rows'), 'rows'):
+        txt(row.get('activity_id'), path + '.activity_id')
+        for candidate, label in _review_entries(row.get('candidates'), path + '.candidates'):
+            ref = _review_object(candidate.get('actual_reference'), label + '.actual_reference')
+            txt(ref.get('process_uuid'), label + '.actual_reference.process_uuid')
+            issues = candidate.get('issues')
+            if not isinstance(issues, list) or not all(isinstance(issue, str) for issue in issues):
+                raise ValueError(f'{label}.issues must be a list of strings')
+
+
 def finalize(report,decisions,handoff,decision_hash,review_hash):
+ _review_object(report, 'review')
  if report.get('schema_version')!=SCHEMA:raise ValueError('unsupported mapping review')
+ _review_object(report.get('code_sha256', {}), 'code_sha256')
+ context = _review_object(report.get('database_user_asserted'), 'database_user_asserted')
+ for field in ('database', 'database_version', 'system_model'):
+  txt(context.get(field), 'database_user_asserted.' + field)
+ _validate_review_rows(report)
  if (report.get('inventory_sha256')!=handoff.get('inventory_sha256') or report.get('manifest_sha256')!=handoff.get('manifest_sha256') or handoff.get('amount_basis')!='per_functional_unit'):
   raise ValueError('inventory or manifest differs from the collected review')
  original={r['activity_id']:r for r in handoff['rows'] if r['included']}
@@ -191,14 +222,15 @@ def finalize(report,decisions,handoff,decision_hash,review_hash):
    selected[key[0]]=(d,a,kind,density,factor)
   records.append(record)
  if seen!=set(reference):raise ValueError('decision table must retain all collected candidates')
- context=report['database_user_asserted'];mapping=[];assignments=[]
+ mapping=[];assignments=[]
  for aid,(d,a,kind,density,factor) in selected.items():
   row=rows[aid];mid=original[aid].get('mapping_id') or 'review-'+aid
   if any(other!=aid and value.get('mapping_id')==mid for other,value in original.items()):
    raise ValueError('mapping ID is shared or conflicts with another activity: '+mid)
   alternatives=['{} | {} [{}] ({})'.format(r['candidate_name'],r['geography'],r['process_uuid'],r['decision'])
                 for r in records if r['activity_id']==aid and r['process_uuid']!=a['process_uuid']]
-  mapping.append({'mapping_id':mid,'foreground_flow':row['foreground_flow'],'foreground_unit':row['foreground_unit'],**context,
+  mapping.append({'mapping_id':mid,'foreground_flow':row['foreground_flow'],'foreground_unit':row['foreground_unit'],
+   'database':context['database'],'database_version':context['database_version'],'system_model':context['system_model'],
    'dataset_name':a['name'],'reference_product':a['reference_product'],'dataset_unit':a['dataset_unit'],'geography':a['geography'],
    'match_type':d['match_type'],'conversion_factor':factor,'rationale':d['rationale'],'expected_bias':d['expected_bias'],
    'alternative_dataset':'; '.join(alternatives),'review_status':'pending','process_uuid':a['process_uuid'],'reference_flow_uuid':a['reference_flow_uuid'],
