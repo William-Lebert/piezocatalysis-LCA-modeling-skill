@@ -18,7 +18,7 @@ from research_delivery import (
     packaged_file, valid_text, verification_summary, verify, verify_delivery_files,
 )
 from scenario_comparability import assess
-from workflow_plan import fields, load_json
+from workflow_plan import fields, load_json, windows_reserved
 
 
 SCHEMA = 'piezolca.foreground-batch/1'
@@ -46,7 +46,7 @@ def read_batch(manifest, raw):
             raise ValueError('case needs id, input, sha256 and license_note; mapping_scope is supported in /1')
         identifier = case['id']
         if (not isinstance(identifier, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]*', identifier)
-                or PureWindowsPath(identifier).is_reserved()):
+                or windows_reserved(identifier)):
             raise ValueError(f'invalid case ID: {identifier!r}')
         folded = identifier.casefold()
         if folded in seen:

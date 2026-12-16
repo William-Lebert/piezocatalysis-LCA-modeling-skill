@@ -10,6 +10,10 @@
 
 - Keep mapping IDs and foreground units consistent with the inventory when mapping review reports contain extra database metadata. Reject malformed review structures before exporting files and identify the affected field. Thanks to @jia1ovo.
 
+- Check Windows device names in batch case IDs and workflow paths without `PurePath.is_reserved()`, which is deprecated in Python 3.13 and removed in 3.15. Accepted and rejected names are unchanged.
+
+- Protect existing cyclic inventory files and check both CSV and manifest before reporting success. On failure, preserve the first error, remove only this run's unchanged files and report any remaining paths. Filesystems without hard links use exclusive creation in place. The two files are not committed as a single atomic operation.
+
 - Add optional model reference and exchange quantities to read-only foreground link reports for fixed treatment and preparation processes. Existing link statuses and CLI arguments are unchanged.
 
 - Reject a mapping query document or entry that is not a JSON object before launching openLCA or connecting to IPC. The diagnostic identifies the document or entry, and no report is written. Thanks to @jia1ovo.

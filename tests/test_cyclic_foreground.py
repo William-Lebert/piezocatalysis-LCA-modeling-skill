@@ -1,7 +1,11 @@
 """Physical and functional-unit checks using fictional cycle observations."""
 import copy
 import csv
+import errno
+import hashlib
+import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -244,5 +248,371 @@ class CyclicForegroundTests(unittest.TestCase):
             self.assertTrue(all(row['amount']=='' for row in rows))
             validation=subprocess.run([sys.executable,str(SKILL/'scripts/validate_inventory.py'),str(output)],capture_output=True,text=True)
             self.assertNotEqual(validation.returncode,0)
+
+class InventoryWriteTests(unittest.TestCase):
+    """Outputs are published only when complete; cleanup never deletes a file this call did not create."""
+
+    def setUp(self):
+        import cyclic_foreground
+        self.module = cyclic_foreground
+        self.raw = (EXAMPLES / 'constant.json').read_bytes()
+        self.result = build(json.loads(self.raw))
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+        self.inventory = self.dir / 'inventory.csv'
+        self.manifest = self.dir / 'inventory.csv.manifest.json'
+        self.real_publish = cyclic_foreground._publish_new
+
+    def write(self):
+        return self.module.write_inventory(self.result, self.raw, 'constant.json', self.inventory)
+
+    def second_publish(self, action):
+        """Publish the inventory normally, then run action instead of publishing the manifest."""
+        from unittest import mock
+        real = self.module._publish_new
+
+        def publish(path, data, temp_failures):
+            if path == self.manifest:
+                return action()
+            return real(path, data, temp_failures)
+        return mock.patch.object(self.module, '_publish_new', publish)
+
+    def assert_no_temporary_files(self):
+        self.assertEqual([p.name for p in self.dir.iterdir() if p.name.endswith('.tmp')], [])
+
+    def test_success_and_reference_bytes(self):
+        self.assertEqual(self.write(), self.manifest)
+        manifest = json.loads(self.manifest.read_text(encoding='utf-8'))
+        self.assertEqual(manifest['inventory_sha256'], hashlib.sha256(self.inventory.read_bytes()).hexdigest())
+        self.assert_no_temporary_files()
+
+    def test_failed_manifest_removes_own_inventory_and_retry_succeeds(self):
+        def fail():
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        with self.second_publish(fail), self.assertRaises(OSError) as caught:
+            self.write()
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assertFalse(self.inventory.exists() or self.manifest.exists())
+        self.assertEqual(self.write(), self.manifest)
+
+    def test_partial_temporary_write_publishes_nothing(self):
+        from unittest import mock
+        real_fdopen = os.fdopen
+
+        class Full:
+            def __init__(self, stream):
+                self.stream = stream
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                self.stream.close()
+            def write(self, data):
+                self.stream.write(data[:9])
+                raise OSError(errno.ENOSPC, 'No space left on device')
+            def fileno(self):
+                return self.stream.fileno()
+
+        with mock.patch.object(self.module.os, 'fdopen', lambda fd, mode: Full(real_fdopen(fd, mode))):
+            with self.assertRaises(OSError):
+                self.write()
+        self.assertFalse(self.inventory.exists() or self.manifest.exists())
+        self.assert_no_temporary_files()
+
+    def test_failed_flush_and_close_keep_first_error_and_allow_retry(self):
+        from unittest import mock
+
+        class LimitedFile(io.FileIO):
+            # Exercise a real BufferedWriter retry on close after a partial flush.
+            def write(self, data):
+                if self.tell() == 0:
+                    return super().write(data[:9])
+                if not getattr(self, 'failed', False):
+                    self.failed = True
+                    raise OSError(errno.ENOSPC, 'first flush full')
+                raise OSError(errno.EIO, 'close retry failed')
+
+        real_open, real_fdopen = Path.open, os.fdopen
+        for exclusive in (False, True):
+            for manifest in (False, True):
+                with self.subTest(exclusive=exclusive, manifest=manifest), tempfile.TemporaryDirectory() as td:
+                    inventory = Path(td) / 'inventory.csv'
+                    sidecar = inventory.with_name('inventory.csv.manifest.json')
+                    target = sidecar if manifest else inventory
+
+                    def write():
+                        return self.module.write_inventory(self.result, self.raw, 'constant.json', inventory)
+
+                    def limited_open(path, mode='r', *args, **kwargs):
+                        if path == target and mode == 'xb':
+                            return io.BufferedWriter(LimitedFile(path, mode))
+                        return real_open(path, mode, *args, **kwargs)
+
+                    def limited_fdopen(fd, mode):
+                        if not exclusive and inventory.exists() == manifest:
+                            return io.BufferedWriter(LimitedFile(fd, mode))
+                        return real_fdopen(fd, mode)
+
+                    with mock.patch.object(os, 'fdopen', limited_fdopen), \
+                            mock.patch.object(Path, 'open', limited_open), \
+                            mock.patch.object(os, 'link', side_effect=OSError(errno.ENOTSUP, 'unsupported')
+                                              if exclusive else os.link), \
+                            self.assertRaisesRegex(OSError, 'first flush full') as caught:
+                        write()
+                    self.assertEqual(caught.exception.errno, errno.ENOSPC)
+                    self.assertIn('close retry failed', ' '.join(caught.exception.__notes__))
+                    self.assertEqual(list(Path(td).iterdir()), [])
+                    self.assertEqual(write(), sidecar)
+
+    def test_exclusive_short_writes_and_close_failure(self):
+        from unittest import mock
+
+        class ShortWriter(io.FileIO):
+            def write(self, data):
+                return super().write(data[:64])
+
+            def close(self):
+                super().close()
+                if fail_close:
+                    raise OSError(errno.EIO, 'close failed')
+
+        real_open = Path.open
+
+        def short_open(path, mode='r', *args, **kwargs):
+            if path == self.manifest and mode == 'xb':
+                return ShortWriter(path, mode)
+            return real_open(path, mode, *args, **kwargs)
+
+        with mock.patch.object(Path, 'open', short_open), \
+                mock.patch.object(os, 'link', side_effect=OSError(errno.ENOTSUP, 'unsupported')):
+            fail_close = True
+            with self.assertRaisesRegex(OSError, 'close failed'):
+                self.write()
+            self.assertEqual(list(self.dir.iterdir()), [])
+            fail_close = False
+            self.write()
+        manifest = json.loads(self.manifest.read_bytes())
+        self.assertEqual(manifest['inventory_sha256'], hashlib.sha256(self.inventory.read_bytes()).hexdigest())
+
+    def test_replaced_inventory_is_kept_and_reported(self):
+        def replace_then_fail():
+            self.inventory.unlink()
+            self.inventory.write_bytes(b'other writer')
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        with self.second_publish(replace_then_fail), self.assertRaises(OSError) as caught:
+            self.write()
+        self.assertEqual(self.inventory.read_bytes(), b'other writer')
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assertIn('replaced by another file', ' '.join(caught.exception.__notes__))
+
+    def test_denied_cleanup_keeps_original_error_and_lists_residue(self):
+        from unittest import mock
+        real_unlink = Path.unlink
+
+        def unlink(path, *args, **kwargs):
+            if path.name.startswith('.inventory.csv.') and path.name.endswith('.discard'):
+                raise PermissionError(errno.EACCES, 'Permission denied')
+            return real_unlink(path, *args, **kwargs)
+
+        def fail():
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        with self.second_publish(fail), mock.patch.object(Path, 'unlink', unlink), \
+                self.assertRaises(OSError) as caught:
+            self.write()
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        notes = ' '.join(caught.exception.__notes__)
+        self.assertIn(str(self.inventory), notes)
+        self.assertIn('Permission denied', notes)
+
+    def test_interrupt_is_preserved_after_cleanup(self):
+        def interrupt():
+            raise KeyboardInterrupt
+        with self.second_publish(interrupt), self.assertRaises(KeyboardInterrupt):
+            self.write()
+        self.assertFalse(self.inventory.exists())
+
+    def test_interrupt_with_denied_cleanup_is_still_an_interrupt(self):
+        from unittest import mock
+        def interrupt():
+            raise KeyboardInterrupt
+        with self.second_publish(interrupt), \
+                mock.patch.object(Path, 'unlink', side_effect=PermissionError(errno.EACCES, 'Permission denied')), \
+                self.assertRaises(KeyboardInterrupt) as caught:
+            self.write()
+        self.assertIn('cleanup incomplete', ' '.join(caught.exception.__notes__))
+
+    def test_existing_outputs_are_never_replaced(self):
+        self.manifest.write_text('keep', encoding='utf-8')
+        with self.assertRaises(FileExistsError):
+            self.write()
+        self.assertEqual(self.manifest.read_text(encoding='utf-8'), 'keep')
+        self.assertFalse(self.inventory.exists())
+
+    def test_target_created_by_another_writer_is_not_replaced(self):
+        def race():
+            self.manifest.write_text('other writer', encoding='utf-8')
+            return self.real_publish(self.manifest, b'ours', [])
+        with self.second_publish(race), self.assertRaises(FileExistsError):
+            self.write()
+        self.assertEqual(self.manifest.read_text(encoding='utf-8'), 'other writer')
+        self.assertFalse(self.inventory.exists())
+        self.assert_no_temporary_files()
+
+    def test_volume_without_hard_links_uses_exclusive_creation(self):
+        from unittest import mock
+        expected_dir = self.dir / 'expected'
+        expected_dir.mkdir()
+        self.module.write_inventory(self.result, self.raw, 'constant.json', expected_dir / 'inventory.csv')
+        with mock.patch.object(self.module.os, 'link', side_effect=OSError(errno.EPERM, 'Operation not permitted')):
+            self.write()
+        self.assertEqual(self.inventory.read_bytes(), (expected_dir / 'inventory.csv').read_bytes())
+        self.assert_no_temporary_files()
+
+    def leftovers(self):
+        return sorted(p.name for p in self.dir.iterdir() if p.name.startswith('.'))
+
+    def test_replacement_after_ownership_check_is_kept(self):
+        """A file that lands at the target while ours is being removed must survive (Codex late race)."""
+        from unittest import mock
+        real_rename = os.rename
+
+        def rename(src, dst):
+            real_rename(src, dst)
+            if Path(src) == self.inventory:
+                self.inventory.write_bytes(b'late writer')
+
+        def fail():
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        with self.second_publish(fail), mock.patch.object(self.module.os, 'rename', rename), \
+                self.assertRaises(OSError) as caught:
+            self.write()
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assertEqual(self.inventory.read_bytes(), b'late writer')
+        self.assertFalse(self.manifest.exists())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_replacement_restore_failure_keeps_file_and_names_it(self):
+        from unittest import mock
+        real_link = os.link
+
+        def link(src, dst):
+            if Path(src).name.endswith('.discard'):
+                raise OSError(errno.EIO, 'Input/output error')
+            return real_link(src, dst)
+
+        def replace_then_fail():
+            self.inventory.unlink()
+            self.inventory.write_bytes(b'other writer')
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        with self.second_publish(replace_then_fail), mock.patch.object(self.module.os, 'link', link), \
+                self.assertRaises(OSError) as caught:
+            self.write()
+        kept = [p for p in self.dir.iterdir() if p.name.endswith('.discard')]
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0].read_bytes(), b'other writer')
+        self.assertIn(str(kept[0]), ' '.join(caught.exception.__notes__))
+
+    def test_inventory_replaced_before_manifest_is_not_reported_as_success(self):
+        def replace_then_publish():
+            self.inventory.unlink()
+            self.inventory.write_bytes(b'other writer')
+            return self.real_publish(self.manifest, b'{}\n', [])
+        with self.second_publish(replace_then_publish), self.assertRaises(FileExistsError) as caught:
+            self.write()
+        self.assertIn('replaced or modified', str(caught.exception))
+        self.assertEqual(self.inventory.read_bytes(), b'other writer')
+        self.assertFalse(self.manifest.exists())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_cli_mismatched_pair_exits_nonzero(self):
+        probe = (
+            'import runpy, sys\n'
+            'from pathlib import Path\n'
+            f'sys.path.insert(0, {str(SKILL / "scripts")!r})\n'
+            'import cyclic_foreground as m\n'
+            'real = m._publish_new\n'
+            'def publish(path, data, temp_failures):\n'
+            '    if path.name.endswith(".manifest.json"):\n'
+            '        csv = path.with_name(path.name[:-len(".manifest.json")])\n'
+            '        csv.unlink(); csv.write_bytes(b"other writer")\n'
+            '    return real(path, data, temp_failures)\n'
+            'm._publish_new = publish\n'
+            f'sys.argv = ["cyclic_foreground.py", {str(EXAMPLES / "constant.json")!r}, "--inventory-csv", {str(self.inventory)!r}]\n'
+            'sys.exit(m.main())\n'
+        )
+        done = subprocess.run([sys.executable, '-c', probe], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertEqual(self.inventory.read_bytes(), b'other writer')
+        self.assertFalse(self.manifest.exists())
+
+    def test_link_io_error_is_not_masked_by_fallback(self):
+        from unittest import mock
+        with mock.patch.object(self.module.os, 'link', side_effect=OSError(errno.EIO, 'Input/output error')), \
+                self.assertRaises(OSError) as caught:
+            self.write()
+        self.assertEqual(caught.exception.errno, errno.EIO)
+        self.assertFalse(self.inventory.exists() or self.manifest.exists())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_temporary_file_left_after_success_is_reported(self):
+        from unittest import mock
+        real_unlink = Path.unlink
+
+        def unlink(path, *args, **kwargs):
+            if path.name.endswith('.tmp'):
+                raise PermissionError(errno.EACCES, 'Permission denied')
+            return real_unlink(path, *args, **kwargs)
+        with mock.patch.object(Path, 'unlink', unlink), self.assertWarns(RuntimeWarning) as caught:
+            self.assertEqual(self.write(), self.manifest)
+        message = str(caught.warning)
+        self.assertIn('temporary file', message)
+        for name in [p.name for p in self.dir.iterdir() if p.name.endswith('.tmp')]:
+            self.assertIn(name, message)
+        manifest = json.loads(self.manifest.read_text(encoding='utf-8'))
+        self.assertEqual(manifest['inventory_sha256'], hashlib.sha256(self.inventory.read_bytes()).hexdigest())
+
+    def test_temporary_file_left_after_failure_is_in_notes(self):
+        from unittest import mock
+        real_unlink = Path.unlink
+
+        def unlink(path, *args, **kwargs):
+            if path.name.endswith('.tmp'):
+                raise PermissionError(errno.EACCES, 'Permission denied')
+            return real_unlink(path, *args, **kwargs)
+
+        def fail():
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        with self.second_publish(fail), mock.patch.object(Path, 'unlink', unlink), \
+                self.assertRaises(OSError) as caught:
+            self.write()
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assertIn('temporary file', ' '.join(caught.exception.__notes__))
+        self.assertFalse(self.inventory.exists())
+
+    def test_cli_reports_original_error_and_cleanup_residue(self):
+        script = SKILL / 'scripts/cyclic_foreground.py'
+        probe = (
+            'import errno, runpy, sys\n'
+            'from pathlib import Path\n'
+            f'sys.path.insert(0, {str(SKILL / "scripts")!r})\n'
+            'import cyclic_foreground as m\n'
+            'real = m._publish_new\n'
+            'def publish(path, data, temp_failures):\n'
+            '    if path.name.endswith(".manifest.json"):\n'
+            '        raise OSError(errno.ENOSPC, "No space left on device")\n'
+            '    return real(path, data, temp_failures)\n'
+            'm._publish_new = publish\n'
+            'Path.unlink = lambda self, *a, **k: (_ for _ in ()).throw(PermissionError(errno.EACCES, "Permission denied"))\n'
+            f'sys.argv = ["cyclic_foreground.py", {str(EXAMPLES / "constant.json")!r}, "--inventory-csv", {str(self.inventory)!r}]\n'
+            'sys.exit(m.main())\n'
+        )
+        done = subprocess.run([sys.executable, '-c', probe], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1)
+        lines = done.stderr.strip().splitlines()
+        self.assertIn('No space left on device', lines[0])
+        self.assertIn('cleanup incomplete', lines[1])
+        self.assertIn(str(self.inventory), lines[1])
+        self.assertTrue(script.is_file())
+
 
 if __name__=='__main__': unittest.main()

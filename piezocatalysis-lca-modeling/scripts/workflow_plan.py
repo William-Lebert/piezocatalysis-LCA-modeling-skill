@@ -19,6 +19,18 @@ FOREGROUND = 'experimental_foreground.py'
 FOREGROUND_FILES = (FOREGROUND, 'audit_and_scale_inventory.py', 'validate_inventory.py')
 
 
+# Windows device names, including the superscript digits Windows also reserves.
+# PurePath.is_reserved() is deprecated in Python 3.13 and removed in 3.15.
+WINDOWS_RESERVED_NAMES = frozenset({'CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$'}
+                                   | {prefix + digit for prefix in ('COM', 'LPT')
+                                      for digit in '123456789\u00b9\u00b2\u00b3'})
+
+
+def windows_reserved(name):
+    """Return True when one path component names a Windows device, with or without an extension."""
+    return name.partition('.')[0].partition(':')[0].rstrip(' ').upper() in WINDOWS_RESERVED_NAMES
+
+
 def load_json(path, raw=None):
     def unique(pairs):
         data = dict(pairs)
@@ -99,7 +111,7 @@ class WorkflowPlan:
 
     def project_path(self, ref):
         if (not label(ref) or any(char in '<>:"\\|?*' or ord(char) < 32 for char in ref)
-                or any(not part or part.endswith(('.', ' ')) or PureWindowsPath(part).is_reserved()
+                or any(not part or part.endswith(('.', ' ')) or windows_reserved(part)
                        for part in ref.split('/'))):
             raise ValueError(f'expected a portable project-relative path: {ref!r}')
         path = self.root

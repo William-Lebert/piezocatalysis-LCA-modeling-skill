@@ -360,7 +360,7 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
  elif service!='h2o2_product':warnings.append('Cyclic plot not supplied.')
  if 'scenario_comparison' in data:
   if service!='apparent_pollutant_removal':raise ValueError('bound cyclic scenarios require a cyclic foreground')
-  from scenario_binding import compare_bound,digest
+  from scenario_binding import compare_bound
   base=data['scenario_baseline_bound'];alt=data['scenario_bound'];comparison=data['scenario_comparison'];sp=data['scenario_plot_data']
   if base.get('foreground_sha256')!=fg_hash or base.get('inventory_sha256')!=handoff['inventory_sha256'] or base.get('manifest_sha256')!=handoff['manifest_sha256']:raise ValueError('bound scenario baseline differs from delivery foreground or inventory')
   if handoff['mapping_sha256'] is not None and (base.get('mapping_sha256')!=handoff['mapping_sha256'] or base.get('assignments_sha256')!=handoff['assignments_sha256']):raise ValueError('bound scenario mapping differs from delivery')
