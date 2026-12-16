@@ -29,6 +29,14 @@ export default function PlotEvidence({ book, lang, source, reason, onChange }: P
     ),
   ];
   const errors: Record<string, string> = {
+    stale: tr(
+      'The connection report does not match this calculation. Check the model and regenerate both files using the same mapping CSV.',
+      '连接报告与本次核算不匹配。请核对模型，用同一份映射 CSV 重新生成连接报告和核算结果。',
+    ),
+    unbound: tr(
+      'This calculation has no connection report digest. Recalculate with --foreground-mapping using the same CSV as the connection check.',
+      '本次核算缺少连接报告摘要。请使用核对连接时的同一份 CSV，加上 --foreground-mapping 重新核算。',
+    ),
     file: tr(
       'Use UTF-8 JSON files up to 1 MiB each.',
       '请使用每份不超过 1 MiB 的 UTF-8 JSON 文件。',
@@ -120,6 +128,13 @@ export default function PlotEvidence({ book, lang, source, reason, onChange }: P
             'Excel alone can be plotted. For a check, select all three JSON files for this calculation, up to 1 MiB each. Files stay in this tab.',
             '单独导入 Excel 即可绘图。如需核对，请选择同次核算的三份 JSON，每份不超过 1 MiB。文件仅在当前标签页读取。',
           )}
+        </p>
+        <p>
+          {tr(
+            'Add this to the calculate command, using the same completed mapping CSV as foreground_links.py.',
+            '在 calculate 命令末尾加上以下参数，文件名换成 foreground_links.py 使用的已填写映射表。',
+          )}{' '}
+          <code>--foreground-mapping target-mapping.csv</code>
         </p>
         <form
           onSubmit={(e) => e.preventDefault()}

@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 模型来源与进出水体积
+
+Quick Audit 可分列记录进出水体积，预检定位体积不同的实验。Guided LCA 仍仅支持等体积。贡献图核对核算结果中的连接报告摘要，旧报告或不匹配的报告在页面、PNG 和 SVG 中保留警示。仍可单独导入 Excel。
+
+Quick Audit can use separate water volumes and identifies affected runs before export. Guided LCA still requires equal volumes. Contribution charts check the calculation against the exact connection report. PNG and SVG retain warnings for missing or conflicting evidence. Standalone Excel plotting remains available.
+
 ## Unreleased · 计算器草稿与语言切换
 
 Conversion, electricity and removal calculators keep entries made while the page is loading. Switching languages preserves the source, boundary, units and unconfirmed selections. Editing the removal example before startup keeps it as a draft until you calculate.

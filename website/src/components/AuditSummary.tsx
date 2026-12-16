@@ -1,5 +1,10 @@
 import { t, type Lang } from '../lib/site';
-import { sourceRows, type Preparation, type TableInput } from '../lib/workflows/table-input';
+import {
+  previewRun,
+  sourceRows,
+  type Preparation,
+  type TableInput,
+} from '../lib/workflows/table-input';
 import { auditSummary, advice, warningNote, type Gap } from '../lib/workflows/audit';
 
 export default function AuditSummary({
@@ -28,6 +33,13 @@ export default function AuditSummary({
   const rows = prepared && sourceRows(prepared);
   const traceable =
     rows && rows.size === summary.runs.length && summary.runs.every((run) => rows.has(run.id));
+  const unequal = new Set<string>();
+  if (traceable && prepared?.mapping.effluent_volume_L.column) {
+    for (const [id, row] of rows) {
+      if (previewRun(prepared.input.table, prepared.mapping, row).water?.outlet !== undefined)
+        unequal.add(id);
+    }
+  }
   const powerSources = new Map<string, string>();
   for (const gap of summary.shared) {
     if (gap.field !== 'cycle/1/activity/treatment-energy/power') continue;
@@ -124,7 +136,14 @@ export default function AuditSummary({
               <bdi>{powerSources.get(run.id)}</bdi>
             </p>
           )}
-          {run.mass === null || run.mass <= 0 ? (
+          {unequal.has(run.id) ? (
+            <p>
+              {tr(
+                'Unequal water volumes. This run cannot be scaled in Guided LCA.',
+                '进出水体积不同，本条实验不能用于 Guided LCA 等体积折算。',
+              )}
+            </p>
+          ) : run.mass === null || run.mass <= 0 ? (
             <p>
               {tr(
                 'Target scaling needs an exact positive removal. Check the water records and units.',

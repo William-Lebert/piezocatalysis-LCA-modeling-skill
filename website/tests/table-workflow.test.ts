@@ -247,3 +247,33 @@ test('V21 inherits only explicit effective uses and preserves scenario provenanc
     expect(effectiveUses(table, mapping, 0).kind).toBe('invalid');
   }
 });
+
+test('X03 keeps both measured volumes, compares litres exactly and never fills a mapped gap', () => {
+  const table = readTable(readFileSync('tests/fixtures/X.csv', 'utf8'), 'csv');
+  const input = { table, name: 'X.csv' };
+  table.headers[1] = 'influent_volume_L';
+  const mapping = defaultMapping(table);
+  const guided = () => JSON.parse(makeTaskInput(input, 'guided', 2, mapping, study, 'en'));
+  const quick = () => JSON.parse(makeTaskInput(input, 'quick', 2, mapping, study, 'en'));
+  expect(reviewRows(table, mapping, -1).map((r) => r.index)).toEqual([2]);
+  expect(previewRun(table, mapping, 2).water).toMatchObject({ volume: 2, outlet: 1.8, mass: 32 });
+  const cycle = quick().campaigns[0].record.cycles[0];
+  expect(cycle.effluent_volume.source).toContain('Row 3 · effluent_volume_L');
+  expect(guided).toThrow(/X03.*equal volumes/);
+  const row = table.rows[2];
+  const i = table.headers.indexOf('effluent_volume_L');
+  mapping.effluent_volume_L.unit = 'mL';
+  row[i] = '1800';
+  expect(previewRun(table, mapping, 2).water?.mass).toBe(32);
+  row[i] = '2000';
+  expect(guided().flows.at(-1).quantity).toMatchObject({ value: 2000, unit: 'mL' });
+  row[i] = '5000';
+  expect(previewRun(table, mapping, 2).water?.mass).toBe(0);
+  row[i] = '5100';
+  expect(previewRun(table, mapping, 2).water?.mass).toBe(-1);
+  for (const bad of ['', '0', '-1']) {
+    row[i] = bad;
+    expect(previewRun(table, mapping, 2).water).toBeUndefined();
+    expect(quick).toThrow(/positive number/);
+  }
+});

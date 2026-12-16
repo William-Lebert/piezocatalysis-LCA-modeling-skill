@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { pngColors } from './pngColors';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -75,13 +75,20 @@ for (const zh of [false, true]) {
       await expect(note).toHaveCount(0);
     },
   );
-  test(
-    (zh ? 'zh' : 'en') + ' U02 background sources, swaps and PNG/SVG',
-    async ({ page }, info) => {
+  // Keep the two independent download sequences in separate browser contexts.
+  const plotChecks = (snapshot: boolean) =>
+    async ({ page }: { page: Page }, info: TestInfo) => {
       const sha = (name: string) =>
         createHash('sha256')
           .update(readFileSync(fixture(name)))
           .digest('hex');
+      // Extend the historical synthetic result in memory, keeping the original for legacy replay.
+      const bound = (model: string) => {
+        const name = 'impact-' + model + '-1.json';
+        const data = JSON.parse(readFileSync(fixture(name), 'utf8'));
+        data.foreground_links_sha256 = sha(model + '.json');
+        return { name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) };
+      };
       await page.goto(locale + 'data/contributions/');
       const workbook = page.locator('input[accept=".xlsx"]');
       await expect(workbook).toBeEnabled();
@@ -144,7 +151,7 @@ for (const zh of [false, true]) {
                 foreground_target: { amount: 60, unit: 'mg' },
                 foreground_sha256: sha('foreground.json'),
                 links_sha256: sha(model + '.json'),
-                calculation_sha256: sha('impact-' + model + '-1.json'),
+                calculation_sha256: createHash('sha256').update(bound(model).buffer).digest('hex'),
               });
             } else expect(check.linked).toBeUndefined();
           }
@@ -152,11 +159,29 @@ for (const zh of [false, true]) {
       }
       await load(complete);
       await expect(panel).toHaveAttribute('data-state', 'unverified');
-      await exportPair('independent', complete, 0.08282, 'unverified');
+      if (!snapshot) await exportPair('independent', complete, 0.08282, 'unverified');
       await panel.locator('summary').click();
       await files.nth(0).setInputFiles(fixture('foreground.json'));
       await files.nth(1).setInputFiles(fixture('system.json'));
-      await files.nth(2).setInputFiles(fixture('impact-system-1.json'));
+      if (snapshot) {
+        await files.nth(2).setInputFiles(fixture('impact-system-1.json'));
+        await expect(panel).toContainText(zh ? '缺少模型核验记录' : 'Model snapshot missing');
+        await exportPair('unbound', complete, 0.08282, 'unverified');
+        await files.nth(2).setInputFiles(bound('system'));
+        await expect(panel).toContainText('7/7');
+        const stale = JSON.parse(readFileSync(fixture('system.json'), 'utf8'));
+        stale.model_snapshot_sha256 = 'a'.repeat(64);
+        await files.nth(1).setInputFiles({
+          name: 'stale.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(stale)),
+        });
+        await expect(panel).toContainText(zh ? '连接报告不匹配' : 'Connection report mismatch');
+        await expect(chart).not.toContainText('7/7');
+        await exportPair('stale', complete, 0.08282, 'mismatch');
+        return;
+      }
+      await files.nth(2).setInputFiles(bound('system'));
       await expect(panel).toContainText('7/7');
       await exportPair('linked', complete, 0.08282, 'matched', 7);
       const report = JSON.parse(readFileSync(fixture('impact-system-1.json'), 'utf8'));
@@ -169,14 +194,14 @@ for (const zh of [false, true]) {
       await expect(panel).toHaveAttribute('data-state', 'mismatch');
       await expect(chart).not.toContainText('7/7');
       await exportPair('category-mismatch', complete, 0.08282, 'mismatch');
-      await files.nth(2).setInputFiles(fixture('impact-system-1.json'));
+      await files.nth(2).setInputFiles(bound('system'));
       await expect(panel).toContainText('7/7');
       await load(incomplete);
       await expect(panel).toHaveAttribute('data-state', 'mismatch');
       await expect(chart).not.toContainText('7/7');
       await files.nth(1).setInputFiles(fixture('baseline.json'));
       await expect(panel).toHaveAttribute('data-state', 'mismatch');
-      await files.nth(2).setInputFiles(fixture('impact-baseline-1.json'));
+      await files.nth(2).setInputFiles(bound('baseline'));
       await expect(panel).toContainText('6/7');
       await expect(panel).toContainText('activity:effluent');
       await exportPair('missing', incomplete, 0.07082, 'incomplete', 6);
@@ -195,6 +220,7 @@ for (const zh of [false, true]) {
       await expect(panel).toHaveAttribute('data-state', 'mismatch');
       await panel.getByRole('button', { name: zh ? '清除核验文件' : 'Clear evidence' }).click();
       await expect(panel).toHaveAttribute('data-state', 'unverified');
-    },
-  );
+    };
+  test((zh ? 'zh' : 'en') + ' U02 background sources, swaps and PNG/SVG', plotChecks(false));
+  test((zh ? 'zh' : 'en') + ' U02 old connection snapshots and PNG/SVG', plotChecks(true));
 }
