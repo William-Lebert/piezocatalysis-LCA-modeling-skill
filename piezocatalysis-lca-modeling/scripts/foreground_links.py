@@ -2,11 +2,11 @@
 """Read selected foreground exchange connections from an existing openLCA IPC server."""
 import argparse
 import csv
+import hashlib
 import json
 import math
 import re
 import sys
-from functools import lru_cache
 from pathlib import Path
 
 from audit_and_scale_inventory import csv_rows, unit_factor
@@ -82,7 +82,13 @@ def inspect(client, system_id, rows):
     if not system or not isinstance(system.get('processes'), list) or not isinstance(system.get('processLinks'), list):
         raise ValueError('product system or its link records unavailable')
     members = {ident(p) for p in system['processes']}
-    process = lru_cache(maxsize=None)(lambda uid: read_entity(client, 'Process', uid))
+    inspected = {}
+
+    def process(uid):
+        if uid not in inspected:
+            inspected[uid] = read_entity(client, 'Process', uid)
+        return inspected[uid]
+
     seen, assigned, checks = set(), set(), []
     bindings = []
     hashes = {row['foreground_sha256'] for row in rows}
@@ -140,7 +146,31 @@ def inspect(client, system_id, rows):
     model = model_amounts(system, process, bindings)
     if model:
         report['model_reference'] = model
+    # Include the system links and the entities used to assess the selected exchanges.
+    # UUIDs alone survive edits. Do not export raw database entities.
+    snapshot = [system, inspected]
+    report['model_snapshot_sha256'] = hashlib.sha256(json.dumps(
+        snapshot, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     return report
+
+
+def report_bytes(client, system_id, rows):
+    return json.dumps(inspect(client, system_id, rows), ensure_ascii=False,
+                      indent=2, allow_nan=False).encode('utf-8')
+
+
+def calculate_with_mapping(client, args, calculate):
+    """Re-read the same selection before and after calculation, without trusting a supplied report."""
+    try:
+        rows = csv_rows(args.foreground_mapping, {'exchange_key', 'foreground_sha256'}, strip_values=False)
+        before = report_bytes(client, args.system_id, rows)
+        result = calculate(client, args)
+        if before != report_bytes(client, args.system_id, rows):
+            raise ValueError('foreground model changed during calculation; check links and recalculate')
+    except (KeyError, csv.Error, argparse.ArgumentTypeError, IPCError) as exc:
+        raise ValueError(f'foreground check failed: {exc}') from exc
+    result['foreground_links_sha256'] = hashlib.sha256(before).hexdigest()
+    return result
 
 
 def main():
@@ -153,9 +183,9 @@ def main():
     try:
         # The workbench matches exchange keys and the foreground digest verbatim.
         rows = csv_rows(args.mapping, {'exchange_key', 'foreground_sha256'}, strip_values=False)
-        report = inspect(Client(args.port, timeout=120), args.system_id, rows)
-        with args.output.open('x', encoding='utf-8') as f:
-            json.dump(report, f, ensure_ascii=False, indent=2, allow_nan=False)
+        report = report_bytes(Client(args.port, timeout=120), args.system_id, rows)
+        with args.output.open('xb') as f:
+            f.write(report)
         return 0
     except (OSError, ValueError, KeyError, csv.Error, argparse.ArgumentTypeError, IPCError) as exc:
         print('ERROR:', exc, file=sys.stderr)

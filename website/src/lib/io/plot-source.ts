@@ -129,6 +129,10 @@ export function verifyPlot(
     )
       throw Error('provider');
   }
+  // A system UUID survives edits. Only a fresh IPC calculation can bind the exact
+  // link report (including its model snapshot) to the checked workbook.
+  if (result.foreground_links_sha256 == null) throw Error('unbound');
+  if (result.foreground_links_sha256 !== links.hash) throw Error('stale');
   return {
     quantities_checked: report.checked,
     quantity_conflicts: report.conflicts,
@@ -149,7 +153,9 @@ export function verifyPlot(
     calculation_sha256: calculation.hash,
   };
 }
-export type PlotSource = ReturnType<typeof verifyPlot> | { status: 'unverified' | 'mismatch' };
+export type PlotSource =
+  | ReturnType<typeof verifyPlot>
+  | { status: 'unverified' | 'mismatch'; snapshot?: 'unbound' | 'stale' };
 
 export type EvidenceSet = Evidence[] | 'reading' | 'invalid';
 export function reviewSource(
@@ -162,6 +168,11 @@ export function reviewSource(
   try {
     return { proof: verifyPlot(book, files[0], files[1], files[2]) };
   } catch (e) {
+    if (e instanceof Error && (e.message === 'unbound' || e.message === 'stale'))
+      return {
+        proof: { status: e.message === 'stale' ? 'mismatch' : 'unverified', snapshot: e.message },
+        reason: e.message,
+      };
     return {
       proof: { status: 'mismatch' },
       reason: (e instanceof Error && e.message) || 'foreground',
@@ -171,6 +182,14 @@ export function reviewSource(
 
 export function sourceLabel(source: PlotSource, lang: 'en' | 'zh') {
   const zh = lang === 'zh';
+  if ('snapshot' in source && source.snapshot)
+    return source.snapshot === 'stale'
+      ? zh
+        ? '连接报告不匹配 · 用量未核验'
+        : 'Connection report mismatch · amounts unverified'
+      : zh
+        ? '缺少模型核验记录 · 用量未核验'
+        : 'Model snapshot missing · amounts unverified';
   if (source.status === 'unverified') return zh ? '背景连接未核验' : 'Background links unverified';
   if (!('linked' in source))
     return zh ? '来源不匹配 · 背景连接未核验' : 'Source mismatch · background links unverified';

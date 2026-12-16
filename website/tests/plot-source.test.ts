@@ -15,10 +15,27 @@ const evidence = (file: string) => ({
 const book = contributionBook(await read(new Uint8Array(bytes('U02-openLCA.xlsx'))));
 const foreground = evidence('foreground.json');
 const links = evidence('system.json');
-const result = evidence('impact-system-1.json');
+const legacy = evidence('impact-system-1.json');
+function boundResult() {
+  return {
+    ...JSON.parse(bytes('impact-system-1.json').toString()),
+    foreground_links_sha256: links.hash,
+  };
+}
+const result = { ...legacy, value: boundResult() };
+
+it('does not certify a legacy calculation or a different report for the same UUID', () => {
+  expect(reviewSource(book, [foreground, links, legacy]).proof).toEqual({
+    status: 'unverified',
+    snapshot: 'unbound',
+  });
+  expect(
+    reviewSource(book, [foreground, { ...links, hash: 'a'.repeat(64) }, result]).proof,
+  ).toEqual({ status: 'mismatch', snapshot: 'stale' });
+});
 
 it('checks workbook content, independent of the process ordering', () => {
-  const data = JSON.parse(bytes('impact-system-1.json').toString());
+  const data = boundResult();
   data.impacts[0].contributions.reverse();
   expect(reviewSource(book, [foreground, links, { ...result, value: data }]).proof.status).toBe(
     'matched',
@@ -96,7 +113,7 @@ it('requires exactly the same category IDs in both sheets and the calculation', 
   const sheets = await read(new Uint8Array(bytes('U02-openLCA.xlsx')));
   const totals = worksheet(sheets, 'Impacts');
   const direct = worksheet(sheets, directSheet);
-  const data = JSON.parse(bytes('impact-system-1.json').toString());
+  const data = boundResult();
   const check = () =>
     reviewSource(contributionBook(sheets), [foreground, links, { ...result, value: data }]);
   const id = 'f0cc10cf-ba43-479e-ae88-72e45d7dc9d0';
@@ -119,7 +136,7 @@ it('requires exactly the same category IDs in both sheets and the calculation', 
   expect(check().proof.status).toBe('mismatch');
 });
 it('rejects a changed method, target UUID, unit or model reference amount', () => {
-  const data = JSON.parse(bytes('impact-system-1.json').toString());
+  const data = boundResult();
   const check = () => reviewSource(book, [foreground, links, { ...result, value: data }]);
   data.setup.amount = 2;
   expect(check().reason).toBe('amount');
@@ -133,7 +150,7 @@ it('rejects a changed method, target UUID, unit or model reference amount', () =
   expect(check().reason).toBe('system');
 });
 it('rejects equal totals with swapped process amounts, zero changes, duplicate or missing providers', () => {
-  const data = JSON.parse(bytes('impact-system-1.json').toString());
+  const data = boundResult();
   const c = data.impacts[0].contributions;
   const check = () => reviewSource(book, [foreground, links, { ...result, value: data }]);
   [c[1].amount, c[2].amount] = [c[2].amount, c[1].amount];

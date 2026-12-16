@@ -1,6 +1,8 @@
 """Read-only connection checks must not equate a candidate or a missing binding with an actual link."""
 from contextlib import redirect_stderr
 import csv
+import hashlib
+from types import SimpleNamespace
 import io
 import json
 from pathlib import Path
@@ -11,7 +13,7 @@ from unittest.mock import patch
 from uuid import UUID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling/scripts'))
-from foreground_links import inspect, main
+from foreground_links import calculate_with_mapping, inspect, main
 
 
 class StoredEntities(dict):
@@ -129,6 +131,35 @@ class ForegroundLinksTest(unittest.TestCase):
             rows.append(dict(self.row, consumer_uuid=uid, provider_uuid=pid, exchange_key=key, direction='input',
                              target_unit='g', target_amount='2.4', scale_factor='0.2'))
         return system, rows
+
+    def test_calculation_binds_fresh_links_and_rejects_edits_during_solve(self):
+        system, rows = self.v21()
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'selected.csv'
+            args = SimpleNamespace(system_id=self.system, foreground_mapping=path)
+            with path.open('w', newline='') as stream:
+                writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+                writer.writeheader()
+                writer.writerows(rows)
+
+            def solve(client, args):
+                return {'impacts': []}
+
+            original = calculate_with_mapping(self.entities, args, solve)
+            report = inspect(self.entities, self.system, rows)
+            raw = json.dumps(report, ensure_ascii=False, indent=2).encode()
+            self.assertEqual(original['foreground_links_sha256'], hashlib.sha256(raw).hexdigest())
+            root = self.entities[rows[0]['consumer_uuid']]
+            root['exchanges'][1]['amount'] *= 1.5
+            updated = calculate_with_mapping(self.entities, args, solve)
+            self.assertNotEqual(original, updated)
+
+            def changing(client, args):
+                system['targetAmount'] *= 2
+                return solve(client, args)
+
+            with self.assertRaisesRegex(ValueError, 'changed during calculation'):
+                calculate_with_mapping(self.entities, args, changing)
 
     def test_v21_scales_from_actual_internal_demand_independent_of_target_sheet(self):
         system, rows = self.v21()

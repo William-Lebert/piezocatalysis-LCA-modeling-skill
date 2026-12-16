@@ -65,10 +65,12 @@ export default function TableWorkflow({
     mapping,
     selected,
   );
+  const split = !!mapping.effluent_volume_L.column;
+  const unequal = water?.outlet !== undefined;
   const origin = effectiveUses(table, mapping, row);
   const uses = editedUses ?? String(origin.value ?? '');
   const precursor =
-    task === 'guided' && !blocked
+    task === 'guided' && !blocked && !unequal
       ? previewPrecursor(table, mapping, row, water?.mass, target, uses)
       : undefined;
   const column = (key: keyof Mapping) => {
@@ -77,6 +79,15 @@ export default function TableWorkflow({
   };
   function reasons(item: ReturnType<typeof previewRun>) {
     const messages = [];
+    if (item.water?.outlet !== undefined)
+      messages.push(
+        tr('Unequal volumes', '进出水体积不同') +
+          ' · ' +
+          item.water.volume +
+          ' L → ' +
+          item.water.outlet +
+          ' L',
+      );
     if (item.increase) messages.push(tr('Effluent exceeds influent', '出水高于进水'));
     else if (!item.water) messages.push(tr('Check water data', '核对水量和浓度'));
     else if (item.water.mass === 0) messages.push(tr('Zero removal', '去除量为零'));
@@ -184,7 +195,8 @@ export default function TableWorkflow({
         <legend>{tr('Match columns and source units', '匹配来源列和原单位')}</legend>
         <div className="table-source-fields">
           {fields.map(([key, label, units]) => {
-            const name = t(lang, label),
+            const name =
+                key === 'volume_L' && split ? tr('Influent volume', '进水体积') : t(lang, label),
               current = mapping[key],
               warning = unitConflict(table, current);
             return (
@@ -199,7 +211,9 @@ export default function TableWorkflow({
                   <option value="">
                     {requiredColumn(key)
                       ? tr('Choose a column', '选择来源列')
-                      : tr('Not recorded', '未记录')}
+                      : key === 'effluent_volume_L'
+                        ? tr('Same as influent', '与进水相同')
+                        : tr('Not recorded', '未记录')}
                   </option>
                   {table.headers.map((h) => (
                     <option key={h}>{h}</option>
@@ -323,12 +337,22 @@ export default function TableWorkflow({
               {tr('Apparent removal', '表观去除量')} ·{' '}
               {water ? (
                 <strong>
-                  {mapping.volume_L.unit !== 'L' && (
+                  {unequal ? (
                     <>
-                      {String(volume)} {mapping.volume_L.unit} →{' '}
+                      {water.volume} L × {water.start} mg/L − {water.outlet} L × {water.end} mg/L ={' '}
+                      {display(water.mass)} mg
+                    </>
+                  ) : (
+                    <>
+                      {mapping.volume_L.unit !== 'L' && (
+                        <>
+                          {String(volume)} {mapping.volume_L.unit} →{' '}
+                        </>
+                      )}
+                      {water.volume} L × ({water.start} − {water.end}) mg/L = {display(water.mass)}{' '}
+                      mg
                     </>
                   )}
-                  {water.volume} L × ({water.start} − {water.end}) mg/L = {display(water.mass)} mg
                 </strong>
               ) : increase ? (
                 <strong>
@@ -360,7 +384,15 @@ export default function TableWorkflow({
                 )
               )}
             </p>
-            {(increase || water?.mass === 0) && (
+            {unequal && (
+              <p role="alert">
+                {tr(
+                  'Different volumes. Check sampling and make-up water. Guided LCA requires equal volumes.',
+                  '进出水体积不同，请核对取样和补水记录。Guided LCA 仅支持等体积。',
+                )}
+              </p>
+            )}
+            {(increase || (water && water.mass <= 0)) && (
               <p>
                 {column('in_mg_L')} / {column('out_mg_L')} ·{' '}
                 {tr(
@@ -387,10 +419,15 @@ export default function TableWorkflow({
               </p>
             )}
             <small>
-              {tr(
-                'Assumes equal water volumes, exact concentrations and average electrical input. A nameplate rating alone cannot establish actual use.',
-                '按等体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
-              )}
+              {split
+                ? tr(
+                    'Uses the two recorded volumes, exact concentrations and average input power. A nameplate rating alone cannot establish actual use.',
+                    '按两列体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
+                  )
+                : tr(
+                    'Assumes equal water volumes, exact concentrations and average electrical input. A nameplate rating alone cannot establish actual use.',
+                    '按等体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
+                  )}
             </small>
           </>
         )}
@@ -498,16 +535,24 @@ export default function TableWorkflow({
       </p>
       <label>
         <input
-          key={
-            task === 'guided' ? JSON.stringify([row, mapping.effective_uses.column, uses]) : 'quick'
-          }
+          key={JSON.stringify([
+            row,
+            mapping.volume_L.column,
+            mapping.effluent_volume_L.column,
+            task === 'guided' && [mapping.effective_uses.column, uses],
+          ])}
           type="checkbox"
           required
         />{' '}
-        {tr(
-          'I confirm each selected row represents one run with equal water volumes, exact concentrations, dry catalyst and no additional dosing. I checked the source units and targets.',
-          '已核对来源单位与目标量。每条选中记录为单次实验，进出水等体积、浓度为确值、催化剂为干基且无中途补投。',
-        )}
+        {split
+          ? tr(
+              'I checked both water volumes, source units and targets. Each row is one run with exact concentrations, dry catalyst and no additional dosing.',
+              '已核对进出水两列体积、来源单位与目标量。每条记录为单次实验，浓度为确值、催化剂为干基且无中途补投。',
+            )
+          : tr(
+              'I confirm each selected row represents one run with equal water volumes, exact concentrations, dry catalyst and no additional dosing. I checked the source units and targets.',
+              '已核对来源单位与目标量。每条选中记录为单次实验，进出水等体积、浓度为确值、催化剂为干基且无中途补投。',
+            )}
         {task === 'guided' &&
           tr(' I confirm the effective uses assumption.', ' 我已确认有效使用次数假设。')}
       </label>
@@ -555,7 +600,9 @@ export default function TableWorkflow({
       )}
       {error && <p role="alert">{error}</p>}
       <div className="actions">
-        <button type="submit">{tr('Use as task input', '用作任务输入')}</button>
+        <button type="submit" disabled={task === 'guided' && unequal}>
+          {tr('Use as task input', '用作任务输入')}
+        </button>
         <button type="button" onClick={onCancel}>
           {tr('Cancel', '取消')}
         </button>

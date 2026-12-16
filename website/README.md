@@ -50,6 +50,10 @@ The table and calculation exports have website schemas. Calculator JSON reports 
 
 ## 绘图来源核对 / Checking plot sources
 
+Quick Audit 可用 `volume_L` 作为共同体积。若另有 `effluent_volume_L`，前一列表示进水，也可用 `influent_volume_L`。请分别选择原单位。出水列一旦选定，每条记录都需要正数，空白不会回填为进水量。用[合成 X 系列](tests/fixtures/X.csv)复验，X03 水相表观去除量为 2 L × 25 mg/L − 1.8 L × 10 mg/L = 32 mg。请核对取样、补水和其他流失。体积不同时保留在 Quick Audit，不能直接进入等体积 Guided LCA。
+
+Quick Audit uses a common `volume_L` by default. Map `effluent_volume_L` separately to use `volume_L` or `influent_volume_L` as the inlet. Each side accepts L, mL or m3. A mapped volume must be positive. Review withdrawals and make-up water before interpreting the aqueous mass difference. Guided LCA accepts equal volumes only.
+
 从工作台或 Quick Audit 进入 Guided LCA 时，核对所选行的 `effective_uses`（含首次使用，情景假设，至少为 1）。缺失时显示默认值 1，无效时须手填。更换行或来源列后重新读取该行。手动覆盖会标注在输入来源中。循环记录条数不能直接证明有效使用次数。
 
 Guided LCA reads `effective_uses` for the selected row as a scenario assumption including first use. Review the explicit default of 1 when missing. Correct invalid values before applying. The precursor preview assumes linear scaling. Use the local foreground run for the final values.
@@ -65,6 +69,10 @@ For bar, radar and rose charts, you can plot a standalone Excel workbook or expa
 1. The original `runs/foreground-1/foreground.json`. Keep the bytes unchanged.
 2. The `foreground_links.py` report from the target mapping and product system.
 3. The JSON output of `openlca_readonly.py calculate` including contributions. Keep zero rows when exporting the Excel workbook.
+
+Use the same filled CSV twice. Run `foreground_links.py --mapping target-mapping.csv` with the system, port and output arguments, then append `--foreground-mapping target-mapping.csv` to your usual `openlca_readonly.py calculate` command. Keep the original JSON bytes. Changes to either the inspected model or report encoding require fresh evidence. Historical U02 fixtures lack this binding and intentionally show an unverified snapshot. The tests also exercise a synthetic binding in memory without rewriting those files.
+
+核对用量时，两次使用同一份已填写的映射表。先按[本地核对指南](../piezocatalysis-lca-modeling/references/openlca-workflow.md)生成连接报告，再在原有 `openlca_readonly.py calculate` 命令末尾加 `--foreground-mapping target-mapping.csv`。保留原始 JSON 字节。若模型或映射有变，请重新生成报告、核算结果和 Excel。历史 U02 文件缺少绑定摘要，原文件回放显示模型未核验。
 
 The category UUIDs in Impacts, Direct impact contributions and the calculation JSON must match one-to-one, in any order. A category listed only in Impacts prevents a source match even when the plotted values agree.
 

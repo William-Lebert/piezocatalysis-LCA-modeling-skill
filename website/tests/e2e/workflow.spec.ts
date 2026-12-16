@@ -1348,3 +1348,59 @@ for (const zh of [false, true]) {
     },
   );
 }
+
+for (const zh of [false, true]) {
+  test(
+    (zh ? 'zh' : 'en') + ' X01–X06 separate volumes and Quick Audit handoff',
+    async ({ page }, info) => {
+      const folder = info.outputDir;
+      await mkdir(folder, { recursive: true });
+      await page.goto((zh ? 'zh/' : '') + 'data/');
+      const file = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+      await expect(file).toBeEnabled();
+      await file.setInputFiles(resolve('tests/fixtures/X.csv'));
+      await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+      await page.getByRole('button', { name: /Quick Audit/ }).click();
+      await expect(page.locator('#source-effluent_volume_L')).toHaveValue('effluent_volume_L');
+      const warning = page.locator('.row-review').getByRole('button', { name: /X03/ });
+      await expect(warning).toContainText('2 L → 1.8 L');
+      await warning.click();
+      await expect(page.locator('.run-preview')).toContainText(
+        '2 L × 25 mg/L − 1.8 L × 10 mg/L = 32 mg',
+      );
+      const form = page.locator('.table-workflow');
+      await form.locator('[name=source]').fill('X synthetic');
+      await form.locator('[name=boundary]').fill('lab');
+      await form.locator('[name=target]').fill('100');
+      await form.locator('[name=evidence]').selectOption('scenario');
+      await form.getByRole('checkbox').check();
+      await form.locator('[type=submit]').click();
+      await save(page, folder, 'campaigns.json', zh ? '下载' : 'Download');
+      const report = cli('experimental_quality.py', [join(folder, 'campaigns.json')]);
+      await page
+        .locator('#workflow-evidence')
+        .setInputFiles({
+          name: 'audit.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(report),
+        });
+      const audit = page.locator('.audit-summary');
+      for (const [index, mass] of [18, 21, 32, 20, 24, 16].entries()) {
+        await expect(audit.locator('summary').nth(index)).toContainText(mass + ' mg');
+      }
+      await audit.locator('summary').nth(2).click();
+      const third = audit.locator('details').nth(2);
+      await expect(third).toContainText(zh ? '进出水体积不同' : 'Unequal water volumes');
+      await expect(third.getByRole('button', { name: /Guided LCA/ })).toHaveCount(0);
+      await audit.locator('summary').nth(3).click();
+      await audit
+        .locator('details')
+        .nth(3)
+        .getByRole('button', { name: /Guided LCA/ })
+        .click();
+      await expect(page.locator('#source-effluent_volume_L')).toHaveValue('effluent_volume_L');
+      await expect(page.locator('.run-preview')).toContainText('20 mg');
+      await expect(form.locator('[type=submit]')).toBeEnabled();
+    },
+  );
+}

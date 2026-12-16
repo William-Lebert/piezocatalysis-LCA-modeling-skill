@@ -377,6 +377,8 @@ def main() -> int:
         run.add_argument('--' + arg, type=nonempty, required=True)
     run.add_argument('--amount', type=positive, required=True)
     run.add_argument('--wait-seconds', type=positive, default=30)
+    run.add_argument('--foreground-mapping', type=Path,
+                     help='recheck the selected foreground_links.py mapping CSV before and after calculation')
     run.add_argument('--include-total-flows', action='store_true', help='include inventory; may contain unconnected product or waste flows')
     args = parser.parse_args()
     if args.start_local and (args.workspace is None or not args.database):
@@ -402,6 +404,9 @@ def main() -> int:
                     raise IPCError('invalid parameter list')
                 output = {'target': system, 'parameters': values,
                           'warning': 'Active database identity and parameter units require user confirmation.'}
+            elif args.foreground_mapping:
+                from foreground_links import calculate_with_mapping
+                output = calculate_with_mapping(client, args, calculate)
             else:
                 output = calculate(client, args)
             if automatic or args.start_local:

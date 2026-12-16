@@ -32,6 +32,7 @@ const concentrationUnits = ['mg/L', 'µg/L', 'g/L'];
 export const fields = [
   ['run', ['Run ID', '实验编号'], []],
   ['volume_L', ['Common water volume', '进出水共同体积'], volume],
+  ['effluent_volume_L', ['Effluent volume', '出水体积'], volume],
   ['in_mg_L', ['Influent concentration', '进水浓度'], concentrationUnits],
   ['out_mg_L', ['Effluent concentration', '出水浓度'], concentrationUnits],
   ['power_W', ['Treatment power', '处理功率'], ['W', 'kW']],
@@ -76,10 +77,19 @@ export function defaultMapping(table: Table): Mapping {
       if (index < 0) index = originalHeaders?.indexOf(key) ?? -1;
       // Only extend canonical names when the alternative is unambiguous.
       if (index < 0 && units.length) {
-        const prefix = key.slice(0, key.indexOf('_') + 1);
+        const prefixes =
+          key === 'volume_L'
+            ? ['influent_volume_', 'volume_']
+            : key === 'effluent_volume_L'
+              ? ['effluent_volume_']
+              : [key.slice(0, key.indexOf('_') + 1)];
         const candidates = headers.flatMap((h, i) =>
           [h, originalHeaders?.[i]].some(
-            (name) => name && units.some((unit) => name === prefix + unit.replace('/', '_')),
+            (name) =>
+              name &&
+              units.some((unit) =>
+                prefixes.some((prefix) => name === prefix + unit.replace('/', '_')),
+              ),
           )
             ? [i]
             : [],
@@ -177,27 +187,32 @@ export function previewPrecursor(
 }
 // Align decimal places before subtraction. Rounding each side to a Number first can
 // turn a true zero into a positive denominator, or erase a small reported change.
-function concentration(value: number | null, unit: string) {
+function decimalQuantity(value: number | null, unit: string, kind: 'volume' | 'concentration') {
   const spec = units[unit as Unit];
-  if (value === null || spec?.[0] !== 'concentration') throw Error('concentration');
+  if (value === null || spec?.[0] !== kind) throw Error(kind);
   const [digits, exponent = '0'] = decimalIdentity(String(value)).split('e');
-  // Supported concentration units differ from mg/L by powers of ten.
+  // Supported units differ from L or mg/L by powers of ten.
   const power = Number(exponent) + Math.log10(spec[1]);
-  const mgL = Number(digits + 'e' + power);
-  if (!Number.isFinite(mgL) || (value !== 0 && mgL === 0)) throw Error('range');
-  return { digits: BigInt(digits), power, mgL };
+  const normalized = Number(digits + 'e' + power);
+  if (!Number.isFinite(normalized) || (value !== 0 && normalized === 0)) throw Error('range');
+  return { digits: BigInt(digits), power, normalized };
 }
 
-function concentrationChange(
-  start: ReturnType<typeof concentration>,
-  end: ReturnType<typeof concentration>,
-) {
+type Decimal = { digits: bigint; power: number };
+function product(a: Decimal, b: Decimal) {
+  const result = { digits: a.digits * b.digits, power: a.power + b.power };
+  const value = Number(result.digits + 'e' + result.power);
+  if (!Number.isFinite(value) || (result.digits !== 0n && value === 0)) throw Error('range');
+  return result;
+}
+
+function differenceOf(start: Decimal, end: Decimal) {
   const power = Math.min(start.power, end.power);
   const delta =
     start.digits * 10n ** BigInt(start.power - power) -
     end.digits * 10n ** BigInt(end.power - power);
   const difference = Number(delta + 'e' + power);
-  if (delta !== 0n && difference === 0) throw Error('range');
+  if (!Number.isFinite(difference) || (delta !== 0n && difference === 0)) throw Error('range');
   return difference;
 }
 
@@ -205,24 +220,42 @@ function concentrationChange(
 export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
   const row = table.rows[Math.max(rowIndex, 0)];
   const cell = (key: Key) => row[table.headers.indexOf(mapping[key].column)];
-  const value = (key: Key, unit: Unit) =>
-    convert(String(numericCell(cell(key), key === 'volume_L')), mapping[key].unit as Unit, unit);
   const distinct = (keys: Key[]) =>
     new Set(keys.map((key) => mapping[key].column)).size === keys.length;
   let increase: { start: number; end: number } | undefined;
   function water() {
-    if (!distinct(['volume_L', 'in_mg_L', 'out_mg_L'])) return;
+    const split = !!mapping.effluent_volume_L.column;
+    const keys: Key[] = ['volume_L', 'in_mg_L', 'out_mg_L'];
+    if (split) keys.push('effluent_volume_L');
+    if (!distinct(keys)) return;
     try {
-      const volume = value('volume_L', 'L');
-      const start = concentration(numericCell(cell('in_mg_L'), false), mapping.in_mg_L.unit);
-      const end = concentration(numericCell(cell('out_mg_L'), false), mapping.out_mg_L.unit);
-      const difference = concentrationChange(start, end);
+      const litres = (key: 'volume_L' | 'effluent_volume_L') =>
+        decimalQuantity(numericCell(cell(key), true), mapping[key].unit, 'volume');
+      const vin = litres('volume_L');
+      const vout = split ? litres('effluent_volume_L') : vin;
+      const start = decimalQuantity(
+        numericCell(cell('in_mg_L'), false),
+        mapping.in_mg_L.unit,
+        'concentration',
+      );
+      const end = decimalQuantity(
+        numericCell(cell('out_mg_L'), false),
+        mapping.out_mg_L.unit,
+        'concentration',
+      );
+      const volume = vin.normalized;
+      const values = { volume, start: start.normalized, end: end.normalized };
+      if (split && differenceOf(vin, vout) !== 0) {
+        // Same water balance as cyclic_foreground.py. Preserve the sign in Quick Audit.
+        const mass = differenceOf(product(vin, start), product(vout, end));
+        return { ...values, outlet: vout.normalized, mass };
+      }
+      const difference = differenceOf(start, end);
       if (difference < 0) {
-        increase = { start: start.mgL, end: end.mgL };
+        increase = { start: start.normalized, end: end.normalized };
         return;
       }
-      const mass = removedMass(volume, difference);
-      return { volume, start: start.mgL, end: end.mgL, mass };
+      return { ...values, mass: removedMass(volume, difference), outlet: undefined };
     } catch {
       return;
     }
@@ -232,7 +265,11 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
     try {
       const power = numericCell(cell('power_W'), false);
       const watts = mapping.power_W.unit === 'kW' ? power * 1000 : power;
-      const hours = value('time_min', 'h');
+      const hours = convert(
+        String(numericCell(cell('time_min'), false)),
+        mapping.time_min.unit as Unit,
+        'h',
+      );
       const kWh = electricity([{ power: String(watts), hours: String(hours) }], true);
       return { kW: watts / 1000, hours, kWh };
     } catch {
@@ -255,7 +292,12 @@ export function reviewRows(table: Table, mapping: Mapping, row: number) {
   const findings = [];
   for (const index of row === -1 ? table.rows.keys() : [row]) {
     const preview = previewRun(table, mapping, index);
-    if (!preview.water?.mass || !preview.energy || preview.energy.kW === 0)
+    if (
+      preview.water?.outlet !== undefined ||
+      !preview.water?.mass ||
+      !preview.energy ||
+      preview.energy.kW === 0
+    )
       findings.push({ index, ...preview });
   }
   return findings;
@@ -312,7 +354,7 @@ export function makeTaskInput(
     const quantity = (key: Exclude<Key, 'run'>, positive = false) => {
       const column = indexes[key];
       const cell = row[column];
-      if (!requiredColumn(key) && missing(cell)) {
+      if (key !== 'effluent_volume_L' && !requiredColumn(key) && missing(cell)) {
         return {
           value: null,
           unit: mapping[key].unit,
@@ -358,13 +400,32 @@ export function makeTaskInput(
       };
     };
     const water = quantity('volume_L', true),
+      discharge = mapping.effluent_volume_L.column ? quantity('effluent_volume_L', true) : water,
       cin = quantity('in_mg_L'),
       cout = quantity('out_mg_L');
     if (
       task === 'guided' &&
-      concentrationChange(
-        concentration(cin.value, cin.unit),
-        concentration(cout.value, cout.unit),
+      discharge !== water &&
+      differenceOf(
+        decimalQuantity(water.value, water.unit, 'volume'),
+        decimalQuantity(discharge.value, discharge.unit, 'volume'),
+      ) !== 0
+    )
+      throw Error(
+        at +
+          ' · ' +
+          id +
+          ' · ' +
+          t(lang, [
+            'Guided LCA requires equal volumes. Keep this run in Quick Audit.',
+            'Guided LCA 仅支持等体积，请在 Quick Audit 中保留这条记录。',
+          ]),
+      );
+    if (
+      task === 'guided' &&
+      differenceOf(
+        decimalQuantity(cin.value, cin.unit, 'concentration'),
+        decimalQuantity(cout.value, cout.unit, 'concentration'),
       ) < 0
     )
       throw Error(
@@ -447,7 +508,7 @@ export function makeTaskInput(
             direction,
             stage: 'treatment',
             included: true,
-            quantity: water,
+            quantity: direction === 'input' ? water : discharge,
           })),
         ],
       };
@@ -468,7 +529,7 @@ export function makeTaskInput(
             catalyst_loaded: dose,
             catalyst_recovered: declared(null, dose.unit),
             influent_volume: water,
-            effluent_volume: water,
+            effluent_volume: discharge,
             influent_concentration: cin,
             effluent_concentration: effluent,
             activities: [energy],
