@@ -104,6 +104,21 @@ class MappingReviewTests(unittest.TestCase):
   self.assertEqual(r['rows'][0]['candidates'][0]['actual_reference']['reference_product'],'electricity')
   out,mapping,assignments=finalize(r,decisions(r),self.h,'dec','review');self.assertEqual(out['selected_count'],1);self.assertEqual(out['activities_without_selection'],['waste'])
   self.assertEqual(mapping[0]['review_status'],'pending');self.assertEqual(mapping[0]['match_type'],'proxy');self.assertEqual(assignments[0]['activity_id'],'power');self.assertIn('GLO',mapping[0]['alternative_dataset']);self.assertIn('(rejected)',mapping[0]['alternative_dataset'])
+
+ def test_collect_rejects_malformed_descriptor_fields_before_reading_processes(self):
+  for field, value in (('@id', []), ('name', 1), ('location', False)):
+   with self.subTest(field=field):
+    client = FakeClient()
+    original_call = client.call
+    def malformed_descriptors(method, params):
+     result = original_call(method, params)
+     if method == 'data/get/descriptors':
+      result[1][field] = value
+     return result
+    client.call = malformed_descriptors
+    with self.assertRaisesRegex(ValueError, f"descriptor 2 field '{field}' must be a string or null"):
+     collect(self.h, self.q, client, context())
+    self.assertEqual(client.calls, [('data/get/descriptors', {'@type': 'Process'})])
  def test_existing_mapping_id_is_preserved_and_shared_ids_do_not_spill(self):
   h=handoff();h['rows'][0]['mapping_id']='existing-map';r=collect(h,self.q,FakeClient(),context())
   _,maps,assignments=finalize(r,decisions(r),h,'d','r');self.assertEqual(maps[0]['mapping_id'],'existing-map');self.assertEqual(assignments[0]['mapping_id'],'existing-map')

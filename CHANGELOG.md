@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Check all mapping queries before starting or connecting to openLCA. Invalid activity IDs, searches and process UUIDs now stop the request before any database access. Thanks to @jia1ovo.
+- Check process descriptor IDs, names and locations before mapping review reads process details. Candidate search and mapping review share the same checks and continue to accept missing or null fields. Thanks to @jia1ovo.
+
 - Link reports now include a digest of the product system and inspected processes. For read-only calculations, the optional `--foreground-mapping` CSV enables a before-and-after check and binds the resulting JSON to the matching connection report. Existing calculations without this option retain their original fields and behavior.
 
 - Reject incorrectly typed text and direction fields in mapping review observations before export. Diagnostics identify the candidate and field. Optional observations can still be null. Thanks to @jia1ovo.
