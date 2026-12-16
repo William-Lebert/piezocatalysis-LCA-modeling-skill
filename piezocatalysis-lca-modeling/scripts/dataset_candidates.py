@@ -15,7 +15,7 @@ if __name__ == '__main__' and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from audit_and_scale_inventory import MAPPING_FIELDS, csv_rows, mapping_conversion_factor, number
-from openlca_readonly import Client, IPCError, descriptors
+from openlca_readonly import Client, IPCError, descriptors, validate_process_descriptors
 from validate_inventory import BOOLEAN, REQUIRED
 from validate_model_spec import parse_json
 
@@ -44,15 +44,7 @@ def find_candidates(request, processes):
 
 
 def report(inventory, mappings, processes, context):
-    if not isinstance(processes, list):
-        raise ValueError('invalid process descriptors')
-    for index, process in enumerate(processes, 1):
-        if not isinstance(process, dict):
-            raise ValueError(f'process descriptor {index} must be an object')
-        for field in ('@id', 'name', 'location'):
-            value = process.get(field)
-            if value is not None and not isinstance(value, str):
-                raise ValueError(f"process descriptor {index} field '{field}' must be a string or null")
+    validate_process_descriptors(processes)
 
     by_id = {}
     for m in mappings:

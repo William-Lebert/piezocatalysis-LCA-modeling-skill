@@ -7,7 +7,7 @@ from pathlib import Path
 from audit_and_scale_inventory import mapping_conversion_factor, unit_factor
 from inventory_handoff import load_handoff
 from mapping_coverage import read_entity
-from openlca_readonly import Client,IPCError,descriptors
+from openlca_readonly import Client,IPCError,descriptors,validate_process_descriptors
 from validate_model_spec import parse_json
 
 SCHEMA='piezolca.mapping-review/1'
@@ -47,6 +47,7 @@ def collect(handoff,queries,client,context):
  for key in ('database','database_version','system_model'):txt(context.get(key),key)
  requests = _query_requests(queries)
  rows={r['activity_id']:r for r in handoff['rows'] if r['included']};available=descriptors(client,'Process');by_id={}
+ validate_process_descriptors(available)
  for item in available:
   uid=item.get('@id')
   if uid:

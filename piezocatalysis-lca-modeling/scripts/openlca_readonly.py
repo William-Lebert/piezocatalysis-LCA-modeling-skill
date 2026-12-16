@@ -112,6 +112,18 @@ def descriptors(client: Client, kind: str) -> list:
     return result
 
 
+def validate_process_descriptors(processes):
+    if not isinstance(processes, list):
+        raise ValueError('invalid process descriptors')
+    for index, process in enumerate(processes, 1):
+        if not isinstance(process, dict):
+            raise ValueError(f'process descriptor {index} must be an object')
+        for field in ('@id', 'name', 'location'):
+            value = process.get(field)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"process descriptor {index} field '{field}' must be a string or null")
+
+
 def candidate_ports(value: str) -> tuple:
     try:
         parts = value.split(',')
