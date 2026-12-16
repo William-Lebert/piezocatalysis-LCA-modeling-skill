@@ -179,6 +179,60 @@ for (const zh of [false, true]) {
         await expect(panel).toContainText(zh ? '连接报告不匹配' : 'Connection report mismatch');
         await expect(chart).not.toContainText('7/7');
         await exportPair('stale', complete, 0.08282, 'mismatch');
+        await expect(panel.locator('.amount-card')).toHaveCount(0);
+        await expect(panel.locator('.report-digests code')).toHaveText([
+          sha('system.json'),
+          createHash('sha256').update(JSON.stringify(stale)).digest('hex'),
+        ]);
+        // Synthetic amount check. Bind this calculation to the exact bytes of the new report.
+        const calculation = JSON.parse(bound('system').buffer.toString());
+        stale.model_reference = {
+          amount: calculation.setup.amount,
+          unit: calculation.unit_label_user_asserted,
+          unit_uuid: calculation.setup.unit['@id'],
+          property_uuid: calculation.setup.flowProperty['@id'],
+        };
+        const energy = stale.exchanges.find(
+          (r: { exchange_key: string }) => r.exchange_key === 'activity:treatment-energy',
+        );
+        Object.assign(energy, { model_amount: 0.1125, model_unit: 'kWh' });
+        const buffer = Buffer.from(JSON.stringify(stale));
+        calculation.foreground_links_sha256 = createHash('sha256').update(buffer).digest('hex');
+        await files
+          .nth(1)
+          .setInputFiles({ name: 'current.json', mimeType: 'application/json', buffer });
+        await files
+          .nth(2)
+          .setInputFiles({
+            name: 'calculation.json',
+            mimeType: 'application/json',
+            buffer: Buffer.from(JSON.stringify(calculation)),
+          });
+        const card = panel.locator('.amount-card');
+        await expect(panel).toContainText('7/7');
+        await expect(card.locator('dd')).toHaveText([
+          '0.075 kWh',
+          '0.1125 kWh',
+          '+0.0375 kWh',
+          '+50%',
+        ]);
+        await expect(card).toContainText(zh ? '处理用电' : 'Treatment electricity');
+        await expect(panel.locator('.amount-counts')).toContainText(
+          zh ? '未核验 6' : 'Unchecked 6',
+        );
+        await card.locator('summary').click();
+        await expect(card).toContainText('power_W');
+        await page.setViewportSize({ width: 360, height: 820 });
+        await panel.locator('.report-digests summary').click();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          360,
+        );
+        await expect(chart.locator('metadata')).not.toContainText('power_W');
+        await files.nth(1).setInputFiles(fixture('system.json'));
+        await expect(panel).toContainText(zh ? '连接报告不匹配' : 'Connection report mismatch');
+        await expect(card).toHaveCount(0);
+        await panel.locator('button[type=reset]').click();
+        await expect(panel.locator('.report-digests')).toHaveCount(0);
         return;
       }
       await files.nth(2).setInputFiles(bound('system'));

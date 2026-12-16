@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { t, type Lang } from '../lib/site';
 import {
   previewRun,
@@ -5,7 +6,15 @@ import {
   type Preparation,
   type TableInput,
 } from '../lib/workflows/table-input';
-import { auditSummary, advice, warningNote, type Gap } from '../lib/workflows/audit';
+import {
+  auditSummary,
+  advice,
+  groupRunGaps,
+  gapName,
+  gapStatus,
+  warningNote,
+  type Gap,
+} from '../lib/workflows/audit';
 
 export default function AuditSummary({
   report,
@@ -19,6 +28,7 @@ export default function AuditSummary({
   onContinue: (input: TableInput, row: number, trigger: HTMLButtonElement) => void;
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
+  const [selected, setSelected] = useState<string>();
   const record = JSON.parse(report);
   const summary = auditSummary(record);
   if (!summary)
@@ -45,13 +55,30 @@ export default function AuditSummary({
     if (gap.field !== 'cycle/1/activity/treatment-energy/power') continue;
     for (const location of gap.locations ?? []) powerSources.set(location.id, location.source);
   }
-  const details = new Map<string, HTMLDetailsElement>();
+  const details = new Map<string | null, HTMLDetailsElement>();
+  const categories = groupRunGaps(summary.runs);
+  const category = selected ? categories.get(selected) : undefined;
+  function locate(id: string | null) {
+    const target = details.get(id);
+    if (!target) return;
+    target.open = true;
+    target.querySelector('summary')?.focus();
+  }
   const gaps = (items: Gap[]) =>
     items.length ? (
       <ul>
         {items.map((item, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: identical issues can occur in the same immutable report
-          <li key={i}>
+          <li
+            // biome-ignore lint/suspicious/noArrayIndexKey: identical issues can occur in the same immutable report
+            key={i}
+            className={
+              items !== summary.shared &&
+              category?.gap.field === item.field &&
+              category.gap.status === item.status
+                ? 'current-gap'
+                : undefined
+            }
+          >
             <div>{advice(item, lang)}</div>
             <code>
               {item.field} · {item.status}
@@ -59,15 +86,7 @@ export default function AuditSummary({
             {item.detail && <div>{item.detail}</div>}
             {item.locations?.map((location) => (
               <div key={location.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = details.get(location.id);
-                    if (!target) return;
-                    target.open = true;
-                    target.querySelector('summary')?.focus();
-                  }}
-                >
+                <button type="button" onClick={() => locate(location.id)}>
                   {tr('Locate run ', '定位实验 ')}
                   <bdi>{location.id}</bdi>
                 </button>{' '}
@@ -100,6 +119,52 @@ export default function AuditSummary({
           '表观去除量取自本地报告。展开实验查看证据缺口与补充建议，仍需科研签审。',
         )}
       </p>
+      {record.issues.length > 0 && (
+        <section className="gap-index">
+          <h4>{tr('Review by issue', '按缺口类型核查')}</h4>
+          <div className="gap-options">
+            {[...categories].map(([key, group]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={key === selected}
+                onClick={() => setSelected(key === selected ? undefined : key)}
+              >
+                <span>
+                  {gapName(group.gap, lang)}
+                  <small>{gapStatus(group.gap, lang)}</small>
+                </span>
+                <span>{count(group.count)}</span>
+              </button>
+            ))}
+            {summary.shared.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelected(undefined);
+                  locate(null);
+                }}
+              >
+                {tr('Across runs', '跨实验核查')}
+                <span>{count(summary.shared.length)}</span>
+              </button>
+            )}
+          </div>
+          {category && (
+            <div className="gap-runs">
+              <p role="status">
+                {advice(category.gap, lang)} {tr('Affected runs', '涉及实验')} · {category.ids.size}
+              </p>
+              {[...category.ids].map((id) => (
+                <button key={id} type="button" onClick={() => locate(id)}>
+                  {tr('Locate run ', '定位实验 ')}
+                  <bdi>{id}</bdi>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
       {!traceable && (
         <p>
           {tr(
@@ -176,7 +241,12 @@ export default function AuditSummary({
         </details>
       ))}
       {summary.shared.length > 0 && (
-        <details>
+        <details
+          ref={(element) => {
+            if (element) details.set(null, element);
+            else details.delete(null);
+          }}
+        >
           <summary>
             {tr('Across runs', '跨实验核查')} · {count(summary.shared.length)}
           </summary>

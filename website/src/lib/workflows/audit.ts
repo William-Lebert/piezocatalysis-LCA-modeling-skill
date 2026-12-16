@@ -207,3 +207,45 @@ export function auditSummary(report: {
   }
   return { runs: [...runs.values()], shared };
 }
+
+// Keep issue counts distinct from affected runs. Shared findings stay in their own section.
+export function groupRunGaps(runs: { id: string; gaps: Gap[] }[]) {
+  const groups = new Map<string, { gap: Gap; count: number; ids: Set<string> }>();
+  for (const run of runs) {
+    for (const gap of run.gaps) {
+      const key = JSON.stringify([gap.field, gap.status]);
+      const group = groups.get(key) ?? { gap, count: 0, ids: new Set<string>() };
+      group.count++;
+      group.ids.add(run.id);
+      groups.set(key, group);
+    }
+  }
+  return groups;
+}
+
+const fieldNames = new Map<string, Pair>([
+  ['geography', ['Experiment location', '实验地点']],
+  ['time_scope', ['Study period', '实验时间范围']],
+  ['calibration', ['Calibration record', '校准记录']],
+  ['calibration_status', ['Calibration status', '校准状态']],
+  ['final_recovered_destination', ['Recovered catalyst destination', '回收催化剂去向']],
+  ['disposal_mapping', ['Disposal mapping', '处置映射']],
+  ['cyclic_foreground', ['Cycle inputs', '循环输入']],
+]);
+export function gapName(gap: Gap, lang: Lang) {
+  const name = fieldNames.get(gap.field);
+  return name ? t(lang, name) : gap.field || gap.status;
+}
+
+const statusLabels = new Map<string, Pair>([
+  ['missing', ['Missing', '缺失']],
+  ['not_verified', ['Unverified', '未核实']],
+  ['unknown', ['Unknown', '未知']],
+  ['invalid_or_incomplete', ['Invalid or incomplete', '无效或不完整']],
+  ['not_confirmed', ['Unconfirmed', '未确认']],
+  ['missing_observation', ['Missing observation', '缺测']],
+]);
+export function gapStatus(gap: Gap, lang: Lang) {
+  const label = statusLabels.get(gap.status);
+  return label ? t(lang, label) : gap.status;
+}
