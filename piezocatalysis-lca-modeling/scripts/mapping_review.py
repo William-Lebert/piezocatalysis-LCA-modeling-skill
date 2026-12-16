@@ -161,7 +161,7 @@ def _review_entries(entries, path):
 
 
 REVIEW_REFERENCE_FIELDS = ('name', 'process_version', 'process_type', 'geography', 'geography_name', 'location_code',
-                           'location_verification', 'reference_product', 'dataset_unit', 'reference_is_input')
+                           'location_verification', 'reference_product', 'dataset_unit')
 # The fields collect() flags as *_missing, plus the identifiers written to mapping.csv.
 SELECTED_REFERENCE_FIELDS = ('process_uuid', 'name', 'geography', 'reference_flow_uuid', 'reference_product',
                              'flow_property_uuid', 'unit_uuid', 'dataset_unit')
@@ -190,9 +190,14 @@ def _validate_review_rows(report):
             ref = _review_object(candidate.get('actual_reference'), label + '.actual_reference')
             txt(ref.get('process_uuid'), label + '.actual_reference.process_uuid')
             # Observations may be null, but every field read for the decision table must be present.
-            absent = [key for key in REVIEW_REFERENCE_FIELDS if key not in ref]
+            absent = [key for key in (*REVIEW_REFERENCE_FIELDS, 'reference_is_input') if key not in ref]
             if absent:
                 raise ValueError(f'{label}.actual_reference is missing ' + ', '.join(absent))
+            for key in REVIEW_REFERENCE_FIELDS:
+                if ref[key] is not None and not isinstance(ref[key], str):
+                    raise ValueError(f'{label}.actual_reference.{key} must be a string or null')
+            if ref['reference_is_input'] is not None and not isinstance(ref['reference_is_input'], bool):
+                raise ValueError(f'{label}.actual_reference.reference_is_input must be a boolean or null')
             issues = candidate.get('issues')
             if not isinstance(issues, list) or not all(isinstance(issue, str) for issue in issues):
                 raise ValueError(f'{label}.issues must be a list of strings')

@@ -237,6 +237,17 @@ class MappingReviewTests(unittest.TestCase):
   for key, value in context().items():
    self.assertEqual(mapping[0][key], value)
 
+ def test_finalize_rejects_invalid_reference_observation_types(self):
+  decisions_csv = list(decision_rows(self.report))
+  for field, bad_value in (('location_code', False), ('geography_name', []),
+                           ('process_version', 0), ('reference_is_input', 'false')):
+   with self.subTest(field=field):
+    report = copy.deepcopy(self.report)
+    reference = report['rows'][0]['candidates'][1]['actual_reference']
+    reference[field] = bad_value
+    with self.assertRaisesRegex(ValueError, rf'rows\[0\]\.candidates\[1\]\.actual_reference\.{field} must be'):
+     finalize(report, decisions_csv, self.h, 'd', 'r')
+
  def test_duplicate_activity_in_review_cannot_be_finalized(self):
   report=copy.deepcopy(self.report);extra=copy.deepcopy(report['rows'][0]);extra['candidates']=[];report['rows'].append(extra)
   with self.assertRaisesRegex(ValueError,'duplicate activity'):finalize(report,decisions(report),self.h,'d','r')

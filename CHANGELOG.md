@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject incorrectly typed text and direction fields in mapping review observations before export. Diagnostics identify the candidate and field. Optional observations can still be null. Thanks to @jia1ovo.
+
 - Recheck the selected candidate's process, reference flow, flow property, unit, dataset unit, geography and direction when finalizing a mapping review, instead of relying only on the stored issue list. A missing or invalid value names the activity and process and writes no export; unselected candidates may keep null observations.
 
 - Keep mapping IDs and foreground units consistent with the inventory when mapping review reports contain extra database metadata. Reject malformed review structures before exporting files and identify the affected field. Thanks to @jia1ovo.
