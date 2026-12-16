@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · openLCA 计算设置核对
+
+Contribution plots and target comparisons now reject a repeated setting label in the same row of Calculation setup, even if the values agree. If an earlier workbook lists Amount twice, check the original export before using its chart.
+
+过程贡献图和目标比较会拒绝 Calculation setup 同一行中重复出现的所需标签，即使两处数值相同。若旧工作簿一行列出两次 Amount，请核对原始导出后再使用图件。
+
 ## Unreleased · 计算器草稿与语言切换
 
 Conversion, electricity and removal calculators keep entries made while the page is loading. Switching languages preserves the source, boundary, units and unconfirmed selections. Editing the removal example before startup keeps it as a draft until you calculate.
