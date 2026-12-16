@@ -61,10 +61,28 @@ class MappingReviewTests(unittest.TestCase):
     self.assertEqual(client.calls, [])
 
  def test_collect_cli_rejects_non_object_entry_before_launch(self):
+  for invalid, expected in (
+      ('invalid', 'queries[1] must be a JSON object'),
+      ({'activity_id': 'unknown', 'name_contains': 'electricity'}, 'unknown or duplicate activity_id: unknown'),
+      ({'activity_id': 'power', 'name_contains': 'electricity'}, 'unknown or duplicate activity_id: power'),
+      ({'activity_id': 'waste', 'process_uuids': ['bad']}, 'invalid process UUID'),
+      ({'activity_id': 'waste', 'process_uuids': [A, A]}, 'waste: duplicate process UUID'),
+      ({'activity_id': 'waste', 'geography': False}, 'waste: invalid query'),
+  ):
+   with self.subTest(invalid=invalid):
+    self.assert_invalid_query_stops_before_ipc(invalid, expected)
+
+ def assert_invalid_query_stops_before_ipc(self, invalid, expected):
+  queries = {'queries': [self.q['queries'][0], invalid]}
+  fake = FakeClient()
+  with self.assertRaises(ValueError) as error:
+   collect(self.h, queries, fake, context())
+  self.assertEqual(str(error.exception), expected)
+  self.assertEqual(fake.calls, [])
   with tempfile.TemporaryDirectory() as directory:
    root = Path(directory)
    query = root / 'query.json'
-   query.write_text(json.dumps({'queries': [self.q['queries'][0], 'invalid']}), encoding='utf-8')
+   query.write_text(json.dumps(queries), encoding='utf-8')
    output = root / 'report'
    args = ['mapping_review.py', 'collect', '--inventory', str(root / 'inventory.csv'),
            '--manifest', str(root / 'manifest.json'), '--queries', str(query),
@@ -77,7 +95,7 @@ class MappingReviewTests(unittest.TestCase):
     self.assertEqual(main(), 1)
    launch.assert_not_called()
    client.assert_not_called()
-   self.assertEqual(stderr.getvalue().strip(), 'ERROR: queries[1] must be a JSON object')
+   self.assertEqual(stderr.getvalue().strip(), 'ERROR: ' + expected)
    self.assertEqual(stdout.getvalue(), '')
    self.assertFalse(output.exists())
 

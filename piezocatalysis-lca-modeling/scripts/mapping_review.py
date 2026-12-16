@@ -42,28 +42,50 @@ def _query_requests(document):
     return requests
 
 
-def collect(handoff,queries,client,context):
- if handoff.get('schema_version')!='piezolca.handoff/1':raise ValueError('unsupported handoff')
- for key in ('database','database_version','system_model'):txt(context.get(key),key)
- requests = _query_requests(queries)
- rows={r['activity_id']:r for r in handoff['rows'] if r['included']};available=descriptors(client,'Process');by_id={}
+def _prepare_collection(handoff, queries, context):
+    if handoff.get('schema_version') != 'piezolca.handoff/1':
+        raise ValueError('unsupported handoff')
+    for key in ('database', 'database_version', 'system_model'):
+        txt(context.get(key), key)
+    rows = {row['activity_id']: row for row in handoff['rows'] if row['included']}
+    requests = {}
+    for query in _query_requests(queries):
+        aid = txt(query.get('activity_id'), 'activity_id')
+        if aid in requests or aid not in rows:
+            raise ValueError('unknown or duplicate activity_id: ' + aid)
+        ids = query.get('process_uuids', [])
+        term = query.get('name_contains', '')
+        geo = query.get('geography', '')
+        if not isinstance(ids, list) or len(ids) > 20 or not isinstance(term, str) or not isinstance(geo, str):
+            raise ValueError(aid + ': invalid query')
+        if not ids and not term.strip():
+            raise ValueError(aid + ': supply process UUIDs or a name search')
+        if 'replace-me' in term.lower() or 'replace-me' in geo.lower():
+            raise ValueError(aid + ': replace placeholder query values')
+        ids = [canonical_id(value) for value in ids]
+        if len(ids) != len(set(ids)):
+            raise ValueError(aid + ': duplicate process UUID')
+        requests[aid] = (query, ids, term, geo)
+    return rows, requests
+
+
+def collect(handoff, queries, client, context):
+    rows, requests = _prepare_collection(handoff, queries, context)
+    return _collect(handoff, rows, requests, client, context)
+
+
+def _collect(handoff,rows,requests,client,context):
+ available=descriptors(client,'Process');by_id={}
  for item in available:
   uid=item.get('@id')
   if uid:
    if uid in by_id:raise ValueError('duplicate process descriptor UUID')
    by_id[uid]=item
- seen=set();cache={};location_cache={};results=[]
- for query in requests:
-  aid=txt(query.get('activity_id'),'activity_id')
-  if aid in seen or aid not in rows:raise ValueError('unknown or duplicate activity_id: '+aid)
-  seen.add(aid);row=rows[aid];ids=query.get('process_uuids',[]);term=query.get('name_contains','');geo=query.get('geography','')
-  if not isinstance(ids,list) or len(ids)>20 or not isinstance(term,str) or not isinstance(geo,str):raise ValueError(aid+': invalid query')
-  if not ids and not term.strip():raise ValueError(aid+': supply process UUIDs or a name search')
-  if 'replace-me' in term.lower() or 'replace-me' in geo.lower():raise ValueError(aid+': replace placeholder query values')
+ cache={};location_cache={};results=[]
+ for aid, (query, ids, term, geo) in requests.items():
+  row=rows[aid]
   missing=[]
   if ids:
-   ids=[canonical_id(x) for x in ids]
-   if len(ids)!=len(set(ids)):raise ValueError(aid+': duplicate process UUID')
    matches=[by_id[x] for x in ids if x in by_id];missing=[x for x in ids if x not in by_id];total=len(matches);truncated=False
   else:
    matches=[d for d in available if term.strip().casefold() in (d.get('name') or '').casefold() and (not geo.strip() or geo.strip().casefold()==(d.get('location') or '').casefold())]
@@ -111,7 +133,7 @@ def collect(handoff,queries,client,context):
                   'truncated':truncated,'missing_requested_uuids':missing,'candidates':candidates})
  return {'schema_version':SCHEMA,'database_user_asserted':context,'database_identity_verification':'user_asserted_not_verified',
          'inventory_sha256':handoff['inventory_sha256'],'manifest_sha256':handoff['manifest_sha256'],'amount_basis':handoff['amount_basis'],
-         'included_activity_ids':list(rows),'unqueried_activity_ids':[aid for aid in rows if aid not in seen],
+         'included_activity_ids':list(rows),'unqueried_activity_ids':[aid for aid in rows if aid not in requests],
          'rows':results,'note':'Candidates are read-only observations, not selections or scientific approvals. The 20-item search limit, database identity, relevance and provider links need independent review.'}
 
 def decision_rows(report):
@@ -287,14 +309,14 @@ def main():
   if a.command=='collect':
    if a.start_local != (a.workspace is not None):raise ValueError('--workspace is required only for --start-local')
    queries, qh = read(a.queries)
-   _query_requests(queries)
    ctx = {'database': a.database, 'database_version': a.database_version, 'system_model': a.system_model}
+   rows, requests = _prepare_collection(handoff, queries, ctx)
    with ExitStack() as stack:
     if a.start_local:
      from openlca_local_launch import launch
      port=stack.enter_context(launch(a.openlca_app,a.workspace,a.database))
     else:port=a.port
-    report=collect(handoff,queries,Client(port,timeout=120),ctx)
+    report=_collect(handoff,rows,requests,Client(port,timeout=120),ctx)
    report['query_sha256']=qh;report['code_sha256']={n:sha(Path(__file__).with_name(n).read_bytes()) for n in ('mapping_review.py','mapping_coverage.py','inventory_handoff.py','openlca_readonly.py')}
    a.output_dir.mkdir(parents=True,exist_ok=False)
    (a.output_dir/'review.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False)+'\n',encoding='utf-8')
