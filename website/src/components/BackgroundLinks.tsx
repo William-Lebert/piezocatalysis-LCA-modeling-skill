@@ -1,3 +1,4 @@
+import AmountReview from './AmountReview';
 import { useRef, useState } from 'react';
 import { download, localText, readJson } from '../lib/io/files';
 import { route, t, type Lang } from '../lib/site';
@@ -131,6 +132,7 @@ export default function BackgroundLinks({
           </strong>
         </p>
       )}
+      {report && <AmountReview lang={lang} mapping={mapping} conflicts={report.conflicts} />}
       {report && (
         <p>
           <a href={route(lang, 'data/contributions')} target="_blank" rel="noreferrer">

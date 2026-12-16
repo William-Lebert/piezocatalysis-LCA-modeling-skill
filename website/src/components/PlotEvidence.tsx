@@ -1,3 +1,4 @@
+import AmountReview from './AmountReview';
 import { useRef } from 'react';
 import type { contributionBook } from '../lib/io/contributions';
 import {
@@ -5,10 +6,11 @@ import {
   sourceLabel,
   type EvidenceSet,
   type PlotSource,
+  type reviewSource,
 } from '../lib/io/plot-source';
 import { t, type Lang } from '../lib/site';
 
-type Props = {
+type Props = Pick<ReturnType<typeof reviewSource>, 'mapping' | 'digests'> & {
   book: ReturnType<typeof contributionBook>;
   lang: Lang;
   source: PlotSource;
@@ -16,7 +18,15 @@ type Props = {
   onChange: (files: EvidenceSet) => void;
 };
 
-export default function PlotEvidence({ book, lang, source, reason, onChange }: Props) {
+export default function PlotEvidence({
+  book,
+  lang,
+  source,
+  reason,
+  mapping,
+  digests,
+  onChange,
+}: Props) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
 
   const sequence = useRef(0);
@@ -83,13 +93,17 @@ export default function PlotEvidence({ book, lang, source, reason, onChange }: P
         )}
         {'linked' in source && (
           <>
-            {source.quantity_conflicts.map(({ key, model, target, unit }) => (
-              <p key={key} className="amount-conflict">
-                {key} · {tr('Model', '模型')} {Number(model.toPrecision(10))} {unit}
-                {' · '}
-                {tr('Target', '目标')} {Number(target.toPrecision(10))} {unit}
-              </p>
-            ))}
+            <p className="amount-counts">
+              {tr('Amounts matched', '用量一致')}{' '}
+              {source.quantities_checked - source.quantity_conflicts.length}/{source.total}
+              {' · '}
+              {tr('Mismatch', '用量不一致')} {source.quantity_conflicts.length}
+              {' · '}
+              {tr('Unchecked', '未核验')} {source.total - source.quantities_checked}
+            </p>
+            {mapping && (
+              <AmountReview lang={lang} mapping={mapping} conflicts={source.quantity_conflicts} />
+            )}
             {source.unresolved.length > 0 && (
               <p>
                 {tr('Review before use', '使用前请复核')} ·{' '}
@@ -121,6 +135,26 @@ export default function PlotEvidence({ book, lang, source, reason, onChange }: P
           </>
         )}
       </div>
+      {digests && (
+        <details className="report-digests">
+          <summary>
+            {tr('Connection report SHA-256', '连接报告 SHA-256')} ·{' '}
+            {digests.expected === digests.selected
+              ? tr('Digests match', '摘要一致')
+              : tr('Digests differ', '摘要不一致')}
+          </summary>
+          <p>
+            {tr('Referenced by the calculation', '核算记录引用')}
+            <br />
+            <code>{digests.expected}</code>
+          </p>
+          <p>
+            {tr('Selected report', '本次选中')}
+            <br />
+            <code>{digests.selected}</code>
+          </p>
+        </details>
+      )}
       <details>
         <summary>{tr('Check background links (optional)', '核对背景连接（可选）')}</summary>
         <p>

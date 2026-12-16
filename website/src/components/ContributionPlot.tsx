@@ -16,7 +16,10 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
   const [book, setBook] = useState<ReturnType<typeof contributionBook>>();
   const [source, setSource] = useState({ file: '', hash: '' });
   const [evidence, setEvidence] = useState<EvidenceSet>([]);
-  const { proof, reason } = useMemo(() => reviewSource(book, evidence), [book, evidence]);
+  const { proof, reason, mapping, digests } = useMemo(
+    () => reviewSource(book, evidence),
+    [book, evidence],
+  );
   const [sheet, setSheet] = useState('');
   const [category, setCategory] = useState('');
   const [mode, setMode] = useState('bar');
@@ -203,6 +206,8 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
               book={book}
               lang={lang}
               source={proof}
+              mapping={mapping}
+              digests={digests}
               reason={reason}
               onChange={setEvidence}
             />

@@ -198,3 +198,10 @@ export function readLinks(v: unknown, m: TargetMapping) {
   }
   return { system: v.system_name, uuid: v.system_uuid, rows, reference, checked, conflicts };
 }
+
+// Presentation only. readLinks remains the sole authority for the mismatch tolerance.
+export function amountDifference(model: number, target: number) {
+  const delta = model - target;
+  const percent = target > 0 ? (delta / target) * 100 : undefined;
+  return { delta, percent: Number.isFinite(percent) ? percent : undefined };
+}

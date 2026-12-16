@@ -62,12 +62,7 @@ function matchesImpacts(book: Book, impacts: unknown) {
 const uuid = (id: unknown): id is string =>
   typeof id === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id);
 
-export function verifyPlot(
-  book: Book,
-  foreground: Evidence,
-  links: Evidence,
-  calculation: Evidence,
-) {
+function inspectPlot(book: Book, foreground: Evidence, links: Evidence, calculation: Evidence) {
   const mapping = targetMapping(foreground.value, foreground.hash);
   if (!mapping?.targetUnit.trim() || mapping.target <= 0 || !Number.isFinite(mapping.target))
     throw Error('foreground');
@@ -133,7 +128,7 @@ export function verifyPlot(
   // link report (including its model snapshot) to the checked workbook.
   if (result.foreground_links_sha256 == null) throw Error('unbound');
   if (result.foreground_links_sha256 !== links.hash) throw Error('stale');
-  return {
+  const proof = {
     quantities_checked: report.checked,
     quantity_conflicts: report.conflicts,
     status: report.conflicts.length
@@ -152,6 +147,10 @@ export function verifyPlot(
     links_sha256: links.hash,
     calculation_sha256: calculation.hash,
   };
+  return { proof, mapping };
+}
+export function verifyPlot(...args: Parameters<typeof inspectPlot>) {
+  return inspectPlot(...args).proof;
 }
 export type PlotSource =
   | ReturnType<typeof verifyPlot>
@@ -161,17 +160,31 @@ export type EvidenceSet = Evidence[] | 'reading' | 'invalid';
 export function reviewSource(
   book: Book | undefined,
   files: EvidenceSet,
-): { proof: PlotSource; reason?: string } {
+): {
+  proof: PlotSource;
+  reason?: string;
+  mapping?: ReturnType<typeof targetMapping>;
+  digests?: { expected: string; selected: string };
+} {
   if (!book || files === 'reading' || files.length === 0)
     return { proof: { status: 'unverified' } };
   if (files === 'invalid') return { proof: { status: 'mismatch' }, reason: 'file' };
+  // Keep display-only provenance out of the exported plot evidence.
+  const [foreground, links, calculation] = files;
+  const expected = object(calculation?.value) ? calculation.value.foreground_links_sha256 : null;
+  const digests =
+    typeof expected === 'string' && /^[a-f0-9]{64}$/.test(expected)
+      ? { expected, selected: links.hash }
+      : undefined;
   try {
-    return { proof: verifyPlot(book, files[0], files[1], files[2]) };
+    const { proof, mapping } = inspectPlot(book, foreground, links, calculation);
+    return { proof, digests, mapping };
   } catch (e) {
     if (e instanceof Error && (e.message === 'unbound' || e.message === 'stale'))
       return {
         proof: { status: e.message === 'stale' ? 'mismatch' : 'unverified', snapshot: e.message },
         reason: e.message,
+        digests: e.message === 'stale' ? digests : undefined,
       };
     return {
       proof: { status: 'mismatch' },

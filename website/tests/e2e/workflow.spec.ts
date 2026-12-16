@@ -1334,6 +1334,8 @@ for (const zh of [false, true]) {
           buffer: Buffer.from(JSON.stringify(links)),
         });
       await expect(page.getByText(/7\/7/).first()).toContainText('3/7');
+      const precursor = page.locator('.amount-card').filter({ hasText: 'activity:precursor' });
+      await expect(precursor.locator('dd')).toHaveText(['2.4 g', '0.6 g', '-1.8 g', '-75%']);
       await expect(
         page
           .getByRole('listitem')
@@ -1388,8 +1390,40 @@ for (const zh of [false, true]) {
       for (const [index, mass] of [18, 21, 32, 20, 24, 16].entries()) {
         await expect(audit.locator('summary').nth(index)).toContainText(mass + ' mg');
       }
-      await audit.locator('summary').nth(2).click();
+      const index = audit.locator('.gap-index');
+      await expect(audit).toContainText(zh ? '34 项缺口' : '34 gaps');
+      const options = index.locator('.gap-options button');
+      await expect(options).toHaveCount(6);
+      for (const button of (await options.all()).slice(0, 5)) {
+        await expect(button).toContainText(zh ? '6 项缺口' : '6 gaps');
+      }
+      await expect(options.last()).toContainText(zh ? '4 项缺口' : '4 gaps');
+      await options.last().click();
+      await expect(audit.locator('summary').last()).toBeFocused();
+      await expect(audit.locator('details').last().locator('li')).toHaveCount(4);
+      await page.setViewportSize({ width: 360, height: 820 });
+      const calibration = index.getByRole('button', {
+        name: zh ? /校准记录/ : /Calibration record/,
+      });
+      await calibration.click();
+      await expect(index.locator('.gap-runs button')).toHaveCount(6);
+      await expect(index).toContainText(
+        zh ? '补充仪器校准记录' : 'Attach the instrument calibration record',
+      );
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        360,
+      );
+      await index.getByRole('button', { name: /X03/ }).press('Enter');
       const third = audit.locator('details').nth(2);
+      await expect(third.locator('summary')).toBeFocused();
+      await expect(third.locator('.current-gap code')).toContainText('calibration · missing');
+      await expect(audit.locator('li')).toHaveCount(34);
+      expect(JSON.parse((await page.locator('.audit-summary + details pre').textContent()) ?? '')).toEqual(
+        JSON.parse(report),
+      );
+      await calibration.click();
+      await expect(index.locator('.gap-runs')).toHaveCount(0);
+      await page.setViewportSize({ width: 1440, height: 900 });
       await expect(third).toContainText(zh ? '进出水体积不同' : 'Unequal water volumes');
       await expect(third.getByRole('button', { name: /Guided LCA/ })).toHaveCount(0);
       await audit.locator('summary').nth(3).click();

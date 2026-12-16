@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 模型用量诊断和证据分类
+
+Guided LCA 和过程贡献图可追溯用量偏差，绘图页可对照连接报告的完整 SHA-256。Quick Audit 按字段和状态索引缺口，定位实验并单列跨实验事项。保留原计算、核验容差和导出格式。
+
+Guided LCA and contribution plots now trace quantity differences to their source. The plot page shows both connection report digests. Quick Audit groups findings by field and status, with shortcuts to affected runs and separate shared findings. Calculations, matching tolerances and exports are unchanged.
+
 ## Unreleased · 模型来源与进出水体积
 
 Quick Audit 可分列记录进出水体积，预检定位体积不同的实验。Guided LCA 仍仅支持等体积。贡献图核对核算结果中的连接报告摘要，旧报告或不匹配的报告在页面、PNG 和 SVG 中保留警示。仍可单独导入 Excel。

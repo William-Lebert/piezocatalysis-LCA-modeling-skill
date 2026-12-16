@@ -1018,3 +1018,65 @@ summary {
 .plot-evidence form { display: grid; gap: .8rem; }
 .plot-evidence label { min-width: 0; }
 .plot-evidence button { justify-self: start; }
+
+/* Report review uses the same colours in the workflow and the plotting tool. */
+.gap-index { margin-block: 1rem; }
+.gap-index h4, .amount-card h4 { margin: 0; font-size: 1.05rem; }
+.gap-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .5rem;
+  margin-top: .6rem;
+}
+.gap-options button {
+  justify-content: space-between;
+  text-align: start;
+  padding: .6rem .75rem;
+  min-width: 0;
+}
+.gap-options button span:last-child { flex-shrink: 0; }
+.gap-options button[aria-pressed=true] { background: var(--accent); color: var(--inverse); }
+.gap-options small { display: block; font-weight: 400; color: inherit; }
+.gap-runs { margin: .6rem 0; }
+.gap-runs button { margin: 0 .35rem .35rem 0; padding: .45rem .65rem; }
+.audit-summary .current-gap {
+  border-inline-start: 3px solid var(--accent);
+  padding: .5rem;
+  background: var(--wash);
+}
+.amount-card {
+  padding: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  overflow-wrap: anywhere;
+  margin-block: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+.amount-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: .65rem;
+  flex-wrap: wrap;
+}
+.amount-heading span, .amount-card dt { font-size: .9rem; color: var(--muted); }
+.amount-card dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .75rem;
+  padding: .85rem;
+  background: #10363e;
+  color: #fff;
+  border-radius: .4rem;
+}
+.amount-card dt { color: #cde7df; }
+.amount-card dd { margin: 0; font-size: 1.16rem; font-weight: 600; }
+.amount-card dl div:nth-child(n+3) dd { color: #ffcf91; }
+.amount-card p { margin-block: .6rem; }
+.amount-card details, .report-digests { margin-block: .6rem; }
+
+@media (max-width: 800px) {
+  .amount-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .amount-card dd { font-size: 1rem; }
+  .amount-card { padding: .7rem; }
+}

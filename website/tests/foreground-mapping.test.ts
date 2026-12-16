@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { readTable } from '../src/lib/io/table';
-import { targetMapping, mappingCSV, readLinks } from '../src/lib/workflows/foreground-mapping';
+import {
+  targetMapping,
+  mappingCSV,
+  readLinks,
+  amountDifference,
+} from '../src/lib/workflows/foreground-mapping';
 
 function foreground() {
   return {
@@ -57,4 +62,14 @@ describe('target mapping', () => {
     expect(() => readLinks(report, m)).toThrow();
     expect(() => readLinks({ ...report, exchanges: [missing] }, m)).toThrow();
   });
+});
+
+it('expresses differences relative to a positive foreground target only', () => {
+  const x04 = amountDifference(0.15, 0.1);
+  expect(x04.delta).toBeCloseTo(0.05, 12);
+  expect(x04.percent).toBeCloseTo(50, 12);
+  expect(amountDifference(0, 2)).toEqual({ delta: -2, percent: -100 });
+  expect(amountDifference(1, 0)).toEqual({ delta: 1, percent: undefined });
+  expect(amountDifference(1, -1).percent).toBeUndefined();
+  expect(amountDifference(1, Number.MIN_VALUE).percent).toBeUndefined();
 });
