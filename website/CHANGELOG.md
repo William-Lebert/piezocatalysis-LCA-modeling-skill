@@ -6,6 +6,12 @@ Quick Audit 可分列记录进出水体积，预检定位体积不同的实验�
 
 Quick Audit can use separate water volumes and identifies affected runs before export. Guided LCA still requires equal volumes. Contribution charts check the calculation against the exact connection report. PNG and SVG retain warnings for missing or conflicting evidence. Standalone Excel plotting remains available.
 
+## Unreleased · openLCA 计算设置核对
+
+Contribution plots and target comparisons now reject a repeated setting label in the same row of Calculation setup, even if the values agree. If an earlier workbook lists Amount twice, check the original export before using its chart.
+
+过程贡献图和目标比较会拒绝 Calculation setup 同一行中重复出现的所需标签，即使两处数值相同。若旧工作簿一行列出两次 Amount，请核对原始导出后再使用图件。
+
 ## Unreleased · 计算器草稿与语言切换
 
 Conversion, electricity and removal calculators keep entries made while the page is loading. Switching languages preserves the source, boundary, units and unconfirmed selections. Editing the removal example before startup keeps it as a draft until you calculate.

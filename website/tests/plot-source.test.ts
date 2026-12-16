@@ -42,6 +42,32 @@ it('checks workbook content, independent of the process ordering', () => {
   );
 });
 it.each([
+  ['Amount:', '1.0 service', '2.0 service'],
+  ['Amount:', '2.0 service', '1.0 service'],
+  ['Amount:', '1.0 service', '1.0 service'],
+  ['Product system:', 'U02', 'Other system'],
+  ['Impact method:', 'A', 'B'],
+])('rejects repeated setup labels in both readers (%s %s / %s)', async (label, first, last) => {
+  const sheets = await read(new Uint8Array(bytes('U02-openLCA.xlsx')));
+  const row = header(worksheet(sheets, 'Calculation setup'), label);
+  row[row.indexOf(label) + 1] = first;
+  row.push(label, last);
+  expect(() => contributionBook(sheets)).toThrow('duplicateSetting');
+  expect(() => scenarioBook(sheets)).toThrow('duplicateSetting');
+});
+
+it('keeps blank locations and unrelated notes but rejects a second location label', async () => {
+  const sheets = await read(new Uint8Array(bytes('U02-openLCA.xlsx')));
+  const label = 'Reference process location:';
+  const row = header(worksheet(sheets, 'Calculation setup'), label);
+  row.push(null, 'Notes', 'U02');
+  expect(scenarioBook(sheets).context[label]).toBe('');
+  expect(contributionBook(sheets).referenceAmount).toBe('1.0 service');
+  row.push(label, 'GLO');
+  expect(() => scenarioBook(sheets)).toThrow('duplicateSetting');
+});
+
+it.each([
   ['Result', 0.07082],
   ['Impact category UUID', 'f0cc10cf-ba43-479e-ae88-72e45d7dc9d0'],
   ['Impact category', 'Other score'],

@@ -28,11 +28,15 @@ function number(value: unknown) {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw Error('missing');
   return value;
 }
-function requiredColumn(labels: SheetData[number], label: string) {
+function requiredColumn(labels: SheetData[number], label: string, duplicate = 'duplicateColumn') {
   const index = labels.indexOf(label);
   if (index < 0) throw Error('format');
-  if (labels.lastIndexOf(label) !== index) throw Error('duplicateColumn');
+  if (labels.lastIndexOf(label) !== index) throw Error(duplicate);
   return index;
+}
+export function setupValue(setup: SheetData, label: string) {
+  const row = header(setup, label);
+  return row[requiredColumn(row, label, 'duplicateSetting') + 1];
 }
 export function records(data: SheetData, labels = header(data, 'Impact category UUID')) {
   const id = requiredColumn(labels, 'Impact category UUID');
@@ -57,10 +61,7 @@ export function impactTotals(sheets: Sheet[]) {
 export function contributionBook(sheets: Sheet[]) {
   const data = worksheet(sheets, directSheet);
   const setup = worksheet(sheets, 'Calculation setup');
-  const field = (key: string) => {
-    const row = header(setup, key);
-    return title(row[row.indexOf(key) + 1]);
-  };
+  const field = (key: string) => title(setupValue(setup, key));
   const { totals, resultColumn } = impactTotals(sheets);
   const ids = header(data, 'Process UUID');
   const names = header(data, 'Process');
