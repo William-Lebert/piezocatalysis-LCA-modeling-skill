@@ -1,5 +1,5 @@
 import type { Sheet } from 'read-excel-file/browser';
-import { header, impactTotals, worksheet } from './contributions';
+import { impactTotals, setupValue, worksheet } from './contributions';
 
 export function scenarioBook(sheets: Sheet[]) {
   const setup = worksheet(sheets, 'Calculation setup');
@@ -14,15 +14,13 @@ export function scenarioBook(sheets: Sheet[]) {
       'Allocation method:',
       'Cutoff:',
     ].map((key) => {
-      const row = header(setup, key);
-      const value = row[row.indexOf(key) + 1];
+      const value = setupValue(setup, key);
       if (key === 'Reference process location:' && value == null) return [key, ''];
       if (typeof value !== 'string' || !value.trim()) throw Error('format');
       return [key, value];
     }),
   ) as Record<string, string>;
-  const row = header(setup, 'Amount:');
-  const amount = String(row[row.indexOf('Amount:') + 1])
+  const amount = String(setupValue(setup, 'Amount:'))
     .trim()
     .match(/^([+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s+(.+)$/i);
   if (!amount || !Number.isFinite(Number(amount[1])) || Number(amount[1]) <= 0)
