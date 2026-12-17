@@ -48,12 +48,14 @@ export default function AuditSummary({
   const unequal = new Set<string>();
   if (traceable && prepared?.mapping.effluent_volume_L.column) {
     for (const [id, row] of rows) {
-      if (previewRun(prepared.input.table, prepared.mapping, row).water?.outlet !== undefined)
-        unequal.add(id);
+      if (previewRun(prepared.input.table, prepared.mapping, row).unequal) unequal.add(id);
     }
   }
+  const meterSources = new Map<string, string>();
   const powerSources = new Map<string, string>();
   for (const gap of summary.shared) {
+    if (gap.field === 'cycle/1/activity/treatment-energy/quantity')
+      for (const location of gap.locations ?? []) meterSources.set(location.id, location.source);
     if (gap.field !== 'cycle/1/activity/treatment-energy/power') continue;
     for (const location of gap.locations ?? []) powerSources.set(location.id, location.source);
   }
@@ -194,6 +196,15 @@ export default function AuditSummary({
             </strong>
             {count(run.gaps.length)}
           </summary>
+          {meterSources.has(run.id) && (
+            <p>
+              {tr(
+                'Missing treatment electricity. Check the per-run reading.',
+                '处理用电量缺测，请核对本次读数。',
+              )}{' '}
+              <bdi>{meterSources.get(run.id)}</bdi>
+            </p>
+          )}
           {powerSources.has(run.id) && (
             <p>
               {tr(

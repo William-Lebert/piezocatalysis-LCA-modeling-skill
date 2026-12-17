@@ -1,0 +1,6 @@
+run,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,power_W,time_min,meter_Wh,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,catalyst_recovered_g,experiment_location,experiment_date,calibration_id,final_recovered_destination
+AA01,1500,1500,17,5,100,24,39,250,5,12,300,1,1,0.215,Room-A,2026-12-08,C01,stored
+AA02,2000,2000,18,6,120,30,42,350,5,12,300,1,4,0.320,Room-A,2026-12-09,C02,retained
+AA03,2000,1750,23,8,105,24,41,320,5,12,300,1,1,0,Room-B,2026-12-10,C03,disposed
+AA04,1000,1000,19,4,75,20,24,200,5,12,300,1,1,,Room-B,2026-12-11,C04,unknown
+AA05,1250,1250,20,4,80,15,19,260,5,12,300,1,1,0.221,Room-B,2026-12-12,C05,stored

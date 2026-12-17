@@ -9,7 +9,16 @@ function treatmentSummary(value: unknown, hash: string) {
   if (!object(value) || !object(value.treatment)) throw Error();
   const { treatment_runs: runs, flows } = value.treatment;
   if (!(typeof runs === 'number' || runs === null) || !Array.isArray(flows)) throw Error();
+  const range = object(value.removal) ? value.removal.range_mg_per_run : undefined;
   return {
+    interval:
+      runs === null &&
+      Array.isArray(range) &&
+      range.length === 2 &&
+      range.every(Number.isFinite) &&
+      range[0] <= range[1]
+        ? range
+        : undefined,
     runs,
     mapping: targetMapping(value, hash),
     flows: flows.map((flow) => {
@@ -21,6 +30,16 @@ function treatmentSummary(value: unknown, hash: string) {
       )
         throw Error();
       const missing = [];
+      if (
+        flow.activity_id === 'treatment-energy' &&
+        flow.included === true &&
+        flow.original_value === null &&
+        flow.derivation === null
+      )
+        missing.push({
+          key: 'quantity',
+          source: typeof flow.source === 'string' ? flow.source : '',
+        });
       if (flow.included === true && flow.amount === null && object(flow.derivation)) {
         for (const key of ['power', 'duration'] as const) {
           const observation = flow.derivation[key];
@@ -124,13 +143,25 @@ export default function ForegroundNext({
           <p>
             {tr('Runs per treatment target', '达到处理目标的运行次数')} · {format(summary.runs)}
           </p>
+          {summary.interval && (
+            <p className="missing-energy">
+              {tr('Apparent removal interval per run', '每次表观去除量区间')} ·{' '}
+              {summary.interval.join(' – ')} mg.{' '}
+              {tr(
+                'An interval cannot determine a single run count.',
+                '区间不能确定唯一的目标运行次数。',
+              )}
+            </p>
+          )}
           {summary.flows.map((flow) =>
             flow.missing.map(({ key, source }) => (
               <p key={flow.activity + key} className="missing-energy">
                 <bdi>{flow.name}</bdi> · {unavailable} ·{' '}
-                {key === 'power'
-                  ? tr('Power missing', '功率缺测')
-                  : tr('Duration missing', '时长缺测')}{' '}
+                {key === 'quantity'
+                  ? tr('Electricity missing', '用电量缺测')
+                  : key === 'power'
+                    ? tr('Power missing', '功率缺测')
+                    : tr('Duration missing', '时长缺测')}{' '}
                 · <bdi>{source}</bdi>
               </p>
             )),

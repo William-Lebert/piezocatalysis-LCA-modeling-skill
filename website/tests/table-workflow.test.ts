@@ -375,7 +375,10 @@ test('bad fate, invalid mass and duplicate mappings cannot silently replace miss
 
 function zFixture() {
   const table = readTable(readFileSync('tests/fixtures/Z.csv', 'utf8'), 'csv');
-  return { input: { table, name: 'Z.csv' }, mapping: defaultMapping(table) };
+  // Isolate the historical power-only balance checks. The bilingual Z tests keep both columns mapped.
+  const mapping = defaultMapping(table);
+  mapping.meter_Wh.column = '';
+  return { input: { table, name: 'Z.csv' }, mapping };
 }
 
 test('Quick Audit dry balance compares grams using the cyclic foreground tolerances', () => {
@@ -434,4 +437,96 @@ test('manual dry mass is normalized once to the recovered column and traced with
   expect(get('185', 'mg')).toMatchObject({ value: 0.000185, unit: 'kg' });
   mapping.catalyst_recovered_mg.column = '';
   expect(get('185', 'mg').value).toBeNull();
+});
+
+function aaFixture() {
+  const table = readTable(readFileSync('tests/fixtures/AA.csv', 'utf8'), 'csv');
+  const input = { table, name: 'AA.csv' };
+  return { table, input, mapping: defaultMapping(table) };
+}
+test('AA02 uses one energy source, with no fallback for a missing or zero reading', () => {
+  const { input, table, mapping } = aaFixture();
+  expect(mapping.meter_Wh).toEqual({ column: 'meter_Wh', unit: 'Wh' });
+  const col = table.headers.indexOf('meter_Wh');
+  const activity = (energyMode?: 'average' | 'meter' | 'nameplate') =>
+    JSON.parse(makeTaskInput(input, 'quick', 1, mapping, { ...study, energyMode }, 'en'))
+      .campaigns[0].record.cycles[0].activities[0];
+  expect(() => activity()).toThrow(/electricity source/);
+  const meter = activity('meter');
+  expect(meter.quantity).toMatchObject({
+    value: 42,
+    unit: 'Wh',
+    source: expect.stringContaining('meter_Wh'),
+  });
+  expect(meter).not.toHaveProperty('power');
+  expect(meter).not.toHaveProperty('duration');
+  const power = activity('average');
+  expect(power).not.toHaveProperty('quantity');
+  expect(power.power.value).toBe(120);
+  expect(power.duration.value).toBe(30);
+  expect(reviewRows(table, mapping, 1, undefined, 'quick', 'meter')[0].discrepancy).toBeCloseTo(
+    0.018,
+  );
+  table.rows[1][col] = '0';
+  expect(activity('meter').quantity.value).toBe(0);
+  expect(previewRun(table, mapping, 1).meter?.kWh).toBe(0);
+  table.rows[1][col] = '';
+  expect(activity('meter').quantity.value).toBeNull();
+  expect(previewRun(table, mapping, 1).missingMeter).toBe(true);
+  table.rows[1][col] = '-1';
+  expect(() => activity('meter')).toThrow(/meter_Wh/);
+  expect(activity('average').power.value).toBe(120);
+  table.headers[col] = 'meter_kWh';
+  table.rows[1][col] = '0.042';
+  const kw = defaultMapping(table);
+  expect(kw.meter_Wh).toEqual({ column: 'meter_kWh', unit: 'kWh' });
+  expect(previewRun(table, kw, 1).meter?.kWh).toBe(0.042);
+  mapping.meter_Wh = { column: 'prep_Wh', unit: 'Wh' };
+  expect(() => activity('meter')).toThrow(/distinct/);
+  mapping.power_W.column = 'nameplate_W';
+  table.headers[table.headers.indexOf('power_W')] = 'nameplate_W';
+  expect(() => activity('average')).toThrow(/nameplate/);
+  expect(activity('nameplate').power.source).toContain('nameplate');
+});
+test('AA04 requires a positive threshold and an explicit qualifier for each censored run', () => {
+  const { input, table, mapping } = aaFixture();
+  const limitColumn = table.headers.indexOf('out_mg_L');
+  const raw = () =>
+    makeTaskInput(
+      input,
+      'quick',
+      -1,
+      mapping,
+      { ...study, energyMode: 'meter', limits: new Map([[3, 'below_loq']]) },
+      'en',
+    );
+  table.rows[3][limitColumn] = '<0.05';
+  expect(() =>
+    makeTaskInput(input, 'quick', 3, mapping, { ...study, energyMode: 'average' }, 'en'),
+  ).toThrow(/LOD or LOQ/);
+  const obs = JSON.parse(raw()).campaigns[3].record.cycles[0].effluent_concentration;
+  expect(obs).toMatchObject({
+    value: null,
+    qualifier: 'below_loq',
+    unit: 'mg/L',
+    limit: 0.05,
+    source: expect.stringContaining('<0.05'),
+  });
+  expect(previewRun(table, mapping, 3).interval).toEqual([18.95, 19]);
+  table.rows[2][limitColumn] = '<0.2';
+  expect(previewRun(table, mapping, 2).interval).toEqual([45.65, 46]);
+  expect(() => raw()).toThrow(/Row 3/);
+  table.rows[2][limitColumn] = '8';
+  for (const token of ['<', '<0', '<=1', '<-1', '<1e999', '<0.12345678901234567890']) {
+    table.rows[3][limitColumn] = token;
+    expect(() => raw()).toThrow(/LOD or LOQ/);
+  }
+  table.rows[3][limitColumn] = '< 50';
+  mapping.out_mg_L.unit = 'µg/L';
+  expect(previewRun(table, mapping, 3).interval).toEqual([18.95, 19]);
+  table.rows[3][limitColumn] = '0';
+  expect(JSON.parse(raw()).campaigns[3].record.cycles[0].effluent_concentration).toMatchObject({
+    value: 0,
+    qualifier: 'exact',
+  });
 });
