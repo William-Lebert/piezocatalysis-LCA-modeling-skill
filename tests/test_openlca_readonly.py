@@ -22,6 +22,18 @@ CONSUMER = '88888888-8888-4888-8888-888888888888'
 CAT = {'@type': 'ImpactCategory', '@id': '55555555-5555-4555-8555-555555555555', 'name': 'synthetic climate', 'refUnit': 'kg CO2-eq'}
 INVENTORY_FLOW = {'@id': '66666666-6666-4666-8666-666666666666', 'flowType': 'WASTE_FLOW'}
 
+
+def encode_reply(response, method, failure):
+    raw = json.dumps(response).encode()
+    if method == 'result/total-impacts' and failure == 'duplicate-amount':
+        raw = raw.replace(b'"amount": ', b'"amount": 90, "amount": ', 1)
+    if failure == 'deep-' + method:
+        # Python 3.15 can decode thousands of levels before hitting its stack limit.
+        depth = 200_000
+        raw = raw[:-1] + b', "extra":' + b'[' * depth + b']' * depth + b'}'
+    return raw
+
+
 class FakeServer(ThreadingHTTPServer):
     def __init__(self):
         super().__init__(('127.0.0.1', 0), Handler); self.calls=[]; self.fail=''; self.states=0
@@ -95,13 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             response={'jsonrpc':'2.0','id':True if self.server.fail == 'boolean-id' else req['id'],'result':result}
         if provider and self.server.fail == 'provider-conflict':
             response['error'] = {'code': 404, 'message': 'synthetic conflicting response'}
-        raw = json.dumps(response).encode()
-        if method == 'result/total-impacts' and self.server.fail == 'duplicate-amount':
-            raw = raw.replace(b'"amount": 3.2', b'"amount": 90, "amount": 3.2')
-        if self.server.fail == 'deep-' + method:
-            # Python 3.15 can decode thousands of levels before hitting its stack limit.
-            depth = 200_000
-            raw = raw[:-1] + b', "extra":' + b'[' * depth + b']' * depth + b'}'
+        raw = encode_reply(response, method, self.server.fail)
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(raw)))
