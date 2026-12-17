@@ -93,7 +93,15 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.server.dispose_ack
             else: raise AssertionError(method)
             response={'jsonrpc':'2.0','id':True if self.server.fail == 'boolean-id' else req['id'],'result':result}
+        if provider and self.server.fail == 'provider-conflict':
+            response['error'] = {'code': 404, 'message': 'synthetic conflicting response'}
         raw = json.dumps(response).encode()
+        if method == 'result/total-impacts' and self.server.fail == 'duplicate-amount':
+            raw = raw.replace(b'"amount": 3.2', b'"amount": 90, "amount": 3.2')
+        if self.server.fail == 'deep-' + method:
+            # Python 3.15 can decode thousands of levels before hitting its stack limit.
+            depth = 200_000
+            raw = raw[:-1] + b', "extra":' + b'[' * depth + b']' * depth + b'}'
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(raw)))
@@ -162,7 +170,8 @@ class ReadOnlyTests(unittest.TestCase):
                 'exchange_key,foreground_sha256,consumer_uuid,exchange_internal_id,provider_uuid\n'
                 f'activity:x,{"a" * 64},{CONSUMER},4,{PROVIDER}\n', encoding='utf-8')
             digests = {'present': set(), 'missing': set()}
-            errors = {'provider-error': 'provider lookup failed', 'provider-http-404': 'HTTP 404',
+            errors = {'provider-conflict': 'both result and error',
+                      'provider-error': 'provider lookup failed', 'provider-http-404': 'HTTP 404',
                       'missing-entity': 'product system or its link records unavailable'}
             for failure in ('', 'provider-null', 'provider-404', *errors):
                 for imported in (False, True):
@@ -190,6 +199,24 @@ class ReadOnlyTests(unittest.TestCase):
             self.assertEqual(len(digests['present']), 1)
             self.assertEqual(len(digests['missing']), 1)
             self.assertNotEqual(digests['present'], digests['missing'])
+
+    def test_invalid_result_json_stops_both_entry_points_and_attempts_disposal(self):
+        cases = [('duplicate-amount', 'result/total-impacts', 'duplicate JSON key'),
+                 ('deep-result/total-impacts', 'result/total-impacts', 'nesting'),
+                 ('deep-result/dispose', 'result/dispose', 'failed to dispose result')]
+        for failure, method, message in cases:
+            for imported in (False, True):
+                with self.subTest(failure=failure, imported=imported):
+                    self.server.calls.clear()
+                    self.server.fail = failure
+                    result = self.calc(imported=imported)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, '')
+                    self.assertNotIn('Traceback', result.stderr)
+                    self.assertIn(method, result.stderr)
+                    self.assertIn(message, result.stderr)
+                    self.assertEqual([c['params'] for c in self.server.calls
+                                      if c['method'] == 'result/dispose'], [{'@id': 'result-synthetic'}])
 
     def test_synthetic_calculation_and_cleanup(self):
         r=self.calc();self.assertEqual(r.returncode,0,r.stderr); x=json.loads(r.stdout)

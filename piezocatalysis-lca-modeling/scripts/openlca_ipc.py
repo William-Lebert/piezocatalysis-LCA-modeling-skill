@@ -28,6 +28,14 @@ class EntityNotFound(IPCError):
     """openLCA reported that this explicitly requested entity does not exist."""
 
 
+def _rpc_object(pairs):
+    # Reject ambiguous fields before a later ID or LCIA amount can replace an earlier one.
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError('duplicate JSON key in JSON-RPC response')
+    return obj
+
+
 class Client:
     def __init__(self, port: int, timeout: float = 10):
         if not 1 <= port <= 65535 or not math.isfinite(timeout) or timeout <= 0:
@@ -64,7 +72,9 @@ class Client:
                 raise IPCError(f'{method}: response exceeds size limit')
             def bad_constant(value):
                 raise ValueError(f'invalid JSON number {value}')
-            payload = json.loads(raw, parse_constant=bad_constant)
+            payload = json.loads(raw, parse_constant=bad_constant, object_pairs_hook=_rpc_object)
+        except RecursionError as exc:
+            raise IPCError(f'{method}: JSON response exceeds nesting limit') from exc
         except (OSError, http.client.HTTPException, ValueError, UnicodeError) as exc:
             if timeout < self.timeout and isinstance(exc, (TimeoutError, socket.timeout)):
                 raise IPCError(RESULT_WAIT_TIMEOUT) from exc
@@ -77,6 +87,8 @@ class Client:
             raise IPCError(f'{method}: invalid JSON-RPC response or mismatched request ID')
         error = payload.get('error')
         if error is not None:
+            if payload.get('result') is not None:
+                raise IPCError(f'{method}: JSON-RPC response contains both result and error')
             if method == 'data/get' and isinstance(error, dict) and error.get('code') == 404:
                 raise EntityNotFound(f'{method}: server error: {error}')
             raise IPCError(f'{method}: server error: {error}')

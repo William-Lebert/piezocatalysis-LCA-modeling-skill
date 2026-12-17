@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject duplicate JSON keys and conflicting non-null results and errors in openLCA replies. A deeply nested reply now reports the affected IPC method so a foreground batch can record the failed sample and continue.
+
 - Handle missing openLCA providers consistently in the CLI and Python API. With `--foreground-mapping`, an entity lookup returning JSON-RPC 404 leaves the provider for review. A missing product system, HTTP failure or other IPC error still stops the calculation.
 
 - Check all mapping queries before starting or connecting to openLCA. Invalid activity IDs, searches and process UUIDs now stop the request before any database access. Thanks to @jia1ovo.
