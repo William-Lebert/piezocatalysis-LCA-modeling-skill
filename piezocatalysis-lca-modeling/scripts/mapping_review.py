@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from audit_and_scale_inventory import mapping_conversion_factor, unit_factor
 from inventory_handoff import load_handoff
-from mapping_coverage import read_entity
+from mapping_coverage import read_entity, reference_exchange
 from openlca_readonly import Client,IPCError,descriptors,validate_process_descriptors
 from validate_model_spec import parse_json
 
@@ -100,9 +100,8 @@ def _collect(handoff,rows,requests,client,context):
    process=cache[uid];issues=[];ref=None
    if not process:issues.append('process_not_found')
    else:
-    refs=[e for e in process.get('exchanges',[]) if e.get('isQuantitativeReference') is True]
-    if len(refs)!=1:issues.append('reference_exchange_invalid')
-    else:ref=refs[0]
+    ref=reference_exchange(process)
+    if ref is None:issues.append('reference_exchange_invalid')
    ref=ref or {};flow=ref.get('flow') or {};prop=ref.get('flowProperty') or {};unit=ref.get('unit') or {}
    actual={'process_uuid':uid,'name':(process or {}).get('name'),'process_version':(process or {}).get('version'),
            'process_type':(process or {}).get('processType'),'geography':desc.get('location'),'reference_flow_uuid':flow.get('@id'),

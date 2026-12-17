@@ -28,14 +28,36 @@ def read_entity(client, kind, uid):
     return value
 
 
+def reference_exchange(process):
+    exchanges = process.get('exchanges')
+    if not isinstance(exchanges, list):
+        return None
+    references = []
+    for exchange in exchanges:
+        if not isinstance(exchange, dict):
+            return None
+        marker = exchange.get('isQuantitativeReference')
+        if marker is not None and not isinstance(marker, bool):
+            return None
+        if marker is True:
+            references.append(exchange)
+    if len(references) != 1:
+        return None
+    reference = references[0]
+    for key in ('flow', 'flowProperty', 'unit'):
+        value = reference.get(key)
+        if value is not None and not isinstance(value, dict):
+            return None
+    return reference
+
+
 def review_process(request, process):
     issues = []
     if process is None:
         return {'status': 'process_not_found', 'issues': ['process_not_found']}
-    ref = [e for e in process.get('exchanges', []) if e.get('isQuantitativeReference') is True]
-    if len(ref) != 1:
+    ref = reference_exchange(process)
+    if ref is None:
         return {'status': 'reference_exchange_invalid', 'issues': ['reference_exchange_invalid']}
-    ref = ref[0]
     loc = process.get('location') or {}
     actual = {'process_uuid': ident(process), 'name': process.get('name'),
               'process_type': process.get('processType'), 'process_version': process.get('version'),

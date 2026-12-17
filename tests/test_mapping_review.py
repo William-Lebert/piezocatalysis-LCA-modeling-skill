@@ -5,6 +5,7 @@ from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'piezocatalysis-lca-modeling/scripts'))
 from mapping_review import collect,decision_rows,finalize,main,MAPPING_FIELDS,read,write_csv
 from inventory_handoff import load_handoff
+from mapping_coverage import review_process
 A='11111111-1111-4111-8111-111111111111';B='22222222-2222-4222-8222-222222222222';C='33333333-3333-4333-8333-333333333333'
 class FakeClient:
  def __init__(self):self.calls=[]
@@ -287,6 +288,25 @@ class MappingReviewTests(unittest.TestCase):
  def test_direction_mismatch_cannot_be_selected(self):
   h=handoff();h['rows'][0]['direction']='output';r=collect(h,self.q,FakeClient(),context())
   with self.assertRaisesRegex(ValueError,'reference_direction_mismatch'):finalize(r,decisions(r),h,'d','r')
+
+ def test_invalid_exchange_payload_remains_an_unusable_candidate(self):
+  request = {'queries': [{'activity_id': 'power', 'process_uuids': [A]}]}
+  entity = FakeClient().call('data/get', {'@id': A})
+  ref = entity['exchanges'][0]
+  for exchanges in (None, {}, [ref, None], [ref, {'isQuantitativeReference': 'true'}],
+                    [{**ref, 'unit': 'kWh'}], [{**ref, 'flow': []}],
+                    [{**ref, 'flowProperty': 1}]):
+   with self.subTest(exchanges=exchanges):
+    process = {**entity, 'exchanges': exchanges}
+    client = FakeClient()
+    original_call = client.call
+    with patch.object(client, 'call', side_effect=lambda method, params:
+                      process if method == 'data/get' else original_call(method, params)):
+     report = collect(self.h, request, client, context())
+    candidate = report['rows'][0]['candidates'][0]
+    self.assertIn('reference_exchange_invalid', candidate['issues'])
+    self.assertIsNone(candidate['actual_reference']['reference_flow_uuid'])
+    self.assertEqual(review_process({}, process)['status'], 'reference_exchange_invalid')
  def test_density_requires_source_and_correct_dimensions(self):
   h=handoff();h['rows'][0]['unit']='L';c=FakeClient();original=c.call
   def call(m,p):
