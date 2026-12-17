@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep malformed openLCA reference exchanges visible for review and prevent their selection without blocking valid alternatives. Thanks to @jia1ovo for the shared reference exchange checks. Coverage checks also require boolean directions before reporting matching metadata or a provider link.
+
 - Exercise foreground batches in the default test suite using a synthetic loopback server. The checks cover failed disposal, preservation of the original calculation error, and unchanged impacts and inventory for later samples.
 
 - Reject duplicate JSON keys and conflicting non-null results and errors in openLCA replies. A deeply nested reply now reports the affected IPC method so a foreground batch can record the failed sample and continue.

@@ -143,6 +143,34 @@ class MappingCoverageTests(unittest.TestCase):
         self.assertTrue({'geography_mismatch','reference_flow_uuid_mismatch','process_version_mismatch','conversion_factor_mismatch'} <= set(issues))
         self.assertEqual(review_process(q,None)['status'],'process_not_found')
 
+    def test_reference_exchange_rejects_non_boolean_direction(self):
+        exchange = self.process['exchanges'][0]
+        for value in (0, 1, 0.0, 1.0, 'false', 'true'):
+            with self.subTest(value=value):
+                exchange['isInput'] = value
+                request = dict(self.request, reference_is_input=bool(value))
+                self.assertEqual(review_process(request, self.process)['status'], 'reference_exchange_invalid')
+
+    def test_declared_direction_requires_boolean_even_when_equal(self):
+        for direction in (False, True):
+            self.process['exchanges'][0]['isInput'] = direction
+            for value in (int(direction), float(direction), None, ''):
+                with self.subTest(direction=direction, value=value):
+                    request = dict(self.request, reference_is_input=value)
+                    result = review_process(request, self.process)
+                    self.assertEqual(result['status'], 'needs_review')
+                    self.assertIn('reference_is_input_unverified', result['issues'])
+            valid = dict(self.request, reference_is_input=direction)
+            self.assertEqual(review_process(valid, self.process)['status'], 'metadata_matches_review_required')
+
+    def test_absent_and_null_reference_directions_still_require_review(self):
+        exchange = self.process['exchanges'][0]
+        del exchange['isInput']
+        for ref in (exchange, dict(exchange, isInput=None)):
+            result = review_process(self.request, dict(self.process, exchanges=[ref]))
+            self.assertEqual(result['status'], 'needs_review')
+            self.assertIn('reference_is_input_mismatch', result['issues'])
+
     def test_waste_reference_direction_and_missing_reference(self):
         p=copy.deepcopy(self.process); p['exchanges'][0]['isInput']=True; p['exchanges'][0]['flow']['flowType']='WASTE_FLOW'
         self.assertIn('reference_is_input_mismatch', review_process(self.request,p)['issues'])
@@ -181,10 +209,23 @@ class MappingCoverageTests(unittest.TestCase):
         f=review_method(self.mreq,self.method,{'c':self.category})['categories'][0]['flows'][0]
         self.assertEqual(f['status'],'factor_formula_requires_evaluation')
 
-    def test_provider_link_is_checked_for_specific_consumer_exchange(self):
+    def provider_fixture(self):
         req={'exchange_internal_id':2,'flow_uuid':'f','is_input':True}
         consumer={'@id':'consumer','exchanges':[{'internalId':2,'flow':{'@id':'f'},'isInput':True}]}
         link={'process':{'@id':'consumer'},'provider':{'@id':'p'},'flow':{'@id':'f'},'exchange':{'internalId':2}}
+        return req, consumer, link
+
+    def test_consumer_direction_number_cannot_prove_provider_link(self):
+        request, consumer, link = self.provider_fixture()
+        for value in (0, 1, 0.0, 1.0):
+            with self.subTest(value=value):
+                consumer['exchanges'][0]['isInput'] = value
+                request['is_input'] = bool(value)
+                result = review_link(request, {'processLinks': [link]}, consumer, 'p')
+                self.assertEqual(result['status'], 'consumer_exchange_mismatch')
+
+    def test_provider_link_is_checked_for_specific_consumer_exchange(self):
+        req, consumer, link = self.provider_fixture()
         self.assertEqual(review_link(req,{'processLinks':[link]},consumer,'p')['status'],'linked_to_selected_provider')
         self.assertEqual(review_link(req,{'processLinks':[]},consumer,'p')['status'],'not_linked')
         self.assertEqual(review_link(req,{'processLinks':[link]},consumer,'other')['status'],'different_or_multiple_provider_links')

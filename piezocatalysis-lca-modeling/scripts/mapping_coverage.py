@@ -28,14 +28,39 @@ def read_entity(client, kind, uid):
     return value
 
 
+def reference_exchange(process):
+    exchanges = process.get('exchanges')
+    if not isinstance(exchanges, list):
+        return None
+    references = []
+    for exchange in exchanges:
+        if not isinstance(exchange, dict):
+            return None
+        marker = exchange.get('isQuantitativeReference')
+        if marker is not None and not isinstance(marker, bool):
+            return None
+        if marker is True:
+            references.append(exchange)
+    if len(references) != 1:
+        return None
+    reference = references[0]
+    direction = reference.get('isInput')
+    if direction is not None and not isinstance(direction, bool):
+        return None
+    for key in ('flow', 'flowProperty', 'unit'):
+        value = reference.get(key)
+        if value is not None and not isinstance(value, dict):
+            return None
+    return reference
+
+
 def review_process(request, process):
     issues = []
     if process is None:
         return {'status': 'process_not_found', 'issues': ['process_not_found']}
-    ref = [e for e in process.get('exchanges', []) if e.get('isQuantitativeReference') is True]
-    if len(ref) != 1:
+    ref = reference_exchange(process)
+    if ref is None:
         return {'status': 'reference_exchange_invalid', 'issues': ['reference_exchange_invalid']}
-    ref = ref[0]
     loc = process.get('location') or {}
     actual = {'process_uuid': ident(process), 'name': process.get('name'),
               'process_type': process.get('processType'), 'process_version': process.get('version'),
@@ -46,9 +71,10 @@ def review_process(request, process):
               'unit': (ref.get('unit') or {}).get('name'), 'reference_is_input': ref.get('isInput')}
     for key in ('name', 'geography', 'process_version', 'reference_flow_uuid', 'reference_product',
                 'flow_property_uuid', 'unit_uuid', 'reference_is_input'):
-        if key not in request or request[key] in ('', None):
+        expected = request.get(key)
+        if expected in ('', None) or (key == 'reference_is_input' and not isinstance(expected, bool)):
             issues.append(key + '_unverified')
-        elif request[key] != actual[key]:
+        elif expected != actual[key]:
             issues.append(key + '_mismatch')
     try:
         conversion = unit_factor(request['foreground_unit'], actual['unit'])
@@ -131,7 +157,10 @@ def review_link(request, system, consumer, provider_id):
     if len(exchanges) != 1:
         return {'status': 'consumer_exchange_not_unique'}
     exchange = exchanges[0]
-    if ident(exchange.get('flow')) != request['flow_uuid'] or exchange.get('isInput') != request['is_input']:
+    # A numeric 0/1 compares equal to False/True but is not a direction flag.
+    direction = exchange.get('isInput')
+    if (ident(exchange.get('flow')) != request['flow_uuid']
+            or not isinstance(direction, bool) or direction is not request['is_input']):
         return {'status': 'consumer_exchange_mismatch'}
     for key, field in (('unit_uuid', 'unit'), ('flow_property_uuid', 'flowProperty')):
         if key in request and request[key] != ident(exchange.get(field)):
