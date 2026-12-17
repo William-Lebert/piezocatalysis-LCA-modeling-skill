@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep malformed openLCA reference exchanges visible for review and prevent their selection without blocking valid alternatives. Thanks to @jia1ovo for the shared reference exchange checks. Coverage checks also require boolean directions before reporting matching metadata or a provider link.
+
 - Let Quick Audit and Guided LCA use per-run meter readings or power and duration for treatment electricity. Keep censored effluent observations as explicit LOD or LOQ limits and show the apparent removal interval without imputing a value.
 
 - Exercise foreground batches in the default test suite using a synthetic loopback server. The checks cover failed disposal, preservation of the original calculation error, and unchanged impacts and inventory for later samples.
