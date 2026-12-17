@@ -48,6 +48,7 @@ export const fields = [
   ['effluent_volume_L', ['Effluent volume', '出水体积'], volume],
   ['in_mg_L', ['Influent concentration', '进水浓度'], concentrationUnits],
   ['out_mg_L', ['Effluent concentration', '出水浓度'], concentrationUnits],
+  ['meter_Wh', ['Metered electricity per run', '每次处理的电表用电量'], ['Wh', 'kWh']],
   ['power_W', ['Treatment power', '处理功率'], ['W', 'kW']],
   ['time_min', ['Treatment duration', '处理时间'], ['min', 'h']],
   ['catalyst_g', ['Dry catalyst dose', '催化剂干投加量'], mass],
@@ -142,7 +143,44 @@ export function defaultMapping(table: Table): Mapping {
   ) as Mapping;
 }
 
+export type EnergyMode = 'meter' | 'average' | 'nameplate';
+export function activeField(key: Key, mode: EnergyMode | '') {
+  if (key === 'meter_Wh') return mode === 'meter';
+  if (key === 'time_min' || key === 'power_W') return mode === 'average' || mode === 'nameplate';
+  return true;
+}
+export function nameplateRows(table: Table, mapping: Mapping, row: number) {
+  const column = table.headers.indexOf(mapping.power_W.column);
+  if (column < 0) return false;
+  const rating = /nameplate|(?:^|[ _-])rated(?:$|[ _-])|铭牌|额定/i;
+  // power_basis describes the selected runs, even when the power column is mapped manually.
+  return [table.headers, table.originalHeaders].some((headers) => {
+    if (!headers) return false;
+    if (rating.test(headers[column])) return true;
+    const basis = headers.indexOf('power_basis');
+    if (basis < 0) return false;
+    if (row !== -1) return rating.test(String(table.rows[row][basis]));
+    return table.rows.some((r) => rating.test(String(r[basis])));
+  });
+}
+
+export type LimitKind = 'below_lod' | 'below_loq';
+export type Limits = ReadonlyMap<number, LimitKind>;
+
+// A less-than sign alone cannot identify which laboratory threshold was used.
+function limitCell(cell: Cell | undefined) {
+  if (typeof cell !== 'string' || !cell.trim().startsWith('<')) return;
+  const raw = cell.trim();
+  try {
+    return { raw, value: numericCell(raw.slice(1), true) };
+  } catch {
+    return { raw, value: undefined };
+  }
+}
+
 type Study = {
+  energyMode?: EnergyMode;
+  limits?: Limits;
   source: string;
   boundary: string;
   evidence: string;
@@ -357,6 +395,9 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
   const cell = (key: Key) => row[table.headers.indexOf(mapping[key].column)];
   const distinct = (keys: Key[]) =>
     new Set(keys.map((key) => mapping[key].column)).size === keys.length;
+  const limit = limitCell(cell('out_mg_L'));
+  let interval: [number, number] | undefined;
+  let unequal = false;
   let increase: { start: number; end: number } | undefined;
   function water() {
     const split = !!mapping.effluent_volume_L.column;
@@ -373,6 +414,18 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
         mapping.in_mg_L.unit,
         'concentration',
       );
+      unequal = split && differenceOf(vin, vout) !== 0;
+      if (limit) {
+        if (limit.value !== undefined) {
+          const upper = product(vin, start);
+          const threshold = decimalQuantity(limit.value, mapping.out_mg_L.unit, 'concentration');
+          interval = [
+            differenceOf(upper, product(vout, threshold)),
+            differenceOf(upper, { digits: 0n, power: 0 }),
+          ];
+        }
+        return;
+      }
       const end = decimalQuantity(
         numericCell(cell('out_mg_L'), false),
         mapping.out_mg_L.unit,
@@ -380,7 +433,7 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
       );
       const volume = vin.normalized;
       const values = { volume, start: start.normalized, end: end.normalized };
-      if (split && differenceOf(vin, vout) !== 0) {
+      if (unequal) {
         // Same water balance as cyclic_foreground.py. Preserve the sign in Quick Audit.
         const mass = differenceOf(product(vin, start), product(vout, end));
         return { ...values, outlet: vout.normalized, mass };
@@ -391,6 +444,18 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
         return;
       }
       return { ...values, mass: removedMass(volume, difference), outlet: undefined };
+    } catch {
+      return;
+    }
+  }
+  function meter() {
+    const reading = cell('meter_Wh');
+    if (missing(reading)) return;
+    try {
+      return {
+        reading,
+        kWh: convert(String(numericCell(reading, false)), mapping.meter_Wh.unit as Unit, 'kWh'),
+      };
     } catch {
       return;
     }
@@ -416,6 +481,11 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
     volume: cell('volume_L'),
     duration: cell('time_min'),
     water: water(),
+    limit,
+    unequal,
+    interval,
+    meter: meter(),
+    missingMeter: missing(cell('meter_Wh')),
     increase,
     missingPower: missing(cell('power_W')),
     missingTime: missing(cell('time_min')),
@@ -429,6 +499,7 @@ export function reviewRows(
   row: number,
   additions?: Additions,
   task: TableTask = 'quick',
+  mode: EnergyMode | '' = 'average',
 ) {
   const findings = [];
   for (const index of row === -1 ? table.rows.keys() : [row]) {
@@ -437,14 +508,25 @@ export function reviewRows(
       task === 'quick'
         ? recoveryState(table, mapping, index, additions?.get(index)).excess
         : undefined;
+    const delta =
+      preview.meter && preview.energy
+        ? Math.abs(preview.meter.kWh - preview.energy.kWh)
+        : undefined;
+    const discrepancy =
+      delta &&
+      preview.meter &&
+      preview.energy &&
+      delta > Number.EPSILON * 8 * Math.max(preview.meter.kWh, preview.energy.kWh)
+        ? delta
+        : undefined;
     if (
+      discrepancy ||
       excess ||
       preview.water?.outlet !== undefined ||
       !preview.water?.mass ||
-      !preview.energy ||
-      preview.energy.kW === 0
+      (mode === 'meter' ? !preview.meter?.kWh : !preview.energy?.kWh)
     )
-      findings.push({ index, ...preview, excess });
+      findings.push({ index, ...preview, excess, discrepancy });
   }
   return findings;
 }
@@ -464,11 +546,24 @@ export function makeTaskInput(
     throw Error(t(lang, ['Target quantities must be positive.', '目标量必须大于零。']));
   const { table, name } = input;
   const selected = task === 'quick' && rowIndex === -1 ? table.rows.keys() : [rowIndex];
+  if (mapping.meter_Wh.column && !study.energyMode)
+    throw Error(t(lang, ['Select the electricity source.', '请选择处理用电来源。']));
+  const mode = study.energyMode ?? 'average';
+  if (mode === 'meter' && !mapping.meter_Wh.column)
+    throw Error(t(lang, ['Choose a meter column.', '请选择电表用量列。']));
+  if (mode === 'average' && nameplateRows(table, mapping, rowIndex))
+    throw Error(
+      t(lang, [
+        'Use the nameplate scenario or a meter reading for runs marked as nameplate.',
+        '标注铭牌功率的记录请使用铭牌估算情景或电表读数。',
+      ]),
+    );
   const indexes = Object.fromEntries(
     fields.map(([key]) => [key, table.headers.indexOf(mapping[key].column)]),
   ) as Record<Key, number>;
   const used = new Set<number>();
   for (const [key, label] of taskFields(task)) {
+    if (!activeField(key, mode)) continue;
     const index = indexes[key];
     if (index < 0 && !requiredColumn(key)) continue;
     if (index < 0 || used.has(index))
@@ -548,7 +643,33 @@ export function makeTaskInput(
     const water = quantity('volume_L', true),
       discharge = mapping.effluent_volume_L.column ? quantity('effluent_volume_L', true) : water,
       cin = quantity('in_mg_L'),
-      cout = quantity('out_mg_L');
+      limit = limitCell(row[indexes.out_mg_L]);
+    const qualifier = study.limits?.get(index);
+    if (limit) {
+      const field = at + ' · ' + mapping.out_mg_L.column + ' · ';
+      if (limit.value === undefined || !['below_lod', 'below_loq'].includes(qualifier ?? ''))
+        throw Error(
+          field +
+            t(lang, [
+              'Enter < followed by a positive limit and select LOD or LOQ.',
+              '请在 < 后填正限值，并选择 LOD 或 LOQ。',
+            ]),
+        );
+    }
+    const cout = limit
+      ? {
+          value: null,
+          qualifier,
+          limit: limit.value,
+          unit: mapping.out_mg_L.unit,
+          evidence_class: study.evidence,
+          source: [
+            source,
+            (table.originalHeaders ?? table.headers)[indexes.out_mg_L],
+            limit.raw,
+          ].join(' · '),
+        }
+      : { ...quantity('out_mg_L'), qualifier: 'exact' };
     if (
       task === 'guided' &&
       discharge !== water &&
@@ -569,6 +690,7 @@ export function makeTaskInput(
       );
     if (
       task === 'guided' &&
+      !limit &&
       differenceOf(
         decimalQuantity(cin.value, cin.unit, 'concentration'),
         decimalQuantity(cout.value, cout.unit, 'concentration'),
@@ -607,13 +729,28 @@ export function makeTaskInput(
         quantity: quantity('wash_L'),
       },
     ];
+    const energyInput = (key: 'meter_Wh' | 'power_W') => {
+      const q = quantity(key);
+      const basis =
+        mode === 'nameplate'
+          ? t(sourceLang, ['nameplate estimate', '铭牌估算'])
+          : mode === 'meter'
+            ? t(sourceLang, ['meter per run', '每次电表用电量'])
+            : '';
+      return {
+        ...q,
+        evidence_class: mode === 'nameplate' ? 'scenario' : q.evidence_class,
+        source: [q.source, basis].filter(Boolean).join(' · '),
+      };
+    };
     const energy = {
       activity_id: 'treatment-energy',
       flow_name: 'treatment electricity',
       kind: 'energy',
       direction: 'input',
-      power: quantity('power_W'),
-      duration: quantity('time_min'),
+      ...(mode === 'meter'
+        ? { quantity: energyInput('meter_Wh') }
+        : { power: energyInput('power_W'), duration: quantity('time_min') }),
     };
     const shared = {
       system: id,
@@ -621,7 +758,6 @@ export function makeTaskInput(
       dry_yield: dry,
       treatment_target: declared(study.target, 'mg'),
     };
-    const effluent = { ...cout, qualifier: 'exact' };
     if (task === 'guided') {
       if (!Number.isFinite(study.uses) || study.uses < 1)
         throw Error(t(lang, ['Effective uses must be at least 1.', '有效使用次数至少为 1。']));
@@ -638,7 +774,7 @@ export function makeTaskInput(
         treatment: {
           volume: water,
           influent: cin,
-          effluent,
+          effluent: cout,
           catalyst_dose: dose,
           effective_uses: {
             ...declared(study.uses, 'uses'),
@@ -731,7 +867,7 @@ export function makeTaskInput(
             influent_volume: water,
             effluent_volume: discharge,
             influent_concentration: cin,
-            effluent_concentration: effluent,
+            effluent_concentration: cout,
             activities: [energy],
           },
         ],

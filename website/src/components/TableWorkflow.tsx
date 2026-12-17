@@ -4,6 +4,11 @@ import { retainsPrecision } from '../lib/io/files';
 import { t, type Lang } from '../lib/site';
 import {
   defaultMapping,
+  activeField,
+  nameplateRows,
+  type EnergyMode,
+  type LimitKind,
+  type Limits,
   effectiveUses,
   previewPrecursor,
   previewRun,
@@ -49,6 +54,11 @@ export default function TableWorkflow({
   const [editIndex, setEditIndex] = useState(editRow ?? 0);
   const [inspect, setInspect] = useState(-1);
   const study = initial?.study;
+  const [choice, setChoice] = useState<EnergyMode | ''>(study?.energyMode ?? '');
+  const [limits, setLimits] = useState<Limits>(() => study?.limits ?? new Map());
+  const hasMeter = !!mapping.meter_Wh.column;
+  const rated = nameplateRows(input.table, mapping, row);
+  const mode = rated && choice === 'average' ? '' : choice || (hasMeter || rated ? '' : 'average');
   const [editedUses, setEditedUses] = useState<string | undefined>(
     study?.uses ? String(study.uses) : undefined,
   );
@@ -67,14 +77,15 @@ export default function TableWorkflow({
   const [overrides, setOverrides] = useState<Partial<Record<keyof Mapping, boolean>>>({});
   const fields = taskFields(task);
   const unused = table.headers.filter(
-    (name) => !fields.some(([key]) => mapping[key].column === name),
+    (name) => !fields.some(([key]) => activeField(key, mode) && mapping[key].column === name),
   );
   const conflict = fields.find(([key]) => !overrides[key] && unitConflict(table, mapping[key]));
   const blocked = !!conflict || fields.some(([key]) => requiredColumn(key) && !mapping[key].column);
   const findings = useMemo(
-    () => (blocked ? [] : reviewRows(table, mapping, row, additions, task)),
-    [blocked, table, mapping, row, additions, task],
+    () => (blocked ? [] : reviewRows(table, mapping, row, additions, task, mode)),
+    [blocked, table, mapping, row, additions, task, mode],
   );
+  const censored = findings.filter((item) => item.limit);
   const imbalance = findings.find((item) => item.excess);
   function correct(index: number) {
     setEditIndex(index);
@@ -83,13 +94,27 @@ export default function TableWorkflow({
     requestAnimationFrame(() => document.getElementById('add-catalyst_recovered_mg')?.focus());
   }
   const selected = row === -1 ? inspect : row;
-  const { id, water, energy, volume, duration, increase, missingPower, missingTime } = previewRun(
-    table,
-    mapping,
-    selected,
-  );
+  const {
+    id,
+    water,
+    energy,
+    meter,
+    missingMeter,
+    limit,
+    interval,
+    unequal,
+    volume,
+    duration,
+    increase,
+    missingPower,
+    missingTime,
+  } = previewRun(table, mapping, selected);
   const split = !!mapping.effluent_volume_L.column;
-  const unequal = water?.outlet !== undefined;
+  const selectedEnergy = mode === 'meter' ? meter : mode ? energy : undefined;
+  const targetEnergy =
+    water && water.mass > 0 && !unequal && selectedEnergy && Number(target) > 0
+      ? (Number(target) / water.mass) * selectedEnergy.kWh
+      : undefined;
   const origin = effectiveUses(table, mapping, row);
   const uses = editedUses ?? String(origin.value ?? '');
   const precursor =
@@ -112,14 +137,38 @@ export default function TableWorkflow({
           item.water.outlet +
           ' L',
       );
-    if (item.increase) messages.push(tr('Effluent exceeds influent', '出水高于进水'));
+    if (item.limit && item.unequal) messages.push(tr('Unequal volumes', '进出水体积不同'));
+    if (item.limit)
+      messages.push(
+        tr('Effluent limit', '出水限值') + ' ' + item.limit.raw + ' ' + mapping.out_mg_L.unit,
+      );
+    else if (item.increase) messages.push(tr('Effluent exceeds influent', '出水高于进水'));
     else if (!item.water) messages.push(tr('Check water data', '核对水量和浓度'));
     else if (item.water.mass === 0) messages.push(tr('Zero removal', '去除量为零'));
-    if (item.missingPower) messages.push(tr('Power missing', '功率缺测'));
-    if (item.missingTime) messages.push(tr('Duration missing', '时长缺测'));
-    if (item.energy?.kW === 0) messages.push(tr('Recorded power is 0', '功率记录为 0'));
-    if (!item.energy && !item.missingPower && !item.missingTime)
-      messages.push(tr('Check energy data', '核对功率与时长'));
+    if (item.discrepancy)
+      messages.push(
+        tr('Meter vs power difference', '电表与功率法相差') +
+          ' ' +
+          display(item.discrepancy) +
+          ' kWh',
+      );
+    if (mode === 'meter') {
+      if (!item.meter)
+        messages.push(
+          item.missingMeter
+            ? tr('Meter reading missing', '电表用量缺测')
+            : tr('Check meter reading', '核对电表用量'),
+        );
+      else if (item.meter.kWh === 0) messages.push(tr('Recorded meter use is 0', '电表用量为 0'));
+    } else {
+      if (item.missingPower) messages.push(tr('Power missing', '功率缺测'));
+      if (item.missingTime) messages.push(tr('Duration missing', '时长缺测'));
+      if (item.energy?.kW === 0) messages.push(tr('Recorded power is 0', '功率记录为 0'));
+      if (!item.energy && !item.missingPower && !item.missingTime)
+        messages.push(tr('Check energy data', '核对功率与时长'));
+      if (item.energy?.kWh === 0 && item.energy.kW !== 0)
+        messages.push(tr('Zero duration', '时长为零'));
+    }
     return messages.join(' · ');
   }
   const display = (n: number) => Number(n.toPrecision(10));
@@ -127,6 +176,8 @@ export default function TableWorkflow({
     setInspect(-1);
     setOverrides({ ...overrides, [key]: false });
     setError('');
+    if (key === 'out_mg_L') setLimits(new Map());
+    if (['meter_Wh', 'power_W', 'time_min'].includes(key)) setChoice('');
     if (key === 'effective_uses') setEditedUses(undefined);
     setMapping({ ...mapping, [key]: value });
   }
@@ -146,7 +197,10 @@ export default function TableWorkflow({
           return;
         }
         try {
+          if (!mode) return;
           const parameters = {
+            energyMode: mode,
+            limits,
             source: text('source'),
             boundary: text('boundary'),
             evidence: text('evidence'),
@@ -305,7 +359,106 @@ export default function TableWorkflow({
             )}
           </p>
         )}
+        <small>
+          {tr(
+            'Enter the reported effluent threshold (e.g. <0.05) and choose the detection limit (LOD) or quantification limit (LOQ) for each affected row.',
+            '出水低于检出限或定量限时，在出水浓度列填写实际限值（如 <0.05），再逐行选择 LOD 或 LOQ。',
+          )}
+        </small>
       </fieldset>
+      <fieldset className="input-evidence">
+        <legend>{tr('Treatment electricity source', '处理用电来源')}</legend>
+        <label>
+          {tr('Count one source for the selected runs', '选中的实验只计入一种来源')}
+          <select
+            name="energyMode"
+            required
+            value={mode}
+            onChange={(e) => {
+              setChoice(e.target.value as EnergyMode | '');
+              setError('');
+            }}
+          >
+            {(hasMeter || rated) && <option value="">{tr('Choose a source', '请选择来源')}</option>}
+            {hasMeter && (
+              <option value="meter">
+                {tr('Meter · electricity per run', '电表 · 每次处理用电量')}
+              </option>
+            )}
+            {!rated && (
+              <option value="average">
+                {tr('Average input power × duration', '平均输入功率 × 时长')}
+              </option>
+            )}
+            <option value="nameplate">
+              {tr('Nameplate × duration · scenario only', '铭牌功率 × 时长 · 仅作情景估算')}
+            </option>
+          </select>
+        </label>
+        {hasMeter && (
+          <p>
+            {tr(
+              'Check the equipment and time window. Use consumption per run, excluding preparation. Missing readings stay missing.',
+              '请核对设备和计量时段，填每次处理的耗电量，扣除制备用电。电表缺测时不自动改用功率。',
+            )}
+          </p>
+        )}
+      </fieldset>
+      {censored.length > 0 && (
+        <fieldset className="input-evidence">
+          <legend>{tr('Effluent limits', '出水浓度限值')}</legend>
+          <p>
+            {tr(
+              'Check the laboratory record for each threshold. Only an interval is available. Target scaling requires an exact positive removal.',
+              '按原始检测记录逐行确认限值类型。仅报告区间，按目标折算需要确定的正去除量。',
+            )}
+          </p>
+          {censored.map(
+            ({ index, id, limit }) =>
+              limit && (
+                <div key={index}>
+                  {limit.value !== undefined ? (
+                    <label htmlFor={'limit-' + index}>
+                      {index + 1} · <bdi>{String(id ?? '')}</bdi> · {limit.raw}{' '}
+                      {mapping.out_mg_L.unit}
+                      <select
+                        required
+                        id={'limit-' + index}
+                        name={'limit-' + index}
+                        value={limits.get(index) ?? ''}
+                        onChange={(e) => {
+                          const next = new Map(limits);
+                          if (e.target.value) next.set(index, e.target.value as LimitKind);
+                          else next.delete(index);
+                          setLimits(next);
+                          setInspect(index);
+                          setError('');
+                          if (confirmation.current) confirmation.current.checked = false;
+                        }}
+                      >
+                        <option value="">{tr('Select LOD or LOQ', '选择 LOD 或 LOQ')}</option>
+                        <option value="below_lod">
+                          {tr('LOD · Detection limit', '低于检出限（LOD）')}
+                        </option>
+                        <option value="below_loq">
+                          {tr('LOQ · Quantification limit', '低于定量限（LOQ）')}
+                        </option>
+                      </select>
+                    </label>
+                  ) : (
+                    <p role="alert">
+                      {index + 1} · <bdi>{String(id ?? '')}</bdi> · {limit.raw} ·{' '}
+                      {tr(
+                        'Use < followed by a positive number, e.g. <0.05.',
+                        '请在 < 后填写正数，例如 <0.05。',
+                      )}
+                    </p>
+                  )}
+                </div>
+              ),
+          )}
+        </fieldset>
+      )}
       {unused.length > 0 && (
         <p className="unused-columns" role="status">
           <strong>
@@ -426,7 +579,12 @@ export default function TableWorkflow({
           <>
             <p>
               {tr('Apparent removal', '表观去除量')} ·{' '}
-              {water ? (
+              {interval ? (
+                <strong>
+                  {tr('Interval', '区间')}{' '}
+                  {task === 'guided' ? Math.max(0, interval[0]) : interval[0]} – {interval[1]} mg
+                </strong>
+              ) : water ? (
                 <strong>
                   {unequal ? (
                     <>
@@ -458,8 +616,24 @@ export default function TableWorkflow({
               )}
             </p>
             <p>
-              {tr('Treatment electricity', '处理用电')} ·{' '}
-              {energy ? (
+              {tr('Treatment electricity', '处理用电')}
+              {mode === 'nameplate' && tr(' (nameplate scenario)', '（铭牌情景）')} ·{' '}
+              {!mode ? (
+                tr('Select a source above.', '请在上方选择来源。')
+              ) : mode === 'meter' ? (
+                meter ? (
+                  <strong>
+                    {String(meter.reading)} {mapping.meter_Wh.unit} → {display(meter.kWh)} kWh
+                  </strong>
+                ) : missingMeter ? (
+                  tr(
+                    'Meter reading missing. No power estimate substituted.',
+                    '电表用量缺测，未使用功率估算替代。',
+                  )
+                ) : (
+                  tr('Check the meter reading.', '请核对电表用量。')
+                )
+              ) : energy ? (
                 <strong>
                   {mapping.time_min.unit !== 'h' && (
                     <>
@@ -475,6 +649,18 @@ export default function TableWorkflow({
                 )
               )}
             </p>
+            {meter && energy && (
+              <p>
+                {tr('Meter', '电表')} {display(meter.kWh)} kWh · {tr('Power × time', '功率 × 时长')}{' '}
+                {display(energy.kWh)} kWh
+              </p>
+            )}
+            {task === 'guided' && targetEnergy !== undefined && Number.isFinite(targetEnergy) && (
+              <p>
+                {tr('Treatment electricity for target', '目标处理用电量')} ·{' '}
+                <strong>{display(targetEnergy)} kWh</strong>
+              </p>
+            )}
             {unequal && (
               <p role="alert">
                 {tr(
@@ -492,33 +678,39 @@ export default function TableWorkflow({
                 )}
               </p>
             )}
-            {missingPower && (
+            {mode !== 'meter' && missingPower && (
               <p>
                 {tr('Power missing', '功率缺测')} ·{' '}
                 {column('power_W') || tr('No column selected', '未选择列')}
               </p>
             )}
-            {missingTime && (
+            {mode !== 'meter' && missingTime && (
               <p>
                 {tr('Duration missing', '时长缺测')} ·{' '}
                 {column('time_min') || tr('No column selected', '未选择列')}
               </p>
             )}
-            {energy?.kW === 0 && (
+            {mode !== 'meter' && energy?.kW === 0 && (
               <p>
                 {tr('Recorded power is 0', '功率记录为 0')} · {column('power_W')}
               </p>
             )}
             <small>
-              {split
-                ? tr(
-                    'Uses the two recorded volumes, exact concentrations and average input power. A nameplate rating alone cannot establish actual use.',
-                    '按两列体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
-                  )
-                : tr(
-                    'Assumes equal water volumes, exact concentrations and average electrical input. A nameplate rating alone cannot establish actual use.',
-                    '按等体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
-                  )}
+              {limit
+                ? tr('A limit is not a measured zero.', '限值不能作为实测零值。')
+                : mode === 'meter'
+                  ? tr('Only the selected meter reading is counted.', '仅计入选中的电表读数。')
+                  : mode === 'nameplate'
+                    ? tr('Nameplate power is a scenario estimate.', '铭牌功率仅作情景估算。')
+                    : split
+                      ? tr(
+                          'Uses the two recorded volumes, exact concentrations and average input power. A nameplate rating alone cannot establish actual use.',
+                          '按两列体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
+                        )
+                      : tr(
+                          'Assumes equal water volumes, exact concentrations and average electrical input. A nameplate rating alone cannot establish actual use.',
+                          '按等体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
+                        )}
             </small>
           </>
         )}
@@ -629,6 +821,9 @@ export default function TableWorkflow({
           ref={confirmation}
           key={JSON.stringify([
             row,
+            mode,
+            hasMeter && [mapping.meter_Wh, mapping.power_W, mapping.time_min],
+            censored.length > 0 && [mapping.in_mg_L, mapping.out_mg_L],
             mapping.volume_L.column,
             mapping.effluent_volume_L.column,
             task === 'quick' && mapping.catalyst_g,
@@ -638,15 +833,22 @@ export default function TableWorkflow({
           type="checkbox"
           required
         />{' '}
-        {split
+        {censored.length
           ? tr(
-              'I checked both water volumes, source units and targets. Each row is one run with exact concentrations, dry catalyst and no additional dosing.',
-              '已核对进出水两列体积、来源单位与目标量。每条记录为单次实验，浓度为确值、催化剂为干基且无中途补投。',
+              'I checked the volumes, thresholds, units and targets. Each row is one dry-basis run without additional dosing.',
+              '已核对水量、限值、单位及目标量。每行为单次实验，催化剂为干基且无中途补投。',
             )
-          : tr(
-              'I confirm each selected row represents one run with equal water volumes, exact concentrations, dry catalyst and no additional dosing. I checked the source units and targets.',
-              '已核对来源单位与目标量。每条选中记录为单次实验，进出水等体积、浓度为确值、催化剂为干基且无中途补投。',
-            )}
+          : split
+            ? tr(
+                'I checked both water volumes, source units and targets. Each row is one run with exact concentrations, dry catalyst and no additional dosing.',
+                '已核对进出水两列体积、来源单位与目标量。每条记录为单次实验，浓度为确值、催化剂为干基且无中途补投。',
+              )
+            : tr(
+                'I confirm each selected row represents one run with equal water volumes, exact concentrations, dry catalyst and no additional dosing. I checked the source units and targets.',
+                '已核对来源单位与目标量。每条选中记录为单次实验，进出水等体积、浓度为确值、催化剂为干基且无中途补投。',
+              )}
+        {hasMeter &&
+          tr(' I checked the electricity source and coverage.', ' 已核对用电来源和计量范围。')}
         {task === 'guided' &&
           tr(' I confirm the effective uses assumption.', ' 我已确认有效使用次数假设。')}
       </label>
