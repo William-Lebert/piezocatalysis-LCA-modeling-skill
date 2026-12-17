@@ -1097,3 +1097,17 @@ summary {
 }
 .audit-values label { margin: 0; }
 .audit-entry select, .audit-entry input { width: 100%; min-width: 0; }
+.recovery-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem;
+  gap: .5rem;
+}
+#recovery-feedback:not(:empty) {
+  margin-top: .55rem;
+  font-variant-numeric: tabular-nums;
+}
+.row-review [role="alert"] {
+  border-inline-start: 3px solid var(--alert);
+  padding-inline-start: .75rem;
+  margin-block-end: .75rem;
+}

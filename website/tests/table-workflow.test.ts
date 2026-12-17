@@ -314,7 +314,7 @@ test('fill only gaps on the original row, including zero without overriding meas
         [
           i,
           {
-            catalyst_recovered_mg: '0',
+            recovery: { text: '0', unit: 'mg', column: 'catalyst_recovered_mg' },
             geography: 'Lab B',
             time_scope: 'other',
             calibration: 'other',
@@ -371,4 +371,67 @@ test('bad fate, invalid mass and duplicate mappings cannot silently replace miss
   expect(run).toThrow(/nonnegative/);
   mapping.calibration.column = 'geography';
   expect(run).toThrow(/distinct/);
+});
+
+function zFixture() {
+  const table = readTable(readFileSync('tests/fixtures/Z.csv', 'utf8'), 'csv');
+  return { input: { table, name: 'Z.csv' }, mapping: defaultMapping(table) };
+}
+
+test('Quick Audit dry balance compares grams using the cyclic foreground tolerances', () => {
+  const { input, mapping } = zFixture();
+  const { table } = input;
+  expect(reviewRows(table, mapping, -1).map((r) => r.index)).toEqual([2, 4]);
+  expect(reviewRows(table, mapping, 4, undefined, 'guided')).toHaveLength(0);
+  const raw = () => makeTaskInput(input, 'quick', -1, mapping, study, 'en');
+  expect(raw).toThrow(/Z05.*400 mg.*460 mg.*60 mg/);
+  expect(() => makeTaskInput(input, 'quick', 4, mapping, study, 'zh')).toThrow(/Z05.*超出 60 mg/);
+  const col = table.headers.indexOf('catalyst_recovered_g');
+  const dose = table.headers.indexOf('catalyst_mg');
+  for (const [loaded, recovered, issue] of [
+    ['400', '0.400000039', false],
+    ['400', '0.400000041', true],
+    ['0.000001', '1.0009e-9', false],
+    ['0.000001', '1.0011e-9', true],
+    ['', '0.5', false],
+    ['400', '', false],
+  ] as const) {
+    table.rows[4][dose] = loaded;
+    table.rows[4][col] = recovered;
+    expect(reviewRows(table, mapping, 4).length).toBe(Number(issue));
+    if (issue) expect(raw).toThrow(/excess/);
+    else expect(raw).not.toThrow();
+  }
+});
+
+test('manual dry mass is normalized once to the recovered column and traced without changing source data', () => {
+  const { input, mapping } = zFixture();
+  const column = 'catalyst_recovered_g';
+  const get = (text: string, unit: string, row = 3) => {
+    const edits = new Map([[row, { recovery: { text, unit, column } }]]);
+    return JSON.parse(makeTaskInput(input, 'quick', row, mapping, study, 'en', 'en', edits))
+      .campaigns[0].record.cycles[0].catalyst_recovered;
+  };
+  expect(get('185', 'mg')).toMatchObject({
+    value: 0.185,
+    unit: 'g',
+    source: expect.stringContaining('185 mg'),
+  });
+  expect(get('0.000185', 'kg').value).toBe(0.185);
+  expect(get('0', 'mg').value).toBe(0);
+  expect(get('1', 'kg', 1).value).toBe(0);
+  expect(get('360', 'mg', 4)).toMatchObject({
+    value: 0.36,
+    unit: 'g',
+    source: expect.stringMatching(/0.460 g.*360 mg/),
+  });
+  expect(() => get('401', 'mg', 4)).toThrow(/excess 1 mg/);
+  expect(() => get('201', 'mg')).toThrow(/excess 1 mg/);
+  for (const bad of ['-1', 'NaN', '1e-322', '0.123456789012345678901'])
+    expect(() => get(bad, 'mg')).toThrow(/mass/);
+  expect(input.table.rows[4][input.table.headers.indexOf(column)]).toBe('0.460');
+  mapping.catalyst_recovered_mg.unit = 'kg';
+  expect(get('185', 'mg')).toMatchObject({ value: 0.000185, unit: 'kg' });
+  mapping.catalyst_recovered_mg.column = '';
+  expect(get('185', 'mg').value).toBeNull();
 });

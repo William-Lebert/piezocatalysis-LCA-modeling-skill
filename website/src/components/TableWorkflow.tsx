@@ -8,6 +8,7 @@ import {
   previewPrecursor,
   previewRun,
   reviewRows,
+  massWarning,
   type Preparation,
   unitConflict,
   type Mapping,
@@ -45,6 +46,7 @@ export default function TableWorkflow({
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const [mapping, setMapping] = useState(() => initial?.mapping ?? defaultMapping(input.table));
   const [row, setRow] = useState(initial?.row ?? (task === 'quick' ? -1 : 0));
+  const [editIndex, setEditIndex] = useState(editRow ?? 0);
   const [inspect, setInspect] = useState(-1);
   const study = initial?.study;
   const [editedUses, setEditedUses] = useState<string | undefined>(
@@ -70,9 +72,16 @@ export default function TableWorkflow({
   const conflict = fields.find(([key]) => !overrides[key] && unitConflict(table, mapping[key]));
   const blocked = !!conflict || fields.some(([key]) => requiredColumn(key) && !mapping[key].column);
   const findings = useMemo(
-    () => (blocked ? [] : reviewRows(table, mapping, row)),
-    [blocked, table, mapping, row],
+    () => (blocked ? [] : reviewRows(table, mapping, row, additions, task)),
+    [blocked, table, mapping, row, additions, task],
   );
+  const imbalance = findings.find((item) => item.excess);
+  function correct(index: number) {
+    setEditIndex(index);
+    const panel = document.querySelector<HTMLDetailsElement>('.table-workflow .audit-entry');
+    if (panel) panel.open = true;
+    requestAnimationFrame(() => document.getElementById('add-catalyst_recovered_mg')?.focus());
+  }
   const selected = row === -1 ? inspect : row;
   const { id, water, energy, volume, duration, increase, missingPower, missingTime } = previewRun(
     table,
@@ -91,8 +100,9 @@ export default function TableWorkflow({
     const name = mapping[key].column;
     return table.originalHeaders?.[table.headers.indexOf(name)] ?? name;
   };
-  function reasons(item: ReturnType<typeof previewRun>) {
+  function reasons(item: (typeof findings)[number]) {
     const messages = [];
+    if (item.excess) messages.push(tr('Recovered mass exceeds dose', '回收量超过投加量'));
     if (item.water?.outlet !== undefined)
       messages.push(
         tr('Unequal volumes', '进出水体积不同') +
@@ -315,7 +325,7 @@ export default function TableWorkflow({
       )}
       {task === 'quick' && (
         <AuditEntry
-          {...{ lang, table, row, mapping, editRow, additions }}
+          {...{ lang, table, row, mapping, editRow, editIndex, setEditIndex, additions }}
           onChange={(next) => {
             setAdditions(next);
             if (confirmation.current) confirmation.current.checked = false;
@@ -325,6 +335,18 @@ export default function TableWorkflow({
       )}
       {findings.length > 0 && (
         <section className="row-review">
+          {imbalance?.excess && (
+            <div role="alert">
+              <strong>
+                {tr('Dry catalyst balance', '催化剂干基质量守恒')} ·{' '}
+                <bdi>{String(imbalance.id)}</bdi>
+              </strong>
+              <p>{massWarning(imbalance.excess, lang)}</p>
+              <button type="button" onClick={() => correct(imbalance.index)}>
+                {tr('Review recovered mass', '核对回收量')} · {String(imbalance.id)}
+              </button>
+            </div>
+          )}
           <h3>
             {tr('Rows to review', '待核对记录')} · {findings.length} /{' '}
             {row === -1 ? table.rows.length : 1}
@@ -358,7 +380,13 @@ export default function TableWorkflow({
             <ul>
               {findings.map((item) => (
                 <li key={item.index}>
-                  <button type="button" onClick={() => setInspect(item.index)}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInspect(item.index);
+                      if (item.excess) correct(item.index);
+                    }}
+                  >
                     {item.index + 1} · <bdi>{String(item.id ?? '')}</bdi> · {reasons(item)}
                   </button>
                 </li>
@@ -603,6 +631,7 @@ export default function TableWorkflow({
             row,
             mapping.volume_L.column,
             mapping.effluent_volume_L.column,
+            task === 'quick' && mapping.catalyst_g,
             task === 'quick' && auditFields.map(([key]) => mapping[key]),
             task === 'guided' && [mapping.effective_uses.column, uses],
           ])}
@@ -665,7 +694,7 @@ export default function TableWorkflow({
       )}
       {error && <p role="alert">{error}</p>}
       <div className="actions">
-        <button type="submit" disabled={task === 'guided' && unequal}>
+        <button type="submit" disabled={!!imbalance || (task === 'guided' && unequal)}>
           {tr('Use as task input', '用作任务输入')}
         </button>
         <button type="button" onClick={onCancel}>

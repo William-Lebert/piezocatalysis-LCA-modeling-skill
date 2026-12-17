@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { t, type Lang } from '../lib/site';
 import type { Table } from '../lib/io/table';
 import {
   auditFields,
   auditCell,
   destination,
+  massWarning,
+  recoveryState,
   type Mapping,
   type AuditKey,
+  type Addition,
   type Additions,
 } from '../lib/workflows/table-input';
 
@@ -17,6 +20,8 @@ export default function AuditEntry({
   mapping,
   row,
   editRow,
+  editIndex,
+  setEditIndex,
   additions,
   onChange,
 }: {
@@ -25,11 +30,12 @@ export default function AuditEntry({
   mapping: Mapping;
   row: number;
   editRow?: number;
+  editIndex: number;
+  setEditIndex: (index: number) => void;
   additions: Additions;
   onChange: (next: Additions) => void;
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
-  const [editIndex, setEditIndex] = useState(editRow ?? 0);
   const editing = row < 0 ? editIndex : row;
   const panel = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -42,13 +48,26 @@ export default function AuditEntry({
       panel.current.scrollIntoView({ block: 'center' });
     }
   }, [editRow]);
-  function supplement(key: AuditKey, value: string) {
+  const mass = recoveryState(table, mapping, editing, additions.get(editing));
+  const entryUnit = mass.edit?.unit ?? mass.target;
+  const entryText = mass.edit?.text ?? '';
+  function updateRow(edits: Addition) {
     const next = new Map(additions);
-    const edits = { ...next.get(editing), [key]: value };
-    if (!value) delete edits[key];
     if (Object.keys(edits).length) next.set(editing, edits);
     else next.delete(editing);
     onChange(next);
+  }
+  function editMass(text: string, unit: string) {
+    const edits = { ...additions.get(editing) };
+    edits.recovery = { text, unit, column: mapping.catalyst_recovered_mg.column };
+    if (!text && unit === mass.target) delete edits.recovery;
+    updateRow(edits);
+  }
+  function supplement(key: Exclude<AuditKey, 'catalyst_recovered_mg'>, value: string) {
+    const edits = { ...additions.get(editing) };
+    if (!value) delete edits[key];
+    else edits[key] = value;
+    updateRow(edits);
   }
   return (
     <details className="audit-entry" ref={panel}>
@@ -58,8 +77,8 @@ export default function AuditEntry({
       </summary>
       <p>
         {tr(
-          'Fill blanks from your records. Mapped observations take priority. A calibration ID does not verify calibration. Re-export the input and run Quick Audit again after changes.',
-          '请按原始记录补录，已有来源值优先。校准编号不代表校准已核实。修改后请重新下载输入，在本地运行 Quick Audit 并导回新报告。',
+          'Fill blanks or correct excess recovery from your records. Original values stay in the table. A calibration ID does not verify calibration. Re-export the input and run Quick Audit again after changes.',
+          '请按记录补齐缺测或修正超量回收值，原表保留不变。校准编号不代表校准已核实。修改后请重新下载输入，在本地运行 Quick Audit 并导回新报告。',
         )}
       </p>
       {row < 0 && (
@@ -81,13 +100,65 @@ export default function AuditEntry({
         </label>
       )}
       <div className="audit-values">
-        {auditFields.map(([key, label]) => {
+        {auditFields.map(([key, label, options]) => {
+          if (key === 'catalyst_recovered_mg') {
+            const warning = mass.excess
+              ? massWarning(mass.excess, lang)
+              : mass.invalid
+                ? tr('Check the mass and unit.', '请核对质量和单位。')
+                : undefined;
+            return (
+              <div key={key}>
+                <strong>{t(lang, label)}</strong>
+                {mass.original != null && (
+                  <div>
+                    {tr('Source', '原表')} · <bdi>{String(mass.original)}</bdi> {mass.target}
+                  </div>
+                )}
+                {mass.editable && (
+                  <>
+                    <label htmlFor={'add-' + key}>
+                      {mass.original != null
+                        ? tr('Corrected dry mass', '修正干质量')
+                        : tr('Recorded dry mass', '补录干质量')}
+                    </label>
+                    <div className="recovery-input">
+                      <input
+                        id={'add-' + key}
+                        inputMode="decimal"
+                        value={entryText}
+                        aria-invalid={!!warning}
+                        aria-describedby="recovery-feedback"
+                        onChange={(e) => editMass(e.target.value, entryUnit)}
+                      />
+                      <select
+                        aria-label={tr('Recovery entry unit', '回收量录入单位')}
+                        value={entryUnit}
+                        onChange={(e) => editMass(entryText, e.target.value)}
+                      >
+                        {options.map((u) => (
+                          <option key={u}>{u}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div id="recovery-feedback" aria-live="polite">
+                      {warning && <strong className="field-error">{warning}</strong>}
+                      {mass.value !== undefined && !warning && (
+                        <div>
+                          {tr('Export', '导出')} · {mass.value} {mass.target}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          }
           const original = auditCell(
             table.rows[editing][table.headers.indexOf(mapping[key].column)],
             key,
           );
           const value = additions.get(editing)?.[key] ?? '';
-          const mass = key === 'catalyst_recovered_mg';
           const fate = key === 'final_recovered_destination';
           return (
             <div key={key}>
@@ -96,14 +167,12 @@ export default function AuditEntry({
                   <strong>{t(lang, label)}</strong>
                   <div>
                     <bdi>{String(original)}</bdi>
-                    {mass && ' ' + mapping[key].unit}
                     {fate && ' → ' + (destination(original) ?? tr('Check mapping', '核对映射'))}
                   </div>
                 </>
               ) : (
                 <label htmlFor={'add-' + key}>
                   {t(lang, label)}
-                  {mass && ' (mg)'}
                   {fate ? (
                     <select
                       value={value}
@@ -117,7 +186,6 @@ export default function AuditEntry({
                   ) : (
                     <input
                       id={'add-' + key}
-                      inputMode={mass ? 'decimal' : 'text'}
                       value={value}
                       onChange={(e) => supplement(key, e.target.value)}
                     />
@@ -129,14 +197,7 @@ export default function AuditEntry({
         })}
       </div>
       {additions.has(editing) && (
-        <button
-          type="button"
-          onClick={() => {
-            const next = new Map(additions);
-            next.delete(editing);
-            onChange(next);
-          }}
-        >
+        <button type="button" onClick={() => updateRow({})}>
           {tr('Clear additions for this row', '清除此行补录')}
         </button>
       )}

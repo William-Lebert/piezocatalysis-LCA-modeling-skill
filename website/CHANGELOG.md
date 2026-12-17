@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 回收量单位和干基质量守恒
+
+Quick Audit 按回收量列单位导出补录值，保留输入来源。单次无补投实验在提交前检查干基回收超量，按行显示投入、回收和超出量。可在副本中修正超量记录。独立核验要求不变。
+
+Quick Audit converts manual recovery entries to the mapped unit and preserves their source. Before submission, the dry mass check identifies runs where recovery exceeds the dose, shows the excess and allows a correction without editing the original table. Independent review remains required.
+
 ## Unreleased · 回收记录与实验信息补录
 
 Quick Audit 接收催化剂干基回收量、去向、实验地点、日期或时段和校准编号。表格准备页提示未使用的列，审查结果可按实验返回原表补录。实测零和缺测分别保留，补录后仍需本地复核。有效使用次数、校准核实与处置映射保持独立。

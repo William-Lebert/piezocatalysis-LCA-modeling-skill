@@ -1,0 +1,6 @@
+run,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,power_W,time_min,meter_Wh,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,catalyst_recovered_g,experiment_location,experiment_date,calibration_id,final_recovered_destination
+Z01,1250,1250,24,8,80,15,18,250,4,11,400,0.8,1,0.230,Lab-Z,2026-12-01,CZ-01,retained
+Z02,1500,1500,20,6,90,20,25,300,4,11,400,0.8,4,0,Lab-Z,2026-12-02,CZ-02,disposed
+Z03,2000,1600,22,5,100,24,28,400,4,11,400,0.8,3,0.380,Lab-Z,2026-12-03,CZ-03,stored
+Z04,1000,1000,28,4,75,16,,200,4,11,400,0.8,1,,Lab-Z,2026-12-04,CZ-04,unknown
+Z05,2000,2000,21,6,120,15,24,400,4,11,400,0.8,2,0.460,Lab-Z,2026-12-05,CZ-05,retained

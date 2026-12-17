@@ -1604,3 +1604,144 @@ for (const zh of [true, false]) {
     },
   );
 }
+
+for (const zh of [true, false]) {
+  test(
+    (zh ? 'zh' : 'en') + ' Z01–Z05 dry catalyst balance and same-unit recovery',
+    async ({ page }, info) => {
+      const dir = info.outputDir;
+      await mkdir(dir, { recursive: true });
+      const csv = await readFile(resolve('tests/fixtures/Z.csv'), 'utf8');
+      const form = page.locator('.table-workflow'),
+        audit = page.locator('.audit-summary');
+      const submit = form.locator('[type=submit]');
+      const entry = form.locator('#add-catalyst_recovered_mg');
+      const unit = form.getByLabel(zh ? '回收量录入单位' : 'Recovery entry unit');
+      const check = form.getByRole('checkbox').first();
+      const ev = page.locator('#workflow-evidence');
+      async function start(data: string) {
+        await page.goto((zh ? 'zh/' : '') + 'data/');
+        const input = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+        await expect(input).toBeEnabled();
+        await input.setInputFiles({
+          name: 'Z.csv',
+          mimeType: 'text/csv',
+          buffer: Buffer.from(data),
+        });
+        await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+        await page.getByRole('button', { name: /Quick Audit/ }).click();
+        await form.locator('[name=source]').fill('Synthetic Z series');
+        await form.locator('[name=boundary]').fill('Lab preparation and treatment');
+        await form.locator('[name=target]').fill('84');
+        await form.locator('[name=evidence]').selectOption('scenario');
+      }
+      async function apply() {
+        await check.check();
+        await submit.click();
+        await expect(form).toHaveCount(0);
+      }
+      async function run(name: string, count: number) {
+        await save(page, dir, 'campaigns.json', zh ? '下载' : 'Download');
+        const bytes = await readFile(join(dir, 'campaigns.json'));
+        const path = join(dir, name + '.json');
+        await writeFile(path, bytes);
+        const raw = cli('experimental_quality.py', [path]);
+        const report = JSON.parse(raw);
+        await writeFile(join(dir, name + '-report.json'), raw);
+        expect(report.input_sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
+        expect(report.issues).toHaveLength(count);
+        expect(
+          report.issues.filter((i: { field: string }) => i.field === 'calibration_status'),
+        ).toHaveLength(5);
+        expect(report.issues).toEqual(
+          expect.arrayContaining([
+            { field: 'dependency_reviewed', status: 'not_confirmed' },
+            { field: 'distribution_basis_reviewed', status: 'not_confirmed' },
+            {
+              campaign: 'Z02',
+              field: 'disposal_mapping',
+              status: 'final_catalyst_route_unconfirmed',
+            },
+            { campaign: 'Z04', field: 'final_recovered_destination', status: 'unknown' },
+          ]),
+        );
+        await ev.setInputFiles(join(dir, name + '-report.json'));
+        await expect(audit.locator('li')).toHaveCount(count);
+        await expect(audit.locator('summary strong')).toHaveText([
+          '20 mg',
+          '21 mg',
+          '36 mg',
+          '24 mg',
+          '30 mg',
+        ]);
+        expect(
+          JSON.parse((await page.locator('.audit-summary + details pre').textContent()) ?? ''),
+        ).toEqual(report);
+        const recovery = report.variables.find(
+          (v: { field: string }) => v.field === 'cycle/1/catalyst_recovered',
+        );
+        expect(recovery.missing_count).toBe(count - 9);
+        expect(recovery.minimum).toBe(0);
+        return { input: JSON.parse(bytes.toString()), report, recovery };
+      }
+      await start(csv);
+      const warning = form.locator('.row-review [role=alert]');
+      await expect(warning).toContainText(
+        zh
+          ? /Z05.*投入 400 mg，回收 460 mg，超出 60 mg/
+          : /Z05.*Loaded 400 mg, recovered 460 mg, excess 60 mg/,
+      );
+      await expect(submit).toBeDisabled();
+      await warning.screenshot({ path: info.outputPath('balance.png'), animations:'disabled' });
+      await warning.getByRole('button').click();
+      await expect(entry).toBeFocused();
+      await expect(unit).toHaveValue('g');
+      await unit.selectOption('mg');
+      await entry.fill('410');
+      await expect(warning).toContainText(zh ? '超出 10 mg' : 'excess 10 mg');
+      await entry.fill('360');
+      await expect(form.locator('#recovery-feedback')).toContainText('0.36 g');
+      await expect(warning).toHaveCount(0);
+      await apply();
+      const before = await run('corrected', 10);
+      expect(before.input.campaigns[4].record.cycles[0].catalyst_recovered.source).toMatch(
+        /0.460 g.*360 mg/,
+      );
+      expect(before.input.campaigns[3].record.cycles[0].catalyst_recovered.value).toBeNull();
+      const row = audit.locator('details').nth(3);
+      await row.locator('summary').click();
+      await row.getByRole('button', { name: /补录实验信息|Fill evidence gaps/ }).click();
+      await expect(unit).toHaveValue('g');
+      await expect(entry).toHaveValue('');
+      await check.check();
+      await unit.selectOption('mg');
+      await expect(check).not.toBeChecked();
+      await entry.fill('185');
+      await expect(form.locator('#recovery-feedback')).toContainText('0.185 g');
+      await page.setViewportSize({ width: 360, height: 820 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        360,
+      );
+      await form.locator('.audit-entry').screenshot({ path: info.outputPath('recovery.png') });
+      await apply();
+      await expect(audit).toHaveCount(0);
+      await ev.setInputFiles(join(dir, 'corrected-report.json'));
+      await expect(page.locator('#workflow-error')).toContainText('SHA-256');
+      const filled = await run('filled', 9);
+      expect(filled.input.campaigns[3].record.cycles[0].catalyst_recovered).toMatchObject({
+        value: 0.185,
+        unit: 'g',
+        source: expect.stringContaining('185 mg'),
+      });
+      await start(csv.replace('0.460', '0.360').replace(',1,,Lab-Z', ',1,0.185,Lab-Z'));
+      await apply();
+      const ref = await run('reference', 9);
+      expect(filled.report.issues).toEqual(ref.report.issues);
+      expect(filled.report.campaigns).toEqual(ref.report.campaigns);
+      expect(filled.recovery.sample_standard_deviation).toBeCloseTo(0.15355780670483674, 14);
+      expect(filled.recovery.sample_standard_deviation).toBe(
+        ref.recovery.sample_standard_deviation,
+      );
+    },
+  );
+}

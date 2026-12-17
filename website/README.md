@@ -56,11 +56,15 @@ The table and calculation exports have website schemas. Calculator JSON reports 
 
 用[合成 Y01—Y05](tests/fixtures/Y.csv)确认列映射后进入 Quick Audit。核对本次未使用的列。可选列包括实验地点 `geography`、日期或时段 `time_scope`、校准记录编号 `calibration`、催化剂干基回收量 `catalyst_recovered_mg`（也可选 g、kg）和去向 `final_recovered_destination`。留存用 `retained` 或 `stored`，已处置用 `disposed`，未知用 `unknown` 或空白。实测为零填 0，缺测留空。实测回收量不能推定有效使用次数，处置去向也不能替代独立的处置映射核查。
 
-保留同一标签页的原表，导回本地报告后展开对应实验，选择“补录实验信息”。核对来源列并按记录补齐空项，手动补录的回收量单位是 mg。选择补录行不会缩小审查范围。取消可返回原报告。输入改变后重新下载 `campaigns.json`、执行本地命令并导回新报告。校准编号不表示校准已核实，科研签审仍需独立完成。
+保留同一标签页的原表，导回本地报告后展开对应实验，选择“补录实验信息”。核对来源列并按记录补齐空项。补录默认沿用回收量列单位，可选 mg、g、kg。提交前核对换算预览。导出沿用该列单位，并在来源中保留录入值和单位。选择补录行不会缩小审查范围。取消可返回原报告。输入改变后重新下载 `campaigns.json`、执行本地命令并导回新报告。校准编号不表示校准已核实，科研签审仍需独立完成。
+
+[合成 Z01—Z05](tests/fixtures/Z.csv) 故意保留一条超量记录。单次干基、无中途补投时，Z05 投入 400 mg、回收 0.460 g，预检提示超出 60 mg。选择“核对回收量”，按合成对照填 360 mg 后重新提交。原表不变。Z04 补录 185 mg 后按 0.185 g 导出，重跑缺口从 10 项降至 9 项。真实记录请先核实干湿基、单位及补投情况。确有补投须改用能记录补投的循环模型。
 
 After mapping the [synthetic Y series](tests/fixtures/Y.csv), check the excluded columns. Quick Audit accepts `geography`, `time_scope`, `calibration`, dry `catalyst_recovered_mg` (also g or kg), and `final_recovered_destination`. Use retained or stored, disposed, or unknown. Leave missing mass blank and use 0 for an observed zero. Recovery never sets effective uses or confirms a disposal mapping.
 
-Keep the table in this tab. After importing the local report, open a run and choose **Fill evidence gaps**. Review the mapping and fill blanks from your records. Manual recovery entries use mg. The run picker preserves the audit scope. Cancel to retain the report. After changing inputs, download `campaigns.json` again, rerun the local command and import its new report. Calibration IDs do not establish verification. Scientific review remains independent.
+Keep the table in this tab. After importing the local report, open a run and choose **Fill evidence gaps**. Review the mapping and fill blanks from your records. Recovered mass defaults to the mapped unit. Select mg, g or kg and check the conversion preview. Exports use the mapped unit and retain the entered quantity and unit in the source. The run picker preserves the audit scope. Cancel to retain the report. After changing inputs, download `campaigns.json` again, rerun the local command and import its new report. Calibration IDs do not establish verification. Scientific review remains independent.
+
+The [synthetic Z series](tests/fixtures/Z.csv) intentionally exceeds the single-run dry mass balance with no additional dosing. Z05 loads 400 mg and reports 0.460 g recovered. Choose **Review recovered mass** to inspect the 60 mg excess. For this fixture, correct it to 360 mg and run the audit. The original table stays intact. Enter 185 mg for Z04 to export 0.185 g. Repeat the audit to reduce the gap count from 10 to 9. For actual experiments check the dry basis, units and dosing records first. Use the cyclic model when additional catalyst was supplied.
 
 ## 绘图来源核对 / Checking plot sources
 
