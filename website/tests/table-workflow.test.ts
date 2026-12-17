@@ -277,3 +277,98 @@ test('X03 keeps both measured volumes, compares litres exactly and never fills a
     expect(quick).toThrow(/positive number/);
   }
 });
+
+function recoveryFixture() {
+  const table = readTable(readFileSync('tests/fixtures/Y.csv', 'utf8'), 'csv');
+  return { input: { table, name: 'Y.csv' }, mapping: defaultMapping(table) };
+}
+
+test('recovery preserves mass units, provenance, zeros and blanks independently of reuse', () => {
+  const { input, mapping } = recoveryFixture();
+  input.table.originalHeaders = [...input.table.headers];
+  const column = input.table.headers.indexOf('catalyst_recovered_mg');
+  input.table.headers[column] = 'mass';
+  const mapped = defaultMapping(input.table);
+  const runs = JSON.parse(makeTaskInput(input, 'quick', -1, mapped, study, 'en')).campaigns;
+  expect(runs[1].record.cycles[0].catalyst_recovered).toMatchObject({
+    value: 0,
+    unit: 'mg',
+    source: expect.stringContaining('Row 2 · catalyst_recovered_mg'),
+  });
+  expect(runs[3].record.cycles[0].catalyst_recovered).toMatchObject({ value: null, unit: 'mg' });
+  expect(runs[0].record.final_recovered_destination).toBe('retained');
+  expect(runs[1]).not.toHaveProperty('disposal_mapping');
+  expect(runs[1]).not.toHaveProperty('calibration_status');
+  expect(effectiveUses(input.table, mapping, 1).value).toBe(2);
+  expect(JSON.parse(makeTaskInput(input, 'guided', 2, mapped, study, 'en'))).not.toHaveProperty(
+    'geography',
+  );
+});
+
+test('fill only gaps on the original row, including zero without overriding measured records', () => {
+  const { input, mapping } = recoveryFixture();
+  input.table.rows[3][input.table.headers.indexOf('geography')] = '';
+  const extra = new Map(
+    [1, 3].map(
+      (i) =>
+        [
+          i,
+          {
+            catalyst_recovered_mg: '0',
+            geography: 'Lab B',
+            time_scope: 'other',
+            calibration: 'other',
+            final_recovered_destination: 'retained',
+          },
+        ] as const,
+    ),
+  );
+  const single = (i: number) =>
+    JSON.parse(makeTaskInput(input, 'quick', i, mapping, study, 'zh', 'en', extra)).campaigns[0];
+  expect(single(1)).toMatchObject({
+    id: 'Y02',
+    geography: 'Lab-Y',
+    record: { final_recovered_destination: 'disposed' },
+  });
+  expect(single(3)).toMatchObject({
+    id: 'Y04',
+    geography: 'Lab B',
+    time_scope: '2026-11-06',
+    calibration: 'CAL-Y04',
+    record: { final_recovered_destination: 'retained' },
+  });
+  expect(single(3).record.cycles[0].catalyst_recovered).toMatchObject({
+    value: 0,
+    unit: 'mg',
+    source: expect.stringContaining('Row 4 · manual recovery'),
+  });
+  expect(input.table.rows[3][input.table.headers.indexOf('geography')]).toBe('');
+});
+
+test('explicit aliases and units are matched without guessing ambiguous columns', () => {
+  const table = readTable(
+    '催化剂回收量_g,回收去向,实验地点,实验日期,calibration_id,校准编号\n0,已处置,A,2026-01-03,C01,C02',
+    'csv',
+  );
+  expect(defaultMapping(table)).toMatchObject({
+    catalyst_recovered_mg: { column: '催化剂回收量_g', unit: 'g' },
+    final_recovered_destination: { column: '回收去向' },
+    geography: { column: '实验地点' },
+    time_scope: { column: '实验日期' },
+    calibration: { column: '' },
+  });
+});
+
+test('bad fate, invalid mass and duplicate mappings cannot silently replace missing records', () => {
+  const { input, mapping } = recoveryFixture();
+  const run = () => makeTaskInput(input, 'quick', 0, mapping, study, 'en');
+  const row = input.table.rows[0],
+    column = input.table.headers.indexOf('final_recovered_destination');
+  row[column] = 'landfill?';
+  expect(run).toThrow(/Row 1.*destination/);
+  row[column] = '保存';
+  row[input.table.headers.indexOf('catalyst_recovered_mg')] = '-1';
+  expect(run).toThrow(/nonnegative/);
+  mapping.calibration.column = 'geography';
+  expect(run).toThrow(/distinct/);
+});

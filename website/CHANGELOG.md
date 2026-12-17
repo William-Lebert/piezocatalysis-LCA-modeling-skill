@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 回收记录与实验信息补录
+
+Quick Audit 接收催化剂干基回收量、去向、实验地点、日期或时段和校准编号。表格准备页提示未使用的列，审查结果可按实验返回原表补录。实测零和缺测分别保留，补录后仍需本地复核。有效使用次数、校准核实与处置映射保持独立。
+
+Quick Audit now maps recovered dry mass, destination, location, study period and calibration ID. Review unused columns and fill gaps by run before repeating the local audit. Observed zeros remain distinct from missing data. Reuse assumptions, calibration verification and disposal mapping remain separate.
+
 ## Unreleased · 模型用量诊断和证据分类
 
 Guided LCA 和过程贡献图可追溯用量偏差，绘图页可对照连接报告的完整 SHA-256。Quick Audit 按字段和状态索引缺口，定位实验并单列跨实验事项。保留原计算、核验容差和导出格式。

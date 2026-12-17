@@ -1075,7 +1075,10 @@ for (const zh of [false, true]) {
         await summaries.nth(index).click();
         await expect(run).toContainText(zh ? '正去除量' : 'positive removal');
         await expect(run).toContainText('Exact positive campaign removal unavailable');
-        await expect(run.getByRole('button')).toHaveCount(0);
+        // Nonpositive removal still blocks scaling. Evidence can be completed independently.
+        await expect(run.getByRole('button', { name: /Guided LCA/ })).toHaveCount(0);
+        await expect(run.getByRole('button')).toHaveCount(1);
+        await expect(run.getByRole('button')).toHaveAccessibleName(/补录实验信息|Fill evidence gaps/);
       }
       await summaries.last().click();
       const power = audit
@@ -1435,6 +1438,169 @@ for (const zh of [false, true]) {
       await expect(page.locator('#source-effluent_volume_L')).toHaveValue('effluent_volume_L');
       await expect(page.locator('.run-preview')).toContainText('20 mg');
       await expect(form.locator('[type=submit]')).toBeEnabled();
+    },
+  );
+}
+
+for (const zh of [true, false]) {
+  test(
+    (zh ? 'zh' : 'en') + ' Y01–Y05 recover evidence and rerun Quick Audit',
+    async ({ page }, info) => {
+      const dir = info.outputDir;
+      await mkdir(dir, { recursive: true });
+      await page.goto((zh ? 'zh/' : '') + 'data/');
+      const file = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+      await expect(file).toBeEnabled();
+      await file.setInputFiles(resolve('tests/fixtures/Y.csv'));
+      await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+      await page.getByRole('button', { name: /Quick Audit/ }).click();
+      const form = page.locator('.table-workflow');
+      const columns = [
+        'geography',
+        'time_scope',
+        'calibration',
+        'catalyst_recovered_mg',
+        'final_recovered_destination',
+      ];
+      const unused = form.locator('.unused-columns');
+      const check = async () => {
+        await form.getByRole('checkbox').first().check();
+        await form.locator('[type=submit]').click();
+        await expect(form).toHaveCount(0);
+      };
+      const audit = page.locator('.audit-summary');
+      const ev = page.locator('#workflow-evidence');
+      const run = async (name: string, count: number) => {
+        await save(page, dir, 'campaigns.json', zh ? '下载' : 'Download');
+        const bytes = await readFile(join(dir, 'campaigns.json'));
+        await writeFile(join(dir, name + '.json'), bytes);
+        const report = cli('experimental_quality.py', [join(dir, name + '.json')]);
+        await writeFile(join(dir, name + '-report.json'), report);
+        const result = JSON.parse(report);
+        expect(result.input_sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
+        expect(result.issues).toHaveLength(count);
+        await ev.setInputFiles({
+          name: 'quality-result.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(report),
+        });
+        await expect(audit.locator('li')).toHaveCount(count);
+        for (const [i, amount] of [17, 22, 30, 18, 17].entries()) {
+          await expect(audit.locator('summary strong').nth(i)).toHaveText(amount + ' mg');
+        }
+        expect(JSON.parse((await page.locator('.audit-summary + details pre').textContent()) ?? '')).toEqual(
+          result,
+        );
+        return { report, input: JSON.parse(bytes.toString()), result };
+      };
+      await expect(unused).toContainText('effective_uses');
+      for (const key of columns) {
+        await expect(page.locator('#source-' + key)).toHaveValue(key);
+        await expect(unused).not.toContainText(key);
+      }
+      await form.locator('[name=source]').fill('Y series synthetic');
+      await form.locator('[name=boundary]').fill('Lab preparation and treatment');
+      await form.locator('[name=target]').fill('120');
+      await form.locator('[name=evidence]').selectOption('scenario');
+      await check();
+      const auto = await run('auto', 10);
+      for (const [i, v] of [230, 0, 270, null, 320].entries()) {
+        const c = auto.input.campaigns[i];
+        expect(c).toMatchObject({
+          geography: 'Lab-Y',
+          time_scope: '2026-11-0' + (i + 3),
+          calibration: 'CAL-Y0' + (i + 1),
+        });
+        expect(c.calibration_status).toBeUndefined();
+        expect(c.record.cycles[0].catalyst_recovered).toMatchObject({ value: v, unit: 'mg' });
+        expect(c.record.final_recovered_destination).toBe(
+          ['retained', 'disposed', 'retained', 'unknown', 'retained'][i],
+        );
+      }
+      expect(
+        auto.result.issues.filter((i: { field: string }) => i.field === 'calibration_status'),
+      ).toHaveLength(5);
+      expect(auto.result.issues).toEqual(
+        expect.arrayContaining([
+          {
+            campaign: 'Y02',
+            field: 'disposal_mapping',
+            status: 'final_catalyst_route_unconfirmed',
+          },
+          { field: 'cycle/1/catalyst_recovered', status: 'missing_observation', count: 1 },
+          { campaign: 'Y04', field: 'final_recovered_destination', status: 'unknown' },
+          { field: 'dependency_reviewed', status: 'not_confirmed' },
+          { field: 'distribution_basis_reviewed', status: 'not_confirmed' },
+        ]),
+      );
+      const edit = async (index: number) => {
+        const row = audit.locator('details').nth(index);
+        if ((await row.getAttribute('open')) === null) await row.locator('summary').click();
+        await row.getByRole('button', { name: /补录实验信息|Fill evidence gaps/ }).click();
+        await expect(form.locator('[data-row]')).toHaveValue(String(index));
+      };
+      await edit(1);
+      await expect(form.locator('.audit-values')).toContainText('0 mg');
+      for (const key of columns) {
+        await page.locator('#source-' + key).selectOption('');
+        await expect(unused).toContainText(key);
+      }
+      await check();
+      const before = await run('unmapped', 29);
+      await edit(2);
+      const add = form.locator('#add-calibration');
+      await add.fill('cancelled');
+      await form.getByRole('button', { name: zh ? '取消' : 'Cancel', exact: true }).click();
+      await expect(audit.locator('li')).toHaveCount(29);
+      await edit(2);
+      await expect(add).toHaveValue('');
+      for (const key of columns) {
+        if (key !== 'calibration') await page.locator('#source-' + key).selectOption(key);
+      }
+      // Re-enter all five calibration IDs without narrowing the batch or claiming verification.
+      const pick = form.locator('[data-row]');
+      for (let i = 0; i < 5; i++) {
+        await pick.selectOption(String(i));
+        await add.fill('CAL-Y0' + (i + 1));
+      }
+      await pick.selectOption('2');
+      await page.setViewportSize({ width: 360, height: 820 });
+      await expect(add).toHaveValue('CAL-Y03');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        360,
+      );
+      await form.locator('.audit-entry').screenshot({ path: info.outputPath('evidence.png') });
+      await check();
+      await expect(audit).toHaveCount(0);
+      await ev.setInputFiles({
+        name: 'old.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(before.report),
+      });
+      await expect(page.locator('#workflow-error')).toContainText('SHA-256');
+      const restored = await run('restored', 10);
+      expect(restored.input).toEqual(auto.input);
+      await edit(3);
+      // Separate what-if run with a new observation. The Y04 source row remains blank.
+      await form.getByRole('checkbox').check();
+      await form.locator('#add-catalyst_recovered_mg').fill('0');
+      await expect(form.getByRole('checkbox')).not.toBeChecked();
+      await form.locator('#add-final_recovered_destination').selectOption('retained');
+      await check();
+      const filled = await run('added', 8);
+      expect(filled.input.campaigns[3].record.cycles[0].catalyst_recovered).toMatchObject({
+        value: 0,
+        unit: 'mg',
+      });
+      await edit(3);
+      await expect(form.locator('#add-catalyst_recovered_mg')).toHaveValue('0');
+      await form.getByRole('button', { name: zh ? '取消' : 'Cancel', exact: true }).click();
+      const third = audit.locator('details').nth(2);
+      await third.locator('summary').click();
+      await third.getByRole('button', { name: /Guided LCA/ }).click();
+      await expect(form.locator('[name=uses]')).toHaveValue('2');
+      await expect(unused).toContainText('catalyst_recovered_mg');
+      await expect(form.locator('.run-preview')).toContainText('30 mg');
     },
   );
 }

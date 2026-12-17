@@ -1,0 +1,6 @@
+run,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,power_W,time_min,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,catalyst_recovered_mg,geography,time_scope,calibration,final_recovered_destination
+Y01,1000,1000,26,9,60,15,250,5,12,500,1,2,230,Lab-Y,2026-11-03,CAL-Y01,stored
+Y02,1500,1400,24,10,75,16,300,5,12,500,1,2,0,Lab-Y,2026-11-04,CAL-Y02,disposed
+Y03,1500,1500,25,5,90,20,300,5,12,500,1,2,270,Lab-Y,2026-11-05,CAL-Y03,stored
+Y04,1200,1200,20,5,80,18,280,5,12,500,1,3,,Lab-Y,2026-11-06,CAL-Y04,unknown
+Y05,2000,1900,18,10,70,24,350,5,12,500,1,3,320,Lab-Y,2026-11-07,CAL-Y05,stored

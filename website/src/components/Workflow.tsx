@@ -41,6 +41,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     task: TableTask;
     initial?: Preparation;
     fromAudit?: boolean;
+    editRow?: number;
   }>();
   const auditTrigger = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
@@ -57,12 +58,13 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     const matches = (saved: TableInput) => saved === input ||
       (saved.name === input.name && JSON.stringify(saved.table) === JSON.stringify(input.table));
     let initial: Preparation | undefined;
-    if (auditRow !== undefined && prepared.quick) initial = {...prepared.quick, row:auditRow};
+    if (task === 'guided' && auditRow !== undefined && prepared.quick) initial = {...prepared.quick, row:auditRow};
     else if (same && matches(same.input)) initial = same;
     else if (other && matches(other.input)) {
       initial = {...other, row: task === 'quick' ? -1 : Math.max(0,other.row)};
     }
-    setPreparing({ input, task, initial, fromAudit: auditRow !== undefined });
+    setPreparing({ input, task, initial, fromAudit: task === 'guided' && auditRow !== undefined,
+      editRow: task === 'quick' ? auditRow : undefined });
   }
   const [ready, setReady] = useState(false);
   const [reading, setReading] = useState(false);
@@ -169,6 +171,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
         input={input}
         initial={initial}
         fromAudit={!!fromAudit}
+        editRow={preparing.editRow}
         replacing={affectedTasks.includes(task)}
         onApply={(value, settings) => {
           if (value !== drafts[task]) {
@@ -488,6 +491,10 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
               report={result}
               lang={lang}
               prepared={prepared.quick}
+              onEdit={(input, row, trigger) => {
+                auditTrigger.current = trigger;
+                prepare(input, 'quick', row);
+              }}
               onContinue={(input, row, trigger) => {
                 auditTrigger.current = trigger;
                 prepare(input, 'guided', row);

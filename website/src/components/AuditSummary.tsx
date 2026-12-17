@@ -21,10 +21,12 @@ export default function AuditSummary({
   lang,
   prepared,
   onContinue,
+  onEdit,
 }: {
   report: string;
   lang: Lang;
   prepared?: Preparation;
+  onEdit: (input: TableInput, row: number, trigger: HTMLButtonElement) => void;
   onContinue: (input: TableInput, row: number, trigger: HTMLButtonElement) => void;
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
@@ -228,6 +230,17 @@ export default function AuditSummary({
                 {tr('Continue to Guided LCA', '继续 Guided LCA')} · <bdi>{run.id}</bdi>
               </button>
             )
+          )}
+          {traceable && prepared && (
+            <button
+              type="button"
+              onClick={(event) => {
+                const row = rows.get(run.id);
+                if (row !== undefined) onEdit(prepared.input, row, event.currentTarget);
+              }}
+            >
+              {tr('Fill evidence gaps', '补录实验信息')} · <bdi>{run.id}</bdi>
+            </button>
           )}
           {gaps(run.gaps)}
           {run.warnings.length > 0 && (
