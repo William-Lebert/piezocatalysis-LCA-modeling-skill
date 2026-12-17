@@ -68,6 +68,10 @@ In a copy, change AA04's `out_mg_L` from 4 to `<0.05`. Select below detection li
 
 ### Quick Audit 实验记录与补录 / Completing evidence
 
+用[合成 AB01—AB05](tests/fixtures/AB.csv) 选择每次电表用量，AB04 选择低于 LOQ，目标填 100 mg。导回 Quick Audit 报告，展开 AB03，点“补录实验信息”。确认补录与计算预览都指向 AB03，按合成对照输入 29 Wh。重新确认、下载并运行本地审计后，缺口从 9 项降至 8 项。补录使用映射列的 Wh 或 kWh，只填该行的空白读数。核对原始电表记录，无读数时留空。已有读数（含 0）只读，切换实验不会缩小整表审计范围。更改列或单位后请重新核对，旧补录不会按新映射解释。用新报告进入 Guided LCA 时沿用该行读数和来源。
+
+For the [synthetic AB series](tests/fixtures/AB.csv), select per-run meter readings, mark AB04 as below LOQ and set the target to 100 mg. Import the Quick Audit report, expand AB03 and choose **Fill evidence gaps**. Check that the editor and preview both show AB03. Enter the synthetic reading of 29 Wh. Confirm, download and rerun the audit locally. The gap count falls from 9 to 8. Use the mapped unit (Wh or kWh) and fill only missing readings supported by the meter log. Leave unknowns blank. Existing values including zero are read-only. Reviewing a row keeps all selected runs in scope. Check entries again after changing the column or unit. The new mapping cannot reinterpret earlier edits. Guided LCA carries the reading and its source forward from the reviewed run.
+
 用[合成 Y01—Y05](tests/fixtures/Y.csv)确认列映射后进入 Quick Audit。核对本次未使用的列。可选列包括实验地点 `geography`、日期或时段 `time_scope`、校准记录编号 `calibration`、催化剂干基回收量 `catalyst_recovered_mg`（也可选 g、kg）和去向 `final_recovered_destination`。留存用 `retained` 或 `stored`，已处置用 `disposed`，未知用 `unknown` 或空白。实测为零填 0，缺测留空。实测回收量不能推定有效使用次数，处置去向也不能替代独立的处置映射核查。
 
 保留同一标签页的原表，导回本地报告后展开对应实验，选择“补录实验信息”。核对来源列并按记录补齐空项。补录默认沿用回收量列单位，可选 mg、g、kg。提交前核对换算预览。导出沿用该列单位，并在来源中保留录入值和单位。选择补录行不会缩小审查范围。取消可返回原报告。输入改变后重新下载 `campaigns.json`、执行本地命令并导回新报告。校准编号不表示校准已核实，科研签审仍需独立完成。

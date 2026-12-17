@@ -530,3 +530,57 @@ test('AA04 requires a positive threshold and an explicit qualifier for each cens
     qualifier: 'exact',
   });
 });
+
+test('AB03 accepts only a missing reading at its original position, column and unit', () => {
+  const table = readTable(readFileSync('tests/fixtures/AB.csv', 'utf8'), 'csv');
+  const mapping = defaultMapping(table);
+  const params = { ...study, energyMode: 'meter' as const };
+  const edit = (text: string) => ({ meter: { ...mapping.meter_Wh, text } });
+  const submit = (text: string, index = 2, selected = mapping) => {
+    const raw = makeTaskInput(
+      { name: 'AB.csv', table }, 'quick', index, selected, params, 'en', 'en',
+      new Map([[index, edit(text)]]),
+    );
+    return JSON.parse(raw).campaigns[0].record.cycles[0].activities[0];
+  };
+  expect(submit('0').quantity.value).toBe(0);
+  expect(submit(' ').quantity.value).toBeNull();
+  expect(submit('29', 1).quantity.value).toBe(38);
+  expect(submit('29', 4).quantity.value).toBe(0);
+  expect(submit('29', 2, { ...mapping, meter_Wh: { ...mapping.meter_Wh, unit: 'kWh' } })
+    .quantity.value).toBeNull();
+  expect(previewRun(table, mapping, 2, { meter: { ...edit('29').meter, column: 'other' } })
+    .missingMeter).toBe(true);
+  for (const value of ['-1', '1.00000000000000001', 'NaN', '3 Wh']) {
+    expect(() => submit(value)).toThrow(/Row 3.*meter_Wh/);
+    expect(previewRun(table, mapping, 2, edit(value)).meter).toBeUndefined();
+  }
+  expect(reviewRows(table, mapping, 2, new Map([[2, edit('29')]]), 'quick', 'meter')[0]
+    .discrepancy).toBeCloseTo(0.001, 12);
+  const power = JSON.parse(makeTaskInput(
+    { name: 'AB.csv', table }, 'quick', 2, mapping, { ...study, energyMode: 'average' },
+    'en', 'en', new Map([[2, edit('29')]]),
+  )).campaigns[0].record.cycles[0].activities[0];
+  expect(power).not.toHaveProperty('quantity');
+  expect(power.power.value).toBe(90);
+  expect(previewRun(table, mapping, 2).missingMeter).toBe(true);
+});
+
+test('an entry in a renamed kWh column retains the original unit, source and evidence class', () => {
+  const table = readTable(readFileSync('tests/fixtures/AB.csv', 'utf8').replace('meter_Wh', 'meter_kWh'), 'csv');
+  table.originalHeaders = [...table.headers];
+  table.headers[table.headers.indexOf('meter_kWh')] = 'energy';
+  const mapping = defaultMapping(table);
+  const edit = { meter: { ...mapping.meter_Wh, text: '0.029' } };
+  const input = { name: 'AB.csv', table };
+  const studyMeter = { ...study, energyMode: 'meter' as const, evidence: 'measured' };
+  const raw = makeTaskInput(input, 'quick', 2, mapping, studyMeter, 'zh', 'en', new Map([[2, edit]]));
+  const quantity = JSON.parse(raw).campaigns[0].record.cycles[0].activities[0].quantity;
+  expect(quantity).toEqual({
+    value: 0.029, unit: 'kWh', evidence_class: 'measured',
+    source: expect.stringMatching(/Row 3 · meter_kWh · manual meter entry · 0.029 kWh/),
+  });
+  expect(previewRun(table, mapping, 2, edit).meter?.kWh).toBe(0.029);
+  expect(makeTaskInput(input, 'quick', 2, mapping, studyMeter, 'en', 'en', new Map([[2, edit]])))
+    .toBe(raw);
+});

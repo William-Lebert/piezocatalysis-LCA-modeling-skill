@@ -38,6 +38,7 @@ export const auditFields = [
 ] as const satisfies readonly (readonly [string, Pair, readonly string[]])[];
 export type AuditKey = (typeof auditFields)[number][0];
 export type Addition = Partial<Record<Exclude<AuditKey, 'catalyst_recovered_mg'>, string>> & {
+  meter?: { text: string; unit: string; column: string };
   recovery?: { text: string; unit: string; column: string };
 };
 export type Additions = ReadonlyMap<number, Addition>;
@@ -389,8 +390,21 @@ export function massWarning(issue: Excess, lang: Lang) {
   ]);
 }
 
+// A manual reading belongs to one empty source cell in its confirmed unit.
+// Never reinterpret it after a remap or overwrite a recorded zero.
+export function meterState(table: Table, mapping: Mapping, index: number, extra?: Addition) {
+  const { column, unit } = mapping.meter_Wh;
+  const position = table.headers.indexOf(column);
+  const original = table.rows[index][position];
+  const editable = position >= 0 && missing(original);
+  const edit = extra?.meter;
+  const text = editable && edit?.column === column && edit.unit === unit ? edit.text : '';
+  const reading = text.trim() || original;
+  return { editable, original, text, reading };
+}
+
 // Never write normalized values back to the table.
-export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
+export function previewRun(table: Table, mapping: Mapping, rowIndex: number, extra?: Addition) {
   const row = table.rows[Math.max(rowIndex, 0)];
   const cell = (key: Key) => row[table.headers.indexOf(mapping[key].column)];
   const distinct = (keys: Key[]) =>
@@ -448,12 +462,13 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
       return;
     }
   }
+  const { reading, text } = meterState(table, mapping, Math.max(rowIndex, 0), extra);
   function meter() {
-    const reading = cell('meter_Wh');
     if (missing(reading)) return;
     try {
       return {
         reading,
+        supplemented: !!text.trim(),
         kWh: convert(String(numericCell(reading, false)), mapping.meter_Wh.unit as Unit, 'kWh'),
       };
     } catch {
@@ -485,7 +500,7 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
     unequal,
     interval,
     meter: meter(),
-    missingMeter: missing(cell('meter_Wh')),
+    missingMeter: missing(reading),
     increase,
     missingPower: missing(cell('power_W')),
     missingTime: missing(cell('time_min')),
@@ -503,7 +518,9 @@ export function reviewRows(
 ) {
   const findings = [];
   for (const index of row === -1 ? table.rows.keys() : [row]) {
-    const preview = previewRun(table, mapping, index);
+    const preview = previewRun(
+      table, mapping, index, mode === 'meter' ? additions?.get(index) : undefined,
+    );
     const excess =
       task === 'quick'
         ? recoveryState(table, mapping, index, additions?.get(index)).excess
@@ -592,9 +609,11 @@ export function makeTaskInput(
       evidence_class: 'scenario',
       source: study.source,
     });
+    const extra = additions?.get(index);
     const quantity = (key: Exclude<Key, 'run'>, positive = false) => {
       const column = indexes[key];
-      const cell = row[column];
+      const entry = key === 'meter_Wh' ? meterState(table, mapping, index, extra) : undefined;
+      const cell = entry ? entry.reading : row[column];
       if (key !== 'effluent_volume_L' && !requiredColumn(key) && missing(cell)) {
         return {
           value: null,
@@ -633,11 +652,15 @@ export function makeTaskInput(
             ),
         );
       }
+      const origin = source + ' · ' + (table.originalHeaders ?? table.headers)[column];
+      const manual = entry?.text.trim();
       return {
         value,
         unit: mapping[key].unit,
         evidence_class: study.evidence,
-        source: source + ' · ' + (table.originalHeaders ?? table.headers)[column],
+        source: manual
+          ? [origin, t(sourceLang, ['manual meter entry', '补录电表用量']), manual + ' ' + mapping[key].unit].join(' · ')
+          : origin,
       };
     };
     const water = quantity('volume_L', true),
@@ -796,7 +819,6 @@ export function makeTaskInput(
       };
       return validateSource(task, jsonText(draft));
     }
-    const extra = additions?.get(index);
     const evidence = (key: Exclude<AuditKey, 'catalyst_recovered_mg'>) => {
       const cell = auditCell(row[indexes[key]], key) ?? extra?.[key];
       if (missing(cell)) return;

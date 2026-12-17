@@ -51,8 +51,8 @@ export default function TableWorkflow({
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const [mapping, setMapping] = useState(() => initial?.mapping ?? defaultMapping(input.table));
   const [row, setRow] = useState(initial?.row ?? (task === 'quick' ? -1 : 0));
-  const [editIndex, setEditIndex] = useState(editRow ?? 0);
-  const [inspect, setInspect] = useState(-1);
+  // One cursor for the review panel and the preview, independent of export scope.
+  const [inspect, setInspect] = useState(editRow ?? -1);
   const study = initial?.study;
   const [choice, setChoice] = useState<EnergyMode | ''>(study?.energyMode ?? '');
   const [limits, setLimits] = useState<Limits>(() => study?.limits ?? new Map());
@@ -64,7 +64,7 @@ export default function TableWorkflow({
   );
   const [target, setTarget] = useState(String(study?.target ?? ''));
   const [additions, setAdditions] = useState<Additions>(
-    () => (task === 'quick' && initial?.additions) || new Map(),
+    () => initial?.additions ?? new Map(),
   );
   const confirmation = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -88,12 +88,12 @@ export default function TableWorkflow({
   const censored = findings.filter((item) => item.limit);
   const imbalance = findings.find((item) => item.excess);
   function correct(index: number) {
-    setEditIndex(index);
+    setInspect(index);
     const panel = document.querySelector<HTMLDetailsElement>('.table-workflow .audit-entry');
     if (panel) panel.open = true;
     requestAnimationFrame(() => document.getElementById('add-catalyst_recovered_mg')?.focus());
   }
-  const selected = row === -1 ? inspect : row;
+  const selected = row === -1 ? Math.max(0, inspect) : row;
   const {
     id,
     water,
@@ -108,7 +108,7 @@ export default function TableWorkflow({
     increase,
     missingPower,
     missingTime,
-  } = previewRun(table, mapping, selected);
+  } = previewRun(table, mapping, selected, mode === 'meter' ? additions.get(selected) : undefined);
   const split = !!mapping.effluent_volume_L.column;
   const selectedEnergy = mode === 'meter' ? meter : mode ? energy : undefined;
   const targetEnergy =
@@ -173,7 +173,6 @@ export default function TableWorkflow({
   }
   const display = (n: number) => Number(n.toPrecision(10));
   function change(key: keyof Mapping, value: Mapping[keyof Mapping]) {
-    setInspect(-1);
     setOverrides({ ...overrides, [key]: false });
     setError('');
     if (key === 'out_mg_L') setLimits(new Map());
@@ -478,7 +477,11 @@ export default function TableWorkflow({
       )}
       {task === 'quick' && (
         <AuditEntry
-          {...{ lang, table, row, mapping, editRow, editIndex, setEditIndex, additions }}
+          {...{ lang, table, row, mapping, editRow, additions }}
+          editing={selected}
+          setEditIndex={setInspect}
+          showMeter={mode === 'meter'}
+          invalidMeter={!missingMeter && !meter}
           onChange={(next) => {
             setAdditions(next);
             if (confirmation.current) confirmation.current.checked = false;
@@ -512,6 +515,9 @@ export default function TableWorkflow({
               )}
               <select value={inspect} onChange={(e) => setInspect(Number(e.target.value))}>
                 <option value={-1}>{tr('First row', '首行')}</option>
+                {inspect >= 0 && !findings.some((item) => item.index === inspect) && (
+                  <option value={inspect}>{inspect + 1} · {String(id ?? '')}</option>
+                )}
                 {findings.map((item) => (
                   <option key={item.index} value={item.index}>
                     {item.index + 1} · {String(item.id ?? '')} · {reasons(item)}
@@ -536,8 +542,8 @@ export default function TableWorkflow({
                   <button
                     type="button"
                     onClick={() => {
-                      setInspect(item.index);
                       if (item.excess) correct(item.index);
+                      else setInspect(item.index);
                     }}
                   >
                     {item.index + 1} · <bdi>{String(item.id ?? '')}</bdi> · {reasons(item)}
@@ -566,7 +572,7 @@ export default function TableWorkflow({
       <section className="run-preview" aria-live="polite">
         <h3>
           {tr('Calculation preview', '计算预览')} · {tr('Row ', '行 ')}
-          {Math.max(0, selected) + 1} {id != null && <bdi>{String(id)}</bdi>}
+          {selected + 1} {id != null && <bdi>{String(id)}</bdi>}
         </h3>
         {conflict ? (
           <p>
@@ -623,6 +629,7 @@ export default function TableWorkflow({
               ) : mode === 'meter' ? (
                 meter ? (
                   <strong>
+                    {meter.supplemented && tr('Manual entry · ', '补录 · ')}
                     {String(meter.reading)} {mapping.meter_Wh.unit} → {display(meter.kWh)} kWh
                   </strong>
                 ) : missingMeter ? (

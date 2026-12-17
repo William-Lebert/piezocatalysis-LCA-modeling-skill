@@ -1951,3 +1951,163 @@ for (const zh of [true, false]) {
     },
   );
 }
+
+for (const zh of [true, false]) {
+  test(
+    (zh ? 'zh' : 'en') + ' AB01–AB05 · supplement one meter reading and keep the audited row in view',
+    async ({ page }, info) => {
+      const dir = info.outputDir;
+      await mkdir(dir, { recursive: true });
+      const form = page.locator('.table-workflow');
+      const audit = page.locator('.audit-summary');
+      const preview = form.locator('.run-preview');
+      const check = form.getByRole('checkbox').first();
+      const evidence = page.locator('#workflow-evidence');
+      const row = form.locator('.audit-entry [data-row]');
+      const meter = form.locator('#add-meter_Wh');
+      const label = zh ? '下载' : 'Download';
+      const csv = await readFile(resolve('tests/fixtures/AB.csv'), 'utf8');
+      await page.goto((zh ? 'zh/' : '') + 'data/');
+      const local = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+      await expect(local).toBeEnabled();
+      await local.setInputFiles({ name: 'AB.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+      await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+      await page.getByRole('button', { name: /Quick Audit/ }).click();
+      await form.locator('[name=source]').fill('AB series synthetic');
+      await form.locator('[name=boundary]').fill('Lab preparation and treatment');
+      await form.locator('[name=target]').fill('100');
+      await form.locator('[name=evidence]').selectOption('scenario');
+      await form.locator('[name=energyMode]').selectOption('meter');
+      await form.locator('[name=limit-3]').selectOption('below_loq');
+
+      async function apply() {
+        await check.check();
+        await form.locator('[type=submit]').click();
+        await expect(form).toHaveCount(0);
+      }
+      async function review(name: string, count: number) {
+        await save(page, dir, 'campaigns.json', label);
+        const bytes = await readFile(join(dir, 'campaigns.json'));
+        const path = join(dir, name + '.json');
+        await writeFile(path, bytes);
+        const raw = cli('experimental_quality.py', [path]);
+        const report = JSON.parse(raw);
+        const output = join(dir, name + '-report.json');
+        await writeFile(output, raw);
+        expect(report.input_sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
+        expect(report.issues).toHaveLength(count);
+        expect(
+          report.campaigns.map((r: { campaign: { apparent_removal_mg: number | null } }) =>
+            r.campaign.apparent_removal_mg),
+        ).toEqual([18, 25, 22, null, 25]);
+        expect(report.campaigns[3].campaign.apparent_removal_interval_mg).toEqual([17.88, 18]);
+        await evidence.setInputFiles(output);
+        await expect(audit).toContainText(count + (zh ? ' 项缺口' : ' gaps'));
+        return { input: JSON.parse(bytes.toString()), report };
+      }
+      await apply();
+      const before = await review('before', 9);
+      const third = audit.locator('details').nth(2);
+      await third.locator('summary').click();
+      await third.getByRole('button', { name: /补录实验信息|Fill evidence gaps/ }).click();
+      await expect(row).toHaveValue('2');
+      await expect(preview).toContainText('AB03');
+      await expect(preview).toContainText('22 mg');
+      await expect(meter).toHaveAccessibleName(/\(Wh\)/);
+      await expect(meter).toHaveValue('');
+      await check.check();
+      await meter.fill('0');
+      await expect(check).not.toBeChecked();
+      await expect(preview).toContainText('0 Wh → 0 kWh');
+      await form.locator('.audit-entry').getByRole('button', { name: /清除此行补录|Clear additions/ }).click();
+      await expect(meter).toHaveValue('');
+      await expect(preview).toContainText(zh ? '电表用量缺测' : 'Meter reading missing');
+      await meter.fill('-1');
+      await expect(meter).toHaveAttribute('aria-invalid', 'true');
+      await meter.fill('29');
+      await expect(meter).toHaveAttribute('aria-invalid', 'false');
+      await expect(preview).toContainText('29 Wh → 0.029 kWh');
+      await row.selectOption('4');
+      await expect(preview).toContainText('AB05');
+      await expect(preview).toContainText('0 Wh → 0 kWh');
+      await expect(meter).toHaveCount(0);
+      await form.locator('.row-review').getByRole('button', { name: /AB03/ }).click();
+      await expect(row).toHaveValue('2');
+      await expect(meter).toHaveValue('29');
+      await page.setViewportSize({ width: 360, height: 820 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+      await form.locator('.audit-entry').screenshot({ path: info.outputPath('meter.png') });
+      await apply();
+      await expect(audit).toHaveCount(0);
+      await evidence.setInputFiles(join(dir, 'before-report.json'));
+      await expect(page.locator('#workflow-error')).toContainText('SHA-256');
+      const after = await review('filled', 8);
+      const missing = { field: 'cycle/1/activity/treatment-energy/quantity', status: 'missing_observation', count: 1 };
+      expect(before.report.issues).toContainEqual(missing);
+      expect(after.report.issues).toEqual(before.report.issues.filter(
+        (issue: { field: string }) => issue.field !== missing.field,
+      ));
+      const original = before.input.campaigns[2].record.cycles[0].activities[0].quantity;
+      expect(original.value).toBeNull();
+      const filled = after.input.campaigns[2].record.cycles[0].activities[0].quantity;
+      expect(filled).toEqual({ ...original, value: 29, source: expect.stringMatching(/meter_Wh.*29 Wh/) });
+      const expected = structuredClone(before.input);
+      expected.campaigns[2].record.cycles[0].activities[0].quantity = filled;
+      expect(after.input).toEqual(expected);
+      expect(after.input.campaigns[4].record.cycles[0].activities[0].quantity.value).toBe(0);
+      await third.locator('summary').click();
+      await third.getByRole('button', { name: /Guided LCA/ }).click();
+      await expect(preview).toContainText('29 Wh → 0.029 kWh');
+      await apply();
+      await save(page, dir, 'case.json', label);
+      const guided = JSON.parse(await readFile(join(dir, 'case.json'), 'utf8'));
+      const energy = guided.flows.filter((f: { activity_id: string }) => f.activity_id === 'treatment-energy');
+      expect(energy).toEqual([expect.objectContaining({ quantity: filled })]);
+    },
+  );
+}
+
+for (const zh of [true, false]) {
+  test((zh ? 'zh' : 'en') + ' AB03 · kWh entries follow each blank row', async ({ page }, info) => {
+    await mkdir(info.outputDir, { recursive: true });
+    const csv = await readFile(resolve('tests/fixtures/AB.csv'), 'utf8');
+    const [header, ...runs] = csv.trim().split(/\r?\n/);
+    const source = [header.replace('meter_Wh', 'meter_kWh'), runs[2], runs[2].replace('AB03', 'AB06')];
+    await page.goto((zh ? 'zh/' : '') + 'data/');
+    const local = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+    await expect(local).toBeEnabled();
+    await local.setInputFiles({ name: 'kWh.csv', mimeType: 'text/csv', buffer: Buffer.from(source.join('\n')) });
+    await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+    await page.getByRole('button', { name: /Quick Audit/ }).click();
+    const form = page.locator('.table-workflow');
+    const mode = form.locator('[name=energyMode]');
+    await mode.selectOption('meter');
+    await form.locator('.audit-entry summary').click();
+    const meter = form.locator('#add-meter_Wh');
+    await expect(meter).toHaveAccessibleName(/\(kWh\)/);
+    await meter.fill('0.029');
+    await form.locator('.audit-entry [data-row]').selectOption('1');
+    await expect(meter).toHaveValue('');
+    await meter.fill('0');
+    await mode.selectOption('average');
+    await expect(meter).toHaveCount(0);
+    await mode.selectOption('meter');
+    await expect(meter).toHaveValue('0');
+    await form.locator('.audit-entry [data-row]').selectOption('0');
+    await expect(form.locator('.run-preview')).toContainText('0.029 kWh → 0.029 kWh');
+    await form.locator('[name=source]').fill('Synthetic meter log');
+    await form.locator('[name=boundary]').fill('Lab');
+    await form.locator('[name=target]').fill('100');
+    await form.locator('[name=evidence]').selectOption('scenario');
+    await form.getByRole('checkbox').first().check();
+    await form.locator('[type=submit]').click();
+    await save(page, info.outputDir, 'campaigns.json', zh ? '下载' : 'Download');
+    const { campaigns } = JSON.parse(await readFile(info.outputPath('campaigns.json'), 'utf8'));
+    expect(campaigns).toHaveLength(2);
+    for (const [i, value] of [0.029, 0].entries()) {
+      expect(campaigns[i].record.cycles[0].activities[0].quantity).toMatchObject({
+        value, unit: 'kWh', source: expect.stringContaining('meter_kWh'),
+      });
+    }
+  });
+}
