@@ -1,3 +1,4 @@
+import AuditEntry from './AuditEntry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { retainsPrecision } from '../lib/io/files';
 import { t, type Lang } from '../lib/site';
@@ -10,7 +11,10 @@ import {
   type Preparation,
   unitConflict,
   type Mapping,
-  fields,
+  fields as allFields,
+  auditFields,
+  taskFields,
+  type Additions,
   requiredColumn,
   makeTaskInput,
   type TableInput,
@@ -24,6 +28,7 @@ export default function TableWorkflow({
   replacing,
   initial,
   fromAudit,
+  editRow,
   onApply,
   onCancel,
 }: {
@@ -33,6 +38,7 @@ export default function TableWorkflow({
   replacing: boolean;
   initial?: Preparation;
   fromAudit: boolean;
+  editRow?: number;
   onApply: (raw: string, prepared: Preparation) => void;
   onCancel: () => void;
 }) {
@@ -45,14 +51,22 @@ export default function TableWorkflow({
     study?.uses ? String(study.uses) : undefined,
   );
   const [target, setTarget] = useState(String(study?.target ?? ''));
+  const [additions, setAdditions] = useState<Additions>(
+    () => (task === 'quick' && initial?.additions) || new Map(),
+  );
+  const confirmation = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    title.current?.focus();
-  }, []);
+    if (editRow === undefined) title.current?.focus();
+  }, [editRow]);
   const [error, setError] = useState('');
   const [replacementError, setReplacementError] = useState(false);
   const { table } = input;
   const [overrides, setOverrides] = useState<Partial<Record<keyof Mapping, boolean>>>({});
+  const fields = taskFields(task);
+  const unused = table.headers.filter(
+    (name) => !fields.some(([key]) => mapping[key].column === name),
+  );
   const conflict = fields.find(([key]) => !overrides[key] && unitConflict(table, mapping[key]));
   const blocked = !!conflict || fields.some(([key]) => requiredColumn(key) && !mapping[key].column);
   const findings = useMemo(
@@ -138,8 +152,17 @@ export default function TableWorkflow({
             return;
           }
           const sourceLang = initial?.sourceLang ?? lang;
-          const raw = makeTaskInput(input, task, row, mapping, parameters, lang, sourceLang);
-          onApply(raw, { input, mapping, row, study: parameters, sourceLang });
+          const raw = makeTaskInput(
+            input,
+            task,
+            row,
+            mapping,
+            parameters,
+            lang,
+            sourceLang,
+            additions,
+          );
+          onApply(raw, { input, mapping, row, study: parameters, sourceLang, additions });
         } catch (err) {
           setError(err instanceof Error ? err.message : tr('Check the table.', '请核对表格。'));
         }
@@ -194,14 +217,19 @@ export default function TableWorkflow({
       <fieldset>
         <legend>{tr('Match columns and source units', '匹配来源列和原单位')}</legend>
         <div className="table-source-fields">
-          {fields.map(([key, label, units]) => {
+          {(task === 'quick' ? allFields : fields).map(([key, label, units]) => {
             const name =
                 key === 'volume_L' && split ? tr('Influent volume', '进水体积') : t(lang, label),
               current = mapping[key],
               warning = unitConflict(table, current);
             return (
               <div key={key}>
-                <label htmlFor={'source-' + key}>{name}</label>
+                <label htmlFor={'source-' + key}>
+                  {name}
+                  {task === 'quick' && key === 'effective_uses' && (
+                    <small> · {tr('Guided LCA only', '仅 Guided LCA')}</small>
+                  )}
+                </label>
                 <select
                   id={'source-' + key}
                   required={requiredColumn(key)}
@@ -259,7 +287,42 @@ export default function TableWorkflow({
             );
           })}
         </div>
+        {task === 'quick' && (
+          <p>
+            {tr(
+              'Use dry mass. Enter 0 only for an observed zero, and leave missing values blank. Destination accepts retained (including stored), disposed or unknown. Recovery does not determine reuse.',
+              '回收量按干基填写，实测为零填 0，缺测留空。去向支持留存（retained 或 stored）、已处置（disposed）和未知（unknown）。回收量不决定有效使用次数。',
+            )}
+          </p>
+        )}
       </fieldset>
+      {unused.length > 0 && (
+        <p className="unused-columns" role="status">
+          <strong>
+            {tr('Columns excluded from this input', '本次输入未使用的列')} · {unused.length}
+          </strong>
+          <br />
+          {unused.join(' · ')}
+          {task === 'quick' && unused.includes(mapping.effective_uses.column) && (
+            <small>
+              {tr(
+                'Effective uses are checked separately in Guided LCA.',
+                '有效使用次数在 Guided LCA 中单独核对。',
+              )}
+            </small>
+          )}
+        </p>
+      )}
+      {task === 'quick' && (
+        <AuditEntry
+          {...{ lang, table, row, mapping, editRow, additions }}
+          onChange={(next) => {
+            setAdditions(next);
+            if (confirmation.current) confirmation.current.checked = false;
+            setError('');
+          }}
+        />
+      )}
       {findings.length > 0 && (
         <section className="row-review">
           <h3>
@@ -535,10 +598,12 @@ export default function TableWorkflow({
       </p>
       <label>
         <input
+          ref={confirmation}
           key={JSON.stringify([
             row,
             mapping.volume_L.column,
             mapping.effluent_volume_L.column,
+            task === 'quick' && auditFields.map(([key]) => mapping[key]),
             task === 'guided' && [mapping.effective_uses.column, uses],
           ])}
           type="checkbox"

@@ -29,6 +29,16 @@ export function takeTable() {
 const mass = ['g', 'mg', 'kg'];
 const volume = ['L', 'mL', 'm3'];
 const concentrationUnits = ['mg/L', 'µg/L', 'g/L'];
+export const auditFields = [
+  ['catalyst_recovered_mg', ['Recovered dry catalyst', '回收催化剂干质量'], ['mg', 'g', 'kg']],
+  ['final_recovered_destination', ['Recovered catalyst destination', '回收催化剂去向'], []],
+  ['geography', ['Experiment location', '实验地点'], []],
+  ['time_scope', ['Experiment date or period', '实验日期或时段'], []],
+  ['calibration', ['Calibration record ID', '校准记录编号'], []],
+] as const satisfies readonly (readonly [string, Pair, readonly string[]])[];
+export type AuditKey = (typeof auditFields)[number][0];
+export type Additions = ReadonlyMap<number, Partial<Record<AuditKey, string>>>;
+
 export const fields = [
   ['run', ['Run ID', '实验编号'], []],
   ['volume_L', ['Common water volume', '进出水共同体积'], volume],
@@ -43,8 +53,17 @@ export const fields = [
   ['prep_kWh', ['Preparation electricity per batch', '每批制备用电'], ['kWh', 'Wh', 'MJ']],
   ['effective_uses', ['Effective uses column', '有效使用次数来源列'], []],
   ['wash_L', ['Wash water per batch', '每批洗水'], volume],
+  ...auditFields,
 ] as const satisfies readonly (readonly [string, Pair, readonly string[]])[];
 type Key = (typeof fields)[number][0];
+export function taskFields(task: TableTask) {
+  return fields.filter(([key]) =>
+    task === 'quick'
+      ? key !== 'effective_uses'
+      : !auditFields.some(([auditKey]) => auditKey === key),
+  );
+}
+
 export function requiredColumn(key: Key) {
   return ['run', 'volume_L', 'in_mg_L', 'out_mg_L'].includes(key);
 }
@@ -69,12 +88,27 @@ export function unitConflict(table: Table, { column, unit }: Mapping[Key]) {
   }
 }
 
+const auditAliases: Partial<Record<Key, string[]>> = {
+  geography: ['experiment_location', '实验地点'],
+  time_scope: ['experiment_date', '实验日期', '实验时段'],
+  calibration: ['calibration_id', '校准记录编号', '校准编号'],
+  final_recovered_destination: ['回收催化剂去向', '回收去向'],
+};
+
 export function defaultMapping(table: Table): Mapping {
   const { headers, originalHeaders } = table;
   return Object.fromEntries(
     fields.map(([key, , units]) => {
       let index = headers.indexOf(key);
       if (index < 0) index = originalHeaders?.indexOf(key) ?? -1;
+      // Accept explicit aliases only when exactly one column identifies the field.
+      const aliases = auditAliases[key];
+      if (index < 0 && aliases) {
+        const matches = headers.flatMap((h, i) =>
+          [h, originalHeaders?.[i]].some((name) => name && aliases.includes(name)) ? [i] : [],
+        );
+        if (matches.length === 1) index = matches[0];
+      }
       // Only extend canonical names when the alternative is unambiguous.
       if (index < 0 && units.length) {
         const prefixes =
@@ -82,7 +116,9 @@ export function defaultMapping(table: Table): Mapping {
             ? ['influent_volume_', 'volume_']
             : key === 'effluent_volume_L'
               ? ['effluent_volume_']
-              : [key.slice(0, key.indexOf('_') + 1)];
+              : key === 'catalyst_recovered_mg'
+                ? ['catalyst_recovered_', '回收量_', '催化剂回收量_']
+                : [key.slice(0, key.indexOf('_') + 1)];
         const candidates = headers.flatMap((h, i) =>
           [h, originalHeaders?.[i]].some(
             (name) =>
@@ -117,6 +153,7 @@ export type Preparation = {
   study: Study;
   row: number;
   sourceLang: Lang;
+  additions?: Additions;
 };
 
 // Only entries that actually contributed to the applied Quick Audit draft are eligible.
@@ -134,6 +171,32 @@ export function sourceRows({ input, mapping, row }: Preparation) {
 
 function missing(cell: Cell | undefined) {
   return cell == null || (typeof cell === 'string' && !cell.trim());
+}
+
+// Only explicit dispositions are translated. A mass or a reuse count cannot establish fate.
+export function destination(value: Cell | undefined) {
+  if (missing(value)) return 'unknown';
+  switch (String(value).trim().toLowerCase()) {
+    case 'retained':
+    case 'stored':
+    case '留存':
+    case '保存':
+      return 'retained';
+    case 'disposed':
+    case '处置':
+    case '已处置':
+      return 'disposed';
+    case 'unknown':
+    case '未知':
+      return 'unknown';
+    default:
+      return undefined;
+  }
+}
+
+export function auditCell(cell: Cell | undefined, key: AuditKey) {
+  if (key === 'final_recovered_destination' && destination(cell) === 'unknown') return;
+  return missing(cell) ? undefined : cell;
 }
 
 function numericCell(cell: Cell, positive: boolean) {
@@ -312,6 +375,7 @@ export function makeTaskInput(
   lang: Lang,
   // Keep the source annotations of the applied input independent of the current UI.
   sourceLang: Lang = lang,
+  additions?: Additions,
 ) {
   if (!(study.target > 0) || (task === 'guided' && !(study.production > 0)))
     throw Error(t(lang, ['Target quantities must be positive.', '目标量必须大于零。']));
@@ -321,8 +385,7 @@ export function makeTaskInput(
     fields.map(([key]) => [key, table.headers.indexOf(mapping[key].column)]),
   ) as Record<Key, number>;
   const used = new Set<number>();
-  for (const [key, label] of fields) {
-    if (task === 'quick' && key === 'effective_uses') continue;
+  for (const [key, label] of taskFields(task)) {
     const index = indexes[key];
     if (index < 0 && !requiredColumn(key)) continue;
     if (index < 0 || used.has(index))
@@ -362,7 +425,7 @@ export function makeTaskInput(
           source:
             source +
             ' · ' +
-            (table.headers[column] ?? key) +
+            ((table.originalHeaders ?? table.headers)[column] ?? key) +
             ' · ' +
             t(sourceLang, ['not recorded', '未记录']),
         };
@@ -514,20 +577,63 @@ export function makeTaskInput(
       };
       return validateSource(task, jsonText(draft));
     }
+    const extra = additions?.get(index);
+    const evidence = (key: AuditKey) => {
+      const cell = auditCell(row[indexes[key]], key) ?? extra?.[key];
+      if (missing(cell)) return;
+      if (typeof cell === 'string' || typeof cell === 'number') return String(cell).trim();
+      throw Error(at + ' · ' + key + ' · ' + t(lang, ['Check the record.', '请核对记录。']));
+    };
+    const fate = destination(evidence('final_recovered_destination'));
+    if (!fate)
+      throw Error(
+        at +
+          ' · ' +
+          id +
+          ' · ' +
+          t(lang, [
+            'Check catalyst destination (stored, retained, disposed or unknown).',
+            '请核对回收去向（留存、已处置或未知）。',
+          ]),
+      );
+    let recovered = mapping.catalyst_recovered_mg.column
+      ? quantity('catalyst_recovered_mg')
+      : declared(null, dose.unit);
+    if (recovered.value === null && extra?.catalyst_recovered_mg?.trim()) {
+      try {
+        recovered = {
+          value: numericCell(extra.catalyst_recovered_mg, false),
+          unit: 'mg',
+          evidence_class: study.evidence,
+          source: source + ' · ' + t(sourceLang, ['manual recovery', '补录回收量']),
+        };
+      } catch {
+        throw Error(
+          at +
+            ' · ' +
+            id +
+            ' · ' +
+            t(lang, ['Check the recovered mass in mg.', '请核对补录的回收量（mg）。']),
+        );
+      }
+    }
     const campaign = {
       id,
+      geography: evidence('geography'),
+      time_scope: evidence('time_scope'),
+      calibration: evidence('calibration'),
       record: {
         ...shared,
         catalyst_mass_basis: 'dry',
         initial_catalyst: dose,
-        final_recovered_destination: 'unknown',
+        final_recovered_destination: fate,
         preparation_activities: prep,
         cycles: [
           {
             cycle_id: '1',
             catalyst_added: declared(0, dose.unit),
             catalyst_loaded: dose,
-            catalyst_recovered: declared(null, dose.unit),
+            catalyst_recovered: recovered,
             influent_volume: water,
             effluent_volume: discharge,
             influent_concentration: cin,

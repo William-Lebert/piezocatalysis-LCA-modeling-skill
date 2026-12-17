@@ -1080,3 +1080,20 @@ summary {
   .amount-card dd { font-size: 1rem; }
   .amount-card { padding: .7rem; }
 }
+
+.unused-columns, .audit-entry {
+  border-inline-start: 3px solid var(--accent);
+  padding: .7rem 1rem;
+  background: var(--wash);
+  overflow-wrap: anywhere;
+  margin-block: 1rem;
+}
+.unused-columns small { display: block; }
+.audit-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.audit-values label { margin: 0; }
+.audit-entry select, .audit-entry input { width: 100%; min-width: 0; }
