@@ -8,99 +8,32 @@ from __future__ import annotations
 
 import argparse
 from contextlib import ExitStack
-from contextvars import ContextVar
 from datetime import datetime, timezone
-import http.client
 import json
 import math
-import socket
 import sys
 import time
-import uuid
 from pathlib import Path
 
 
-ALLOWED_METHODS = frozenset({'data/get', 'data/get/descriptors', 'data/get/parameters',
-                             'result/calculate', 'result/state',
-                             'result/total-impacts', 'result/impact-contributions-of', 'result/total-flows', 'result/dispose'})
+# Isolated interpreters omit the directory containing the bundled IPC client.
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# Keep the original import surface for callers of openlca_readonly.
+from openlca_ipc import (
+    ALLOWED_METHODS, MAX_RESPONSE, RESULT_WAIT_TIMEOUT, Client, EntityNotFound,
+    IPCError, _IPCTransportError, valid_uuid,
+)
+
+
 KINDS = ('ProductSystem', 'ImpactMethod', 'Process', 'Flow', 'FlowProperty')
-MAX_RESPONSE = 32 * 1024 * 1024
 DEFAULT_CANDIDATE_PORTS = (8080, 18808)
-RESULT_WAIT_TIMEOUT = 'calculation timed out while waiting for result'
 RESULT_CLEANUP_WAIT_SECONDS = 30
-
-
-class IPCError(Exception):
-    pass
-
-
-class _IPCTransportError(IPCError):
-    """The HTTP request could not complete."""
 
 
 class _UnconfirmedResultState(IPCError):
     """Settlement could not be confirmed, but disposal was acknowledged."""
-
-
-class EntityNotFound(IPCError):
-    """openLCA reported that this explicitly requested entity does not exist."""
-
-
-class Client:
-    def __init__(self, port: int, timeout: float = 10):
-        if not 1 <= port <= 65535 or not math.isfinite(timeout) or timeout <= 0:
-            raise ValueError('invalid port or timeout')
-        self.port, self.timeout, self.next_id = port, timeout, 1
-        self._deadline = ContextVar('openlca_call_deadline', default=None)
-
-    def call_before(self, method: str, params: dict, deadline: float):
-        """Apply a calculation's polling deadline to this request only."""
-        token = self._deadline.set(deadline)
-        try:
-            return self.call(method, params)
-        finally:
-            self._deadline.reset(token)
-
-    def call(self, method: str, params: dict):
-        if method not in ALLOWED_METHODS:
-            raise ValueError(f'method is not allowed by read-only client: {method}')
-        request_id = self.next_id
-        self.next_id += 1
-        data = json.dumps({'jsonrpc': '2.0', 'id': request_id, 'method': method, 'params': params}, allow_nan=False).encode()
-        deadline = self._deadline.get()
-        timeout = self.timeout if deadline is None else min(self.timeout, deadline - time.monotonic())
-        if timeout <= 0:
-            raise IPCError(RESULT_WAIT_TIMEOUT)
-        connection = http.client.HTTPConnection('127.0.0.1', self.port, timeout=timeout)
-        try:
-            connection.request('POST', '/', body=data, headers={'Content-Type': 'application/json'})
-            response = connection.getresponse()
-            if response.status != 200:
-                raise IPCError(f'{method}: HTTP {response.status}; redirects are not followed')
-            raw = response.read(MAX_RESPONSE + 1)
-            if len(raw) > MAX_RESPONSE:
-                raise IPCError(f'{method}: response exceeds size limit')
-            def bad_constant(value):
-                raise ValueError(f'invalid JSON number {value}')
-            payload = json.loads(raw, parse_constant=bad_constant)
-        except (OSError, http.client.HTTPException, ValueError, UnicodeError) as exc:
-            if timeout < self.timeout and isinstance(exc, (TimeoutError, socket.timeout)):
-                raise IPCError(RESULT_WAIT_TIMEOUT) from exc
-            error_type = _IPCTransportError if isinstance(exc, (OSError, http.client.HTTPException)) else IPCError
-            raise error_type(f'{method}: connection or JSON error: {exc}') from exc
-        finally:
-            connection.close()
-        if (not isinstance(payload, dict) or type(payload.get('id')) is not int
-                or payload['id'] != request_id or payload.get('jsonrpc') != '2.0'):
-            raise IPCError(f'{method}: invalid JSON-RPC response or mismatched request ID')
-        error = payload.get('error')
-        if error is not None:
-            if method == 'data/get' and isinstance(error, dict) and error.get('code') == 404:
-                raise EntityNotFound(f'{method}: server error: {error}')
-            raise IPCError(f'{method}: server error: {error}')
-        if 'result' not in payload:
-            raise IPCError(f'{method}: missing result')
-        return payload['result']
 
 
 def descriptors(client: Client, kind: str) -> list:
@@ -345,13 +278,6 @@ def calculate(client: Client, args, *, references: tuple[dict, dict] | None = No
             if isinstance(failure, (IPCError, ValueError, OverflowError)):
                 raise IPCError(f'{failure}; additionally {message}') from exc
             print(message, file=sys.stderr)
-
-
-def valid_uuid(value: str) -> str:
-    try:
-        return str(uuid.UUID(value))
-    except (AttributeError, TypeError, ValueError) as exc:
-        raise argparse.ArgumentTypeError('must be a UUID') from exc
 
 
 def positive(value: str) -> float:

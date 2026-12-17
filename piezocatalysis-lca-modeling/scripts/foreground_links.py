@@ -11,7 +11,7 @@ from pathlib import Path
 
 from audit_and_scale_inventory import csv_rows, unit_factor
 from mapping_coverage import ident, read_entity, review_link
-from openlca_readonly import Client, IPCError, valid_uuid
+from openlca_ipc import Client, IPCError, valid_uuid
 
 
 def fixed_amount(exchange):

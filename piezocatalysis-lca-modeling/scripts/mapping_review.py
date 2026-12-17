@@ -323,7 +323,7 @@ def main():
      port=stack.enter_context(launch(a.openlca_app,a.workspace,a.database))
     else:port=a.port
     report=_collect(handoff,rows,requests,Client(port,timeout=120),ctx)
-   report['query_sha256']=qh;report['code_sha256']={n:sha(Path(__file__).with_name(n).read_bytes()) for n in ('mapping_review.py','mapping_coverage.py','inventory_handoff.py','openlca_readonly.py')}
+   report['query_sha256']=qh;report['code_sha256']={n:sha(Path(__file__).with_name(n).read_bytes()) for n in ('mapping_review.py','mapping_coverage.py','inventory_handoff.py','openlca_readonly.py','openlca_ipc.py')}
    a.output_dir.mkdir(parents=True,exist_ok=False)
    (a.output_dir/'review.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False)+'\n',encoding='utf-8')
    write_csv(a.output_dir/'decisions.csv',DECISION_FIELDS,decision_rows(report))

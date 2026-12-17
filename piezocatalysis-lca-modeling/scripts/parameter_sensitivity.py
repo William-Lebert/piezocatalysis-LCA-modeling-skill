@@ -138,6 +138,7 @@ def run(client, spec, input_sha256, connection):
             'completed_utc': datetime.now(timezone.utc).isoformat(), 'input_sha256': input_sha256,
             'code_sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in
                 (Path(__file__), Path(__file__).with_name('openlca_readonly.py'),
+                 Path(__file__).with_name('openlca_ipc.py'),
                  Path(__file__).with_name('openlca_local_launch.py'),
                  Path(__file__).with_name('openlca_guard')/'localhost-agent.jar')},
             'software_and_database_user_asserted': context, 'model': model,

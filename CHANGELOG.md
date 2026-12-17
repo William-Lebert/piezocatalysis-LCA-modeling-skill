@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Handle missing openLCA providers consistently in the CLI and Python API. With `--foreground-mapping`, an entity lookup returning JSON-RPC 404 leaves the provider for review. A missing product system, HTTP failure or other IPC error still stops the calculation.
+
 - Check all mapping queries before starting or connecting to openLCA. Invalid activity IDs, searches and process UUIDs now stop the request before any database access. Thanks to @jia1ovo.
 - Check process descriptor IDs, names and locations before mapping review reads process details. Candidate search and mapping review share the same checks and continue to accept missing or null fields. Thanks to @jia1ovo.
 

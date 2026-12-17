@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from audit_and_scale_inventory import unit_factor
-from openlca_readonly import Client, EntityNotFound, IPCError, valid_uuid
+from openlca_ipc import Client, EntityNotFound, IPCError, valid_uuid
 from validate_model_spec import parse_json
 
 

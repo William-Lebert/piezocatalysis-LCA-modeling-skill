@@ -17,6 +17,8 @@ SYSTEM = '11111111-1111-4111-8111-111111111111'
 METHOD = '22222222-2222-4222-8222-222222222222'
 UNIT = '33333333-3333-4333-8333-333333333333'
 PROPERTY = '44444444-4444-4444-8444-444444444444'
+PROVIDER = '77777777-7777-4777-8777-777777777777'
+CONSUMER = '88888888-8888-4888-8888-888888888888'
 CAT = {'@type': 'ImpactCategory', '@id': '55555555-5555-4555-8555-555555555555', 'name': 'synthetic climate', 'refUnit': 'kg CO2-eq'}
 INVENTORY_FLOW = {'@id': '66666666-6666-4666-8666-666666666666', 'flowType': 'WASTE_FLOW'}
 
@@ -32,12 +34,26 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.fail == 'disconnect-' + method:
             self.close_connection = True
             return
+        provider = method == 'data/get' and params.get('@id') == PROVIDER
+        if provider and self.server.fail == 'provider-http-404':
+            self.send_error(404)
+            return
         if self.server.fail == method:
             response={'jsonrpc':'2.0','id':req['id'],'error':{'code':-32000,'message':'synthetic error'}}
-        elif method == 'data/get' and self.server.fail == 'missing-entity':
+        elif provider and self.server.fail == 'provider-error':
+            response={'jsonrpc':'2.0','id':req['id'],'error':{'code':-32000,'message':'provider lookup failed'}}
+        elif ((method == 'data/get' and self.server.fail == 'missing-entity') or
+              (provider and self.server.fail == 'provider-404')):
             response={'jsonrpc':'2.0','id':req['id'],'error':{'code':404,'message':'resource not found'}}
         else:
-            if method == 'data/get/descriptors':
+            if method == 'data/get':
+                if params['@type'] == 'ProductSystem':
+                    result = {**params, 'processes': [{'@id': CONSUMER}], 'processLinks': []}
+                elif params['@id'] == CONSUMER:
+                    result = {**params, 'exchanges': [{'internalId': 4}]}
+                elif provider and self.server.fail != 'provider-null':
+                    result = {**params, 'name': 'Synthetic supplier'}
+            elif method == 'data/get/descriptors':
                 typ=params['@type']; ident={'ProductSystem':SYSTEM,'ImpactMethod':METHOD}.get(typ)
                 result=[{'@type':typ,'@id':ident,'name':'synthetic '+typ}] if ident else []
             elif method == 'data/get/parameters': result=[{'name':'power','value':2.0}]
@@ -91,6 +107,8 @@ class Handler(BaseHTTPRequestHandler):
 class ReadOnlyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        sys.path.insert(0, str(SCRIPT.parent))
+        cls.addClassCleanup(sys.path.remove, str(SCRIPT.parent))
         cls.server=FakeServer(); cls.thread=threading.Thread(target=cls.server.serve_forever,daemon=True);cls.thread.start()
     @classmethod
     def tearDownClass(cls): cls.server.shutdown();cls.server.server_close();cls.thread.join()
@@ -103,13 +121,15 @@ class ReadOnlyTests(unittest.TestCase):
         self.server.state_disposal_observed = threading.Event()
         self.server.disposed_before_ready = None
         self.server.dispose_ack = {'@id': 'result-synthetic'}
-    def invoke(self, *args):
-        return subprocess.run([sys.executable, str(SCRIPT), '--port', str(self.server.server_port), *args],text=True,capture_output=True)
-    def calc(self, *extra):
+    def invoke(self, *args, imported=False):
+        entry = ['-c', 'import openlca_readonly as api; raise SystemExit(api.main())'] if imported else [str(SCRIPT)]
+        return subprocess.run([sys.executable, *entry, '--port', str(self.server.server_port), *args],
+                              cwd=SCRIPT.parent if imported else None, text=True, capture_output=True)
+    def calc(self, *extra, imported=False):
         return self.invoke('calculate','--system-id',SYSTEM,'--method-id',METHOD,'--amount','1',
             '--unit-id',UNIT,'--flow-property-id',PROPERTY,'--unit-label','kg', '--database-label','synthetic DB',
             '--database-version','synthetic 1','--system-model','synthetic','--software-version','synthetic 2.7',
-            '--functional-unit','1 kg synthetic service', *extra)
+            '--functional-unit','1 kg synthetic service', *extra, imported=imported)
     def test_list_is_only_read_descriptor(self):
         r=self.invoke('list','--type','ProductSystem');self.assertEqual(r.returncode,0,r.stderr)
         self.assertEqual(json.loads(r.stdout)['descriptors'][0]['@id'], SYSTEM)
@@ -120,8 +140,6 @@ class ReadOnlyTests(unittest.TestCase):
         self.assertNotEqual(result.returncode,0)
         self.assertIn('mismatched request ID',result.stderr)
     def test_openlca_missing_entity_has_a_distinct_error(self):
-        sys.path.insert(0,str(SCRIPT.parent))
-        self.addCleanup(sys.path.remove,str(SCRIPT.parent))
         from mapping_coverage import read_entity
         from openlca_readonly import Client,IPCError
         client=Client(self.server.server_port)
@@ -130,6 +148,49 @@ class ReadOnlyTests(unittest.TestCase):
         self.server.fail='data/get'
         with self.assertRaisesRegex(IPCError,'synthetic error'):
             read_entity(client,'Process',SYSTEM)
+
+    def test_isolated_cli_can_load_the_shared_ipc_client(self):
+        result = subprocess.run([sys.executable, '-I', str(SCRIPT), '--port', str(self.server.server_port),
+                                 'list', '--type', 'ProductSystem'], text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['descriptors'][0]['@id'], SYSTEM)
+
+    def test_foreground_provider_missing_and_errors_match_across_entry_points(self):
+        with tempfile.TemporaryDirectory() as directory:
+            mapping = Path(directory) / 'mapping.csv'
+            mapping.write_text(
+                'exchange_key,foreground_sha256,consumer_uuid,exchange_internal_id,provider_uuid\n'
+                f'activity:x,{"a" * 64},{CONSUMER},4,{PROVIDER}\n', encoding='utf-8')
+            digests = {'present': set(), 'missing': set()}
+            errors = {'provider-error': 'provider lookup failed', 'provider-http-404': 'HTTP 404',
+                      'missing-entity': 'product system or its link records unavailable'}
+            for failure in ('', 'provider-null', 'provider-404', *errors):
+                for imported in (False, True):
+                    with self.subTest(failure=failure, imported=imported):
+                        self.server.calls.clear()
+                        self.server.fail = failure
+                        result = self.calc('--foreground-mapping', str(mapping), imported=imported)
+                        methods = [call['method'] for call in self.server.calls]
+                        if failure in errors:
+                            self.assertEqual(result.returncode, 1)
+                            self.assertIn(errors[failure], result.stderr)
+                            self.assertEqual(result.stdout, '')
+                            self.assertNotIn('result/calculate', methods)
+                            continue
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        report = json.loads(result.stdout)
+                        self.assertEqual(report['impacts'][0]['amount'], 3.2)
+                        self.assertEqual(methods.count('result/calculate'), 1)
+                        self.assertEqual(methods.count('result/dispose'), 1)
+                        self.assertEqual(methods.count('data/get'), 6)
+                        state = 'missing' if failure else 'present'
+                        digests[state].add(report['foreground_links_sha256'])
+            # Both entry points must bind the same report. A missing provider and
+            # an explicit null represent the same evidence, distinct from a present one.
+            self.assertEqual(len(digests['present']), 1)
+            self.assertEqual(len(digests['missing']), 1)
+            self.assertNotEqual(digests['present'], digests['missing'])
+
     def test_synthetic_calculation_and_cleanup(self):
         r=self.calc();self.assertEqual(r.returncode,0,r.stderr); x=json.loads(r.stdout)
         self.assertEqual(x['impacts'][0]['amount'],3.2);self.assertTrue(x['impacts'][0]['reconciliation']['within_tolerance'])
@@ -262,7 +323,7 @@ class ReadOnlyTests(unittest.TestCase):
                 self.server.states = 0
                 self.server.disconnected_states_remaining = disconnects
                 self.server.disposed_before_ready = None
-                with patch.object(module, 'time', clock):
+                with patch.object(module, 'time', clock), patch('openlca_ipc.time', clock):
                     with self.assertRaises(module.IPCError) as failure:
                         module.calculate(module.Client(self.server.server_port), args)
                 self.assertIs(self.server.disposed_before_ready, False)
@@ -287,7 +348,8 @@ class ReadOnlyTests(unittest.TestCase):
             elapsed += wait_seconds if elapsed == 0.0 else seconds
 
         clock = SimpleNamespace(monotonic=lambda: elapsed, sleep=sleep)
-        with patch.object(module, 'time', clock), patch.object(module, 'RESULT_CLEANUP_WAIT_SECONDS', 0.45):
+        with (patch.object(module, 'time', clock), patch('openlca_ipc.time', clock),
+              patch.object(module, 'RESULT_CLEANUP_WAIT_SECONDS', 0.45)):
             with self.assertRaises(module.IPCError) as failure:
                 module.calculate(module.Client(self.server.server_port), args)
         self.assertEqual([call['method'] for call in self.server.calls[2:]], [
