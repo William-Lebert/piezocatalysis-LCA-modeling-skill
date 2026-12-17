@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check the provider’s reference exchange before confirming an openLCA link. Malformed consumer exchange lists now produce a review status and leave other checks available.
+
 - Keep malformed openLCA reference exchanges visible for review and prevent their selection without blocking valid alternatives. Thanks to @jia1ovo for the shared reference exchange checks. Coverage checks also require boolean directions before reporting matching metadata or a provider link.
 
 - Let Quick Audit and Guided LCA use per-run meter readings or power and duration for treatment electricity. Keep censored effluent observations as explicit LOD or LOQ limits and show the apparent removal interval without imputing a value.

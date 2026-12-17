@@ -146,6 +146,22 @@ def review_method(request, method, categories):
             'issues': issues, 'categories': rows}
 
 
+def consumer_exchange(consumer, internal_id):
+    """A malformed entry could hide a second match for the requested ID."""
+    exchanges = consumer.get('exchanges', [])
+    if not isinstance(exchanges, list):
+        return None, 'consumer_exchange_invalid'
+    matches = []
+    for exchange in exchanges:
+        if not isinstance(exchange, dict):
+            return None, 'consumer_exchange_invalid'
+        if exchange.get('internalId') == internal_id:
+            matches.append(exchange)
+    if len(matches) != 1:
+        return None, 'consumer_exchange_not_unique'
+    return matches[0], None
+
+
 def review_link(request, system, consumer, provider_id):
     if system is None:
         return {'status': 'product_system_not_found'}
@@ -153,10 +169,9 @@ def review_link(request, system, consumer, provider_id):
         return {'status': 'consumer_not_found'}
     if not isinstance(system.get('processLinks'), list):
         return {'status': 'link_data_unavailable'}
-    exchanges = [e for e in consumer.get('exchanges', []) if e.get('internalId') == request['exchange_internal_id']]
-    if len(exchanges) != 1:
-        return {'status': 'consumer_exchange_not_unique'}
-    exchange = exchanges[0]
+    exchange, error = consumer_exchange(consumer, request['exchange_internal_id'])
+    if error:
+        return {'status': error}
     # A numeric 0/1 compares equal to False/True but is not a direction flag.
     direction = exchange.get('isInput')
     if (ident(exchange.get('flow')) != request['flow_uuid']
@@ -207,8 +222,10 @@ def audit(client, request):
         consumer = read_entity(client, 'Process', link['consumer_uuid'])
         result['link'] = review_link(link, system, consumer, p['process_uuid'])
         ref = result['process'].get('actual_reference')
-        if ref and result['link']['status'] == 'linked_to_selected_provider':
-            if ref['reference_flow_uuid'] != link['flow_uuid']:
+        if result['link']['status'] == 'linked_to_selected_provider':
+            if ref is None:
+                result['link']['status'] = 'provider_not_found' if process is None else 'provider_reference_invalid'
+            elif ref['reference_flow_uuid'] != link['flow_uuid']:
                 result['link']['status'] = 'provider_reference_flow_mismatch'
             elif not isinstance(ref['reference_is_input'], bool) or ref['reference_is_input'] == link['is_input']:
                 result['link']['status'] = 'provider_reference_direction_mismatch'
