@@ -1,5 +1,15 @@
 # 网站开发验收与交接
 
+## WEB-201 / WEB-501 · 回收量补录单位与干基质量预检
+
+2026-12-17，基线 `main` 的 `3d82004407c8f3077c9f3ab3c7325ec789bfbccf`，本地分支 `codex/web-recovery-balance`。仅网站、测试和文档。保留 CLI、科学公式、JSON 字段和 Guided LCA 契约。
+
+- [Z01—Z05 合成表](../../website/tests/fixtures/Z.csv) 在旧版复现两个问题。Z05 的回收超量到本地审查才发现。Z04 手动补录固定用 mg，与原列 g 不同，触发 `unit_mismatch_no_aggregation`。
+- [Quick Audit](../../website/src/lib/workflows/table-input.ts) 在单次干基、无中途补投的条件下对比克数，沿用核心相对容差 1e-7 和绝对容差 1e-12 g。Z05 投入 400 mg、回收 460 mg，提前显示超出 60 mg 并阻止提交。点击定位后修正为 360 mg，保留原始值和修正来源。本地审查得到 30 mg 表观去除量。
+- 修正 Z05 后，Z04 从缺测补入 185 mg，导出 0.185 g。与原表直接填 0.185 g 的计算、统计、缺口清单一致，保留不同来源。缺口 10 → 9，仍需校准、处置、去向、独立性和分布依据核验。五次表观去除量为 20、21、36、24、30 mg。Z02 保持零。旧报告不能复用。
+- macOS arm64，Python 3.11.15、Node 24.23.0。核心基线和最终均 646 项通过。类型、lint、依赖审计、153 项单测、59 项科学对照均通过。两种路径各 37 页链接检查通过。根路径 Chromium 104/104，项目子路径 Chromium、Firefox、WebKit 共 312/312。双语 24 组下载与审查报告逐份核对，另用核心 CLI 检查 6 组质量边界。首轮新增测试漏写脚本扩展名、类型检查和 lint 问题均修正后复测。
+- 证据在 `website/.local-evidence/z-recovery/`。本轮只做本地提交，未推送、部署或运行真实数据库，未替代独立科研签审。后续推送和草案 PR 另行授权。
+
 ## WEB-201 · Quick Audit 回收记录、证据映射与逐行补录
 
 2026-12-17，基于 `main` 的 `0b921acd0e6aac1aa05224e66ee62492ac1128b8`，本地分支 `codex/web-audit-recovery`。范围为网站、测试与文档。未改核心科学公式、CLI、报告格式或 Guided LCA 用量契约。

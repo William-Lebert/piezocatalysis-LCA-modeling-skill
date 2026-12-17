@@ -37,7 +37,10 @@ export const auditFields = [
   ['calibration', ['Calibration record ID', '校准记录编号'], []],
 ] as const satisfies readonly (readonly [string, Pair, readonly string[]])[];
 export type AuditKey = (typeof auditFields)[number][0];
-export type Additions = ReadonlyMap<number, Partial<Record<AuditKey, string>>>;
+export type Addition = Partial<Record<Exclude<AuditKey, 'catalyst_recovered_mg'>, string>> & {
+  recovery?: { text: string; unit: string; column: string };
+};
+export type Additions = ReadonlyMap<number, Addition>;
 
 export const fields = [
   ['run', ['Run ID', '实验编号'], []],
@@ -250,11 +253,15 @@ export function previewPrecursor(
 }
 // Align decimal places before subtraction. Rounding each side to a Number first can
 // turn a true zero into a positive denominator, or erase a small reported change.
-function decimalQuantity(value: number | null, unit: string, kind: 'volume' | 'concentration') {
+function decimalQuantity(
+  value: number | null,
+  unit: string,
+  kind: 'volume' | 'concentration' | 'mass',
+) {
   const spec = units[unit as Unit];
   if (value === null || spec?.[0] !== kind) throw Error(kind);
   const [digits, exponent = '0'] = decimalIdentity(String(value)).split('e');
-  // Supported units differ from L or mg/L by powers of ten.
+  // Supported units differ from L, mg/L or g by powers of ten.
   const power = Number(exponent) + Math.log10(spec[1]);
   const normalized = Number(digits + 'e' + power);
   if (!Number.isFinite(normalized) || (value !== 0 && normalized === 0)) throw Error('range');
@@ -277,6 +284,71 @@ function differenceOf(start: Decimal, end: Decimal) {
   const difference = Number(delta + 'e' + power);
   if (!Number.isFinite(difference) || (delta !== 0n && difference === 0)) throw Error('range');
   return difference;
+}
+
+// Shift decimal places once so a typed 185 mg becomes exactly the same JSON number as 0.185 g.
+function massIn(value: number, from: string, to: string) {
+  const { digits, power } = decimalQuantity(value, from, 'mass');
+  const target = units[to as Unit];
+  if (target?.[0] !== 'mass') throw Error('unit');
+  const token = digits + 'e' + (power - Math.log10(target[1]));
+  const converted = Number(token);
+  if (!retainsPrecision(token, converted)) throw Error('precision');
+  return converted;
+}
+
+type Excess = { loaded: number; recovered: number; over: number };
+export function recoveryState(
+  table: Table,
+  mapping: Mapping,
+  index: number,
+  extra?: Addition,
+): {
+  target: string;
+  original: Cell | undefined;
+  edit?: Addition['recovery'];
+  editable: boolean;
+  invalid?: boolean;
+  value?: number;
+  excess?: Excess;
+} {
+  const row = table.rows[index];
+  const { column, unit } = mapping.catalyst_recovered_mg;
+  const dose = mapping.catalyst_g;
+  const target = column ? unit : dose.unit;
+  const original = auditCell(row[table.headers.indexOf(column)], 'catalyst_recovered_mg');
+  const loaded = row[table.headers.indexOf(dose.column)];
+  const edit = extra?.recovery?.column === column ? extra.recovery : undefined;
+  function excess(value: number) {
+    if (missing(loaded) || dose.column === column) return;
+    const a = convert(String(numericCell(loaded, true)), dose.unit as Unit, 'g');
+    const b = convert(String(value), target as Unit, 'g');
+    // Same dry-gram isclose boundary as cyclic_foreground.py (no additional dosing).
+    if (b - a <= Math.max(1e-12, 1e-7 * b)) return;
+    return { loaded: a, recovered: b, over: b - a };
+  }
+  const state = { target, original, edit };
+  try {
+    const initial = original == null ? undefined : excess(numericCell(original, false));
+    const editable = original == null || !!initial;
+    if (!editable || !edit?.text.trim()) return { ...state, editable, excess: initial };
+    const value = massIn(numericCell(edit.text, false), edit.unit, target);
+    return { ...state, editable, value, excess: excess(value) };
+  } catch {
+    // The normal quantity reader diagnoses invalid table cells. Never silently drop invalid edits.
+    return { ...state, editable: original == null || !!edit, invalid: true };
+  }
+}
+
+export function massWarning(issue: Excess, lang: Lang) {
+  const unit = Number.isFinite(issue.recovered * 1000) ? 'mg' : 'g';
+  const [a, b, d] = [issue.loaded, issue.recovered, issue.over].map(
+    (v) => Number((v / units[unit][1]).toPrecision(12)) + ' ' + unit,
+  );
+  return t(lang, [
+    `Loaded ${a}, recovered ${b}, excess ${d}. Check dry mass, units and any additional dosing.`,
+    `投入 ${a}，回收 ${b}，超出 ${d}。请核对干基、单位和中途补投记录。`,
+  ]);
 }
 
 // Never write normalized values back to the table.
@@ -351,17 +423,28 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number) {
   };
 }
 
-export function reviewRows(table: Table, mapping: Mapping, row: number) {
+export function reviewRows(
+  table: Table,
+  mapping: Mapping,
+  row: number,
+  additions?: Additions,
+  task: TableTask = 'quick',
+) {
   const findings = [];
   for (const index of row === -1 ? table.rows.keys() : [row]) {
     const preview = previewRun(table, mapping, index);
+    const excess =
+      task === 'quick'
+        ? recoveryState(table, mapping, index, additions?.get(index)).excess
+        : undefined;
     if (
+      excess ||
       preview.water?.outlet !== undefined ||
       !preview.water?.mass ||
       !preview.energy ||
       preview.energy.kW === 0
     )
-      findings.push({ index, ...preview });
+      findings.push({ index, ...preview, excess });
   }
   return findings;
 }
@@ -578,7 +661,7 @@ export function makeTaskInput(
       return validateSource(task, jsonText(draft));
     }
     const extra = additions?.get(index);
-    const evidence = (key: AuditKey) => {
+    const evidence = (key: Exclude<AuditKey, 'catalyst_recovered_mg'>) => {
       const cell = auditCell(row[indexes[key]], key) ?? extra?.[key];
       if (missing(cell)) return;
       if (typeof cell === 'string' || typeof cell === 'number') return String(cell).trim();
@@ -596,26 +679,37 @@ export function makeTaskInput(
             '请核对回收去向（留存、已处置或未知）。',
           ]),
       );
+    const recovery = recoveryState(table, mapping, index, extra);
     let recovered = mapping.catalyst_recovered_mg.column
       ? quantity('catalyst_recovered_mg')
-      : declared(null, dose.unit);
-    if (recovered.value === null && extra?.catalyst_recovered_mg?.trim()) {
-      try {
-        recovered = {
-          value: numericCell(extra.catalyst_recovered_mg, false),
-          unit: 'mg',
-          evidence_class: study.evidence,
-          source: source + ' · ' + t(sourceLang, ['manual recovery', '补录回收量']),
-        };
-      } catch {
-        throw Error(
-          at +
-            ' · ' +
-            id +
-            ' · ' +
-            t(lang, ['Check the recovered mass in mg.', '请核对补录的回收量（mg）。']),
-        );
-      }
+      : declared(null, recovery.target);
+    if (recovery.invalid)
+      throw Error(
+        at +
+          ' · ' +
+          id +
+          ' · ' +
+          t(lang, ['Check the recovered mass and unit.', '请核对回收量及单位。']),
+      );
+    if (recovery.excess) throw Error(at + ' · ' + id + ' · ' + massWarning(recovery.excess, lang));
+    if (recovery.value !== undefined && recovery.edit) {
+      const prior =
+        recovered.value === null
+          ? source
+          : recovered.source + ' · ' + String(recovery.original) + ' ' + recovered.unit;
+      recovered = {
+        value: recovery.value,
+        unit: recovery.target,
+        evidence_class: study.evidence,
+        source:
+          prior +
+          ' · ' +
+          t(sourceLang, ['manual recovery', '补录回收量']) +
+          ' · ' +
+          recovery.edit.text.trim() +
+          ' ' +
+          recovery.edit.unit,
+      };
     }
     const campaign = {
       id,
