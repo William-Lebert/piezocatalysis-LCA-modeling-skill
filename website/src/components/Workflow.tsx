@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import ResearchProject from './ResearchProject';
 import ExperimentContext from './ExperimentContext';
 import AuditSummary from './AuditSummary';
 import BatchWorkspace from './BatchWorkspace';
@@ -102,6 +103,8 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
   const [batchReset, setBatchReset] = useState(0);
   const [batchEdited, setBatchEdited] = useState(false);
   const version = useRef(0);
+  const [projectRevision, setProjectRevision] = useState(0);
+  const [restored, setRestored] = useState<string>();
   const clearDialog = useRef<HTMLDialogElement>(null);
   const raw = drafts[path];
   const result = reports[path];
@@ -115,6 +118,8 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     setApplied(false);
     setReading(false);
     version.current++;
+    setProjectRevision(version.current);
+    setRestored(undefined);
     setError(undefined);
     setCopied(false);
   }
@@ -225,6 +230,39 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
           <option value="batch">{tr('Batch delivery and verification', '批次交付与复验')}</option>
         </select>
       </label>
+      {path !== 'batch' && (
+        <ResearchProject
+          key={projectRevision}
+          lang={lang}
+          buildSha={buildSha}
+          disabled={!ready || reading}
+          state={{ active: path, prepared, drafts, reports, review }}
+          edited={affectedTasks}
+          onRestore={(next) => {
+            if (projectRevision !== version.current) return;
+            dismiss();
+            setPrepared(previous => ({ ...previous, ...next.prepared }));
+            setDrafts(previous => ({ ...previous, ...next.drafts }));
+            setReports(previous => ({ ...previous, ...next.reports }));
+            setOrigins(previous => ({
+              ...previous,
+              ...(next.prepared.quick && { quick: undefined }),
+              ...(next.prepared.guided && { guided: undefined }),
+            }));
+            if (next.prepared.guided) setReview(next.review);
+            setPath(next.active);
+            setTableInput(next.prepared[next.active]?.input);
+            setRecoverTable(false);
+            setRestored(next.build);
+          }}
+        />
+      )}
+      {restored && (
+        <p role="status">
+          {tr('Project restored. Source and task input SHA-256 verified.', '项目已恢复。原表和任务输入的 SHA-256 已核对。')}
+          {restored !== buildSha && tr(' Saved on another build. Recheck the results with the current scripts.', ' 项目来自另一构建，请用当前脚本复核结果。')}
+        </p>
+      )}
       {applied && (
         <p ref={readyNotice} tabIndex={-1} role="status">
           {path === 'quick'

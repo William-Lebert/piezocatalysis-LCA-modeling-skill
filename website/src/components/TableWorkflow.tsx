@@ -70,9 +70,7 @@ export default function TableWorkflow({
     study?.uses ? String(study.uses) : undefined,
   );
   const [target, setTarget] = useState(String(study?.target ?? ''));
-  const [additions, setAdditions] = useState<Additions>(
-    () => initial?.additions ?? new Map(),
-  );
+  const [additions, setAdditions] = useState<Additions>(() => initial?.additions ?? new Map());
   const confirmation = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -98,6 +96,8 @@ export default function TableWorkflow({
     () => (blocked ? [] : reviewRows(table, mapping, row, additions, task, mode)),
     [blocked, table, mapping, row, additions, task, mode],
   );
+  const conflicts = findings.filter((item) => item.meterConflict);
+  const firstConflict = conflicts[0];
   const badPair = findings.find((item) => item.pair?.error);
   const censored = findings.filter((item) => item.limit);
   const imbalance = findings.find((item) => item.excess);
@@ -114,6 +114,7 @@ export default function TableWorkflow({
     energy,
     meter,
     pair,
+    meterConflict,
     missingMeter,
     limit,
     interval,
@@ -123,13 +124,7 @@ export default function TableWorkflow({
     increase,
     missingPower,
     missingTime,
-  } = previewRun(
-    table,
-    mapping,
-    selected,
-    mode === 'meter' ? additions.get(selected) : undefined,
-    mode,
-  );
+  } = previewRun(table, mapping, selected, additions.get(selected), mode);
   const split = !!mapping.effluent_volume_L.column;
   const selectedEnergy = byMeter ? meter : mode ? energy : undefined;
   const targetEnergy =
@@ -146,6 +141,18 @@ export default function TableWorkflow({
     const name = mapping[key].column;
     return table.originalHeaders?.[table.headers.indexOf(name)] ?? name;
   };
+  function comparison({ net, difference }: { net: number; difference: number }) {
+    const ratio = Math.max(net, difference) / Math.min(net, difference);
+    return (
+      tr('Net use ', '净用电 ') +
+      display(net) +
+      ' kWh · ' +
+      tr('Final minus initial ', '起止差值 ') +
+      display(difference) +
+      ' kWh' +
+      (Number.isFinite(ratio) && display(ratio) > 1 ? ' · ' + display(ratio) + '×' : '')
+    );
+  }
   function reasons(item: (typeof findings)[number]) {
     const messages = [];
     if (item.excess) messages.push(tr('Recovered mass exceeds dose', '回收量超过投加量'));
@@ -166,6 +173,7 @@ export default function TableWorkflow({
     else if (item.increase) messages.push(tr('Effluent exceeds influent', '出水高于进水'));
     else if (!item.water) messages.push(tr('Check water data', '核对水量和浓度'));
     else if (item.water.mass === 0) messages.push(tr('Zero removal', '去除量为零'));
+    if (item.meterConflict) messages.push(comparison(item.meterConflict));
     if (item.discrepancy)
       messages.push(
         tr('Meter vs power difference', '电表与功率法相差') +
@@ -429,6 +437,35 @@ export default function TableWorkflow({
             {badPair.index + 1} · {badPair.id} · {t(lang, badPair.pair.error)}
           </p>
         )}
+        {firstConflict?.meterConflict && (
+          <div className="meter-conflict" role="alert">
+            <strong>
+              {tr('Meter readings disagree', '电表记录不一致')} · {conflicts.length}
+            </strong>
+            <p>
+              {tr('Row ', '行 ')}
+              {firstConflict.index + 1} · <bdi>{String(firstConflict.id)}</bdi> ·{' '}
+              {comparison(firstConflict.meterConflict)}
+            </p>
+            <p>
+              {tr(
+                'Check the decimal point, meter resolution and time window. Only the selected source counts.',
+                '请核对小数点、仪表精度和计量时段。只计入选中的来源。',
+              )}
+            </p>
+            {row === -1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setInspect(firstConflict.index);
+                  document.querySelector<HTMLElement>('.table-workflow .run-preview')?.focus();
+                }}
+              >
+                {tr('Inspect run', '查看实验')} · {String(firstConflict.id)}
+              </button>
+            )}
+          </div>
+        )}
         {paired && (
           <p>
             {tr(
@@ -573,7 +610,9 @@ export default function TableWorkflow({
               <select value={inspect} onChange={(e) => setInspect(Number(e.target.value))}>
                 <option value={-1}>{tr('First row', '首行')}</option>
                 {inspect >= 0 && !findings.some((item) => item.index === inspect) && (
-                  <option value={inspect}>{inspect + 1} · {String(id ?? '')}</option>
+                  <option value={inspect}>
+                    {inspect + 1} · {String(id ?? '')}
+                  </option>
                 )}
                 {findings.map((item) => (
                   <option key={item.index} value={item.index}>
@@ -626,7 +665,7 @@ export default function TableWorkflow({
           )}
         </section>
       )}
-      <section className="run-preview" aria-live="polite">
+      <section className="run-preview" tabIndex={-1} aria-live="polite">
         <h3>
           {tr('Calculation preview', '计算预览')} · {tr('Row ', '行 ')}
           {selected + 1} {id != null && <bdi>{String(id)}</bdi>}
@@ -732,6 +771,29 @@ export default function TableWorkflow({
                 )
               )}
             </p>
+            {meterConflict && (
+              <p className="meter-conflict">
+                {comparison(meterConflict)}
+                {water &&
+                  water.mass > 0 &&
+                  !unequal &&
+                  Number(target) > 0 &&
+                  Number.isFinite(
+                    (Number(target) / water.mass) *
+                      Math.max(meterConflict.net, meterConflict.difference),
+                  ) && (
+                    <>
+                      <br />
+                      {tr(
+                        'For target · net vs difference',
+                        '目标用电 · 净用电与起止差值分别折算',
+                      )}{' '}
+                      · {display((Number(target) / water.mass) * meterConflict.net)} kWh /{' '}
+                      {display((Number(target) / water.mass) * meterConflict.difference)} kWh
+                    </>
+                  )}
+              </p>
+            )}
             {meter && energy && (
               <p>
                 {tr('Meter', '电表')} {display(meter.kWh)} kWh · {tr('Power × time', '功率 × 时长')}{' '}
@@ -905,6 +967,7 @@ export default function TableWorkflow({
           key={JSON.stringify([
             row,
             mode,
+            conflicts.map(({ index, meterConflict }) => [index, meterConflict]),
             hasMeter && [
               mapping.meter_start_kWh,
               mapping.meter_end_kWh,
@@ -922,6 +985,11 @@ export default function TableWorkflow({
           type="checkbox"
           required
         />{' '}
+        {conflicts.length > 0 &&
+          tr(
+            'I checked the conflicting meter records and confirmed my source. ',
+            '已核对冲突的电表记录并确认采用的来源。 ',
+          )}
         {censored.length
           ? tr(
               'I checked the volumes, thresholds, units and targets. Each row is one dry-basis run without additional dosing.',
