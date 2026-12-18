@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.1 — 2026-12-19
+
+- When disposal of a ready openLCA result is unconfirmed, the same client rechecks its ID after a later calculation. It retries disposal only for a matching, ready result that is no longer scheduled and has no error. The original sample stays failed.
+- 已就绪的 openLCA 结果释放未获确认时，原客户端在后续计算完成后复查。仅对 ID 相符、就绪、已停止调度且无错误的结果补发释放。原样本保留失败原因。
+
 ## 2.6.0 — 2026-12-18
 
 Since 2.5.0, the workbench traces meter readings and catalyst balances from a source table to a reviewed project. The Skill checks mapping inputs, provider references and characterization factors before relying on them. Batch calculations preserve the failing sample’s error and can release a late result on a subsequent calculation.

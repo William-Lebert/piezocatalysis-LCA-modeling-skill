@@ -229,6 +229,9 @@ def _dispose_result(client: Client, result_id: str, state: dict) -> None:
         except (IPCError, ValueError) as exc:
             if settling_error is not None:
                 raise IPCError(f'{settling_error}; disposal also unconfirmed: {exc}') from exc
+            # A lost acknowledgement leaves even a ready result's disposal uncertain.
+            if pending is not None and state.get('isReady') is True:
+                pending[result_id] = None
             raise
 
     if pending and state.get('isReady') is True:

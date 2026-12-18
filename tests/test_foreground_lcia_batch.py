@@ -62,6 +62,10 @@ class BatchHandler(BaseHTTPRequestHandler):
         if (method == 'result/dispose' and params['@id'] == '2'
                 and self.server.faults.get('published') and self.server.faults.pop('bad_ack', False)):
             reply['result'] = {'@id': 'not-the-late-result'}
+        elif failure == 'disconnect-once':
+            self.server.faults.pop(method)
+            self.close_connection = True
+            return
         elif failure == 'reject':
             reply['error'] = {'code': -32000, 'message': 'synthetic disposal refused'}
         else:
@@ -187,7 +191,9 @@ class BatchIsolationTests(unittest.TestCase):
 
     def assert_isolated(self, reason, **faults):
         normal = self.run_batch()['samples']
-        report = self.run_batch(**faults)
+        self.assert_failed_sample(self.run_batch(**faults), normal, reason)
+
+    def assert_failed_sample(self, report, normal, reason):
         self.assert_batch(report, 1, 3.75)
         rows = report['samples']
         self.assertEqual(len(rows), 4)
@@ -205,12 +211,8 @@ class BatchIsolationTests(unittest.TestCase):
         client = Client(self.server.server_port)
         with patch('openlca_readonly.RESULT_CLEANUP_WAIT_SECONDS', 0.05):
             report = run(client, *batch(), CONTEXT, 0.05)
-        self.assert_batch(report, 1, 3.75)
-        rows = report['samples']
-        for i in (0, 2, 3):
-            self.assertEqual(rows[i], normal[i])
-        self.assertRegex(rows[1]['reason'], 'timed out.*result 2:.*cleanup status deadline exceeded.*disposal acknowledged')
-        self.assertFalse({'impacts', 'inventory', 'result_id'} & rows[1].keys())
+        self.assert_failed_sample(report, normal,
+                                  'timed out.*result 2:.*cleanup status deadline exceeded.*disposal acknowledged')
         return client
 
     def disposals(self):
@@ -246,6 +248,23 @@ class BatchIsolationTests(unittest.TestCase):
         self.assert_batch(run(client, *batch(), CONTEXT, 1), 0, 3.5)
         self.assertEqual(self.disposals()[4:], ['1', '2', '2', '4'])
         self.assertFalse(client.pending_disposals)
+
+    def test_ready_disposal_disconnect_retries_only_a_confirmed_live_result(self):
+        normal = self.run_batch()['samples']
+        ready = {'@id': '2', 'isReady': True, 'isScheduled': False}
+        for state, retry in [(ready, True), ({'error': 'does not exist'}, False),
+                             ({**ready, '@id': 'other'}, False)]:
+            with self.subTest(state=state):
+                self.server.calls = []
+                self.server.faults = {'result/dispose': 'disconnect-once', 'published': state}
+                client = Client(self.server.server_port)
+                report = run(client, *batch(), CONTEXT, 5)
+                self.assert_failed_sample(report, normal, '^failed to dispose result 2: result/dispose:')
+                self.assertEqual(self.disposals(), ['1', '2', '4'] + (['2'] if retry else []))
+                reads = [c['method'] for c in self.server.calls if c['params'].get('@id') == '2'
+                         and c['method'] != 'result/dispose']
+                self.assertEqual(reads, ['result/total-impacts', 'result/total-flows', 'result/state'])
+                self.assertEqual(list(client.pending_disposals), [] if retry else ['2'])
 
     def test_duplicate_impact_amount_isolated(self):
         self.assert_isolated(r'^result/total-impacts: .*duplicate JSON key', impacts='duplicate-amount')
