@@ -1,0 +1,70 @@
+import {
+  activeField,
+  previewRun,
+  taskFields,
+  type EnergyMode,
+  type Preparation,
+} from './table-input';
+
+export function targetElectricity(
+  run: ReturnType<typeof previewRun>,
+  mode: EnergyMode | '',
+  target: number,
+) {
+  const source =
+    mode === 'meter' || mode === 'difference' ? run.meter : mode ? run.energy : undefined;
+  if (!source || !run.water || run.unequal || run.water.mass <= 0 || !(target > 0)) return;
+  const kWh = (target / run.water.mass) * source.kWh;
+  return Number.isFinite(kWh) ? kWh : undefined;
+}
+
+function plan(entry: Preparation, row: number) {
+  const { input, mapping, study, additions } = entry;
+  const mode = study.energyMode ?? 'average';
+  const run = previewRun(input.table, mapping, row, additions?.get(row), mode);
+  return {
+    id: String(run.id ?? '').trim(),
+    target: study.target,
+    mode,
+    kWh: targetElectricity(run, mode, study.target),
+  };
+}
+
+// Compare applied configurations only. Neither task owns the other's report.
+export function comparePlans(audit: Preparation, foreground: Preparation) {
+  const row = foreground.row;
+  if (row < 0 || (audit.row !== -1 && audit.row !== row) || !audit.input.table.rows[row]) return;
+  if (
+    audit.input !== foreground.input &&
+    (!audit.input.fileSha256 || audit.input.fileSha256 !== foreground.input.fileSha256)
+  )
+    return;
+  const quick = plan(audit, row);
+  const guided = plan(foreground, row);
+  if (!quick.id || quick.id !== guided.id) return;
+
+  // Compare the underlying column positions, not localized header aliases.
+  const changedFields = taskFields('guided').filter(([key]) => {
+    if (key === 'effective_uses' || !activeField(key, quick.mode) || !activeField(key, guided.mode))
+      return false;
+    const a = audit.mapping[key],
+      b = foreground.mapping[key];
+    const i = audit.input.table.headers.indexOf(a.column);
+    const j = foreground.input.table.headers.indexOf(b.column);
+    return i !== j || (i >= 0 && a.unit !== b.unit);
+  });
+  const boundary = audit.study.boundary !== foreground.study.boundary;
+  const provenance =
+    audit.study.evidence !== foreground.study.evidence ||
+    audit.study.source !== foreground.study.source;
+  if (
+    quick.mode === guided.mode &&
+    quick.target === guided.target &&
+    quick.kWh === guided.kWh &&
+    !changedFields.length &&
+    !boundary &&
+    !provenance
+  )
+    return;
+  return { id: quick.id, quick, guided, boundary, provenance, changedFields };
+}

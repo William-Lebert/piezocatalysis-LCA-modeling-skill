@@ -1153,3 +1153,28 @@ summary {
   border-inline-start: 3px solid var(--alert);
   overflow-wrap: anywhere;
 }
+.plan-check, .meter-continuity {
+  color: var(--ink);
+  font-weight: 400;
+  margin-block: 1rem;
+  padding: .85rem 1rem;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--alert);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.plan-check > strong, .meter-continuity > strong { color: var(--alert); }
+.plan-check p, .meter-continuity p { margin-block: .45rem; }
+.plan-check dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: .75rem;
+  margin: .75rem 0;
+}
+.plan-check dl > div { border-block-start: 1px solid var(--line); padding-top: .6rem; }
+.plan-check dt { font-weight: 650; }
+.plan-check dd { margin: .25rem 0; }
+.plan-check dd strong { color: var(--accent); font-size: 1.2rem; }
+.meter-continuity button { margin: .25rem .4rem .25rem 0; }
+.meter-continuity ul { max-height: 12rem; overflow: auto; }

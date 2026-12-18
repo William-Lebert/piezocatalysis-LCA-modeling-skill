@@ -80,6 +80,16 @@ Check meter continuity and treatment coverage yourself. A reset or meter change 
 
 Map experimental conditions to the five headers listed above or their Chinese equivalents. Recognized values travel in existing source annotations. For these rows or paired readings, the annotations include the imported file digest. Save **experiment-context.json** to compare the original file SHA-256, task input SHA-256 and selected records for the same task. If you reopen a mapped JSON file, the digest identifies that file. The digest covers all bytes including the BOM and line endings. Editing the task JSON detaches the table. Review provenance before sharing and independently verify treatment service equivalence.
 
+### 方案对照与连续计量 / Comparing plans and meter intervals
+
+用[合成 AE01—AE06](tests/fixtures/AE.csv) 做 Quick Audit，AE04 选 LOQ，目标 160 mg，选择电表起止差值。导回审查报告后从 AE02 继续 Guided LCA。每次表观去除 40 mg，4 次处理用电为 4 × 0.028 = 0.112 kWh。回到 Quick Audit 改用平均功率并应用，预览变为 4 × 0.090 × (20/60) = 0.120 kWh。方案对照只比较同一原表中行号和实验编号都相同的已应用输入。独立 JSON 草稿不参与。导回新报告，点“查看审查记录”定位实验，继续交接并明确确认才替换原方案。也可以保留两份方案。PASS 只对应原来核验的输入。
+
+映射起止读数后，页面按表内顺序提示间断和回退，按读数区间提示重叠或重复。可在工作台将电表编号列命名为 meter_id 或“电表编号”以分表核对。无编号列时假设是同一块表，有编号列但编号为空的行不参与跨行比对。核对前按计量顺序整理记录，换表、复位、实验间用电或不同批次请查原始记录。相接区间和零用量本身不算重复。提示不扣减用量，也不修改导出或代替独立核验。
+
+With the [synthetic AE series](tests/fixtures/AE.csv), select LOQ for AE04, a 160 mg target and final minus initial meter readings. Continue from AE02 in the imported Quick Audit report to Guided LCA. Four runs use 0.112 kWh. Apply average power in Quick Audit to see 0.120 kWh beside the guided plan. The comparison requires the same source table, row and run ID. Standalone JSON drafts are excluded. Keep the two scenarios or rerun the audit, import its report and choose **Review audit run**. Confirm replacement to update Guided LCA. A PASS applies only to its own input.
+
+Order rows by measurement sequence. With both readings mapped, the page checks for gaps and rollbacks in table order and compares positive intervals for overlap or repetition. Use a meter_id column to group meters. Without this column all rows are treated as one meter. Blank IDs in an existing ID column are skipped. Check resets, meter changes and use between runs against the original records. Touching intervals and zero consumption alone do not count as duplication. These checks leave quantities and exports unchanged and still require independent review.
+
 ### 核对电表与恢复研究项目 / Meter checks and local projects
 
 用[合成 AD01—AD06](tests/fixtures/AD.csv) 准备 Quick Audit。AD04 选 LOQ，目标填 120 mg。AD02 净用电和起止差值均为 0.036 kWh。将副本的净用电改为 0.360 kWh，页面标出 10 倍差异。点击查看实验，核对计量时段、精度和小数点。以 AD02 的 40 mg/次计算，两种来源分别对应 1.08 和 0.108 kWh。仅按确认的来源生成输入，不自动改变记录或推定仪器误差。

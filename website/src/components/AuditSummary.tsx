@@ -180,6 +180,7 @@ export default function AuditSummary({
       {summary.runs.map((run) => (
         <details
           key={run.id}
+          data-audit-row={traceable ? rows.get(run.id) : undefined}
           ref={(element) => {
             if (element) details.set(run.id, element);
             else details.delete(run.id);
