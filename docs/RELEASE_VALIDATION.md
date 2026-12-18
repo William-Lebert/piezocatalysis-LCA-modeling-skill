@@ -15,7 +15,9 @@
 | 表征覆盖 / Factor coverage | [覆盖检查 / Coverage](../tests/test_mapping_coverage.py) 同类别等价 UUID 重复需标错。The same flow may have different factors in distinct categories. | 覆盖按类别隔离，受影响的绑定须在批量复算前拦截。Coverage alone cannot validate an impact method. |
 | 异常与恢复 / Failure and recovery | [批量回归 / Batch tests](../tests/test_foreground_lcia_batch.py) 核对超时原因、迟到结果复查及后续样本。Keep the original error and compare later samples to controls. | 回环测试与[实际 IPC / Live IPC](../platforms/README.md)分列。No guarantee of cleanup after client shutdown. |
 
-**证据归属 / Evidence by revision**　维护分支候选 `afe0636b7733bfdc5b721d952f70eb38ce7b865b` 的[四项核心作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50306400169)和[网站作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50306404763)均通过。回环测试覆盖超时、补释放和重试。实际引擎压力记录按运行提交单列，见[平台范围](../platforms/README.md)。复验时按包外清单核对具体提交和 SHA-256。
+**v2.6.0 定稿依据 / Release evidence**　[候选 6c6f49a](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/commit/6c6f49a66660dda5ff23a4c55910d50995390734) 的[四项核心作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50320067287)和[网站作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50320067393)均通过。三端实际引擎与恢复数据见[平台说明](../platforms/README.md)。The release updates citations, their test and documentation. The engine measurements belong to 6c6f49a. See the release manifest for the packaged revision.
+
+**RC1 记录 / RC1 evidence**　维护分支候选 `afe0636b7733bfdc5b721d952f70eb38ce7b865b` 的[四项核心作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50306400169)和[网站作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50306404763)均通过。回环测试覆盖超时、补释放和重试。实际引擎压力记录按运行提交单列，见[平台范围](../platforms/README.md)。复验时按包外清单核对具体提交和 SHA-256。
 
 The five linked jobs verified RC1. Loopback tests cover timeouts, late disposal and retries. Record live engine runs against the revision actually tested. Match each build to its external manifest. The [source ZIP](source-archive.md) contains the Skill and public fixtures. Use the matching Git checkout for website tests.
 

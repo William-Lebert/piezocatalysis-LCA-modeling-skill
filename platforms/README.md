@@ -4,7 +4,9 @@ Use the same Skill source and public synthetic cases across platforms. 各平台
 
 ## v2.6.0 · 平台范围 / Platform scope
 
-**自动测试 / CI**　下表为 RC1 维护分支 `afe0636b7733bfdc5b721d952f70eb38ce7b865b` 的五项作业。These five jobs verified RC1. Verify any subsequent build against its own commit.
+**定稿候选 / Release candidate**　[6c6f49a](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/commit/6c6f49a66660dda5ff23a4c55910d50995390734) 已通过[跨平台](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50320067287)和[网站](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50320067393)检查。同提交复验下述 openLCA 2.7.0 合成压力条件。macOS ARM64、Windows 11 ARM64 虚拟机及原生 Linux x86_64 的原生未就绪跨度依次为 31.721、31.689、31.687 秒，分别轮询 155、144、158 次。Each platform reproduced one late result and confirmed a second disposal. All nine recovery inventories and eighteen absolute impact scores matched the controls exactly. This independent batch used the same synthetic workload and process-specific JVM settings described below. The release keeps the tested calculation code unchanged.
+
+**RC1 自动测试 / RC1 CI**　下表为 RC1 维护分支 `afe0636b7733bfdc5b721d952f70eb38ce7b865b` 的五项作业。These five jobs verified RC1. Verify any subsequent build against its own commit.
 
 | 环境 / Environment | 通过 / Passed per job | 跳过 / Skipped per job |
 |---|---|---|

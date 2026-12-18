@@ -30,6 +30,6 @@ For an unarchived build, record the software version, full commit and source ZIP
 
 ## 正式归档引用 / Archived software citation
 
-Pu, X. (2026). *Piezocatalysis LCA Modeling Skill (v2.5.0)* [Computer software]. Zenodo. [版本 DOI / Version DOI](https://doi.org/10.5281/zenodo.25128512)
+Pu, X. (2026). *Piezocatalysis LCA Modeling Skill (v2.6.0)* [Computer software]. Zenodo. [版本 DOI / Version DOI](https://doi.org/10.5281/zenodo.25389203)
 
 [历次归档（概念 DOI） / Archived versions (concept DOI)](https://doi.org/10.5281/zenodo.23813629) · [机器可读引用 / Citation metadata](CITATION.cff)
