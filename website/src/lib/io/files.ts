@@ -60,10 +60,13 @@ export function readJson(text: string): unknown {
   return JSON.parse(raw);
 }
 export async function localText(file: File) {
+  return (await localDocument(file)).text;
+}
+export async function localDocument(file: File) {
   if (file.size > maxBytes) throw Error('limit');
   const bytes = await file.arrayBuffer();
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), bytes };
   } catch {
     throw Error('encoding');
   }

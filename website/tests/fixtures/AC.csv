@@ -1,0 +1,7 @@
+run,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,power_W,time_min,meter_kWh,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,catalyst_recovered_g,experiment_location,experiment_date,calibration_id,final_recovered_destination,pollutant,water_matrix,process_route,pH,meter_start_kWh,meter_end_kWh
+AC01,2000,2000,18,6,72,20,0.022,400,8,16,320,3,3,0.38,Lab-R,2026-12-01,QC01,stored,MB,pure water,piezo,7,12.478,12.500
+AC02,3000,3000,14,4,90,30,0.042,400,8,16,320,3,3,0.37,Lab-R,2026-12-02,QC02,stored,MB,pure water,piezo,7,12.500,12.542
+AC03,3000,3000,14,4,80,30,0.039,400,8,16,320,3,3,0.36,Lab-R,2026-12-03,QC03,stored,RhB,river water,photo,5,12.542,12.581
+AC04,1500,1500,16,<0.20,66,30,0.030,400,8,16,320,3,3,0.35,Lab-R,2026-12-04,QC04,stored,MB,pure water,piezo,7,12.581,12.611
+AC05,2000,2000,15,15,60,20,0.019,400,8,16,320,3,3,0.39,Lab-R,2026-12-05,QC05,stored,MB,pure water,piezo,7,12.611,12.630
+AC06,2000,1600,17,5,75,20,0.024,400,8,16,320,3,3,0.34,Lab-R,2026-12-06,QC06,stored,MB,pure water,piezo,7,12.630,12.654

@@ -1,0 +1,6 @@
+run,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,power_W,time_min,meter_Wh,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,catalyst_recovered_g,experiment_location,experiment_date,calibration_id,final_recovered_destination
+AB01,1500,1500,16,4,75,20,25,300,6,15,400,2,2,0.273,Bench-Q,2026-12-10,QC-A,stored
+AB02,2500,2500,16,6,100,30,38,300,6,15,400,2,2,0.279,Bench-Q,2026-12-11,QC-B,stored
+AB03,2000,2000,18,7,90,20,,300,6,15,400,2,2,0.266,Bench-Q,2026-12-12,QC-C,stored
+AB04,1200,1200,15,<0.10,60,30,28,300,6,15,400,2,2,0.276,Bench-Q,2026-12-13,QC-D,stored
+AB05,2000,1800,17,5,80,15,0,300,6,15,400,2,2,0,Bench-Q,2026-12-14,QC-E,stored

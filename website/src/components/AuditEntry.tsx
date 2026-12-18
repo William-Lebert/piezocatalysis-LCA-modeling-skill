@@ -6,6 +6,7 @@ import {
   auditCell,
   destination,
   massWarning,
+  meterState,
   recoveryState,
   type Mapping,
   type AuditKey,
@@ -20,7 +21,9 @@ export default function AuditEntry({
   mapping,
   row,
   editRow,
-  editIndex,
+  editing,
+  showMeter,
+  invalidMeter,
   setEditIndex,
   additions,
   onChange,
@@ -30,13 +33,15 @@ export default function AuditEntry({
   mapping: Mapping;
   row: number;
   editRow?: number;
-  editIndex: number;
+  editing: number;
+  showMeter: boolean;
+  invalidMeter: boolean;
   setEditIndex: (index: number) => void;
   additions: Additions;
   onChange: (next: Additions) => void;
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
-  const editing = row < 0 ? editIndex : row;
+  const meter = meterState(table, mapping, editing, additions.get(editing));
   const panel = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (editRow !== undefined && panel.current) {
@@ -56,6 +61,12 @@ export default function AuditEntry({
     if (Object.keys(edits).length) next.set(editing, edits);
     else next.delete(editing);
     onChange(next);
+  }
+  function editMeter(text: string) {
+    const edits = { ...additions.get(editing) };
+    if (text.trim()) edits.meter = { ...mapping.meter_Wh, text };
+    else delete edits.meter;
+    updateRow(edits);
   }
   function editMass(text: string, unit: string) {
     const edits = { ...additions.get(editing) };
@@ -100,6 +111,43 @@ export default function AuditEntry({
         </label>
       )}
       <div className="audit-values">
+        {showMeter && (
+          <div>
+            {meter.editable ? (
+              <>
+                <label htmlFor="add-meter_Wh">
+                  {tr('Meter reading for this run', '本次处理电表用量')} ({mapping.meter_Wh.unit})
+                </label>
+                <input
+                  id="add-meter_Wh"
+                  inputMode="decimal"
+                  value={meter.text}
+                  aria-invalid={invalidMeter}
+                  aria-describedby="meter-feedback"
+                  onChange={(e) => editMeter(e.target.value)}
+                />
+                <div id="meter-feedback" aria-live="polite">
+                  {invalidMeter ? (
+                    <strong className="field-error">
+                      {tr('Enter a nonnegative number within supported precision.', '请填写精度范围内的非负数。')}
+                    </strong>
+                  ) : (
+                    <small>
+                      {tr('Leave blank if missing. Enter 0 only for a recorded zero.', '缺测留空，实测为零才填 0。')}
+                    </small>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <strong>{tr('Meter reading for this run', '本次处理电表用量')}</strong>
+                <div>
+                  {tr('Source', '原表')} · <bdi>{String(meter.original)}</bdi> {mapping.meter_Wh.unit}
+                </div>
+              </>
+            )}
+          </div>
+        )}
         {auditFields.map(([key, label, options]) => {
           if (key === 'catalyst_recovered_mg') {
             const warning = mass.excess

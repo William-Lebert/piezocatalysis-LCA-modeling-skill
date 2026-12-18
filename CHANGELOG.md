@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Calculate treatment electricity from paired meter readings in the bilingual workbench. Block cumulative readings mapped as consumption, preserve experimental conditions and the original file digest, and flag stale reports when conditions change.
+
+- Keep the Quick Audit preview on the run being edited. Fill missing meter readings in the mapped Wh or kWh unit and carry their source into Guided LCA. Recorded zeros and the original table are preserved.
+
 - Keep malformed reference exchanges out of cycle model plans without losing subsequent rows. Foreground link checks now reuse the exchange and links selected for each row.
 
 - Check the provider’s reference exchange before confirming an openLCA link. Malformed consumer exchange lists now produce a review status and leave other checks available.
