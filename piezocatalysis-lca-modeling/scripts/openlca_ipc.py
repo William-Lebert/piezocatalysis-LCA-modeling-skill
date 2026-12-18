@@ -42,6 +42,12 @@ class Client:
             raise ValueError('invalid port or timeout')
         self.port, self.timeout, self.next_id = port, timeout, 1
         self._deadline = ContextVar('openlca_call_deadline', default=None)
+        self._deferred: dict[int, dict[str, None]] = {}
+
+    @property
+    def pending_disposals(self) -> dict[str, None]:
+        # Never send a previous endpoint's result ID to a different server.
+        return self._deferred.setdefault(self.port, {})
 
     def call_before(self, method: str, params: dict, deadline: float):
         """Apply a calculation's polling deadline to this request only."""

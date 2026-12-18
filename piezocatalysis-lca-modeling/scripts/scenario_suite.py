@@ -243,6 +243,10 @@ class _CloneEntityReads:
         self.entries = OrderedDict()
         self.size = 0
 
+    @property
+    def pending_disposals(self):
+        return getattr(self.client, 'pending_disposals', None)
+
     def call_before(self, method, params, deadline):
         call_before = getattr(self.client, 'call_before', None)
         if call_before is None:

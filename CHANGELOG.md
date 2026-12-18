@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recheck unsettled openLCA results when a later calculation finishes on the same client. Release matching late results without reading their impacts or changing the original timeout error.
+
 - Compare table-based Quick Audit and Guided LCA plans for the same run, including treatment electricity at each target. Flag repeated or overlapping meter intervals, gaps and backward readings without adjusting inputs or replacing reports.
 
 - Match characterization factors by flow UUID within each impact category during batch preflight and coverage checks. Equivalent UUID spellings can no longer hide a duplicate. The coverage matrix keeps unaffected categories visible when factor data is unreadable.
