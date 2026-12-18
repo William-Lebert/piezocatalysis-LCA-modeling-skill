@@ -66,6 +66,20 @@ AA02 removes 24 mg per run. For a 96 mg target, four readings of 42 Wh give 0.16
 
 In a copy, change AA04's `out_mg_L` from 4 to `<0.05`. Select below detection limit (LOD) or below quantification limit (LOQ) from the laboratory record. The input keeps a null value, the qualifier, the positive limit and the source unit. With 1 L and 19 mg/L at the inlet, the apparent removal interval is 18.95–19 mg. A single run count cannot be inferred.
 
+### 电表起止差值与实验背景 / Meter differences and experimental context
+
+导入[合成 AC01—AC06](tests/fixtures/AC.csv)，在 Quick Audit 选择“电表 · 起止差值”，将 AC04 标为低于 LOQ，目标填 90 mg。核对起始列 `meter_start_kWh`、结束列 `meter_end_kWh`，两列也可各自使用 `_Wh`。AC02 的 12.542 − 12.500 = 0.042 kWh，每次表观去除 30 mg。导回审查报告并从 AC02 进入 Guided LCA，目标处理用电为 0.126 kWh。功率估算与净用量列不叠加。
+
+只对同一块表的连续处理时段求差。缺测、倒读和同列映射会阻止生成差值，读数相同保留零。逐行核对换表、归零及计量范围。系统按原列名、映射名及已指定的起止列拦截误用，无法单凭数值判定任意列是否为累计读数。
+
+实验背景识别 `pollutant`、`water_matrix`、`process_route`、`pH` 和 `catalyst_name` 及对应中文名。使用其他列名时可先在工作台重命名。背景随既有 `source` 字段进入审查和前景输入。含背景或使用差值时，此字段也会记录导入文件的 SHA-256。下载并单独保存 `experiment-context.json` 可对照同一任务的原始文件摘要、任务输入摘要与选中实验。再次导入映射表 JSON 时摘要对应此次文件。原始字节包括 BOM 和换行，格式变化也可能触发复核。手改任务 JSON 后原表关联解除。比较前独立核验处理服务是否等价，分享前检查来源信息。
+
+Import the [synthetic AC series](tests/fixtures/AC.csv). In Quick Audit select **Meter · final minus initial**, mark AC04 below LOQ and set a 90 mg target. Map `meter_start_kWh` and `meter_end_kWh` or their `_Wh` equivalents independently. AC02 uses 12.542 − 12.500 = 0.042 kWh for 30 mg of apparent removal. Import the audit and open AC02 in Guided LCA. Three runs require 0.126 kWh. Only the chosen source counts.
+
+Check meter continuity and treatment coverage yourself. A reset or meter change can escape detection. Missing, decreasing or duplicate input columns block subtraction. Equal readings yield zero. The guard uses original and mapped headers and assigned endpoint columns. Numbers alone cannot establish whether a reading is cumulative.
+
+Map experimental conditions to the five headers listed above or their Chinese equivalents. Recognized values travel in existing source annotations. For these rows or paired readings, the annotations include the imported file digest. Save **experiment-context.json** to compare the original file SHA-256, task input SHA-256 and selected records for the same task. If you reopen a mapped JSON file, the digest identifies that file. The digest covers all bytes including the BOM and line endings. Editing the task JSON detaches the table. Review provenance before sharing and independently verify treatment service equivalence.
+
 ### Quick Audit 实验记录与补录 / Completing evidence
 
 用[合成 AB01—AB05](tests/fixtures/AB.csv) 选择每次电表用量，AB04 选择低于 LOQ，目标填 100 mg。导回 Quick Audit 报告，展开 AB03，点“补录实验信息”。确认补录与计算预览都指向 AB03，按合成对照输入 29 Wh。重新确认、下载并运行本地审计后，缺口从 9 项降至 8 项。补录使用映射列的 Wh 或 kWh，只填该行的空白读数。核对原始电表记录，无读数时留空。已有读数（含 0）只读，切换实验不会缩小整表审计范围。更改列或单位后请重新核对，旧补录不会按新映射解释。用新报告进入 Guided LCA 时沿用该行读数和来源。

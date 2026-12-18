@@ -13,7 +13,7 @@ import { t, type Lang, type Pair } from '../site';
 import { validateSource } from './handoff';
 
 export type TableTask = 'quick' | 'guided';
-export type TableInput = { table: Table; name: string };
+export type TableInput = { table: Table; name: string; fileSha256?: string };
 type Transfer = TableInput & { task: TableTask };
 // One navigation, in this tab only. No file contents in URLs or browser storage.
 let transfer: Transfer | undefined;
@@ -49,6 +49,8 @@ export const fields = [
   ['effluent_volume_L', ['Effluent volume', '出水体积'], volume],
   ['in_mg_L', ['Influent concentration', '进水浓度'], concentrationUnits],
   ['out_mg_L', ['Effluent concentration', '出水浓度'], concentrationUnits],
+  ['meter_start_kWh', ['Initial meter reading', '电表起始读数'], ['kWh', 'Wh']],
+  ['meter_end_kWh', ['Final meter reading', '电表结束读数'], ['kWh', 'Wh']],
   ['meter_Wh', ['Metered electricity per run', '每次处理的电表用电量'], ['Wh', 'kWh']],
   ['power_W', ['Treatment power', '处理功率'], ['W', 'kW']],
   ['time_min', ['Treatment duration', '处理时间'], ['min', 'h']],
@@ -100,6 +102,14 @@ const auditAliases: Partial<Record<Key, string[]>> = {
   final_recovered_destination: ['回收催化剂去向', '回收去向'],
 };
 
+const unitPrefixes: Partial<Record<Key, string[]>> = {
+  volume_L: ['influent_volume_', 'volume_'],
+  effluent_volume_L: ['effluent_volume_'],
+  catalyst_recovered_mg: ['catalyst_recovered_', '回收量_', '催化剂回收量_'],
+  meter_start_kWh: ['meter_start_', '电表起始读数_', '电表起始_'],
+  meter_end_kWh: ['meter_end_', '电表结束读数_', '电表结束_'],
+};
+
 export function defaultMapping(table: Table): Mapping {
   const { headers, originalHeaders } = table;
   return Object.fromEntries(
@@ -116,14 +126,7 @@ export function defaultMapping(table: Table): Mapping {
       }
       // Only extend canonical names when the alternative is unambiguous.
       if (index < 0 && units.length) {
-        const prefixes =
-          key === 'volume_L'
-            ? ['influent_volume_', 'volume_']
-            : key === 'effluent_volume_L'
-              ? ['effluent_volume_']
-              : key === 'catalyst_recovered_mg'
-                ? ['catalyst_recovered_', '回收量_', '催化剂回收量_']
-                : [key.slice(0, key.indexOf('_') + 1)];
+        const prefixes = unitPrefixes[key] ?? [key.slice(0, key.indexOf('_') + 1)];
         const candidates = headers.flatMap((h, i) =>
           [h, originalHeaders?.[i]].some(
             (name) =>
@@ -144,8 +147,9 @@ export function defaultMapping(table: Table): Mapping {
   ) as Mapping;
 }
 
-export type EnergyMode = 'meter' | 'average' | 'nameplate';
+export type EnergyMode = 'difference' | 'meter' | 'average' | 'nameplate';
 export function activeField(key: Key, mode: EnergyMode | '') {
+  if (key === 'meter_start_kWh' || key === 'meter_end_kWh') return mode === 'difference';
   if (key === 'meter_Wh') return mode === 'meter';
   if (key === 'time_min' || key === 'power_W') return mode === 'average' || mode === 'nameplate';
   return true;
@@ -197,6 +201,38 @@ export type Preparation = {
   sourceLang: Lang;
   additions?: Additions;
 };
+
+// Preserve only declared context columns, never arbitrary notes or unrelated data.
+const conditionHeaders = new Set([
+  'pollutant',
+  'water_matrix',
+  'process_route',
+  'ph',
+  'catalyst_name',
+  '污染物',
+  '目标污染物',
+  '水基质',
+  '水样基质',
+  '工艺路线',
+  '处理路线',
+  '催化剂名称',
+]);
+export function conditionColumns(table: Table) {
+  return table.headers.flatMap((column, index) => {
+    const original = table.originalHeaders?.[index] ?? column;
+    return [original, column].some((h) => conditionHeaders.has(h.trim().toLowerCase()))
+      ? [{ column, original, index }]
+      : [];
+  });
+}
+
+export function conditions(
+  table: Table,
+  columns: ReturnType<typeof conditionColumns>,
+  index: number,
+) {
+  return Object.fromEntries(columns.map(({ column, index: i }) => [column, table.rows[index][i]]));
+}
 
 // Only entries that actually contributed to the applied Quick Audit draft are eligible.
 export function sourceRows({ input, mapping, row }: Preparation) {
@@ -295,12 +331,12 @@ export function previewPrecursor(
 function decimalQuantity(
   value: number | null,
   unit: string,
-  kind: 'volume' | 'concentration' | 'mass',
+  kind: 'volume' | 'concentration' | 'mass' | 'energy',
 ) {
   const spec = units[unit as Unit];
   if (value === null || spec?.[0] !== kind) throw Error(kind);
   const [digits, exponent = '0'] = decimalIdentity(String(value)).split('e');
-  // Supported units differ from L, mg/L or g by powers of ten.
+  // Supported units differ from L, mg/L, kWh or g by powers of ten.
   const power = Number(exponent) + Math.log10(spec[1]);
   const normalized = Number(digits + 'e' + power);
   if (!Number.isFinite(normalized) || (value !== 0 && normalized === 0)) throw Error('range');
@@ -403,8 +439,92 @@ export function meterState(table: Table, mapping: Mapping, index: number, extra?
   return { editable, original, text, reading };
 }
 
+export function hasReadings(mapping: Mapping) {
+  return !!(mapping.meter_start_kWh.column || mapping.meter_end_kWh.column);
+}
+
+function cumulativeHeader(table: Table, mapping: Mapping) {
+  const { column } = mapping.meter_Wh;
+  if (!column) return;
+  if (column === mapping.meter_start_kWh.column || column === mapping.meter_end_kWh.column)
+    return column;
+  const original = table.originalHeaders?.[table.headers.indexOf(column)];
+  return [original, column].find(
+    (name) =>
+      name &&
+      /(?:^|[^a-z])(?:start|end|begin|initial|final|opening|closing|cumulative|totalizer)(?:[^a-z]|$)|meter(?:start|end|totalizer)|表底|累积|累计|起始|终止|结束|期初|期末/i.test(
+        name,
+      ),
+  );
+}
+
+export function meterWarning(table: Table, mapping: Mapping, mode: EnergyMode | '', lang: Lang) {
+  if (mode === 'meter') {
+    const header = cumulativeHeader(table, mapping);
+    if (header)
+      return (
+        header +
+        ' · ' +
+        t(lang, [
+          'A cumulative reading is not consumption per run. Select the meter difference or map a net column.',
+          '累计读数不能作为单次用电量。请选择电表起止差值或映射净用量列。',
+        ])
+      );
+  }
+  if (mode === 'difference') {
+    const start = mapping.meter_start_kWh.column,
+      end = mapping.meter_end_kWh.column;
+    if (!start || !end || start === end)
+      return t(lang, [
+        'Choose distinct initial and final readings.',
+        '请分别选择不同的电表起始列和结束列。',
+      ]);
+  }
+}
+
+function meterDifference(table: Table, mapping: Mapping, index: number) {
+  function endpoint(key: 'meter_start_kWh' | 'meter_end_kWh') {
+    const { column, unit } = mapping[key];
+    const i = table.headers.indexOf(column);
+    const raw = table.rows[index][i];
+    const value = decimalQuantity(numericCell(raw, false), unit, 'energy');
+    return {
+      value,
+      label: (table.originalHeaders ?? table.headers)[i],
+      text: String(raw).trim() + ' ' + unit,
+    };
+  }
+  try {
+    const start = endpoint('meter_start_kWh'),
+      end = endpoint('meter_end_kWh');
+    const kWh = differenceOf(end.value, start.value);
+    if (kWh < 0)
+      return {
+        error: [
+          'Final reading below initial. Check units, reset or rollover.',
+          '结束读数低于起始读数，请核对单位、归零或回卷。',
+        ] as Pair,
+      };
+    const equation = end.text + ' − ' + start.text + ' = ' + kWh + ' kWh';
+    return { kWh, equation, source: end.label + ' − ' + start.label + ' · ' + equation };
+  } catch {
+    return {
+      error: [
+        'Check both readings. Use nonnegative values in Wh or kWh.',
+        '起止读数缺测或无效，请填写非负的 Wh 或 kWh 读数。',
+      ] as Pair,
+    };
+  }
+}
+
 // Never write normalized values back to the table.
-export function previewRun(table: Table, mapping: Mapping, rowIndex: number, extra?: Addition) {
+export function previewRun(
+  table: Table,
+  mapping: Mapping,
+  rowIndex: number,
+  extra?: Addition,
+  mode?: EnergyMode | '',
+) {
   const row = table.rows[Math.max(rowIndex, 0)];
   const cell = (key: Key) => row[table.headers.indexOf(mapping[key].column)];
   const distinct = (keys: Key[]) =>
@@ -463,8 +583,18 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number, ext
     }
   }
   const { reading, text } = meterState(table, mapping, Math.max(rowIndex, 0), extra);
+  const pair =
+    mode === 'difference' ? meterDifference(table, mapping, Math.max(rowIndex, 0)) : undefined;
   function meter() {
-    if (missing(reading)) return;
+    if (pair)
+      return pair.kWh === undefined
+        ? undefined
+        : {
+            reading: pair.kWh,
+            supplemented: false,
+            kWh: pair.kWh,
+          };
+    if (missing(reading) || cumulativeHeader(table, mapping)) return;
     try {
       return {
         reading,
@@ -499,6 +629,7 @@ export function previewRun(table: Table, mapping: Mapping, rowIndex: number, ext
     limit,
     unequal,
     interval,
+    pair,
     meter: meter(),
     missingMeter: missing(reading),
     increase,
@@ -519,7 +650,11 @@ export function reviewRows(
   const findings = [];
   for (const index of row === -1 ? table.rows.keys() : [row]) {
     const preview = previewRun(
-      table, mapping, index, mode === 'meter' ? additions?.get(index) : undefined,
+      table,
+      mapping,
+      index,
+      mode === 'meter' ? additions?.get(index) : undefined,
+      mode,
     );
     const excess =
       task === 'quick'
@@ -541,7 +676,7 @@ export function reviewRows(
       excess ||
       preview.water?.outlet !== undefined ||
       !preview.water?.mass ||
-      (mode === 'meter' ? !preview.meter?.kWh : !preview.energy?.kWh)
+      (mode === 'meter' || mode === 'difference' ? !preview.meter?.kWh : !preview.energy?.kWh)
     )
       findings.push({ index, ...preview, excess, discrepancy });
   }
@@ -563,9 +698,11 @@ export function makeTaskInput(
     throw Error(t(lang, ['Target quantities must be positive.', '目标量必须大于零。']));
   const { table, name } = input;
   const selected = task === 'quick' && rowIndex === -1 ? table.rows.keys() : [rowIndex];
-  if (mapping.meter_Wh.column && !study.energyMode)
+  if ((mapping.meter_Wh.column || hasReadings(mapping)) && !study.energyMode)
     throw Error(t(lang, ['Select the electricity source.', '请选择处理用电来源。']));
   const mode = study.energyMode ?? 'average';
+  const warning = meterWarning(table, mapping, mode, lang);
+  if (warning) throw Error(warning);
   if (mode === 'meter' && !mapping.meter_Wh.column)
     throw Error(t(lang, ['Choose a meter column.', '请选择电表用量列。']));
   if (mode === 'average' && nameplateRows(table, mapping, rowIndex))
@@ -589,6 +726,7 @@ export function makeTaskInput(
       );
     used.add(index);
   }
+  const context = conditionColumns(table);
   const ids = new Set<string>();
   const campaigns = [];
   let size = 0;
@@ -659,7 +797,11 @@ export function makeTaskInput(
         unit: mapping[key].unit,
         evidence_class: study.evidence,
         source: manual
-          ? [origin, t(sourceLang, ['manual meter entry', '补录电表用量']), manual + ' ' + mapping[key].unit].join(' · ')
+          ? [
+              origin,
+              t(sourceLang, ['manual meter entry', '补录电表用量']),
+              manual + ' ' + mapping[key].unit,
+            ].join(' · ')
           : origin,
       };
     };
@@ -667,6 +809,11 @@ export function makeTaskInput(
       discharge = mapping.effluent_volume_L.column ? quantity('effluent_volume_L', true) : water,
       cin = quantity('in_mg_L'),
       limit = limitCell(row[indexes.out_mg_L]);
+    // Existing provenance fields follow the input through both CLI paths and foreground.json.
+    if (context.length || mode === 'difference') {
+      if (context.length) cin.source += ' · ' + JSON.stringify(conditions(table, context, index));
+      if (input.fileSha256) cin.source += ' · SHA-256 ' + input.fileSha256;
+    }
     const qualifier = study.limits?.get(index);
     if (limit) {
       const field = at + ' · ' + mapping.out_mg_L.column + ' · ';
@@ -766,13 +913,24 @@ export function makeTaskInput(
         source: [q.source, basis].filter(Boolean).join(' · '),
       };
     };
+    function netElectricity() {
+      if (mode !== 'difference') return energyInput('meter_Wh');
+      const pair = meterDifference(table, mapping, index);
+      if (pair.error) throw Error(at + ' · ' + id + ' · ' + t(lang, pair.error));
+      return {
+        value: pair.kWh,
+        unit: 'kWh',
+        evidence_class: study.evidence,
+        source: source + ' · ' + pair.source,
+      };
+    }
     const energy = {
       activity_id: 'treatment-energy',
       flow_name: 'treatment electricity',
       kind: 'energy',
       direction: 'input',
-      ...(mode === 'meter'
-        ? { quantity: energyInput('meter_Wh') }
+      ...(mode === 'meter' || mode === 'difference'
+        ? { quantity: netElectricity() }
         : { power: energyInput('power_W'), duration: quantity('time_min') }),
     };
     const shared = {

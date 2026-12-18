@@ -84,8 +84,8 @@ export default function BackgroundLinks({
       {error && (
         <p role="alert">
           {tr(
-            'Cannot use this report. Check the foreground SHA-256, exchange rows and report format.',
-            '无法使用这份报告，请核对前景 SHA-256、交换行与报告格式。',
+            'Cannot use this report. Check the foreground SHA-256, exchange rows and report format. If experimental conditions changed, reverify the model.',
+            '无法使用这份报告，请核对前景 SHA-256、交换行与报告格式。实验条件变化时，请重新核验模型。',
           )}
           {report && tr(' The previous report is still shown.', ' 当前仍显示上一份报告。')}
         </p>

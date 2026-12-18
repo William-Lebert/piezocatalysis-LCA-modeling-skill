@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { route, t, type Lang } from '../lib/site';
-import { download, jsonText, localText } from '../lib/io/files';
+import { digest, download, jsonText, localDocument } from '../lib/io/files';
 import {
   duplicateColumns,
   inspectCsv,
@@ -21,7 +21,8 @@ export default function DataDesk({ lang }: { lang: Lang }) {
     [confirmed, setConfirmed] = useState(false),
     [error, setError] = useState(''),
     [rejected, setRejected] = useState<{ name: string; reason: string; raw: string }>(),
-    [pending, setPending] = useState<{ name: string; choices: CsvPreview[] }>(),
+    [pending, setPending] = useState<{ name: string; fileSha256: string; choices: CsvPreview[] }>(),
+    [fileSha256, setFileSha256] = useState<string>(),
     [activeName, setActiveName] = useState('');
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -30,6 +31,7 @@ export default function DataDesk({ lang }: { lang: Lang }) {
     const { navigate } = await import('astro:transitions/client');
     sendTable({
       task,
+      fileSha256,
       name: activeName || tr('Workbench table', '工作台表格'),
       table: {
         ...mapFields(table, names),
@@ -52,6 +54,7 @@ export default function DataDesk({ lang }: { lang: Lang }) {
     setRejected(undefined);
     setPending(undefined);
     setActiveName('');
+    setFileSha256(undefined);
     setTable(undefined);
     setPage(0);
     setNames([]);
@@ -86,8 +89,9 @@ export default function DataDesk({ lang }: { lang: Lang }) {
       (col ? ' · ' + tr('column ', '列 ') + col : '')
     );
   }
-  function load(value: Table, name = '') {
+  function load(value: Table, name = '', hash?: string) {
     clear();
+    setFileSha256(hash);
     setActiveName(name);
     setTable(value);
     setNames([...value.headers]);
@@ -122,12 +126,15 @@ export default function DataDesk({ lang }: { lang: Lang }) {
             try {
               const ext = f.name.split('.').pop()?.toLowerCase();
               if (ext !== 'csv' && ext !== 'json') throw Error('ext');
-              original = await localText(f);
+              const doc = await localDocument(f);
+              original = doc.text;
+              const hash = await digest(doc.bytes);
               if (id !== revision.current) return;
               const parsed =
                 ext === 'csv' ? inspectCsv(original) : { table: readTable(original, ext) };
-              if ('choices' in parsed) setPending({ name: f.name, choices: parsed.choices });
-              else load(parsed.table, f.name);
+              if ('choices' in parsed)
+                setPending({ name: f.name, fileSha256: hash, choices: parsed.choices });
+              else load(parsed.table, f.name, hash);
             } catch (e) {
               if (id === revision.current) {
                 setRejected({
@@ -218,7 +225,10 @@ export default function DataDesk({ lang }: { lang: Lang }) {
                         </tbody>
                       </table>
                     </div>
-                    <button type="button" onClick={() => load(choice.table, pending.name)}>
+                    <button
+                      type="button"
+                      onClick={() => load(choice.table, pending.name, pending.fileSha256)}
+                    >
                       {i === 0
                         ? tr('Import with comma', '按逗号导入')
                         : tr('Import with semicolon', '按分号导入')}

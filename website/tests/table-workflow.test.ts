@@ -584,3 +584,82 @@ test('an entry in a renamed kWh column retains the original unit, source and evi
   expect(makeTaskInput(input, 'quick', 2, mapping, studyMeter, 'en', 'en', new Map([[2, edit]])))
     .toBe(raw);
 });
+
+function acInput() {
+  const table = readTable(readFileSync('tests/fixtures/AC.csv', 'utf8'), 'csv');
+  const mapping = defaultMapping(table);
+  const input = { name: 'AC.csv', table };
+  const options = { ...study, target: 90, energyMode: 'difference' as const };
+  const guided = () => JSON.parse(makeTaskInput(input, 'guided', 1, mapping, options, 'en'));
+  return { table, mapping, input, guided };
+}
+test('endpoints alone require selection and yield one net kWh quantity even across units', () => {
+  const { input, table, mapping, guided } = acInput();
+  mapping.meter_Wh.column = '';
+  expect(() => makeTaskInput(input, 'quick', 1, mapping, study, 'en')).toThrow(
+    /electricity source/,
+  );
+  const i = table.headers.indexOf('meter_start_kWh');
+  table.headers[i] = '电表起始读数_Wh';
+  table.rows[1][i] = '12500';
+  mapping.meter_start_kWh = defaultMapping(table).meter_start_kWh;
+  expect(mapping.meter_start_kWh.unit).toBe('Wh');
+  const energy = () =>
+    guided().flows.filter((f: { activity_id: string }) => f.activity_id === 'treatment-energy');
+  expect(energy()).toHaveLength(1);
+  expect(energy()[0].quantity).toMatchObject({
+    value: 0.042,
+    unit: 'kWh',
+    source: expect.stringContaining('12.542 kWh − 12500 Wh'),
+  });
+  table.rows[1][i] = '12542';
+  expect(energy()[0].quantity.value).toBe(0);
+  expect(previewRun(table, mapping, 1, undefined, 'difference').meter?.kWh).toBe(0);
+  mapping.meter_start_kWh = mapping.meter_end_kWh;
+  expect(guided).toThrow(/distinct/);
+});
+test('a missing, negative, rounded or reset reading cannot silently select power or net consumption', () => {
+  const { table, mapping, guided } = acInput();
+  for (const value of [null, '', '-1', '12.500000000000000001', '12.499', '1e999']) {
+    table.rows[1][table.headers.indexOf('meter_end_kWh')] = value;
+    expect(guided).toThrow(/Row 2 · AC02/);
+    const issue = reviewRows(table, mapping, -1, undefined, 'quick', 'difference').find(
+      (r) => r.index === 1,
+    );
+    expect(issue?.pair?.error).toBeTruthy();
+    expect(issue?.meter).toBeUndefined();
+  }
+});
+test('cumulative readings cannot masquerade as net consumption after column renaming', () => {
+  const { input, table, mapping } = acInput();
+  table.originalHeaders = [...table.headers];
+  const end = mapping.meter_end_kWh;
+  mapping.meter_end_kWh = mapping.meter_Wh;
+  expect(() => makeTaskInput(input, 'guided', 1, mapping, { ...study, energyMode: 'meter' }, 'en'))
+    .toThrow(/cumulative reading/);
+  mapping.meter_end_kWh = end;
+  for (const header of ['meter_start_kWh', 'meter_end_kWh', '累计电量_kWh', '电表期末读数_Wh']) {
+    table.originalHeaders[7] = header;
+    expect(() =>
+      makeTaskInput(input, 'quick', 1, mapping, { ...study, energyMode: 'meter' }, 'zh'),
+    ).toThrow(/累计读数/);
+    expect(previewRun(table, mapping, 1).meter).toBeUndefined();
+  }
+});
+test('context alone binds a new input without changing the treatment amount', () => {
+  const { table, mapping, input, guided } = acInput();
+  const quick = () =>
+    makeTaskInput(input, 'quick', 1, mapping, { ...study, energyMode: 'meter' }, 'en');
+  const before = guided(),
+    campaign = quick();
+  for (const field of ['pollutant', 'water_matrix', 'process_route', 'pH']) {
+    const i = table.headers.indexOf(field),
+      original = table.rows[1][i];
+    table.rows[1][i] = table.rows[2][i];
+    expect(quick()).not.toBe(campaign);
+    const after = guided();
+    expect(after.treatment.influent.source).not.toBe(before.treatment.influent.source);
+    expect(after.flows).toEqual(before.flows);
+    table.rows[1][i] = original;
+  }
+});

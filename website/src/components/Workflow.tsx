@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import ExperimentContext from './ExperimentContext';
 import AuditSummary from './AuditSummary';
 import BatchWorkspace from './BatchWorkspace';
 import quick from '../../../piezocatalysis-lca-modeling/assets/examples/synthetic-quality/synthetic-campaigns.json?raw';
@@ -14,7 +15,15 @@ import {
   type TableTask,
 } from '../lib/workflows/table-input';
 import { workflowMessage } from '../lib/workflows/messages';
-import { digest, download, jsonText, localText, object, readJson } from '../lib/io/files';
+import {
+  digest,
+  download,
+  jsonText,
+  localDocument,
+  localText,
+  object,
+  readJson,
+} from '../lib/io/files';
 import {
   batchFiles,
   commands,
@@ -55,8 +64,11 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     const same = prepared[task];
     const other = prepared[task === 'quick' ? 'guided' : 'quick'];
     // Reopening a mapped file creates a new object. A filename alone cannot identify its data.
-    const matches = (saved: TableInput) => saved === input ||
-      (saved.name === input.name && JSON.stringify(saved.table) === JSON.stringify(input.table));
+    const matches = (saved: TableInput) =>
+      saved === input ||
+      (saved.name === input.name &&
+        saved.fileSha256 === input.fileSha256 &&
+        JSON.stringify(saved.table) === JSON.stringify(input.table));
     let initial: Preparation | undefined;
     if (task === 'guided' && auditRow !== undefined && prepared.quick) initial = {...prepared.quick, row:auditRow};
     else if (same && matches(same.input)) initial = same;
@@ -149,6 +161,13 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
       error?.target === target && (
         <p id="workflow-error" role="alert">
           {workflowMessage(lang, error.reason)}
+          {target === 'evidence' &&
+            error.reason.startsWith('hash ') &&
+            ' ' +
+              tr(
+                'Check the source and conditions. If changed, reverify with a new report.',
+                '请检查原文件和实验条件。如有变化，请生成新报告并重新核验。',
+              )}
           {target === 'evidence' &&
             result &&
             ' ' + tr('The previous verified report is still shown.', '仍显示上一份已核验的报告。')}
@@ -305,11 +324,16 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
                     const id = version.current;
                     setReading(true);
                     try {
-                      const text = await localText(file);
+                      const { text, bytes } = await localDocument(file);
                       if (id !== version.current) return;
                       const parsed = readJson(text);
                       if (object(parsed) && parsed.schemaVersion === 'piezolca.web-table/1') {
-                        prepare({ table: readTable(text, 'json'), name: file.name }, path);
+                        const fileSha256 = await digest(bytes);
+                        if (id !== version.current) return;
+                        prepare(
+                          { table: readTable(text, 'json'), name: file.name, fileSha256 },
+                          path,
+                        );
                         return;
                       }
                       const input = validateSource(path, text, parsed);
@@ -334,6 +358,9 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
                 />
               </label>
               {feedback('file')}
+              {prepared[path] && (
+                <ExperimentContext lang={lang} prepared={prepared[path]} raw={raw} task={path} />
+              )}
               <div aria-live="polite">
                 {reading ? tr('Reading input…', '正在读取输入…') : origins[path] && (
                   <p className="input-origin">

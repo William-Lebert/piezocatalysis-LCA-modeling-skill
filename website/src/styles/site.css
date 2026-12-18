@@ -1123,3 +1123,11 @@ summary {
   padding-inline-start: .75rem;
   margin-block-end: .75rem;
 }
+
+.source-digest,
+.experiment-context {
+  overflow-wrap: anywhere;
+}
+.experiment-context details {
+  margin-block: 0.75rem;
+}
