@@ -1,3 +1,5 @@
+import MeterContinuity from './MeterContinuity';
+import { targetElectricity } from '../lib/workflows/plan-checks';
 import AuditEntry from './AuditEntry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { retainsPrecision } from '../lib/io/files';
@@ -108,6 +110,7 @@ export default function TableWorkflow({
     requestAnimationFrame(() => document.getElementById('add-catalyst_recovered_mg')?.focus());
   }
   const selected = row === -1 ? Math.max(0, inspect) : row;
+  const preview = previewRun(table, mapping, selected, additions.get(selected), mode);
   const {
     id,
     water,
@@ -124,13 +127,9 @@ export default function TableWorkflow({
     increase,
     missingPower,
     missingTime,
-  } = previewRun(table, mapping, selected, additions.get(selected), mode);
+  } = preview;
   const split = !!mapping.effluent_volume_L.column;
-  const selectedEnergy = byMeter ? meter : mode ? energy : undefined;
-  const targetEnergy =
-    water && water.mass > 0 && !unequal && selectedEnergy && Number(target) > 0
-      ? (Number(target) / water.mass) * selectedEnergy.kWh
-      : undefined;
+  const targetEnergy = targetElectricity(preview, mode, Number(target));
   const origin = effectiveUses(table, mapping, row);
   const uses = editedUses ?? String(origin.value ?? '');
   const precursor =
@@ -436,6 +435,14 @@ export default function TableWorkflow({
             {tr('Row ', '行 ')}
             {badPair.index + 1} · {badPair.id} · {t(lang, badPair.pair.error)}
           </p>
+        )}
+        {paired && !blocked && (
+          <MeterContinuity lang={lang} table={table} mapping={mapping} row={row}
+            inspect={(index) => {
+              setInspect(index);
+              document.querySelector<HTMLElement>('.table-workflow .run-preview')?.focus();
+            }}
+          />
         )}
         {firstConflict?.meterConflict && (
           <div className="meter-conflict" role="alert">
@@ -1012,7 +1019,7 @@ export default function TableWorkflow({
         {mode === 'difference' &&
           tr(
             ' I verified a continuous reading on the same meter for each run.',
-            ' 已核对各次实验使用同一块表连续计量。',
+            ' 已核对每次实验的起止读数来自同一块表，计量时段无误。',
           )}
         {hasMeter &&
           tr(' I checked the electricity source and coverage.', ' 已核对用电来源和计量范围。')}

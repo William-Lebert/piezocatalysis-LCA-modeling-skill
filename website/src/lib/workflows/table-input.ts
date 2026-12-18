@@ -482,7 +482,7 @@ export function meterWarning(table: Table, mapping: Mapping, mode: EnergyMode | 
   }
 }
 
-function meterDifference(table: Table, mapping: Mapping, index: number) {
+function meterEndpoints(table: Table, mapping: Mapping, index: number) {
   function endpoint(key: 'meter_start_kWh' | 'meter_end_kWh') {
     const { column, unit } = mapping[key];
     const i = table.headers.indexOf(column);
@@ -494,9 +494,12 @@ function meterDifference(table: Table, mapping: Mapping, index: number) {
       text: String(raw).trim() + ' ' + unit,
     };
   }
+  return { start: endpoint('meter_start_kWh'), end: endpoint('meter_end_kWh') };
+}
+
+function meterDifference(table: Table, mapping: Mapping, index: number) {
   try {
-    const start = endpoint('meter_start_kWh'),
-      end = endpoint('meter_end_kWh');
+    const { start, end } = meterEndpoints(table, mapping, index);
     const kWh = differenceOf(end.value, start.value);
     if (kWh < 0)
       return {
@@ -515,6 +518,102 @@ function meterDifference(table: Table, mapping: Mapping, index: number) {
       ] as Pair,
     };
   }
+}
+
+type Reading = ReturnType<typeof decimalQuantity>;
+type MeterInterval = { index: number; start: Reading; end: Reading };
+type MeterIssue = {
+  kind: 'repeat' | 'overlap' | 'backward' | 'gap';
+  first: number;
+  second: number;
+  wh: number;
+  meter: string;
+};
+
+// Diagnostics only. Never adjust a run's inventory or infer a reset.
+export function meterContinuity(table: Table, mapping: Mapping) {
+  const issues: MeterIssue[] = [];
+  const startColumn = mapping.meter_start_kWh.column;
+  const endColumn = mapping.meter_end_kWh.column;
+  if (!startColumn || !endColumn || startColumn === endColumn) return issues;
+  const idColumn = table.headers.findIndex((name, index) =>
+    [name, table.originalHeaders?.[index]].some(
+      (value) => value && /^(?:meter[ _-]?id|电表编号|电表号)$/i.test(value.trim()),
+    ),
+  );
+  const groups = new Map<string, MeterInterval[]>();
+  const last = new Map<string, MeterInterval>();
+  function note(
+    meter: string,
+    kind: MeterIssue['kind'],
+    a: MeterInterval,
+    b: MeterInterval,
+    high: Reading,
+    low: Reading,
+  ) {
+    // Subtract in decimal before display, even for large cumulative readings.
+    const wh = differenceOf(high, low) * 1000;
+    if (Number.isFinite(wh))
+      issues.push({
+        kind,
+        first: Math.min(a.index, b.index),
+        second: Math.max(a.index, b.index),
+        wh: Number(wh.toPrecision(12)),
+        meter,
+      });
+  }
+  for (const [index, row] of table.rows.entries()) {
+    const meter = idColumn < 0 ? '' : String(row[idColumn] ?? '').trim();
+    if (idColumn >= 0 && !meter) continue;
+    const previous = last.get(meter);
+    last.delete(meter);
+    let endpoints: ReturnType<typeof meterEndpoints>;
+    try {
+      endpoints = meterEndpoints(table, mapping, index);
+    } catch {
+      continue; // Missing readings break the sequence, never stand for zero.
+    }
+    const start = endpoints.start.value,
+      end = endpoints.end.value;
+    if (end.normalized < start.normalized) continue;
+    const current = { index, start, end };
+    if (previous) {
+      if (start.normalized > previous.end.normalized)
+        note(meter, 'gap', previous, current, start, previous.end);
+      else if (
+        start.normalized < previous.start.normalized &&
+        end.normalized <= previous.start.normalized
+      )
+        note(meter, 'backward', previous, current, previous.end, start);
+    }
+    last.set(meter, current);
+    if (end.normalized === start.normalized) continue;
+    const group = groups.get(meter) ?? [];
+    group.push(current);
+    groups.set(meter, group);
+  }
+  // Sweep by reading, so a copied or nested interval is found even out of order.
+  for (const [meter, group] of groups) {
+    group.sort(
+      (a, b) => a.start.normalized - b.start.normalized || b.end.normalized - a.end.normalized,
+    );
+    let furthest = group[0];
+    for (let i = 1; i < group.length; i++) {
+      const prev = group[i - 1],
+        current = group[i];
+      if (
+        prev.start.normalized === current.start.normalized &&
+        prev.end.normalized === current.end.normalized
+      )
+        note(meter, 'repeat', prev, current, current.end, current.start);
+      else if (current.start.normalized < furthest.end.normalized) {
+        const upper = furthest.end.normalized < current.end.normalized ? furthest.end : current.end;
+        note(meter, 'overlap', furthest, current, upper, current.start);
+      }
+      if (current.end.normalized > furthest.end.normalized) furthest = current;
+    }
+  }
+  return issues.sort((a, b) => a.second - b.second || a.first - b.first);
 }
 
 // Never write normalized values back to the table.

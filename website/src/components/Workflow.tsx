@@ -1,3 +1,4 @@
+import PlanCheck from './PlanCheck';
 import { useEffect, useRef, useState } from 'react';
 import ResearchProject from './ResearchProject';
 import ExperimentContext from './ExperimentContext';
@@ -275,6 +276,23 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
                 '前景输入已准备好。下载 case.json 和 workflow.json，运行下方命令，然后回到此页导入 workflow-state.json。',
               )}
         </p>
+      )}
+      {path !== 'batch' && prepared.quick && prepared.guided && (
+        <PlanCheck lang={lang} quick={prepared.quick} guided={prepared.guided}
+          onLocate={reports.quick ? () => {
+            dismiss();
+            setPath('quick');
+            requestAnimationFrame(() => {
+              const item = document.querySelector<HTMLDetailsElement>(
+                '.audit-summary [data-audit-row="' + prepared.guided?.row + '"]',
+              );
+              if (item) {
+                item.open = true;
+                item.querySelector('summary')?.focus();
+              } else document.getElementById('workflow-evidence')?.focus();
+            });
+          } : undefined}
+        />
       )}
       {recoverTable && !tableInput && (
         <p role="status">
