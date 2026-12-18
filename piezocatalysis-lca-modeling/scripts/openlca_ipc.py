@@ -1,6 +1,7 @@
 """Shared read-only openLCA transport and errors for CLI and imported clients."""
 import argparse
 from contextvars import ContextVar
+from enum import Enum
 import http.client
 import json
 import math
@@ -36,16 +37,22 @@ def _rpc_object(pairs):
     return obj
 
 
+class DisposalState(Enum):
+    UNSETTLED = 'unsettled'
+    READY = 'ready'
+    MISSING_ONCE = 'missing_once'
+
+
 class Client:
     def __init__(self, port: int, timeout: float = 10):
         if not 1 <= port <= 65535 or not math.isfinite(timeout) or timeout <= 0:
             raise ValueError('invalid port or timeout')
         self.port, self.timeout, self.next_id = port, timeout, 1
         self._deadline = ContextVar('openlca_call_deadline', default=None)
-        self._deferred: dict[int, dict[str, None]] = {}
+        self._deferred: dict[int, dict[str, DisposalState]] = {}
 
     @property
-    def pending_disposals(self) -> dict[str, None]:
+    def pending_disposals(self) -> dict[str, DisposalState]:
         # Never send a previous endpoint's result ID to a different server.
         return self._deferred.setdefault(self.port, {})
 

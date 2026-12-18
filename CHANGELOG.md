@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.2 — 2026-12-19
+
+- After an unconfirmed disposal of a settled, ready openLCA result, stop polling its ID after two consecutive explicit absence replies. Keep checking unsettled calculations for late results. The original sample remains failed.
+- openLCA 结果已就绪且调度已结束时，若释放未获确认，连续两次明确查无记录后停止复查该 ID。调度状态未确定的结果继续追踪，原样本仍记为失败。
+
 ## 2.6.1 — 2026-12-19
 
 - When disposal of a ready openLCA result is unconfirmed, the same client rechecks its ID after a later calculation. It retries disposal only for a matching, ready result that is no longer scheduled and has no error. The original sample stays failed.

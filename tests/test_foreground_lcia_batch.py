@@ -87,7 +87,7 @@ class BatchHandler(BaseHTTPRequestHandler):
             rid = str(int(params['parameters'][0]['value']))
             if rid == '2' and self.server.faults.get('late'):
                 return {'@id': rid, 'isReady': False, 'isScheduled': True}
-            return {'@id': rid, 'isReady': True}
+            return {'@id': rid, 'isReady': True, 'isScheduled': False}
         if method == 'result/state':
             if self.server.faults.get('published'):
                 return self.server.faults['published']
@@ -218,6 +218,16 @@ class BatchIsolationTests(unittest.TestCase):
     def disposals(self):
         return [c['params']['@id'] for c in self.server.calls if c['method'] == 'result/dispose']
 
+    def recover_one(self, client, reply):
+        # Don't reuse result ID 2 while exercising the original client's pending queue.
+        self.server.faults = {'published': reply}
+        samples, binding = batch()
+        samples.update(samples=samples['samples'][:1], attempted_samples=1, valid_samples=1,
+                       invalid_samples=0)
+        row, = run(client, samples, binding, CONTEXT, 1)['samples']
+        self.assertEqual(row['inventory'], {uuid(7): 1})
+        self.assertEqual(row['impacts'], [dict(category_id=uuid(6), unit='impact units', amount=1.5)])
+
     def test_late_result_is_released_after_recovery_without_reading_its_impacts(self):
         client = self.late_batch({'@id': '2', 'isScheduled': False, 'isReady': True})
         self.assertEqual(self.disposals(), ['1', '2', '4', '2'])
@@ -231,13 +241,10 @@ class BatchIsolationTests(unittest.TestCase):
             with self.subTest(reply=reply):
                 client = self.late_batch(reply)
                 self.assertEqual(self.disposals(), ['1', '2', '4'])
-                self.server.faults = {'published': {'@id': '2', 'isScheduled': False, 'isReady': True}}
-                samples, binding = batch()
-                samples.update(samples=samples['samples'][:1], attempted_samples=1, valid_samples=1,
-                               invalid_samples=0)
-                run(Client(client.port), samples, binding, CONTEXT, 1)
+                ready = {'@id': '2', 'isScheduled': False, 'isReady': True}
+                self.recover_one(Client(client.port), ready)
                 self.assertEqual(self.disposals()[-1:], ['1'])
-                run(client, samples, binding, CONTEXT, 1)
+                self.recover_one(client, ready)
                 self.assertEqual(self.disposals()[-2:], ['1', '2'])
 
     def test_bad_late_ack_is_retried_without_failing_the_new_sample(self):
@@ -249,22 +256,63 @@ class BatchIsolationTests(unittest.TestCase):
         self.assertEqual(self.disposals()[4:], ['1', '2', '2', '4'])
         self.assertFalse(client.pending_disposals)
 
-    def test_ready_disposal_disconnect_retries_only_a_confirmed_live_result(self):
+    def ready_disconnect(self, state):
         normal = self.run_batch()['samples']
+        self.server.calls = []
+        self.server.faults = {'result/dispose': 'disconnect-once', 'published': state}
+        client = Client(self.server.server_port)
+        report = run(client, *batch(), CONTEXT, 5)
+        self.assert_failed_sample(report, normal, '^failed to dispose result 2: result/dispose:')
+        return client
+
+    def test_ready_disposal_disconnect_retries_only_a_confirmed_live_result(self):
         ready = {'@id': '2', 'isReady': True, 'isScheduled': False}
         for state, retry in [(ready, True), ({'error': 'does not exist'}, False),
                              ({**ready, '@id': 'other'}, False)]:
             with self.subTest(state=state):
-                self.server.calls = []
-                self.server.faults = {'result/dispose': 'disconnect-once', 'published': state}
-                client = Client(self.server.server_port)
-                report = run(client, *batch(), CONTEXT, 5)
-                self.assert_failed_sample(report, normal, '^failed to dispose result 2: result/dispose:')
+                client = self.ready_disconnect(state)
                 self.assertEqual(self.disposals(), ['1', '2', '4'] + (['2'] if retry else []))
                 reads = [c['method'] for c in self.server.calls if c['params'].get('@id') == '2'
                          and c['method'] != 'result/dispose']
                 self.assertEqual(reads, ['result/total-impacts', 'result/total-flows', 'result/state'])
                 self.assertEqual(list(client.pending_disposals), [] if retry else ['2'])
+
+    def test_missing_ready_disposal_stops_polling_after_two_confirmations(self):
+        missing = {'error': 'does not exist'}
+        client = self.ready_disconnect(missing)
+        for _ in range(10):
+            self.recover_one(client, missing)
+        checks = [c['params'] for c in self.server.calls if c['method'] == 'result/state']
+        self.assertEqual(checks, [{'@id': '2'}] * 2)
+        self.assertFalse(client.pending_disposals)
+        self.assertEqual(self.disposals().count('2'), 1)
+
+    def test_ambiguous_reply_breaks_consecutive_absences(self):
+        missing = {'error': 'does not exist'}
+        for reply in ({**missing, '@id': 'other'}, {'error': 'unavailable'}):
+            with self.subTest(reply=reply):
+                client = self.ready_disconnect(missing)
+                self.recover_one(client, reply)
+                self.recover_one(client, missing)
+                self.assertIn('2', client.pending_disposals)
+                self.recover_one(client, {'@id': '2', 'isReady': True, 'isScheduled': False})
+                self.assertEqual(self.disposals()[-2:], ['1', '2'])
+                self.assertFalse(client.pending_disposals)
+
+    def test_repeated_absence_does_not_forget_an_unsettled_result(self):
+        missing = {'error': 'does not exist'}
+        for initially_ready in (False, True):
+            with self.subTest(initially_ready=initially_ready):
+                if initially_ready:
+                    client = self.ready_disconnect({'@id': '2', 'isScheduled': True, 'isReady': False})
+                else:
+                    client = self.late_batch(missing)
+                for _ in range(3):
+                    self.recover_one(client, missing)
+                self.assertIn('2', client.pending_disposals)
+                self.recover_one(client, {'@id': '2', 'isReady': True, 'isScheduled': False})
+                self.assertEqual(self.disposals()[-2:], ['1', '2'])
+                self.assertFalse(client.pending_disposals)
 
     def test_duplicate_impact_amount_isolated(self):
         self.assert_isolated(r'^result/total-impacts: .*duplicate JSON key', impacts='duplicate-amount')

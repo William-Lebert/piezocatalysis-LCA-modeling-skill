@@ -23,7 +23,7 @@ if __name__ == '__main__' and sys.flags.isolated:
 
 # Keep the original import surface for callers of openlca_readonly.
 from openlca_ipc import (
-    ALLOWED_METHODS, MAX_RESPONSE, RESULT_WAIT_TIMEOUT, Client, EntityNotFound,
+    ALLOWED_METHODS, MAX_RESPONSE, RESULT_WAIT_TIMEOUT, Client, DisposalState, EntityNotFound,
     IPCError, _IPCTransportError, valid_uuid,
 )
 
@@ -35,6 +35,10 @@ RESULT_CLEANUP_WAIT_SECONDS = 30
 
 class _UnconfirmedResultState(IPCError):
     """Settlement could not be confirmed, but disposal was acknowledged."""
+
+
+class _ResultAbsent(IPCError):
+    """Exact openLCA result/state reply for an absent result."""
 
 
 def descriptors(client: Client, kind: str) -> list:
@@ -157,7 +161,8 @@ def _result_state(client: Client, result_id: str, deadline: float) -> dict:
     if time.monotonic() >= deadline:
         raise IPCError(RESULT_WAIT_TIMEOUT)
     if not isinstance(state, dict) or state.get('@id') != result_id:
-        raise IPCError('result/state: invalid or mismatched result ID')
+        error = _ResultAbsent if state == {'error': 'does not exist'} else IPCError
+        raise error('result/state: invalid or mismatched result ID')
     return state
 
 
@@ -169,21 +174,34 @@ def _release(client: Client, result_id: str, deadline: float | None = None) -> N
         raise IPCError('result/dispose: invalid or mismatched result acknowledgement')
 
 
-def _recheck_disposals(client: Client, pending: dict[str, None]) -> None:
+def _settled_ready(state: dict) -> bool:
+    return state.get('isReady') is True and state.get('isScheduled') is False and state.get('error') is None
+
+
+def _recheck_disposals(client: Client, pending: dict[str, DisposalState]) -> None:
     # One shared budget per recovery. Rotate past missing IDs so they cannot starve later results.
     deadline = time.monotonic() + 1.0
     for old_id in list(islice(pending, 8)):
         if time.monotonic() >= deadline:
             break
-        pending.pop(old_id)
-        pending[old_id] = None
+        previous = pending.pop(old_id)
+        # Rotate and break any absence streak unless this check confirms it.
+        pending[old_id] = DisposalState.READY if previous is DisposalState.MISSING_ONCE else previous
         try:
             old = _result_state(client, old_id, deadline)
-            if old.get('isReady') is True and old.get('isScheduled') is False and old.get('error') is None:
+            if _settled_ready(old):
                 _release(client, old_id, deadline)
                 del pending[old_id]
+            else:
+                pending[old_id] = DisposalState.UNSETTLED
+        except _ResultAbsent:
+            # Only a result already settled before disposal can be retired by absence.
+            # Scheduled calculations can reappear even after repeated negative probes.
+            if previous is DisposalState.MISSING_ONCE:
+                del pending[old_id]
+            elif previous is DisposalState.READY:
+                pending[old_id] = DisposalState.MISSING_ONCE
         except (IPCError, ValueError):
-            # Even "does not exist" can precede publication. Retry on the next completion.
             continue
 
 
@@ -220,7 +238,7 @@ def _dispose_result(client: Client, result_id: str, state: dict) -> None:
                     time.sleep(min(0.2, max(0, deadline - time.monotonic())))
     except (IPCError, ValueError) as exc:
         if pending is not None:
-            pending[result_id] = None
+            pending[result_id] = DisposalState.UNSETTLED
         settling_error = f'could not confirm calculation settled before disposal: {exc}'
         raise _UnconfirmedResultState(settling_error) from exc
     finally:
@@ -231,7 +249,7 @@ def _dispose_result(client: Client, result_id: str, state: dict) -> None:
                 raise IPCError(f'{settling_error}; disposal also unconfirmed: {exc}') from exc
             # A lost acknowledgement leaves even a ready result's disposal uncertain.
             if pending is not None and state.get('isReady') is True:
-                pending[result_id] = None
+                pending[result_id] = DisposalState.READY if _settled_ready(state) else DisposalState.UNSETTLED
             raise
 
     if pending and state.get('isReady') is True:
