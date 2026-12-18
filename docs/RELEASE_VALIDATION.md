@@ -1,8 +1,8 @@
 # 发布验收记录
 
-## v2.6.0-rc.1 · 本地候选 / Local candidate
+## v2.6.0 · 科研工作流与合成案例 / Research workflows and synthetic cases
 
-**声明范围**　从 v2.5.0 到本候选，新增核对覆盖从用户表格到前景清单、背景连接与批量复算的工作流。可验证的是指定输入、单位和边界下的软件行为。输入的完整程度、测量质量、背景数据适用性和人工评审仍决定结论能否用于研究。
+**声明范围**　从 v2.5.0 到 v2.6.0，新增核对覆盖从用户表格到前景清单、背景连接与批量复算的工作流。可验证的是指定输入、单位和边界下的软件行为。输入的完整程度、测量质量、背景数据适用性和人工评审仍决定结论能否用于研究。
 
 **Scope**　Changes since v2.5.0 help users trace source tables through foreground inventories, background connections and batch calculations. The evidence below covers research software and specified synthetic cases. Applying the results requires suitable measurements, background data and review.
 
@@ -15,7 +15,9 @@
 | 表征覆盖 / Factor coverage | [覆盖检查 / Coverage](../tests/test_mapping_coverage.py) 同类别等价 UUID 重复需标错。The same flow may have different factors in distinct categories. | 覆盖按类别隔离，受影响的绑定须在批量复算前拦截。Coverage alone cannot validate an impact method. |
 | 异常与恢复 / Failure and recovery | [批量回归 / Batch tests](../tests/test_foreground_lcia_batch.py) 核对超时原因、迟到结果复查及后续样本。Keep the original error and compare later samples to controls. | 回环测试与[实际 IPC / Live IPC](../platforms/README.md)分列。No guarantee of cleanup after client shutdown. |
 
-**证据归属 / Evidence by revision**　`f4670cd` 的[核心 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50299181474) 和[网站 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50299181517)覆盖基线。三平台引擎压力记录属于 `2d4cb3d`。本候选相对基线仅调整文档，候选验收按新提交单独记录。The five baseline jobs and the earlier engine runs establish historical coverage. A new commit needs its own checks. The [source ZIP](source-archive.md) contains the Skill and public fixtures. Use the matching Git checkout for website tests.
+**证据归属 / Evidence by revision**　维护分支候选 `afe0636b7733bfdc5b721d952f70eb38ce7b865b` 的[四项核心作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50306400169)和[网站作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50306404763)均通过。回环测试覆盖超时、补释放和重试。实际引擎压力记录按运行提交单列，见[平台范围](../platforms/README.md)。复验时按包外清单核对具体提交和 SHA-256。
+
+The five linked jobs verified RC1. Loopback tests cover timeouts, late disposal and retries. Record live engine runs against the revision actually tested. Match each build to its external manifest. The [source ZIP](source-archive.md) contains the Skill and public fixtures. Use the matching Git checkout for website tests.
 
 **待补 / Open evidence**
 

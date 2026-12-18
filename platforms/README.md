@@ -2,19 +2,19 @@
 
 Use the same Skill source and public synthetic cases across platforms. 各平台共用 Skill 源码与公开合成案例。 [Windows 指南](windows/README.md) · [macOS 指南](macos/README.md)
 
-## v2.6.0-rc.1 · 平台范围 / Platform scope
+## v2.6.0 · 平台范围 / Platform scope
 
-**自动测试 / CI**　主线基线 `f4670cdffb1694ed45bd2e2c4edf92f239dfcafe` 的五项作业均通过。These results apply to the baseline. The candidate changes documentation only and has a separate acceptance record.
+**自动测试 / CI**　下表为 RC1 维护分支 `afe0636b7733bfdc5b721d952f70eb38ce7b865b` 的五项作业。These five jobs verified RC1. Verify any subsequent build against its own commit.
 
 | 环境 / Environment | 通过 / Passed per job | 跳过 / Skipped per job |
 |---|---|---|
 | Windows, macOS · Python 3.11 | 各 675 | 各 2 (Gitleaks) |
 | Ubuntu · Python 3.11, 3.12 | 各 668 | 各 9 (2 Gitleaks, 7 matplotlib) |
-| [Website](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50299181517) | 5 Pages, 179 unit, 59 parity, 126 root + 378 project-path browser checks | — |
+| [Website](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50306404763) | 5 Pages, 179 unit, 59 parity, 126 root + 378 project-path browser checks | — |
 
-[四项核心作业 / Core jobs](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50299181474) 均运行三项迟到结果回归。All four ran the three late-result tests against a loopback server. For macOS ZIP extraction use [Python or ditto](../docs/source-archive.md) and check the manifest before testing. macOS 系统 unzip 存在中文文件名兼容风险，建议用 Python 或 ditto 并逐项核验。
+[四项核心作业 / Core jobs](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50306400169) 均运行三项迟到结果回归。All four ran the three late-result tests against a loopback server. For macOS ZIP extraction use [Python or ditto](../docs/source-archive.md) and check the manifest before testing. macOS 系统 unzip 存在中文文件名兼容风险，建议用 Python 或 ditto 并逐项核验。
 
-**实际引擎 / Live engine**　`2d4cb3d8d04cdb9a80673e7773ac5c645cb6fbd5` 的 Skill 与测试和上述基线一致。三端使用 openLCA 2.7.0 的独立双类别合成压力库，仅压力进程对表达式包启用 JVM 解释执行。The Skill and tests match the baseline. The stress runs used a separate synthetic database and interpreted expression evaluation, without injected network delay. The stress database is outside the source ZIP.
+**早期压力试验 / Earlier live engine runs**　`2d4cb3d8d04cdb9a80673e7773ac5c645cb6fbd5` 的 Skill 和测试与 RC1 一致。三端使用 openLCA 2.7.0 的独立双类别合成压力库，仅压力进程对表达式包启用 JVM 解释执行。The Skill and tests match RC1. The stress runs used a separate synthetic database and interpreted expression evaluation, without injected network delay. The stress database is outside the source ZIP.
 
 | 平台 / Platform | 同一 ID 持续未就绪 / Observed pending span (s) | 状态轮询 / Polls |
 |---|---:|---:|

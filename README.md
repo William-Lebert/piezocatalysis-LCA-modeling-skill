@@ -6,6 +6,8 @@
 
 An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and piezo-photocatalytic systems. It supports evidence review, foreground inventory, background mapping, scenario recalculation and reproducible reporting.
 
+**v2.6.0** · [版本说明与合成案例验证 / Version notes and synthetic validation](docs/RELEASE_VALIDATION.md) · [从 v2.5.0 迁移 / Upgrade from v2.5.0](docs/migration-notes.md)
+
 ## 快速开始 / Quick start
 
 1. 将 `piezocatalysis-lca-modeling/` 加载到支持 Agent Skills 的环境。 / Load the Skill folder in an Agent Skills host.
@@ -18,9 +20,13 @@ An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and p
 
 - **研究流程 / Research workflow** · [审查、建模和交付的任务入口](piezocatalysis-lca-modeling/references/task-routing.md) · [真实案例复现流程](docs/real-case-validation-protocol.md) · [工具索引](piezocatalysis-lca-modeling/references/tool-index.md)
 - **开发与验证 / Development and validation** · [升级与回退 / Upgrade and rollback](docs/migration-notes.md) · [复算基准与回归检查](docs/openlca-regression-benchmark.md) · [开发状态](docs/development/DEVELOPMENT_STATUS.md)
-- **版本与许可 / Changes and licensing** · [更新记录](CHANGELOG.md) · [发布范围与验证证据 / Release scope and evidence](docs/RELEASE_VALIDATION.md) · [源码包解压与校验 / Extract and verify the source ZIP](docs/source-archive.md) · [许可证](LICENSE) · [第三方数据与许可说明](NOTICE.md)
+- **版本与许可 / Changes and licensing** · [更新记录](CHANGELOG.md) · [源码包解压与校验 / Extract and verify the source ZIP](docs/source-archive.md) · [许可证](LICENSE) · [第三方数据与许可说明](NOTICE.md)
 
 双语科研工作台源码位于 Git 仓库的 `website/`。实际部署和验证范围见网站记录。 / The bilingual workbench source is maintained in `website/`. See the website record for deployment and validation details. [网站验收 / Website status](docs/development/WEB_DEVELOPMENT_STATUS.md)
+
+复现尚未归档的源码时，请记录版本、完整提交和源码包 SHA-256。下方版本 DOI 仅适用于对应的已归档版本。
+
+For an unarchived build, record the software version, full commit and source ZIP digest. The version DOI below identifies only the named archive.
 
 ## 正式归档引用 / Archived software citation
 

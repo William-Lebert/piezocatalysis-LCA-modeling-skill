@@ -1,12 +1,12 @@
 # Migration notes / 迁移说明
 
-## v2.5.0 → v2.6.0-rc.1
+## v2.5.0 → v2.6.0
 
 1. 备份原软件、清单、输入原件、报告和交付目录。用原版本核验，保留摘要。Keep the original software and a read-only copy of the inputs, reports and deliveries. Verify them with their original version first.
 2. 在独立目录[解压并校验](source-archive.md)。合法 `/1`、`/2` 批次沿用原格式。Use a separate installation. Keep raw bytes, including any UTF-8 BOM, and preserve paths relative to the original manifest.
 3. 分开核验旧批次和新复算。使用同一份原清单，选择未使用的输出目录。Check the old batch with the new tool, then rerun into a fresh directory. Compare input hashes, quantities, units, warnings and comparison eligibility. Generator hashes can change between versions.
 
-下例在候选源码根目录执行。将两个占位路径改为 v2.5.0 源码根目录和该版本 A13 已完成的批次目录。单例可单独使用 `verify-delivery`。Run from the candidate root with the old source tree and its completed A13 batch. The `paired-recheck` directory must be new.
+下例在 v2.6.0 源码根目录执行。将两个占位路径改为 v2.5.0 源码根目录和该版本 A13 已完成的批次目录。单例可单独使用 `verify-delivery`。Run from the v2.6.0 root with the old source tree and its completed A13 batch. The `paired-recheck` directory must be new.
 
 ```sh
 ARCHIVED=/path/to/v2.5.0

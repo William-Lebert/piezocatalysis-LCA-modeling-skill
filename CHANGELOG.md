@@ -1,14 +1,14 @@
 # Changelog
 
-## Unreleased
-
-### 2.6.0-rc.1 · Local candidate
+## 2.6.0 — 2026-12-18
 
 Since 2.5.0, the workbench traces meter readings and catalyst balances from a source table to a reviewed project. The Skill checks mapping inputs, provider references and characterization factors before relying on them. Batch calculations preserve the failing sample’s error and can release a late result on a subsequent calculation.
 
-See the [claims and evidence](docs/RELEASE_VALIDATION.md), [operating instructions](USER_MANUAL_BILINGUAL.md) and [upgrade checks](docs/migration-notes.md). The scope covers research software and synthetic examples. The archived citation remains at 2.5.0.
+See the [claims and evidence](docs/RELEASE_VALIDATION.md), [operating instructions](USER_MANUAL_BILINGUAL.md) and [upgrade checks](docs/migration-notes.md). The scope covers research software and synthetic examples. Cite the exact source revision when reproducing a run before archival.
 
-### Change history
+从用户表格到前景清单，工作台可按电表编号核对用电，追踪催化剂回收缺口。连接和复算环节检查供应方、参考交换及表征因子。超时样本保留原始错误，同一客户端后续计算可触发迟到结果的二次释放。验证范围限于科研软件及已核对的合成案例。
+
+### Changes / 详细变更
 
 - Recheck unsettled openLCA results when a later calculation finishes on the same client. Release matching late results without reading their impacts or changing the original timeout error.
 
