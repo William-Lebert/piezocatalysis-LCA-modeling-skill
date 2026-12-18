@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recheck unsettled openLCA results when a later calculation finishes on the same client. Release matching late results without reading their impacts or changing the original timeout error.
+
 - Map meter IDs in both workflow languages and locate readings skipped during continuity checks. Carry the verified single-run catalyst balance and outstanding disposal evidence from Quick Audit through Guided LCA and background checks. Matching projects can add these notes to contribution figures without changing inventory or result data.
 
 - Compare table-based Quick Audit and Guided LCA plans for the same run, including treatment electricity at each target. Flag repeated or overlapping meter intervals, gaps and backward readings without adjusting inputs or replacing reports.

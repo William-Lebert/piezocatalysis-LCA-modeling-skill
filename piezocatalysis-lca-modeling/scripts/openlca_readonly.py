@@ -2,13 +2,14 @@
 """Read descriptors and calculate existing openLCA systems over local JSON-RPC.
 
 No database entity creation, editing, import or deletion is implemented.
-Calculations allocate transient result resources which are disposed afterwards.
+Scheduled results can outlive early disposal. Recheck them on later completions.
 """
 from __future__ import annotations
 
 import argparse
 from contextlib import ExitStack
 from datetime import datetime, timezone
+from itertools import islice
 import json
 import math
 import sys
@@ -160,7 +161,36 @@ def _result_state(client: Client, result_id: str, deadline: float) -> dict:
     return state
 
 
+def _release(client: Client, result_id: str, deadline: float | None = None) -> None:
+    params = {'@id': result_id}
+    ack = (client.call('result/dispose', params) if deadline is None
+           else client.call_before('result/dispose', params, deadline))
+    if not isinstance(ack, dict) or ack.get('@id') != result_id or ack.get('error') is not None:
+        raise IPCError('result/dispose: invalid or mismatched result acknowledgement')
+
+
+def _recheck_disposals(client: Client, pending: dict[str, None]) -> None:
+    # One shared budget per recovery. Rotate past missing IDs so they cannot starve later results.
+    deadline = time.monotonic() + 1.0
+    for old_id in list(islice(pending, 8)):
+        if time.monotonic() >= deadline:
+            break
+        pending.pop(old_id)
+        pending[old_id] = None
+        try:
+            old = _result_state(client, old_id, deadline)
+            if old.get('isReady') is True and old.get('isScheduled') is False and old.get('error') is None:
+                _release(client, old_id, deadline)
+                del pending[old_id]
+        except (IPCError, ValueError):
+            # Even "does not exist" can precede publication. Retry on the next completion.
+            continue
+
+
 def _dispose_result(client: Client, result_id: str, state: dict) -> None:
+    pending = getattr(client, 'pending_disposals', None)
+    if pending:
+        pending.pop(result_id, None)
     settling_error = None
     try:
         # openLCA can publish a result after an early disposal of a scheduled calculation.
@@ -189,18 +219,20 @@ def _dispose_result(client: Client, result_id: str, state: dict) -> None:
                 if state.get('isScheduled') is True:
                     time.sleep(min(0.2, max(0, deadline - time.monotonic())))
     except (IPCError, ValueError) as exc:
+        if pending is not None:
+            pending[result_id] = None
         settling_error = f'could not confirm calculation settled before disposal: {exc}'
         raise _UnconfirmedResultState(settling_error) from exc
     finally:
         try:
-            acknowledgement = client.call('result/dispose', {'@id': result_id})
-            if (not isinstance(acknowledgement, dict) or acknowledgement.get('@id') != result_id
-                    or acknowledgement.get('error') is not None):
-                raise IPCError('result/dispose: invalid or mismatched result acknowledgement')
+            _release(client, result_id)
         except (IPCError, ValueError) as exc:
             if settling_error is not None:
                 raise IPCError(f'{settling_error}; disposal also unconfirmed: {exc}') from exc
             raise
+
+    if pending and state.get('isReady') is True:
+        _recheck_disposals(client, pending)
 
 
 def calculate(client: Client, args, *, references: tuple[dict, dict] | None = None,

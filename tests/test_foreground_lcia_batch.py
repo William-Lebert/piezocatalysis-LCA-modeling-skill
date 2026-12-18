@@ -30,6 +30,7 @@ def ref(i):
     return {'@id': uuid(i)}
 
 
+CONTEXT = dict(database='synthetic', database_sha256='a' * 64)
 PROCESS = {**ref(2), '@type': 'Process'}
 FLOW = {**ref(7), 'flowType': 'ELEMENTARY_FLOW'}
 UNIT = {**ref(9), 'name': 'kWh'}
@@ -58,7 +59,10 @@ class BatchHandler(BaseHTTPRequestHandler):
         # Only the second calculation is faulted. Its result ID is the requested kWh.
         failure = self.server.faults.get(method) if params.get('@id') == '2' else None
         reply = {'jsonrpc': '2.0', 'id': request['id']}
-        if failure == 'reject':
+        if (method == 'result/dispose' and params['@id'] == '2'
+                and self.server.faults.get('published') and self.server.faults.pop('bad_ack', False)):
+            reply['result'] = {'@id': 'not-the-late-result'}
+        elif failure == 'reject':
             reply['error'] = {'code': -32000, 'message': 'synthetic disposal refused'}
         else:
             reply['result'] = self.result(method, params)
@@ -76,12 +80,21 @@ class BatchHandler(BaseHTTPRequestHandler):
         if method == 'data/get/parameters':
             return [dict(context=PROCESS, name='kwh')]
         if method == 'result/calculate':
-            return {'@id': str(int(params['parameters'][0]['value'])), 'isReady': True}
+            rid = str(int(params['parameters'][0]['value']))
+            if rid == '2' and self.server.faults.get('late'):
+                return {'@id': rid, 'isReady': False, 'isScheduled': True}
+            return {'@id': rid, 'isReady': True}
+        if method == 'result/state':
+            if self.server.faults.get('published'):
+                return self.server.faults['published']
+            return {**params, 'isReady': False, 'isScheduled': True}
         if method == 'result/total-impacts':
             return [dict(impactCategory=CATEGORY, amount=1.5 * int(params['@id']))]
         if method == 'result/total-flows':
             return [dict(enviFlow=dict(flow=FLOW), amount=int(params['@id']))]
         if method == 'result/dispose':
+            if params['@id'] == '4' and self.server.faults.get('late'):
+                self.server.faults['published'] = self.server.faults['late']
             return params
         raise AssertionError(method)
 
@@ -98,8 +111,7 @@ class BatchIsolationTests(unittest.TestCase):
     def calculate_batch(self, impacts=None, dispose=None):
         self.server.calls = []
         self.server.faults = {'result/total-impacts': impacts, 'result/dispose': dispose}
-        context = dict(database='synthetic', database_sha256='a' * 64)
-        return run(Client(self.server.server_port), *batch(), context, 5)
+        return run(Client(self.server.server_port), *batch(), CONTEXT, 5)
 
     def run_batch(self, impacts=None, dispose=None):
         report = self.calculate_batch(impacts, dispose)
@@ -185,6 +197,55 @@ class BatchIsolationTests(unittest.TestCase):
         self.assertEqual((failed['sample_id'], failed['status'], failed['stage']), (2, 'failed', 'calculation'))
         self.assertFalse({'impacts', 'inventory', 'result_id'} & failed.keys())
         self.assertRegex(failed['reason'], reason)
+
+    def late_batch(self, published, **faults):
+        normal = self.run_batch()['samples']
+        self.server.calls = []
+        self.server.faults = {'late': published, **faults}
+        client = Client(self.server.server_port)
+        with patch('openlca_readonly.RESULT_CLEANUP_WAIT_SECONDS', 0.05):
+            report = run(client, *batch(), CONTEXT, 0.05)
+        self.assert_batch(report, 1, 3.75)
+        rows = report['samples']
+        for i in (0, 2, 3):
+            self.assertEqual(rows[i], normal[i])
+        self.assertRegex(rows[1]['reason'], 'timed out.*result 2:.*cleanup status deadline exceeded.*disposal acknowledged')
+        self.assertFalse({'impacts', 'inventory', 'result_id'} & rows[1].keys())
+        return client
+
+    def disposals(self):
+        return [c['params']['@id'] for c in self.server.calls if c['method'] == 'result/dispose']
+
+    def test_late_result_is_released_after_recovery_without_reading_its_impacts(self):
+        client = self.late_batch({'@id': '2', 'isScheduled': False, 'isReady': True})
+        self.assertEqual(self.disposals(), ['1', '2', '4', '2'])
+        self.assertFalse(any(c['method'].startswith('result/total-') and c['params']['@id'] == '2'
+                             for c in self.server.calls))
+        self.assertFalse(client.pending_disposals)
+
+    def test_late_result_requires_matching_ready_state_on_the_original_client(self):
+        for reply in ({'error': 'does not exist'}, {'@id': 'other', 'isReady': True, 'isScheduled': False},
+                      {'@id': '2', 'isReady': True, 'isScheduled': True}):
+            with self.subTest(reply=reply):
+                client = self.late_batch(reply)
+                self.assertEqual(self.disposals(), ['1', '2', '4'])
+                self.server.faults = {'published': {'@id': '2', 'isScheduled': False, 'isReady': True}}
+                samples, binding = batch()
+                samples.update(samples=samples['samples'][:1], attempted_samples=1, valid_samples=1,
+                               invalid_samples=0)
+                run(Client(client.port), samples, binding, CONTEXT, 1)
+                self.assertEqual(self.disposals()[-1:], ['1'])
+                run(client, samples, binding, CONTEXT, 1)
+                self.assertEqual(self.disposals()[-2:], ['1', '2'])
+
+    def test_bad_late_ack_is_retried_without_failing_the_new_sample(self):
+        client = self.late_batch({'@id': '2', 'isScheduled': False, 'isReady': True}, bad_ack=True)
+        self.assertEqual(self.disposals(), ['1', '2', '4', '2'])
+        self.assertIn('2', client.pending_disposals)
+        self.server.faults.pop('late')
+        self.assert_batch(run(client, *batch(), CONTEXT, 1), 0, 3.5)
+        self.assertEqual(self.disposals()[4:], ['1', '2', '2', '4'])
+        self.assertFalse(client.pending_disposals)
 
     def test_duplicate_impact_amount_isolated(self):
         self.assert_isolated(r'^result/total-impacts: .*duplicate JSON key', impacts='duplicate-amount')
