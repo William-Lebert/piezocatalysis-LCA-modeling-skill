@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Match characterization factors by flow UUID within each impact category during batch preflight and coverage checks. Equivalent UUID spellings can no longer hide a duplicate. The coverage matrix keeps unaffected categories visible when factor data is unreadable.
+
 - Compare net electricity against paired meter readings before preparing a workflow. Save table-based Quick Audit and Guided LCA projects locally and verify the original table, regenerated inputs and reports before restoring them.
 
 - Validate the root reference exchange before scaling foreground amounts. Keep verified links visible when the demand basis is invalid, and isolate malformed flow or unit metadata to the affected mapping row.

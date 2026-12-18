@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from evidence_chain import read_json
 from foreground_uncertainty import RANDOM_ALGORITHM, REPORT_SCHEMA
-from mapping_coverage import factor_status, ident, read_entity
+from mapping_coverage import factor_status, factors_by_flow, ident, read_entity
 from openlca_local_launch import digest, launch
 from openlca_readonly import Client, IPCError, calculate, known_ref, numeric, positive, valid_uuid
 from scenario_binding import check_parameter_overrides, check_system_reference
@@ -106,9 +106,13 @@ def prepare(client, binding):
         category = read_entity(client, 'ImpactCategory', cid)
         if not category or category.get('refUnit') != unit or not isinstance(category.get('impactFactors'), list):
             raise IPCError(f'{cid}: characterization data or reference unit unavailable')
+        by_flow = factors_by_flow(category['impactFactors'])
+        if by_flow is None:
+            missing.append(f'{cid}: factor_data_unavailable')
+            continue
         for activity, row in activities.items():
             flow_id = row['flow_id']
-            matches = [f for f in category['impactFactors'] if ident(f.get('flow')) == flow_id]
+            matches = by_flow.get(valid_uuid(flow_id), [])
             exchange = exchanges[flow_id]
             status = factor_status(matches, ident(exchange.get('flowProperty')), ident(exchange.get('unit')))
             if status != 'factor_present':

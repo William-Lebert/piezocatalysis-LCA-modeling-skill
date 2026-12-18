@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import sys
 
-from mapping_coverage import factor_status, ident, read_entity
+from mapping_coverage import factor_status, factors_by_flow, ident, read_entity
 from openlca_readonly import Client, IPCError, valid_uuid
 
 
@@ -56,8 +56,6 @@ def audit(client, calculation, flow_ids, category_ids=None):
                 or category.get('refUnit') != ref.get('refUnit')
                 or ref.get('version') not in (None, category.get('version'))):
             raise IPCError('live impact category differs from calculation: ' + category_id)
-        if not isinstance(category.get('impactFactors'), list):
-            raise IPCError('impact factor data unavailable: ' + category_id)
         categories.append(category)
 
     inventory = calculation.get('total_flows')
@@ -70,12 +68,10 @@ def audit(client, calculation, flow_ids, category_ids=None):
             occurrences_by_flow[flow_id].append(entry)
     factors_by_category = {}
     for category in categories:
-        factors = {flow_id: [] for flow_id in flow_ids}
-        for factor in category['impactFactors']:
-            flow_id = ident(factor.get('flow'))
-            if flow_id in factors:
-                factors[flow_id].append(factor)
-        factors_by_category[ident(category)] = factors
+        by_flow = factors_by_flow(category.get('impactFactors'))
+        # Keep only selected pairs. An unreadable category is distinct from an absent factor.
+        factors_by_category[ident(category)] = None if by_flow is None else {
+            fid: by_flow.get(valid_uuid(fid), []) for fid in flow_ids}
     basis_cache = {}
     rows = []
     flows = []
@@ -100,9 +96,14 @@ def audit(client, calculation, flow_ids, category_ids=None):
                       'reference_unit': unit_name,
                       'inventory_occurrences': occurrences})
         for category in categories:
-            matches = factors_by_category[ident(category)][flow_id]
-            status = (factor_status(matches, property_id, unit_id) if elementary
-                      else 'not_applicable_technical_flow')
+            factors = factors_by_category[ident(category)]
+            matches = factors[flow_id] if factors is not None else []
+            if not elementary:
+                status = 'not_applicable_technical_flow'
+            elif factors is None:
+                status = 'factor_data_unavailable'
+            else:
+                status = factor_status(matches, property_id, unit_id)
             value = matches[0]['value'] if status == 'factor_present' else None
             rows.append({'flow_uuid': flow_id, 'category_uuid': ident(category),
                          'observed_in_inventory': bool(occurrences),

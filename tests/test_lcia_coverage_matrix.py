@@ -88,6 +88,22 @@ class CoverageMatrixTests(unittest.TestCase):
                 self.assertEqual(matrix['checks'][0]['status'], expected)
                 self.assertIsNone(matrix['checks'][0]['factor_value'])
 
+    def test_ambiguous_and_unreadable_factors_are_isolated_by_category(self):
+        category = self.client.entities[self.climate_id]
+        original, = category['impactFactors']
+        alias = dict(original, flow={'@id': UUID(self.flow_ids[0]).hex}, value=8.8)
+        for factors, status in (
+            ([original, alias], 'multiple_factors_review_required'),
+            ([None, original], 'factor_data_unavailable'),
+            (None, 'factor_data_unavailable'),
+        ):
+            with self.subTest(status=status):
+                category['impactFactors'] = factors
+                first, second = audit(self.client, self.calculation, self.flow_ids[:1])['checks']
+                self.assertEqual(first['status'], status)
+                self.assertIsNone(first['factor_value'])
+                self.assertEqual((second['status'], second['factor_value']), ('explicit_zero_factor', 0))
+
     def test_live_method_and_category_must_match_calculated_metadata(self):
         calculation = copy.deepcopy(self.calculation)
         calculation['impact_method']['version'] = 'old'

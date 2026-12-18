@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import threading
 import unittest
+from unittest.mock import patch
 
 from test_foreground_lcia import fixture, ledger, uuid
 from test_openlca_readonly import encode_reply
@@ -94,11 +95,14 @@ class BatchIsolationTests(unittest.TestCase):
         self.addCleanup(thread.join)
         self.addCleanup(self.server.shutdown)
 
-    def run_batch(self, impacts=None, dispose=None):
+    def calculate_batch(self, impacts=None, dispose=None):
         self.server.calls = []
         self.server.faults = {'result/total-impacts': impacts, 'result/dispose': dispose}
         context = dict(database='synthetic', database_sha256='a' * 64)
-        report = run(Client(self.server.server_port), *batch(), context, 5)
+        return run(Client(self.server.server_port), *batch(), context, 5)
+
+    def run_batch(self, impacts=None, dispose=None):
+        report = self.calculate_batch(impacts, dispose)
         calls = self.server.calls
         # Each valid row must attempt cleanup before the next calculation.
         events = []
@@ -122,6 +126,38 @@ class BatchIsolationTests(unittest.TestCase):
         self.assertEqual(report['calculated_samples'], 3 - failures)
         stats, = report['impact_statistics']
         self.assertEqual((stats['count'], stats['mean']), (3 - failures, mean))
+
+    def test_ambiguous_or_malformed_factors_fail_before_batch_calculation(self):
+        category = ENTITIES['ImpactCategory']
+        factor, = category['impactFactors']
+        compact = dict(factor, flow={'@id': uuid(7).replace('-', '')}, value=8.8)
+        for factors, reason in (
+            ([factor, factor], 'multiple_factors_review_required'),
+            ([factor, compact], 'multiple_factors_review_required'),
+            ([compact, factor], 'multiple_factors_review_required'),
+            ([factor, None], 'factor_data_unavailable'),
+            ([factor, dict(factor, flow={'@id': uuid(7) + ' '})], 'factor_data_unavailable'),
+        ):
+            with self.subTest(factors=factors), patch.dict(category, impactFactors=factors):
+                report = self.calculate_batch()
+                self.assertFalse(any(c['method'].startswith('result/') for c in self.server.calls))
+                self.assert_batch(report, 3, None)
+                for row in report['samples']:
+                    self.assertFalse({'impacts', 'inventory', 'result_id'} & row.keys())
+                    if row['sample_id'] == 3:
+                        self.assertEqual((row['status'], row['reason']), ('invalid_foreground', 'synthetic missing input'))
+                    else:
+                        self.assertEqual((row['status'], row['stage']), ('failed', 'preflight'))
+                        self.assertIn(uuid(6), row['reason'])
+                        self.assertIn(reason, row['reason'])
+        self.assert_batch(self.run_batch(), 0, 3.5)
+
+    def test_single_compact_factor_id_is_not_missing(self):
+        category = ENTITIES['ImpactCategory']
+        factor, = category['impactFactors']
+        compact = dict(factor, flow={'@id': uuid(7).replace('-', '')})
+        with patch.dict(category, impactFactors=[compact]):
+            self.assert_batch(self.run_batch(), 0, 3.5)
 
     def test_normal_batch_matches_absolute_impacts_and_inventory(self):
         report = self.run_batch()
