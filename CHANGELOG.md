@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Match characterization factors by flow UUID within each impact category during batch preflight and coverage checks. Equivalent UUID spellings can no longer hide a duplicate. The coverage matrix keeps unaffected categories visible when factor data is unreadable.
+
 - Validate the root reference exchange before scaling foreground amounts. Keep verified links visible when the demand basis is invalid, and isolate malformed flow or unit metadata to the affected mapping row.
 
 - Isolate invalid impact factor flow IDs to their category and detect duplicate factors across equivalent UUID formats. Thanks to @jia1ovo for the factor index and category isolation checks.

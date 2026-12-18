@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 
-from mapping_coverage import ident, read_entity
+from mapping_coverage import factors_by_flow, ident, read_entity
 from openlca_readonly import Client, IPCError, calculate, numeric, positive, valid_uuid
 
 
@@ -61,11 +61,12 @@ def link_review(system, processes):
 
 
 def factors_for_selected(category, flow_ids):
-    factors=category.get('impactFactors')
-    if not isinstance(factors,list): raise IPCError('selected category factor data unavailable')
+    by_flow = factors_by_flow(category.get('impactFactors'))
+    if by_flow is None:
+        raise IPCError('selected category factor data unavailable')
     result=[]
     for fid in flow_ids:
-        matches=[f for f in factors if ident(f.get('flow'))==fid]
+        matches = by_flow.get(valid_uuid(fid), [])
         if not matches: status='no_factor_for_flow_uuid'
         elif len(matches)>1: status='multiple_factors_review_required'
         elif matches[0].get('formula'): status='formula_requires_evaluation'

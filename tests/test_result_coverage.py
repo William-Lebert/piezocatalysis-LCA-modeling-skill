@@ -1,15 +1,28 @@
 import sys
 import unittest
+from uuid import UUID
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'piezocatalysis-lca-modeling/scripts'))
+from openlca_readonly import IPCError
 from result_coverage import contribution_summary, factors_for_selected, link_review
 
 class CoverageTests(unittest.TestCase):
     def test_explicit_zero_factor_is_not_missing(self):
-        cat={'impactFactors':[{'flow':{'@id':'zero'},'value':0.0},{'flow':{'@id':'positive'},'value':2.0}]}
-        rows=factors_for_selected(cat,['zero','missing','positive'])
+        zero, missing, positive = (str(UUID(int=i)) for i in (1, 2, 3))
+        cat={'impactFactors':[{'flow':{'@id':zero},'value':0.0},{'flow':{'@id':positive},'value':2.0}]}
+        rows=factors_for_selected(cat,[zero, missing, positive])
         self.assertEqual([r['status'] for r in rows],['explicit_zero_factor','no_factor_for_flow_uuid','factor_value_present'])
         self.assertEqual(rows[0]['matching_factors'][0]['value'],0.0)
+    def test_selected_flow_checks_do_not_choose_a_duplicate_factor(self):
+        uid = 'aabbccdd-0000-4000-8000-000000000001'
+        factor = {'flow': {'@id': uid}, 'value': 1.6}
+        alias = {'flow': {'@id': uid.upper()}, 'value': 8.8}
+        row, = factors_for_selected({'impactFactors': [factor, alias]}, [uid])
+        self.assertEqual(row['status'], 'multiple_factors_review_required')
+        self.assertEqual(row['matching_factors'], [factor, alias])
+        with self.assertRaisesRegex(IPCError, 'factor data unavailable'):
+            factors_for_selected({'impactFactors': [factor, None]}, [uid])
+
     def test_cancellation_does_not_produce_misleading_percentages(self):
         impact={'amount':0.0,'contributions':[{'amount':2,'techFlow':{'provider':{'@id':'p'}}},{'amount':-2,'techFlow':{'provider':{'@id':'q'}}}]}
         s=contribution_summary(impact);self.assertTrue(s['has_positive_and_negative']);self.assertFalse(s['shares_available'])
