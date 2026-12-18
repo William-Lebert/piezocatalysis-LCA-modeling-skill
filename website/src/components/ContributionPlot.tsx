@@ -1,3 +1,6 @@
+import CatalystReview, { catalystNote } from './CatalystReview';
+import type { AuditRun } from '../lib/workflows/audit';
+import { projectAudit } from '../lib/workflows/project';
 import PlotEvidence from './PlotEvidence';
 import { reviewSource, type EvidenceSet } from '../lib/io/plot-source';
 import { useEffect, useRef, useState, useMemo } from 'react';
@@ -20,6 +23,15 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
     () => reviewSource(book, evidence),
     [book, evidence],
   );
+  const [review, setReview] = useState<AuditRun>();
+  const [reviewError, setReviewError] = useState(false);
+  const reviewSeq = useRef(0);
+  function clearReview() {
+    reviewSeq.current++;
+    setReview(undefined);
+    setReviewError(false);
+  }
+  const auditNote = review ? catalystNote(review, lang) : '';
   const [sheet, setSheet] = useState('');
   const [category, setCategory] = useState('');
   const [mode, setMode] = useState('bar');
@@ -52,6 +64,7 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
       const active = !input || mode === 'radar' ? parsed.categories.slice(0, 8) : [initial];
       for (const c of active) parsed.series(c.id);
       if (version === seq.current) {
+        clearReview();
         setBook(parsed);
         if (!input) setMode('radar');
         setAxes(parsed.categories.slice(0, 8).map((c) => c.id));
@@ -209,8 +222,73 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
               mapping={mapping}
               digests={digests}
               reason={reason}
-              onChange={setEvidence}
+              onChange={(next) => {
+                clearReview();
+                setEvidence(next);
+              }}
             />
+            {'foreground_sha256' in proof && (
+              <>
+                <details key={proof.foreground_sha256} className="plot-audit">
+                  <summary>
+                    {tr(
+                      'Add catalyst review to the figure (optional)',
+                      '在图中附上催化剂核查提示（可选）',
+                    )}
+                  </summary>
+                  <p>
+                    {tr(
+                      'Use a saved project with both local reports and its original table. Only a matching foreground can carry the audit note.',
+                      '选择含两份本地报告的研究项目和原表。前景清单摘要匹配后才会在图中附上审查提示。',
+                    )}
+                  </p>
+                  <form
+                    onChange={clearReview}
+                    onReset={clearReview}
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      clearReview();
+                      const id = reviewSeq.current;
+                      const files = new FormData(event.currentTarget);
+                      try {
+                        const project = files.get('project'),
+                          original = files.get('original');
+                        if (!(project instanceof File && original instanceof File)) throw Error();
+                        const run = await projectAudit(
+                          project,
+                          original,
+                          lang,
+                          proof.foreground_sha256,
+                        );
+                        if (id === reviewSeq.current) setReview(run);
+                      } catch {
+                        if (id === reviewSeq.current) setReviewError(true);
+                      }
+                    }}
+                  >
+                    <label>
+                      {tr('Research project', '研究项目')}
+                      <input required name="project" type="file" accept=".json" />
+                    </label>
+                    <label>
+                      {tr('Original table', '原始表格')}
+                      <input required name="original" type="file" accept=".csv,.json" />
+                    </label>
+                    <button type="submit">{tr('Check catalyst evidence', '核对催化剂证据')}</button>
+                    <button type="reset">{tr('Remove note', '移除提示')}</button>
+                  </form>
+                  {reviewError && (
+                    <p role="alert">
+                      {tr(
+                        'Cannot match the catalyst record. Check the project, original table and foreground SHA-256.',
+                        '无法匹配催化剂记录，请核对研究项目、原表和前景清单 SHA-256。',
+                      )}
+                    </p>
+                  )}
+                </details>
+                <CatalystReview run={review} lang={lang} />
+              </>
+            )}
             <label>
               {tr('Worksheet', '工作表')}
               <select
@@ -347,6 +425,7 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
                 {...source}
                 {...{ lang, buildSha }}
                 proof={proof}
+                auditNote={auditNote}
                 svgRef={svg}
               />
             ) : (
@@ -360,6 +439,7 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
                   method={book.method}
                   referenceAmount={book.referenceAmount}
                   proof={proof}
+                  auditNote={auditNote}
                   svgRef={svg}
                 />
               )

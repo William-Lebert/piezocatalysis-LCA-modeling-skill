@@ -49,6 +49,7 @@ export const fields = [
   ['effluent_volume_L', ['Effluent volume', '出水体积'], volume],
   ['in_mg_L', ['Influent concentration', '进水浓度'], concentrationUnits],
   ['out_mg_L', ['Effluent concentration', '出水浓度'], concentrationUnits],
+  ['meter_id', ['Meter ID', '电表编号'], []],
   ['meter_start_kWh', ['Initial meter reading', '电表起始读数'], ['kWh', 'Wh']],
   ['meter_end_kWh', ['Final meter reading', '电表结束读数'], ['kWh', 'Wh']],
   ['meter_Wh', ['Metered electricity per run', '每次处理的电表用电量'], ['Wh', 'kWh']],
@@ -110,10 +111,27 @@ const unitPrefixes: Partial<Record<Key, string[]>> = {
   meter_end_kWh: ['meter_end_', '电表结束读数_', '电表结束_'],
 };
 
+// A meter identifier groups readings for review only. Never guess between two ID columns.
+export function meterColumns(table: Table) {
+  return table.headers.filter((header, index) =>
+    [header, table.originalHeaders?.[index]].some(
+      (name) =>
+        name &&
+        /^(?:meter[ _-]?(?:id|serial(?:[ _-]?(?:no|number))?)|电表编号|电表号|电表序列号)$/i.test(
+          name.trim(),
+        ),
+    ),
+  );
+}
+
 export function defaultMapping(table: Table): Mapping {
   const { headers, originalHeaders } = table;
   return Object.fromEntries(
     fields.map(([key, , units]) => {
+      if (key === 'meter_id') {
+        const candidates = meterColumns(table);
+        return [key, { column: candidates.length === 1 ? candidates[0] : '', unit: '' }];
+      }
       let index = headers.indexOf(key);
       if (index < 0) index = originalHeaders?.indexOf(key) ?? -1;
       // Accept explicit aliases only when exactly one column identifies the field.
@@ -531,16 +549,15 @@ type MeterIssue = {
 };
 
 // Diagnostics only. Never adjust a run's inventory or infer a reset.
-export function meterContinuity(table: Table, mapping: Mapping) {
+export function meterReview(table: Table, mapping: Mapping) {
+  const skipped: { index: number; reason: 'id' | 'reading' }[] = [];
   const issues: MeterIssue[] = [];
   const startColumn = mapping.meter_start_kWh.column;
   const endColumn = mapping.meter_end_kWh.column;
-  if (!startColumn || !endColumn || startColumn === endColumn) return issues;
-  const idColumn = table.headers.findIndex((name, index) =>
-    [name, table.originalHeaders?.[index]].some(
-      (value) => value && /^(?:meter[ _-]?id|电表编号|电表号)$/i.test(value.trim()),
-    ),
-  );
+  if (!startColumn || !endColumn || startColumn === endColumn) return;
+  const idColumn = table.headers.indexOf(mapping.meter_id.column);
+  if (idColumn < 0 && meterColumns(table).length > 1)
+    return { issues, skipped, checked: 0, ambiguous: true };
   const groups = new Map<string, MeterInterval[]>();
   const last = new Map<string, MeterInterval>();
   function note(
@@ -564,18 +581,27 @@ export function meterContinuity(table: Table, mapping: Mapping) {
   }
   for (const [index, row] of table.rows.entries()) {
     const meter = idColumn < 0 ? '' : String(row[idColumn] ?? '').trim();
-    if (idColumn >= 0 && !meter) continue;
+    if (idColumn >= 0 && !meter) {
+      skipped.push({ index, reason: 'id' });
+      // The skipped interval could belong to any meter. Do not infer a gap across it.
+      last.clear();
+      continue;
+    }
     const previous = last.get(meter);
     last.delete(meter);
     let endpoints: ReturnType<typeof meterEndpoints>;
     try {
       endpoints = meterEndpoints(table, mapping, index);
     } catch {
-      continue; // Missing readings break the sequence, never stand for zero.
+      skipped.push({ index, reason: 'reading' });
+      continue;
     }
     const start = endpoints.start.value,
       end = endpoints.end.value;
-    if (end.normalized < start.normalized) continue;
+    if (end.normalized < start.normalized) {
+      skipped.push({ index, reason: 'reading' });
+      continue;
+    }
     const current = { index, start, end };
     if (previous) {
       if (start.normalized > previous.end.normalized)
@@ -613,7 +639,8 @@ export function meterContinuity(table: Table, mapping: Mapping) {
       if (current.end.normalized > furthest.end.normalized) furthest = current;
     }
   }
-  return issues.sort((a, b) => a.second - b.second || a.first - b.first);
+  issues.sort((a, b) => a.second - b.second || a.first - b.first);
+  return { issues, skipped, checked: table.rows.length - skipped.length };
 }
 
 // Never write normalized values back to the table.

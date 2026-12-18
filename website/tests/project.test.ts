@@ -128,3 +128,18 @@ test('restore rechecks bytes, schema, settings, generated input and evidence ind
   record.mapping.meter_Wh.unit = 'J';
   await expect(altered()).rejects.toThrow('project');
 });
+
+test('restore version 1 project saved before meter ID mapping without changing CLI input', async () => {
+  const { source, text, raw, report } = await example();
+  const saved = JSON.parse(text);
+  delete saved.project.records.quick.mapping.meter_id;
+  saved.sha256 = await digest(JSON.stringify(saved.project));
+  const restored = await restoreProject(
+    new File([JSON.stringify(saved)], 'legacy.json'),
+    source,
+    'zh',
+  );
+  expect(restored.drafts.quick).toBe(raw);
+  expect(restored.reports.quick).toBe(report);
+  expect(restored.prepared.quick?.mapping.meter_id).toEqual({ column: '', unit: '' });
+});

@@ -1,3 +1,5 @@
+import CatalystReview from './CatalystReview';
+import { linkedAuditRun } from '../lib/workflows/audit';
 import MeterContinuity from './MeterContinuity';
 import { targetElectricity } from '../lib/workflows/plan-checks';
 import AuditEntry from './AuditEntry';
@@ -6,6 +8,7 @@ import { retainsPrecision } from '../lib/io/files';
 import { t, type Lang } from '../lib/site';
 import {
   defaultMapping,
+  meterColumns,
   conditionColumns,
   conditions,
   activeField,
@@ -41,6 +44,8 @@ export default function TableWorkflow({
   initial,
   fromAudit,
   editRow,
+  quick,
+  auditReport,
   onApply,
   onCancel,
 }: {
@@ -51,6 +56,8 @@ export default function TableWorkflow({
   initial?: Preparation;
   fromAudit: boolean;
   editRow?: number;
+  quick?: Preparation;
+  auditReport?: string;
   onApply: (raw: string, prepared: Preparation) => void;
   onCancel: () => void;
 }) {
@@ -110,6 +117,10 @@ export default function TableWorkflow({
     requestAnimationFrame(() => document.getElementById('add-catalyst_recovered_mg')?.focus());
   }
   const selected = row === -1 ? Math.max(0, inspect) : row;
+  const auditRun = useMemo(
+    () => task === 'guided' ? linkedAuditRun(auditReport, quick, input, mapping, row) : undefined,
+    [task, auditReport, quick, input, mapping, row],
+  );
   const preview = previewRun(table, mapping, selected, additions.get(selected), mode);
   const {
     id,
@@ -307,6 +318,7 @@ export default function TableWorkflow({
           ))}
         </select>
       </label>
+      <CatalystReview lang={lang} run={auditRun} />
       <fieldset>
         <legend>{tr('Match columns and source units', '匹配来源列和原单位')}</legend>
         <div className="table-source-fields">
@@ -332,9 +344,13 @@ export default function TableWorkflow({
                   <option value="">
                     {requiredColumn(key)
                       ? tr('Choose a column', '选择来源列')
-                      : key === 'effluent_volume_L'
-                        ? tr('Same as influent', '与进水相同')
-                        : tr('Not recorded', '未记录')}
+                      : key === 'meter_id'
+                        ? meterColumns(table).length > 1
+                          ? tr('Choose a grouping column', '选择分组列')
+                          : tr('Single meter · no ID column', '单表核查 · 不分组')
+                        : key === 'effluent_volume_L'
+                          ? tr('Same as influent', '与进水相同')
+                          : tr('Not recorded', '未记录')}
                   </option>
                   {table.headers.map((h) => (
                     <option key={h}>{h}</option>
@@ -976,6 +992,7 @@ export default function TableWorkflow({
             mode,
             conflicts.map(({ index, meterConflict }) => [index, meterConflict]),
             hasMeter && [
+              mapping.meter_id,
               mapping.meter_start_kWh,
               mapping.meter_end_kWh,
               mapping.meter_Wh,

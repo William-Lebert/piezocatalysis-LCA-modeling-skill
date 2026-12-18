@@ -124,6 +124,7 @@ type Props = {
   hash: string;
   buildSha: string;
   proof: PlotSource;
+  auditNote?: string;
   svgRef: Ref<SVGSVGElement>;
 };
 export default function PolarFigure({
@@ -134,6 +135,7 @@ export default function PolarFigure({
   hash,
   buildSha,
   proof,
+  auditNote,
   svgRef,
 }: Props) {
   const colors = processColors(book.processes);
@@ -147,6 +149,7 @@ export default function PolarFigure({
       : tr('Direct contributions by process', '过程直接贡献玫瑰图');
   const header = [
     sourceLabel(proof, lang),
+    ...(auditNote ? wrap(auditNote, 85) : []),
     ...wrap(book.system + ' · ' + book.referenceAmount, 85),
     ...wrap(book.method, 85),
     ...wrap(

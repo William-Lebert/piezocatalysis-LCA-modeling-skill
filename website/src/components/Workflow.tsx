@@ -1,3 +1,6 @@
+import CatalystReview from './CatalystReview';
+import MeterContinuity from './MeterContinuity';
+import { linkedAuditRun } from '../lib/workflows/audit';
 import PlanCheck from './PlanCheck';
 import { useEffect, useRef, useState } from 'react';
 import ResearchProject from './ResearchProject';
@@ -109,6 +112,11 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
   const clearDialog = useRef<HTMLDialogElement>(null);
   const raw = drafts[path];
   const result = reports[path];
+  const guidedInput = prepared.guided;
+  const auditRun = path === 'guided' && guidedInput
+    ? linkedAuditRun(reports.quick, prepared.quick, guidedInput.input, guidedInput.mapping, guidedInput.row)
+    : undefined;
+  const active = path !== 'batch' ? prepared[path] : undefined;
   const affectedTasks = (['quick', 'guided'] as const).filter(
     (task) =>
       (drafts[task] !== '' && drafts[task] !== templates[task]) ||
@@ -197,6 +205,8 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
         initial={initial}
         fromAudit={!!fromAudit}
         editRow={preparing.editRow}
+        quick={prepared.quick}
+        auditReport={reports.quick}
         replacing={affectedTasks.includes(task)}
         onApply={(value, settings) => {
           if (value !== drafts[task]) {
@@ -276,6 +286,12 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
                 '前景输入已准备好。下载 case.json 和 workflow.json，运行下方命令，然后回到此页导入 workflow-state.json。',
               )}
         </p>
+      )}
+      {!preparing && active && (
+        <MeterContinuity lang={lang} table={active.input.table} mapping={active.mapping} row={active.row} />
+      )}
+      {!preparing && auditRun && (!result || JSON.parse(result).status !== 'PASS') && (
+        <CatalystReview lang={lang} run={auditRun} />
       )}
       {path !== 'batch' && prepared.quick && prepared.guided && (
         <PlanCheck lang={lang} quick={prepared.quick} guided={prepared.guided}
@@ -586,6 +602,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
           )}
           {result && path === 'guided' && JSON.parse(result).status === 'PASS' && (
             <ForegroundNext
+              auditRun={auditRun}
               key={result}
               report={result}
               raw={raw}

@@ -45,6 +45,7 @@ type Props = {
   hash: string;
   buildSha: string;
   proof: PlotSource;
+  auditNote?: string;
   svgRef: Ref<SVGSVGElement>;
 };
 export default function ContributionChart({
@@ -58,6 +59,7 @@ export default function ContributionChart({
   hash,
   buildSha,
   proof,
+  auditNote,
   svgRef,
 }: Props) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
@@ -65,6 +67,7 @@ export default function ContributionChart({
   const fmt = (n: number) => displayNumber(n, lang);
   const context = [
     sourceLabel(proof, lang),
+    ...(auditNote ? wrap(auditNote, 90) : []),
     ...wrap(system + ' · ' + referenceAmount, 90),
     ...wrap(method + ' · ' + series.name + ' (' + series.unit + ')', 90),
   ];

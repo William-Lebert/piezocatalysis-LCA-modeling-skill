@@ -90,6 +90,20 @@ With the [synthetic AE series](tests/fixtures/AE.csv), select LOQ for AE04, a 16
 
 Order rows by measurement sequence. With both readings mapped, the page checks for gaps and rollbacks in table order and compares positive intervals for overlap or repetition. Use a meter_id column to group meters. Without this column all rows are treated as one meter. Blank IDs in an existing ID column are skipped. Check resets, meter changes and use between runs against the original records. Touching intervals and zero consumption alone do not count as duplication. These checks leave quantities and exports unchanged and still require independent review.
 
+### 多电表与催化剂去向 / Multiple meters and catalyst destinations
+
+导入[合成 AF01—AF06](tests/fixtures/AF.csv)，映射起止读数。系统自动识别唯一的电表编号列，如 `meter_id`、`meter_serial` 或“电表编号”。自定义列名可手动指定。若有多个候选列，先选定一列再比较。两块表交替记录时应显示已核查 6/6。清空 AF02 的表号后显示 5/6，点“查看”定位第 2 行。未核查行不按零值处理。没有映射表号时，请确认单表假设适用。
+
+以 135 mg 表观去除量为目标，AF04 选 LOQ，导回 Quick Audit 报告，从 AF02 继续 Guided LCA。AF02 每次表观去除 45 mg，目标对应三次。催化剂卡片按**单次干基**显示投入 300 mg、回收 180 mg、回收率 60% 和未核清 120 mg。差量不能推定为排放。回收物标记为已处置，仍需独立核实处置过程。背景连接 7/7 只覆盖映射表中的七项交换。
+
+如需在贡献图中保留提示，先保存含两份核验报告的研究项目。导入 Excel、前景清单、连接与核算报告后，展开“在图中附上催化剂核查提示”，选项目和原表。核对通过后 PNG 和 SVG 均带提示。独立绘图不要求提供项目。
+
+Import the [synthetic AF table](tests/fixtures/AF.csv) and map both meter readings. The workflow detects a single ID column such as `meter_id` or `meter_serial`. Select a custom column manually or choose between multiple candidates. The two alternating meters cover 6/6 rows. Remove the ID for AF02 to see 5/6 and select **Inspect** for row 2. Check the single-meter assumption if no ID column is mapped.
+
+Choose LOQ for AF04 and a target of 135 mg apparent removal. Import the Quick Audit report and continue from AF02 to Guided LCA. At 45 mg per run this target requires three runs. The **single-run dry balance** shows 300 mg dosed, 180 mg recovered (60%) and 120 mg unaccounted for. Do not infer emissions from the difference. Confirm the treatment process for recovered material separately even when all seven listed exchanges are linked.
+
+To annotate a contribution figure, save the project with both verified reports. After loading the workbook, foreground, connection and calculation evidence, select **Add catalyst review to the figure** and supply the project and original table. A matching review appears on PNG and SVG exports. Standalone plots still work without a project.
+
 ### 核对电表与恢复研究项目 / Meter checks and local projects
 
 用[合成 AD01—AD06](tests/fixtures/AD.csv) 准备 Quick Audit。AD04 选 LOQ，目标填 120 mg。AD02 净用电和起止差值均为 0.036 kWh。将副本的净用电改为 0.360 kWh，页面标出 10 倍差异。点击查看实验，核对计量时段、精度和小数点。以 AD02 的 40 mg/次计算，两种来源分别对应 1.08 和 0.108 kWh。仅按确认的来源生成输入，不自动改变记录或推定仪器误差。

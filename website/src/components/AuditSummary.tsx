@@ -1,3 +1,4 @@
+import CatalystReview from './CatalystReview';
 import { useState } from 'react';
 import { t, type Lang } from '../lib/site';
 import {
@@ -197,6 +198,7 @@ export default function AuditSummary({
             </strong>
             {count(run.gaps.length)}
           </summary>
+          <CatalystReview lang={lang} run={run} />
           {meterSources.has(run.id) && (
             <p>
               {tr(

@@ -9,9 +9,11 @@ import {
 } from '../io/files';
 import { inspectCsv, mapFields, readTable, type Table } from '../io/table';
 import type { Lang } from '../site';
+import { linkedAuditRun } from './audit';
 import { inspectResult } from './handoff';
 import {
   fields,
+  meterColumns,
   makeTaskInput,
   type Addition,
   type LimitKind,
@@ -131,6 +133,11 @@ function prepareRecord(
       row < table.rows.length,
   );
   check(sourceLang === 'zh' || sourceLang === 'en');
+  // Version 1 projects saved before meter grouping have no explicit selection.
+  if (!Object.hasOwn(mapping, 'meter_id')) {
+    const ids = meterColumns(table);
+    mapping.meter_id = { column: ids.length === 1 ? ids[0] : '', unit: '' };
+  }
   for (const [key, , units] of fields) {
     const field = mapping[key];
     check(
@@ -234,4 +241,31 @@ export async function restoreProject(file: File, source: File, lang: Lang) {
         : jsonText(inspectResult(task, jsonText(data.report), inputHash, review));
   }
   return { active, build, prepared, drafts, reports, review } as const;
+}
+
+// An independently uploaded workbook has no audit association. Reconstruct both tasks
+// and bind the checked foreground bytes before annotating a contribution figure.
+export async function projectAudit(
+  project: File,
+  original: File,
+  lang: Lang,
+  foregroundHash: string,
+) {
+  const { prepared, reports } = await restoreProject(project, original, lang);
+  const guided = prepared.guided;
+  check(guided && reports.guided);
+  const state = JSON.parse(reports.guided);
+  const outputs = state.outputs.filter(
+    (o: unknown) => object(o) && o.ref === 'runs/foreground-1/foreground.json',
+  );
+  check(state.status === 'PASS' && outputs.length === 1 && outputs[0].sha256 === foregroundHash);
+  const run = linkedAuditRun(
+    reports.quick,
+    prepared.quick,
+    guided.input,
+    guided.mapping,
+    guided.row,
+  );
+  check(run?.balance);
+  return run;
 }
