@@ -109,6 +109,21 @@ def factor_status(matches, property_id, unit_id):
     return 'factor_present'
 
 
+def factors_by_flow(factors):
+    if not isinstance(factors, list):
+        return None
+    by_flow = {}
+    for factor in factors:
+        flow_id = ident(factor.get('flow')) if isinstance(factor, dict) else None
+        try:
+            flow_id = valid_uuid(flow_id)
+        except argparse.ArgumentTypeError:
+            # An unidentifiable factor could belong to any requested flow.
+            return None
+        by_flow.setdefault(flow_id, []).append(factor)
+    return by_flow
+
+
 def review_method(request, method, categories):
     if method is None:
         return {'status': 'method_not_found', 'issues': ['method_not_found'], 'categories': []}
@@ -125,7 +140,8 @@ def review_method(request, method, categories):
             rows.append({'category_uuid': cid, 'status': 'category_not_in_method', 'flows': []}); continue
         if cat is None:
             rows.append({'category_uuid': cid, 'status': 'category_not_found', 'flows': []}); continue
-        if not isinstance(cat.get('impactFactors'), list):
+        by_flow = factors_by_flow(cat.get('impactFactors'))
+        if by_flow is None:
             rows.append({'category_uuid': cid, 'status': 'factor_data_unavailable', 'flows': []}); continue
         catissues = []
         for key, field in (('category_name', 'name'), ('category_version', 'version')):
@@ -133,7 +149,8 @@ def review_method(request, method, categories):
             elif query[key] != cat.get(field): catissues.append(key + '_mismatch')
         flows = []
         for flow in query['flows']:
-            matches = [f for f in cat.get('impactFactors', []) if ident(f.get('flow')) == flow['flow_uuid']]
+            # Compare UUIDs by identity, retaining the original request in the report.
+            matches = by_flow.get(valid_uuid(flow['flow_uuid']), [])
             status = factor_status(matches, flow.get('flow_property_uuid'), flow.get('unit_uuid'))
             flows.append({'flow_uuid': flow['flow_uuid'], 'status': status,
                           'matching_factor_count': len(matches),

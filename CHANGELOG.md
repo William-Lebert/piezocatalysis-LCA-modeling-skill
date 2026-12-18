@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Isolate invalid impact factor flow IDs to their category and detect duplicate factors across equivalent UUID formats. Thanks to @jia1ovo for the factor index and category isolation checks.
+
 - Calculate treatment electricity from paired meter readings in the bilingual workbench. Block cumulative readings mapped as consumption, preserve experimental conditions and the original file digest, and flag stale reports when conditions change.
 
 - Keep the Quick Audit preview on the run being edited. Fill missing meter readings in the mapped Wh or kWh unit and carry their source into Guided LCA. Recorded zeros and the original table are preserved.

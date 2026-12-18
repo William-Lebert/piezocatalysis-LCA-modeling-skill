@@ -22,9 +22,10 @@ class MappingCoverageTests(unittest.TestCase):
         self.request = {'name':'electricity','process_version':'1','geography':'CN','reference_flow_uuid':'f','reference_product':'electricity',
                         'flow_property_uuid':'prop','unit_uuid':'u','reference_is_input':False,'foreground_unit':'MJ','conversion_factor':1/3.6}
         self.method = {'@id':'m','name':'method','version':'2','impactCategories':[{'@id':'c'}]}
-        self.category = {'@id':'c','name':'climate','version':'1','impactFactors':[{'flow':{'@id':'co2'},'unit':{'@id':'kg'},'flowProperty':{'@id':'mass'},'value':1.0}]}
+        self.flow_id = 'a1234567-89ab-4cde-8fab-0123456789ab'
+        self.category = {'@id':'c','name':'climate','version':'1','impactFactors':[{'flow':{'@id':self.flow_id},'unit':{'@id':'kg'},'flowProperty':{'@id':'mass'},'value':1.0}]}
         self.mreq = {'method_name':'method','method_version':'2','categories':[{'category_uuid':'c','category_name':'climate','category_version':'1',
-            'flows':[{'flow_uuid':'co2','unit_uuid':'kg','flow_property_uuid':'mass'}, {'flow_uuid':'other','unit_uuid':'kg','flow_property_uuid':'mass'}]}]}
+            'flows':[{'flow_uuid':self.flow_id,'unit_uuid':'kg','flow_property_uuid':'mass'}, {'flow_uuid':'b1234567-89ab-4cde-8fab-0123456789ab','unit_uuid':'kg','flow_property_uuid':'mass'}]}]}
 
     def test_cli_rejects_duplicate_process_and_category_fields_before_ipc(self):
         request = {'process': {'process_uuid': 'selected'},
@@ -194,6 +195,51 @@ class MappingCoverageTests(unittest.TestCase):
         r=review_method(q,self.method,{})
         self.assertIn('method_version_mismatch',r['issues'])
         self.assertEqual(r['categories'][0]['status'],'category_not_in_method')
+
+    def test_malformed_factor_binding_isolates_its_category(self):
+        request = copy.deepcopy(self.mreq)
+        request['categories'].append({**request['categories'][0], 'category_uuid': 'valid'})
+        method = {**self.method, 'impactCategories': [{'@id': 'c'}, {'@id': 'valid'}]}
+        for bad_factor in (None, 'bad', {'flow': None}, {'flow': {'@id': []}}, {'flow': {'@id': ''}}):
+            with self.subTest(factor=bad_factor):
+                malformed = {**self.category, 'impactFactors': [*self.category['impactFactors'], bad_factor]}
+                rows = review_method(request, method, {'c': malformed, 'valid': self.category})['categories']
+                self.assertEqual(rows[0], {'category_uuid': 'c', 'status': 'factor_data_unavailable', 'flows': []})
+                self.assertEqual(rows[1]['flows'][0]['factor_value'], 1.0)
+
+    def test_invalid_factor_uuid_blocks_only_its_category(self):
+        request = copy.deepcopy(self.mreq)
+        request['categories'].append(dict(request['categories'][0], category_uuid='valid'))
+        method = dict(self.method, impactCategories=[{'@id': 'c'}, {'@id': 'valid'}])
+        original = self.category['impactFactors'][0]
+        for bad in ('bad', self.flow_id + ' ', ' ' + self.flow_id):
+            extra = dict(original, flow={'@id': bad}, value=8.8)
+            for factors in ([extra], [original, extra], [extra, original]):
+                with self.subTest(bad=bad, factors=factors):
+                    categories = {'c': dict(self.category, impactFactors=factors), 'valid': self.category}
+                    first, second = review_method(request, method, categories)['categories']
+                    self.assertEqual(first, {'category_uuid': 'c', 'status': 'factor_data_unavailable', 'flows': []})
+                    self.assertEqual(second['flows'][0]['factor_value'], 1.0)
+
+    def test_equivalent_flow_uuids_match_and_detect_duplicate_factors(self):
+        original = self.category['impactFactors'][0]
+        for alias in (self.flow_id.upper(), self.flow_id.replace('-', '')):
+            extra = dict(original, flow={'@id': alias}, value=8.8)
+            for requested in (alias, self.flow_id):
+                self.mreq['categories'][0]['flows'][0]['flow_uuid'] = requested
+                for factors in ([original], [extra], [original, extra], [extra, original]):
+                    with self.subTest(requested=requested, factors=factors):
+                        category = dict(self.category, impactFactors=factors)
+                        report = review_method(self.mreq, self.method, {'c': category})
+                        row = report['categories'][0]['flows'][0]
+                        self.assertEqual(row['flow_uuid'], requested)
+                        self.assertEqual(row['matching_factor_count'], len(factors))
+                        if len(factors) == 1:
+                            self.assertEqual(row['status'], 'factor_present')
+                            self.assertEqual(row['factor_value'], factors[0]['value'])
+                        else:
+                            self.assertEqual(row['status'], 'multiple_factors_review_required')
+                            self.assertIsNone(row['factor_value'])
 
     def test_zero_factor_is_present_not_missing(self):
         self.category['impactFactors'][0]['value']=0
