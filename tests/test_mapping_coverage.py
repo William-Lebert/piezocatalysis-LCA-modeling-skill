@@ -195,6 +195,17 @@ class MappingCoverageTests(unittest.TestCase):
         self.assertIn('method_version_mismatch',r['issues'])
         self.assertEqual(r['categories'][0]['status'],'category_not_in_method')
 
+    def test_malformed_factor_binding_isolates_its_category(self):
+        request = copy.deepcopy(self.mreq)
+        request['categories'].append({**request['categories'][0], 'category_uuid': 'valid'})
+        method = {**self.method, 'impactCategories': [{'@id': 'c'}, {'@id': 'valid'}]}
+        for bad_factor in (None, 'bad', {'flow': None}, {'flow': {'@id': []}}, {'flow': {'@id': ''}}):
+            with self.subTest(factor=bad_factor):
+                malformed = {**self.category, 'impactFactors': [*self.category['impactFactors'], bad_factor]}
+                rows = review_method(request, method, {'c': malformed, 'valid': self.category})['categories']
+                self.assertEqual(rows[0], {'category_uuid': 'c', 'status': 'factor_data_unavailable', 'flows': []})
+                self.assertEqual(rows[1]['flows'][0]['factor_value'], 1.0)
+
     def test_zero_factor_is_present_not_missing(self):
         self.category['impactFactors'][0]['value']=0
         f=review_method(self.mreq,self.method,{'c':self.category})['categories'][0]['flows'][0]
