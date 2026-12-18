@@ -583,17 +583,7 @@ export function previewRun(
     }
   }
   const { reading, text } = meterState(table, mapping, Math.max(rowIndex, 0), extra);
-  const pair =
-    mode === 'difference' ? meterDifference(table, mapping, Math.max(rowIndex, 0)) : undefined;
-  function meter() {
-    if (pair)
-      return pair.kWh === undefined
-        ? undefined
-        : {
-            reading: pair.kWh,
-            supplemented: false,
-            kWh: pair.kWh,
-          };
+  function netMeter() {
     if (missing(reading) || cumulativeHeader(table, mapping)) return;
     try {
       return {
@@ -605,6 +595,24 @@ export function previewRun(
       return;
     }
   }
+  const net = netMeter();
+  const compare =
+    net &&
+    mapping.meter_start_kWh.column &&
+    mapping.meter_end_kWh.column &&
+    distinct(['meter_start_kWh', 'meter_end_kWh', 'meter_Wh']);
+  const readings =
+    mode === 'difference' || compare
+      ? meterDifference(table, mapping, Math.max(rowIndex, 0))
+      : undefined;
+  const pair = mode === 'difference' ? readings : undefined;
+  // Ignore only conversion noise. The user must check the instrument resolution and scope.
+  const meterConflict =
+    compare &&
+    readings?.kWh !== undefined &&
+    Math.abs(net.kWh - readings.kWh) > 8 * Number.EPSILON * Math.max(net.kWh, readings.kWh)
+      ? { net: net.kWh, difference: readings.kWh }
+      : undefined;
   function energy() {
     if (!distinct(['power_W', 'time_min'])) return;
     try {
@@ -630,7 +638,12 @@ export function previewRun(
     unequal,
     interval,
     pair,
-    meter: meter(),
+    meterConflict,
+    meter: !pair
+      ? net
+      : pair.kWh === undefined
+        ? undefined
+        : { reading: pair.kWh, supplemented: false, kWh: pair.kWh },
     missingMeter: missing(reading),
     increase,
     missingPower: missing(cell('power_W')),
@@ -649,13 +662,7 @@ export function reviewRows(
 ) {
   const findings = [];
   for (const index of row === -1 ? table.rows.keys() : [row]) {
-    const preview = previewRun(
-      table,
-      mapping,
-      index,
-      mode === 'meter' ? additions?.get(index) : undefined,
-      mode,
-    );
+    const preview = previewRun(table, mapping, index, additions?.get(index), mode);
     const excess =
       task === 'quick'
         ? recoveryState(table, mapping, index, additions?.get(index)).excess
@@ -672,6 +679,7 @@ export function reviewRows(
         ? delta
         : undefined;
     if (
+      preview.meterConflict ||
       discrepancy ||
       excess ||
       preview.water?.outlet !== undefined ||

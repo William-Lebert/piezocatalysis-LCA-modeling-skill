@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compare net electricity against paired meter readings before preparing a workflow. Save table-based Quick Audit and Guided LCA projects locally and verify the original table, regenerated inputs and reports before restoring them.
+
 - Isolate invalid impact factor flow IDs to their category and detect duplicate factors across equivalent UUID formats. Thanks to @jia1ovo for the factor index and category isolation checks.
 
 - Calculate treatment electricity from paired meter readings in the bilingual workbench. Block cumulative readings mapped as consumption, preserve experimental conditions and the original file digest, and flag stale reports when conditions change.

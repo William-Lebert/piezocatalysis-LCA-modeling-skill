@@ -2340,3 +2340,151 @@ for (const zh of [true, false]) {
     },
   );
 }
+
+for (const zh of [true, false]) {
+  test(
+    (zh ? 'zh' : 'en') + ' AD01–AD06 · conflicting net meter, resume audit and continue Guided LCA',
+    async ({ page, browser, baseURL }, info) => {
+      const dir = info.outputPath('AD');
+      await mkdir(dir, { recursive: true });
+      const lang = zh ? 'zh/' : '';
+      const label = zh ? '下载' : 'Download';
+      const csv = await readFile(resolve('tests/fixtures/AD.csv'), 'utf8');
+      // No power estimate, one decimal typo and one missing calibration record.
+      const text = csv
+        .trimEnd()
+        .split('\n')
+        .map((line) =>
+          line
+            .split(',')
+            .filter((_, i) => i !== 5 && i !== 6)
+            .join(','),
+        )
+        .join('\n')
+        .replace(',0.036,', ',0.360,')
+        .replace(',K02,', ',,');
+      const source = { name: 'AD.csv', mimeType: 'text/csv', buffer: Buffer.from(text) };
+      await page.goto(lang + 'data/');
+      const file = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+      await expect(file).toBeEnabled();
+      await file.setInputFiles(source);
+      await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+      await page.getByRole('button', { name: /Quick Audit/ }).click();
+      const form = page.locator('.table-workflow');
+      const warning = form.locator('[role=alert].meter-conflict');
+      await expect(warning).toContainText('AD02');
+      await expect(warning).toContainText('10×');
+      const mode = form.locator('[name=energyMode]');
+      await mode.selectOption('meter');
+      await form.locator('[name=limit-3]').selectOption('below_loq');
+      await form.locator('[name=source]').fill('AD synthetic');
+      await form.locator('[name=target]').fill('120');
+      await form.locator('[name=boundary]').fill('Lab');
+      await form.locator('[name=evidence]').selectOption('scenario');
+      await warning.locator('button').click();
+      await expect(form.locator('.run-preview')).toContainText('1.08 kWh / 0.108 kWh');
+      await form.getByRole('checkbox').first().check();
+      await mode.selectOption('difference');
+      await expect(form.getByRole('checkbox').first()).not.toBeChecked();
+      await expect(warning).toContainText('0.36 kWh');
+      await expect(warning).toContainText('0.036 kWh');
+      const apply = async (p: Page) => {
+        const f = p.locator('.table-workflow');
+        await f.getByRole('checkbox').first().check();
+        await f.locator('[type=submit]').click();
+      };
+      await apply(page);
+      async function audit(p: Page, folder: string) {
+        await mkdir(folder, { recursive: true });
+        await save(p, folder, 'campaigns.json', label);
+        const report = cli('experimental_quality.py', [join(folder, 'campaigns.json')]);
+        const data = JSON.parse(report);
+        expect(
+          data.campaigns.map(
+            (item: { campaign: { apparent_removal_mg: number | null } }) =>
+              item.campaign.apparent_removal_mg,
+          ),
+        ).toEqual([35, 40, 35, null, 0, 27]);
+        expect(data.campaigns[3].campaign.apparent_removal_interval_mg).toEqual([29.8, 30]);
+        await writeFile(join(folder, 'quality.json'), report);
+        await p.locator('#workflow-evidence').setInputFiles(join(folder, 'quality.json'));
+        await expect(p.locator('.audit-summary')).toBeVisible();
+      }
+      await audit(page, dir);
+      async function storeProject(p: Page, name: string) {
+        const panel = p.locator('.research-project');
+        await panel.locator('summary').click();
+        const download = p.waitForEvent('download');
+        await panel.getByRole('button', { name: /Save project|保存项目/ }).click();
+        const saved = await download;
+        expect(saved.suggestedFilename()).toBe('piezolca-project.json');
+        await saved.saveAs(join(dir, name));
+      }
+      await storeProject(page, 'audit.json');
+      const next = await browser.newPage({ baseURL, viewport: { width: 360, height: 800 } });
+      try {
+        await next.goto(lang + 'workflows/');
+        const panel = next.locator('.research-project');
+        const original = panel.locator('[name=original]');
+        const restore = panel.locator('[type=submit]');
+        await panel.locator('summary').click();
+        await panel.locator('[name=project]').setInputFiles(join(dir, 'audit.json'));
+        await original.setInputFiles({
+          ...source,
+          buffer: Buffer.from(text.replace('river water', 'tap water')),
+        });
+        await restore.click();
+        await expect(panel.getByRole('alert')).toContainText(zh ? '重新核验' : 'reverify');
+        await expect(next.locator('.audit-summary')).toHaveCount(0);
+        await original.setInputFiles(source);
+        await restore.click();
+        const run = next.locator('.audit-summary details').nth(1);
+        await expect(run).toContainText('AD02');
+        await save(next, join(dir, 'restored'), 'campaigns.json', label);
+        expect(await readFile(join(dir, 'restored', 'campaigns.json'), 'utf8')).toBe(
+          await readFile(join(dir, 'campaigns.json'), 'utf8'),
+        );
+        await run.locator('summary').click();
+        await run.getByRole('button', { name: /补录实验信息|Fill evidence gaps/ }).click();
+        await expect(next.locator('.run-preview')).toContainText('AD02');
+        await expect(next.locator('[name=limit-3]')).toHaveValue('below_loq');
+        await next.locator('#add-calibration').fill('K02');
+        await apply(next);
+        await expect(next.locator('.audit-summary')).toHaveCount(0);
+        await next.locator('#workflow-evidence').setInputFiles(join(dir, 'quality.json'));
+        await expect(next.locator('#workflow-error')).toContainText('SHA-256');
+        await audit(next, join(dir, 'edited'));
+        await run.locator('summary').click();
+        await run.getByRole('button', { name: /Guided LCA/ }).click();
+        await expect(next.locator('[name=energyMode]')).toHaveValue('difference');
+        await expect(next.locator('.run-preview')).toContainText('0.108 kWh');
+        await expect(next.locator('[name=uses]')).toHaveValue('3');
+        await apply(next);
+        for (const name of ['case.json', 'workflow.json']) await save(next, dir, name, label);
+        const flows = JSON.parse(await readFile(join(dir, 'case.json'), 'utf8')).flows;
+        expect(
+          flows.filter((r: { activity_id: string }) => r.activity_id === 'treatment-energy'),
+        ).toMatchObject([{ quantity: { value: 0.036, unit: 'kWh' } }]);
+        cli('workflow_state.py', ['resume', join(dir, 'workflow.json'), 'foreground']);
+        const fg = join(dir, 'runs', 'foreground-1');
+        await next.locator('#workflow-evidence').setInputFiles(join(fg, 'workflow-state.json'));
+        await expect(next.locator('details[open] pre')).toContainText('PASS');
+        await storeProject(next, 'both.json');
+        await next.reload();
+        await panel.locator('summary').click();
+        await panel.locator('[name=project]').setInputFiles(join(dir, 'both.json'));
+        await original.setInputFiles(source);
+        await restore.click();
+        await expect(next.locator('details[open] pre')).toContainText('PASS');
+        await next.locator('.workflow-task select').selectOption('quick');
+        await expect(next.locator('.audit-summary')).toBeVisible();
+        await expect(next.locator('#workflow-source')).toHaveValue(/K02/);
+        await run.locator('summary').click();
+        await run.getByRole('button', { name: /补录实验信息|Fill evidence gaps/ }).click();
+        await expect(next.locator('#add-calibration')).toHaveValue('K02');
+      } finally {
+        await next.close();
+      }
+    },
+  );
+}

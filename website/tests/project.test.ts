@@ -1,0 +1,130 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+import { digest, jsonText } from '../src/lib/io/files';
+import { readTable } from '../src/lib/io/table';
+import { restoreProject, saveProject } from '../src/lib/workflows/project';
+import {
+  defaultMapping,
+  makeTaskInput,
+  previewRun,
+  reviewRows,
+  type Preparation,
+} from '../src/lib/workflows/table-input';
+
+const csv = readFileSync('tests/fixtures/AD.csv', 'utf8');
+
+test('AD02 · compare the unselected meter without changing the chosen energy', () => {
+  const table = readTable(csv.replace(',0.036,', ',0.360,'), 'csv');
+  const mapping = defaultMapping(table);
+  for (const mode of ['meter', 'difference', 'average'] as const) {
+    const runs = reviewRows(table, mapping, -1, undefined, 'quick', mode);
+    expect(runs.filter((r) => r.meterConflict).map((r) => r.id)).toEqual(['AD02']);
+    const ad = previewRun(table, mapping, 1, undefined, mode);
+    expect(ad.meterConflict).toEqual({ net: 0.36, difference: 0.036 });
+    expect(ad.meter?.kWh).toBe(mode === 'difference' ? 0.036 : 0.36);
+  }
+});
+
+test('mixed units, recorded zero, gaps, additions and a rolled-back meter', () => {
+  const table = readTable(
+    'meter_Wh,meter_start_kWh,meter_end_Wh\n36,42.118,42154\n0,0,0\n,0,36\n0,0,36\n36,1,0\n36,0,0',
+    'csv',
+  );
+  const mapping = defaultMapping(table);
+  const check = (i: number) => previewRun(table, mapping, i, undefined, 'meter').meterConflict;
+  for (const i of [0, 1, 2, 4]) expect(check(i)).toBeUndefined();
+  expect(check(3)).toEqual({ net: 0, difference: 0.036 });
+  expect(check(5)?.net).toBeCloseTo(0.036, 16); // Existing Wh conversion multiplies by 0.001.
+  expect(check(5)?.difference).toBe(0);
+  const entry = { meter: { ...mapping.meter_Wh, text: '360' } };
+  expect(previewRun(table, mapping, 2, entry, 'difference').meterConflict).toEqual({
+    net: 0.36,
+    difference: 0.036,
+  });
+  expect(previewRun(table, mapping, 4, undefined, 'difference').pair?.error).toBeDefined();
+});
+
+async function example(format: 'json' | 'csv' = 'csv') {
+  const table = readTable(csv, 'csv');
+  const bytes =
+    format === 'csv'
+      ? '\uFEFF' + csv.replaceAll(',', ';')
+      : jsonText({ schemaVersion: 'piezolca.web-table/1', ...table });
+  const source = new File([bytes], 'AD.' + format);
+  const originalHeaders = table.headers;
+  table.originalHeaders = originalHeaders;
+  table.headers = table.headers.map((h) => (h === 'run' ? 'sample' : h));
+  const input = { table, name: source.name, fileSha256: await digest(await source.arrayBuffer()) };
+  const mapping = defaultMapping(table);
+  const study: Preparation['study'] = {
+    source: 'AD data',
+    boundary: 'Lab',
+    target: 120,
+    production: 0,
+    uses: 0,
+    evidence: 'scenario',
+    energyMode: 'difference',
+    limits: new Map([[3, 'below_loq']]),
+  };
+  const quick: Preparation = { input, mapping, study, row: -1, sourceLang: 'zh' };
+  const raw = makeTaskInput(input, 'quick', -1, mapping, study, 'zh');
+  const report = jsonText({
+    schema_version: 'piezolca.experimental-quality/1',
+    issues: [],
+    campaigns: [],
+    variables: [],
+    status: 'evidence_gaps',
+    input_sha256: await digest(raw),
+  });
+  const text = await saveProject(
+    {
+      active: 'quick',
+      prepared: { quick },
+      drafts: { quick: raw },
+      reports: { quick: report },
+      review: false,
+    },
+    'a'.repeat(40),
+  );
+  return { source, text, raw, report };
+}
+
+test.each(['csv', 'json'] as const)(
+  'restore mapped %s across languages without persisting the table',
+  async (format) => {
+    const { source, text, raw, report } = await example(format);
+    expect(text).not.toContain('AD01');
+    const restored = await restoreProject(new File([text], 'project.json'), source, 'en');
+    expect(restored.drafts.quick).toBe(raw);
+    expect(restored.reports.quick).toBe(report);
+    expect(restored.prepared.quick?.mapping.run.column).toBe('sample');
+    expect(restored.prepared.quick?.study.limits?.get(3)).toBe('below_loq');
+  },
+);
+
+test('restore rechecks bytes, schema, settings, generated input and evidence independently', async () => {
+  const { source, text } = await example();
+  const file = (raw: string) => new File([raw], 'project.json');
+  const read = (raw: string) => restoreProject(file(raw), source, 'zh');
+  await expect(
+    restoreProject(file(text), new File([await source.text()], source.name), 'zh'),
+  ).rejects.toThrow('sourceChanged');
+  await expect(read(text.replace('project/1', 'project/2'))).rejects.toThrow('project');
+  await expect(read(text.replace('AD data', 'modified'))).rejects.toThrow('project');
+  await expect(read('{"__proto__": {}}')).rejects.toThrow('key');
+  const saved = JSON.parse(text);
+  const altered = async () => {
+    saved.sha256 = await digest(JSON.stringify(saved.project));
+    await read(JSON.stringify(saved));
+  };
+  const record = saved.project.records.quick;
+  record.report.input_sha256 = 'b'.repeat(40);
+  await expect(altered()).rejects.toThrow('hash');
+  record.study.target = 121;
+  await expect(altered()).rejects.toThrow('sourceChanged');
+  record.additions = [[6, { calibration: 'test' }]];
+  await expect(altered()).rejects.toThrow('project');
+  record.additions = [];
+  record.mapping.meter_Wh.unit = 'J';
+  await expect(altered()).rejects.toThrow('project');
+});

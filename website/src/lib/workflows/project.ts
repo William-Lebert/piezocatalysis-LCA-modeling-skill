@@ -1,0 +1,237 @@
+import {
+  digest,
+  jsonText,
+  localDocument,
+  localText,
+  maxBytes,
+  object,
+  readJson,
+} from '../io/files';
+import { inspectCsv, mapFields, readTable, type Table } from '../io/table';
+import type { Lang } from '../site';
+import { inspectResult } from './handoff';
+import {
+  fields,
+  makeTaskInput,
+  type Addition,
+  type LimitKind,
+  type Mapping,
+  type Preparation,
+  type TableTask,
+} from './table-input';
+
+const schema = 'piezolca.research-project/1';
+const tasks = ['quick', 'guided'] as const;
+type ByTask<T> = Partial<Record<TableTask, T>>;
+export type ProjectState = {
+  active: TableTask;
+  prepared: ByTask<Preparation>;
+  drafts: ByTask<string>;
+  reports: ByTask<string>;
+  review: boolean;
+};
+
+export function projectTasks(active: TableTask, prepared: ByTask<Preparation>) {
+  const source = prepared[active]?.input.fileSha256;
+  return tasks.filter((task) => source && prepared[task]?.input.fileSha256 === source);
+}
+
+// The original file stays separate. Rebuild from those bytes rather than trusting
+// serialized rows, task inputs or a previously rendered audit summary.
+export async function saveProject(state: ProjectState, build: string) {
+  const { active, prepared, drafts, reports, review } = state;
+  const selected = prepared[active];
+  if (!selected?.input.fileSha256) throw Error('project');
+  const records: ByTask<unknown> = {};
+  for (const task of projectTasks(active, prepared)) {
+    const entry = prepared[task];
+    const raw = drafts[task];
+    if (!entry || !raw) throw Error('project');
+    const { input, mapping, study, additions, row, sourceLang } = entry;
+    records[task] = {
+      name: input.name,
+      headers: input.table.headers,
+      originals: input.table.originalHeaders,
+      mapping,
+      row,
+      sourceLang,
+      study: { ...study, limits: Array.from(study.limits ?? []) },
+      additions: Array.from(additions ?? []),
+      input_sha256: await digest(raw),
+      report: reports[task] ? readJson(reports[task]) : null,
+    };
+  }
+  const project = {
+    active,
+    build,
+    source_sha256: selected.input.fileSha256,
+    records,
+    review: !!records.guided && review,
+  };
+  const text = JSON.stringify({ schema, project, sha256: await digest(JSON.stringify(project)) });
+  if (new TextEncoder().encode(text).length > maxBytes) throw Error('limit');
+  return text;
+}
+
+function check(valid: unknown): asserts valid {
+  if (!valid) throw Error('project');
+}
+
+function rowMap<T>(rows: unknown, count: number, valid: (value: unknown) => boolean) {
+  check(Array.isArray(rows));
+  const result = new Map<number, T>();
+  for (const entry of rows) {
+    check(Array.isArray(entry) && entry.length === 2);
+    const [index, value] = entry;
+    check(
+      Number.isInteger(index) && index >= 0 && index < count && !result.has(index) && valid(value),
+    );
+    result.set(index, value);
+  }
+  return result;
+}
+
+function validAddition(value: unknown) {
+  return (
+    object(value) &&
+    Object.entries(value).every(([key, edit]) => {
+      if (key === 'meter' || key === 'recovery')
+        return (
+          object(edit) &&
+          typeof edit.text === 'string' &&
+          typeof edit.column === 'string' &&
+          (key === 'meter' ? ['Wh', 'kWh'] : ['mg', 'g', 'kg']).some((unit) => edit.unit === unit)
+        );
+      return (
+        ['geography', 'time_scope', 'calibration', 'final_recovered_destination'].includes(key) &&
+        typeof edit === 'string'
+      );
+    })
+  );
+}
+
+function prepareRecord(
+  data: Record<string, unknown>,
+  task: TableTask,
+  tables: Table[],
+  fileSha256: string,
+): Preparation {
+  const { name, headers, originals, mapping, row, sourceLang, study } = data;
+  check(typeof name === 'string' && name && Array.isArray(headers) && object(mapping));
+  const original = tables.find(
+    (t) => JSON.stringify(t.originalHeaders ?? t.headers) === JSON.stringify(originals ?? headers),
+  );
+  check(original);
+  const table = mapFields(original, headers);
+  if (originals) table.originalHeaders = original.originalHeaders ?? original.headers;
+  check(
+    typeof row === 'number' &&
+      Number.isInteger(row) &&
+      row >= (task === 'quick' ? -1 : 0) &&
+      row < table.rows.length,
+  );
+  check(sourceLang === 'zh' || sourceLang === 'en');
+  for (const [key, , units] of fields) {
+    const field = mapping[key];
+    check(
+      object(field) &&
+        typeof field.column === 'string' &&
+        (!field.column || headers.includes(field.column)),
+    );
+    check(units.length ? units.some((unit) => unit === field.unit) : field.unit === '');
+  }
+  check(
+    object(study) &&
+      typeof study.source === 'string' &&
+      study.source.trim() &&
+      typeof study.boundary === 'string' &&
+      study.boundary.trim() &&
+      typeof study.evidence === 'string' &&
+      ['measured', 'reported', 'scenario', 'proxy', 'calculated'].includes(study.evidence) &&
+      typeof study.target === 'number' &&
+      typeof study.production === 'number' &&
+      typeof study.uses === 'number',
+  );
+  const energyMode = study.energyMode;
+  check(
+    energyMode === 'difference' ||
+      energyMode === 'meter' ||
+      energyMode === 'average' ||
+      energyMode === 'nameplate',
+  );
+  const limits = rowMap<LimitKind>(
+    study.limits,
+    table.rows.length,
+    (v) => v === 'below_lod' || v === 'below_loq',
+  );
+  return {
+    input: { name, fileSha256, table },
+    row,
+    sourceLang,
+    mapping: mapping as Mapping,
+    study: {
+      energyMode,
+      limits,
+      source: study.source,
+      evidence: study.evidence,
+      boundary: study.boundary,
+      target: study.target,
+      production: study.production,
+      uses: study.uses,
+    },
+    additions: rowMap<Addition>(data.additions, table.rows.length, validAddition),
+  };
+}
+
+export async function restoreProject(file: File, source: File, lang: Lang) {
+  const saved = readJson(await localText(file));
+  check(object(saved) && saved.schema === schema && object(saved.project));
+  const { project } = saved;
+  check(saved.sha256 === (await digest(JSON.stringify(project))));
+  const { records, active, review, build } = project;
+  check(
+    object(records) &&
+      (active === 'quick' || active === 'guided') &&
+      object(records[active]) &&
+      typeof review === 'boolean' &&
+      typeof build === 'string',
+  );
+  const { text, bytes } = await localDocument(source);
+  const hash = await digest(bytes);
+  if (hash !== project.source_sha256) throw Error('sourceChanged');
+  const parsed = source.name.toLowerCase().endsWith('.json')
+    ? { table: readTable(text, 'json') }
+    : inspectCsv(text);
+  const tables =
+    'choices' in parsed
+      ? parsed.choices.flatMap((c) => ('table' in c ? [c.table] : []))
+      : [parsed.table];
+  const prepared: ByTask<Preparation> = {};
+  const drafts: ByTask<string> = {};
+  const reports: ByTask<string | undefined> = {};
+  for (const task of tasks) {
+    if (!(task in records)) continue;
+    const data = records[task];
+    check(object(data));
+    const item = prepareRecord(data, task, tables, hash);
+    const raw = makeTaskInput(
+      item.input,
+      task,
+      item.row,
+      item.mapping,
+      item.study,
+      lang,
+      item.sourceLang,
+      item.additions,
+    );
+    const inputHash = await digest(raw);
+    if (inputHash !== data.input_sha256) throw Error('sourceChanged');
+    prepared[task] = item;
+    drafts[task] = raw;
+    reports[task] =
+      data.report === null
+        ? undefined
+        : jsonText(inspectResult(task, jsonText(data.report), inputHash, review));
+  }
+  return { active, build, prepared, drafts, reports, review } as const;
+}

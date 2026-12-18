@@ -80,6 +80,20 @@ Check meter continuity and treatment coverage yourself. A reset or meter change 
 
 Map experimental conditions to the five headers listed above or their Chinese equivalents. Recognized values travel in existing source annotations. For these rows or paired readings, the annotations include the imported file digest. Save **experiment-context.json** to compare the original file SHA-256, task input SHA-256 and selected records for the same task. If you reopen a mapped JSON file, the digest identifies that file. The digest covers all bytes including the BOM and line endings. Editing the task JSON detaches the table. Review provenance before sharing and independently verify treatment service equivalence.
 
+### 核对电表与恢复研究项目 / Meter checks and local projects
+
+用[合成 AD01—AD06](tests/fixtures/AD.csv) 准备 Quick Audit。AD04 选 LOQ，目标填 120 mg。AD02 净用电和起止差值均为 0.036 kWh。将副本的净用电改为 0.360 kWh，页面标出 10 倍差异。点击查看实验，核对计量时段、精度和小数点。以 AD02 的 40 mg/次计算，两种来源分别对应 1.08 和 0.108 kWh。仅按确认的来源生成输入，不自动改变记录或推定仪器误差。
+
+在工作流展开“保存或恢复研究项目”。应用表格后可保存当前原表对应的 Quick Audit 和 Guided LCA 设置、补录、审批选项和已导入报告。保留原始 CSV 或工作台 JSON 及下载的 piezolca-project.json。新会话选入这两个文件，点击“核验并恢复”。文件各限 1 MiB。项目文件可能含实验数据，请私密保存。未应用的编辑、独立 JSON 草稿、批次任务和其他外部文件需另存。清空任务不删除磁盘文件。
+
+每次恢复都核对原始字节、重建输入与报告的 SHA-256 关联。原表重新保存后即使只有换行不同也要用原文件，或从新表重做并重新核验。摘要只检查一致性，请仅使用可信来源的文件。更换脚本版本后请复算。补录导致输入变化时需重新导出、运行审查并导回新报告。
+
+Prepare Quick Audit from the [synthetic AD series](tests/fixtures/AD.csv), set AD04 to LOQ and enter 120 mg. Change AD02 net electricity from 0.036 to 0.360 kWh in a copy. Check the 10× difference against the start and end readings, meter resolution and time window. The two estimates are 1.08 and 0.108 kWh for the target. Only the chosen source is used.
+
+Open **Save or restore a research project** in Workflows. Keep the original CSV or workbench JSON alongside piezolca-project.json. Each file is limited to 1 MiB. The project includes applied Quick Audit and Guided LCA settings for that source, manual entries, the approval requirement and imported reports. Store it privately. Keep independent JSON drafts, unapplied changes, batches and external artifacts separately. Clearing tasks leaves downloaded files on disk.
+
+Select both files and choose **Verify and restore**. Use trusted files. Hashes check consistency of source bytes, reconstructed inputs and reports. Changes to the source, including line endings, require the original file or a fresh audit. Rerun after changing an input or switching script versions.
+
 ### Quick Audit 实验记录与补录 / Completing evidence
 
 用[合成 AB01—AB05](tests/fixtures/AB.csv) 选择每次电表用量，AB04 选择低于 LOQ，目标填 100 mg。导回 Quick Audit 报告，展开 AB03，点“补录实验信息”。确认补录与计算预览都指向 AB03，按合成对照输入 29 Wh。重新确认、下载并运行本地审计后，缺口从 9 项降至 8 项。补录使用映射列的 Wh 或 kWh，只填该行的空白读数。核对原始电表记录，无读数时留空。已有读数（含 0）只读，切换实验不会缩小整表审计范围。更改列或单位后请重新核对，旧补录不会按新映射解释。用新报告进入 Guided LCA 时沿用该行读数和来源。

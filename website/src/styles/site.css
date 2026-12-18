@@ -1131,3 +1131,25 @@ summary {
 .experiment-context details {
   margin-block: 0.75rem;
 }
+
+.research-project {
+  max-width: 50rem;
+  margin: .75rem 0 1rem;
+  padding: .8rem 1rem;
+  border: 1px solid var(--control);
+  border-inline-start: 3px solid var(--accent);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.research-project form {
+  margin-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.research-project input { max-width: 100%; }
+.research-project button { margin: .25rem .5rem .25rem 0; }
+.research-project [type="reset"] { background: transparent; color: var(--ink); }
+.meter-conflict {
+  padding-inline-start: .8rem;
+  border-inline-start: 3px solid var(--alert);
+  overflow-wrap: anywhere;
+}
