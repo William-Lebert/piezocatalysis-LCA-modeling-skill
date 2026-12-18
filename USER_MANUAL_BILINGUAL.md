@@ -16,6 +16,10 @@ The minimal example uses the standard library. Install optional rendering or eng
 
 最小示例只需要标准库。绘图或计算引擎依赖按工作流单独安装。使用[只读诊断](piezocatalysis-lca-modeling/references/tool-index.md#read-only-entry-point--只读统一入口)检查本机环境，接入 IPC 前核对[平台与引擎验证范围](platforms/README.md)。
 
+For the source ZIP, use [the extraction and verification steps](docs/source-archive.md). The workbench lives in the matching Git tree under `website/`. Use the local Skill for model checks and engine calls.
+
+源码 ZIP 请按[解压和校验步骤](docs/source-archive.md)操作。工作台位于同一 Git 版本的 `website/`。模型核验和引擎调用由本地 Skill 执行。
+
 ## 3. Recommended input package / 推荐输入资料
 
 Prepare the following before modeling:
@@ -88,6 +92,35 @@ Reconcile totals, verify one hand calculation, retain absolute LCIA, run sensiti
 
 核对总量，验证至少一个手算锚点，保留绝对 LCIA，完成敏感性分析并写明局限性后，再绘制归一化图。
 
+### From the raw table to a checked run / 从原始表到单次核对
+
+Use the fictional **AF02** row in `website/tests/fixtures/AF.csv` in the Git checkout. Keep the original bytes and record the run, meter ID and units. Choose the same run and target in Quick Audit and Guided LCA. The table below gives independent checks for this row.
+
+在 Git 检出目录用 `website/tests/fixtures/AF.csv` 的合成行 **AF02** 练习。保留原始字节，记录运行号、电表编号和单位。快速审查与引导建模应选同一行和同一目标。可按下表手算。
+
+| Check / 核对 | Calculation / 计算 | Interpretation / 解释 |
+|---|---|---|
+| Apparent removal / 表观去除 | 2.5 L × (22 − 4) mg/L = 45 mg | A 135 mg target requires 3 identical runs. / 假设每次相同，135 mg 目标需 3 次。 |
+| Meter M-B / 电表 M-B | 4.136 − 4.100 = 0.036 kWh | 3 × 0.036 = 0.108 kWh for treatment. / 三次处理用电，不含制备。 |
+| Power estimate / 功率估算 | 96 W × 25/60 h = 40 Wh | 0.120 kWh for 3 runs if the power applies throughout. / 若全程按此功率运行，三次为 0.120 kWh。 |
+| Dry catalyst / 干基催化剂 | 300 − 180 = 120 mg | Unaccounted per run. Check fate and disposal evidence separately. / 单次未核清量，需另查去向与处置依据。 |
+
+Choose one electricity basis for each load. Compare the reported net value with the difference on the same meter. Inspect gaps, overlap, resets and skipped readings before accepting a plan. Keep nameplate power as an estimate. Do not add the estimate to metered electricity. A disposal label alone cannot explain the 120 mg difference or establish an emission.
+
+同一负载只选一种用电依据。按电表编号核对净读数与起止差，确认缺口、重叠、复位和漏查记录。铭牌功率仅用于估算，不与实测用电相加。处置标签不能解释 120 mg 差额，也不能据此列为排放。
+
+When volumes differ, calculate inlet and outlet mass separately. Preserve measured zero, missing values and censored concentrations. Record the applicable LOD or LOQ with its unit. For zero net removal leave the scaling factor unknown. Apparent removal alone cannot demonstrate mineralization.
+
+水量不同时分别计算进出质量。区分实测零、缺测与删失浓度，记录适用的检出限或定量限及单位。净去除量为零时保留未知缩放倍数。表观去除量不能单独证明矿化。
+
+Save the project with its original table. On restoration, verify the source digest and regenerated reports. Recheck any altered inputs before using a previous report. For contribution plots, check the selected run, foreground digest and impact categories before exporting SVG or PNG.
+
+保存项目时留存原表。恢复时核对来源摘要和重新生成的报告。输入变化后重新核查，避免沿用旧报告。导出贡献图 SVG 或 PNG 前核对所选运行、前景摘要和影响类别。
+
+For a second check, follow the [PC/PPC migration exercise](docs/migration-notes.md). A13 measures operating electricity per cubic metre of qualifying water. Its denominator differs from AF02’s mass removal target.
+
+第二个练习见 [PC／PPC 迁移示例](docs/migration-notes.md)。A13 按每立方米达标交付水核算运行用电，不能直接与 AF02 的质量去除目标比较。
+
 ## 6. openLCA quick start / openLCA 快速开始
 
 1. Confirm the licensed database, system model, method, category units and product-system reference flow.
@@ -101,6 +134,16 @@ Reconcile totals, verify one hand calculation, retain absolute LCIA, run sensiti
 For manual IPC, confirm the active database in openLCA and use the explicitly selected localhost port. Guarded startup with `--start-local --workspace PATH --database NAME` requires the verified macOS openLCA 2.7.0 distribution, APFS and an existing closed database. It starts a temporary server on a clone and closes it when the command ends.
 
 手动 IPC 需要在 openLCA 中确认活动数据库，并显式提供本机端口。使用 `--start-local --workspace PATH --database NAME` 受控启动前，确认已验证的 macOS openLCA 2.7.0 发行版、APFS 文件系统及已关闭的现有库。该模式在副本上启动临时服务，命令结束后关闭服务。
+
+### Verify a calculation / 核验复算
+
+1. Keep each mapping CSV header unique and match the field count on every row. Review the provider, reference exchange direction, flow and units before accepting quantities. A missing provider needs review even if the calculation returns results.
+2. To bind a calculation to its connection report, add `--foreground-mapping target-mapping.csv` to `openlca_readonly.py calculate`. Keep the same CSV and the original report bytes. The two snapshot checks cover the selected system and inspected processes. Check duplicate factors within each impact category separately.
+3. Record failed sample IDs and errors. Exclude missing results from numerical summaries. An early disposal acknowledgement can precede a late result. A later completed calculation on the same client and port can trigger a second release. A closed client cannot perform that check.
+
+1. 映射 CSV 表头不得重复，每行字段数应一致。采用用量前确认供应方、参考交换方向、流和单位。即使已返回计算结果，缺失供应方仍需审查。
+2. 需要关联连接报告时，在 `openlca_readonly.py calculate` 中加入 `--foreground-mapping target-mapping.csv`，沿用同一 CSV 并保留报告原始字节。计算前后的快照校验覆盖所选产品系统和已读取过程。按影响类别分别核对重复表征因子。
+3. 保留失败样本编号及原因，缺失结果不参与数值汇总。首次释放确认后仍可能出现迟到结果。同一客户端和端口后续完成计算时可触发二次释放，关闭客户端后无法继续复查。
 
 ## 7. SimaPro quick start / SimaPro 快速开始
 

@@ -1,5 +1,29 @@
 # 发布验收记录
 
+## v2.6.0-rc.1 · 本地候选 / Local candidate
+
+**声明范围**　从 v2.5.0 到本候选，新增核对覆盖从用户表格到前景清单、背景连接与批量复算的工作流。可验证的是指定输入、单位和边界下的软件行为。输入的完整程度、测量质量、背景数据适用性和人工评审仍决定结论能否用于研究。
+
+**Scope**　Changes since v2.5.0 help users trace source tables through foreground inventories, background connections and batch calculations. The evidence below covers research software and specified synthetic cases. Applying the results requires suitable measurements, background data and review.
+
+| 声明 / Claim | 验收方法 / Check | 限制 / Limit |
+|---|---|---|
+| 电表与回收量 / Meter and recovery | [AF02](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/blob/f4670cdffb1694ed45bd2e2c4edf92f239dfcafe/website/tests/fixtures/AF.csv) 按 [手册 / Manual](../USER_MANUAL_BILINGUAL.md) 核对 135 mg 目标。Three runs consume 0.108 kWh by meter or 0.120 kWh at constant power. | 两种口径分开。每次 120 mg 去向待核。Keep the mass gap unresolved. |
+| 制备与电表 / Allocation and metering | [A10–A11](../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md) 新增干质量分配 8 × 0.05/0.20 = 2 kWh。Count the reused charge once. | 总表 1.2 kWh 已含 0.8 与 0.4。Unresolved overlaps leave the total unknown. |
+| 水服务配对 / Paired water service | [A13](../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md) 用净达标交付量作分母。PPC − PC = 1.00/0.80 − 1.20/1.00 = +0.05 kWh/m³, absolute tolerance 1e-12 kWh/m³. | 仅运行用电，不能据此宣称节能或环境优势。LCIA 为 `NOT_RUN`。No measured savings or environmental ranking. |
+| 用量与映射 / Quantities and mapping | [连接检查 / Link checks](../tests/test_foreground_links.py) 拒绝歧义映射列，核对参考交换方向与单位。Invalid demand must leave scaled amounts unavailable. | 保留可核对行。A missing provider needs review even if calculation succeeds. |
+| 表征覆盖 / Factor coverage | [覆盖检查 / Coverage](../tests/test_mapping_coverage.py) 同类别等价 UUID 重复需标错。The same flow may have different factors in distinct categories. | 覆盖按类别隔离，受影响的绑定须在批量复算前拦截。Coverage alone cannot validate an impact method. |
+| 异常与恢复 / Failure and recovery | [批量回归 / Batch tests](../tests/test_foreground_lcia_batch.py) 核对超时原因、迟到结果复查及后续样本。Keep the original error and compare later samples to controls. | 回环测试与[实际 IPC / Live IPC](../platforms/README.md)分列。No guarantee of cleanup after client shutdown. |
+
+**证据归属 / Evidence by revision**　`f4670cd` 的[核心 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50299181474) 和[网站 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50299181517)覆盖基线。三平台引擎压力记录属于 `2d4cb3d`。本候选相对基线仅调整文档，候选验收按新提交单独记录。The five baseline jobs and the earlier engine runs establish historical coverage. A new commit needs its own checks. The [source ZIP](source-archive.md) contains the Skill and public fixtures. Use the matching Git checkout for website tests.
+
+**待补 / Open evidence**
+
+- **T-902 · PARTIAL**　同批制备与运行原件、领域研究者和独立 LCA 审查者签审仍待补。A real case requires linked batch and run records plus domain and independent LCA reviews. 缺测按注明来源的确定性情景处理，不推定概率或置信区间。Missing measurements stay explicitly sourced deterministic scenarios. They provide no probability distribution or statistical confidence interval.
+- **T-905 · NOT_EVALUATED**　待第三方提交环境、输入摘要、命令、原始输出、差异与签审。Internal cross-platform tests establish neither independent replication nor validation of a real material.
+
+[升级和回退 / Upgrade and rollback](migration-notes.md) · [版本变更 / Changes](../CHANGELOG.md)
+
 ## v2.5.0 · 多案例工作台与科研交付
 
 [版本 DOI](https://doi.org/10.5281/zenodo.25128512) · [全系列 DOI](https://doi.org/10.5281/zenodo.23813629)

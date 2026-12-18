@@ -18,6 +18,45 @@ cmp ../source-a/source-manifest.sha256.json ../source-b/source-manifest.sha256.j
 
 `source-manifest.sha256.json` 在 ZIP 之外，记录提交、ZIP 的 SHA-256 及每个文件的相对路径和 SHA-256。清单不包含自身。优先比较两个目录中清单的文件摘要。ZIP 文件是否逐字节一致以当次实测为准，跨 Git 或压缩实现版本不作保证。
 
+## macOS extraction / macOS 解压
+
+Use a fresh destination and keep the ZIP and its external `source-manifest.sha256.json` together. The ZIP excludes the workbench source. For the workbench, check out `website/` at the commit recorded in the manifest.
+
+选择全新的解压目录，把 ZIP 和包外清单放在一起。分发 ZIP 不含工作台源码。需要工作台时，按清单中的提交取 Git 仓库的 `website/`。
+
+```sh
+python3 -m zipfile -e piezocatalysis-lca-modeling-skill-source.zip source-python
+```
+
+On macOS, an alternative is `ditto -x -k piezocatalysis-lca-modeling-skill-source.zip source-ditto`. Apple Info-ZIP 6.00 on the tested Mac exited with code 50 at a Chinese filename. If extraction stops, set the partial directory aside and extract again to a new path. Verify the archive digest and every file before running tests.
+
+在实测 Mac 上，系统 `/usr/bin/unzip` 遇到中文文件名时以 50 退出。可用上面的 Python 命令，或用 `ditto -x -k piezocatalysis-lca-modeling-skill-source.zip source-ditto`。解压中断时保留残缺目录供排查，换新路径重试。运行测试前在 ZIP 所在目录核对包及文件摘要。使用 ditto 时将下方目录名改为 `source-ditto`。
+
+```sh
+python3 - <<'PYTHON'
+import hashlib, json, unicodedata
+from pathlib import Path
+
+manifest = json.loads(Path("source-manifest.sha256.json").read_bytes())
+archive = Path("piezocatalysis-lca-modeling-skill-source.zip")
+if hashlib.sha256(archive.read_bytes()).hexdigest() != manifest["archive_sha256"]:
+    raise SystemExit("ZIP digest mismatch")
+root = Path("source-python/piezocatalysis-lca-modeling-skill")
+actual = {}
+for path in root.rglob("*"):
+    if path.is_symlink():
+        raise SystemExit(f"Unexpected link: {path}")
+    if path.is_file():
+        key = unicodedata.normalize("NFC", path.relative_to(root).as_posix())
+        if key in actual:
+            raise SystemExit(f"Duplicate path: {key}")
+        actual[key] = hashlib.sha256(path.read_bytes()).hexdigest()
+if actual != manifest["files"]:
+    raise SystemExit("Extracted files differ from manifest")
+print(manifest["commit"], len(actual), "files verified")
+PYTHON
+```
+
 ## 在干净目录复验
 
 ```sh

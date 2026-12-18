@@ -2,7 +2,33 @@
 
 Use the same Skill source and public synthetic cases across platforms. 各平台共用 Skill 源码与公开合成案例。 [Windows 指南](windows/README.md) · [macOS 指南](macos/README.md)
 
-## Automated checks / 自动测试
+## v2.6.0-rc.1 · 平台范围 / Platform scope
+
+**自动测试 / CI**　主线基线 `f4670cdffb1694ed45bd2e2c4edf92f239dfcafe` 的五项作业均通过。These results apply to the baseline. The candidate changes documentation only and has a separate acceptance record.
+
+| 环境 / Environment | 通过 / Passed per job | 跳过 / Skipped per job |
+|---|---|---|
+| Windows, macOS · Python 3.11 | 各 675 | 各 2 (Gitleaks) |
+| Ubuntu · Python 3.11, 3.12 | 各 668 | 各 9 (2 Gitleaks, 7 matplotlib) |
+| [Website](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50299181517) | 5 Pages, 179 unit, 59 parity, 126 root + 378 project-path browser checks | — |
+
+[四项核心作业 / Core jobs](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50299181474) 均运行三项迟到结果回归。All four ran the three late-result tests against a loopback server. For macOS ZIP extraction use [Python or ditto](../docs/source-archive.md) and check the manifest before testing. macOS 系统 unzip 存在中文文件名兼容风险，建议用 Python 或 ditto 并逐项核验。
+
+**实际引擎 / Live engine**　`2d4cb3d8d04cdb9a80673e7773ac5c645cb6fbd5` 的 Skill 与测试和上述基线一致。三端使用 openLCA 2.7.0 的独立双类别合成压力库，仅压力进程对表达式包启用 JVM 解释执行。The Skill and tests match the baseline. The stress runs used a separate synthetic database and interpreted expression evaluation, without injected network delay. The stress database is outside the source ZIP.
+
+| 平台 / Platform | 同一 ID 持续未就绪 / Observed pending span (s) | 状态轮询 / Polls |
+|---|---:|---:|
+| macOS arm64 | 31.669 | 155 |
+| Windows 11 ARM64 VM, x64 engine | 31.602 | 146 |
+| Native Linux x86_64 | 31.707 | 158 |
+
+每端约 2 秒超时后耗尽 30 秒清理期限，保留原始错误。首次释放后查无记录的 ID 又就绪，同客户端在恢复计算后核对 ID 和状态，二次释放。至末次观察仍查不到。共 24 个不同 ID，27 次确认，含 3 次补释放。Each original ID reappeared after early disposal. All three were released again and remained absent through final observation. Later completion on the same client and port is required. Each recheck considers up to eight pending IDs within one shared one-second request budget. 每轮复查最多八个待处理 ID，共用一秒请求预算。Exit, sustained disconnection or no further calculation leaves cleanup unconfirmed. 进程退出、持续断线或无后续计算时不能保证最终释放。
+
+种子 37，每 1 kg 合成服务的恢复清单输出分别为 35、17.5、70 kg（样本 1、2、4）。类别 A、B 的因子各为 1.6、0.4。Absolute scores (A-unit, B-unit) were (56, 14), (28, 7) and (112, 28). All nine inventories and eighteen scores matched exactly. Sample 3 lacked an input and had no result ID. 样本 3 缺测，未填零。该记录仅覆盖合成压力条件，不能外推至任意用户数据库。
+
+下列历史记录保留各自版本与测试条件。Historical evidence below remains tied to its stated revisions.
+
+## v2.1.2 · Automated checks / 自动测试
 
 All four jobs below passed on the same main-branch commit, `e85c2a5390f514ba4394e31075d1fb2386cd7947`. Each exercised repeated cleanup disconnects and expiry of the cleanup deadline. / 下列四项 CI 均检出同一主分支提交并通过，均执行清理查询连续断线和清理期限耗尽的回归。[主分支 CI / Main-branch CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/47046209899)
 
@@ -17,7 +43,7 @@ Each job skipped two Gitleaks-dependent tests. Each Linux job also skipped seven
 
 Run `python -m unittest discover -s tests -v` from the repository root. The jobs above exercise the listed unit and synthetic tests. The following section records separate runs against the installed engine. / 从仓库根目录运行该命令。上表记录单元与合成测试，实际引擎联调见下一节。
 
-## Engine evidence / 实际引擎验证
+## v2.1.2 · Engine evidence / 实际引擎验证
 
 For the same commit, all three environments below ran openLCA 2.7.0 on the same synthetic database and the same 120 foreground samples (seed 37). Each normal batch had 71 valid and 49 invalid samples. The invalid rows kept their reasons. The 142 absolute LCIA values and 639 inventory values matched across platforms.
 

@@ -18,7 +18,7 @@ An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and p
 
 - **研究流程 / Research workflow** · [审查、建模和交付的任务入口](piezocatalysis-lca-modeling/references/task-routing.md) · [真实案例复现流程](docs/real-case-validation-protocol.md) · [工具索引](piezocatalysis-lca-modeling/references/tool-index.md)
 - **开发与验证 / Development and validation** · [升级与回退 / Upgrade and rollback](docs/migration-notes.md) · [复算基准与回归检查](docs/openlca-regression-benchmark.md) · [开发状态](docs/development/DEVELOPMENT_STATUS.md)
-- **版本与许可 / Changes and licensing** · [更新记录](CHANGELOG.md) · [源码归档](docs/source-archive.md) · [许可证](LICENSE) · [第三方数据与许可说明](NOTICE.md)
+- **版本与许可 / Changes and licensing** · [更新记录](CHANGELOG.md) · [发布范围与验证证据 / Release scope and evidence](docs/RELEASE_VALIDATION.md) · [源码包解压与校验 / Extract and verify the source ZIP](docs/source-archive.md) · [许可证](LICENSE) · [第三方数据与许可说明](NOTICE.md)
 
 双语科研工作台源码位于 Git 仓库的 `website/`。实际部署和验证范围见网站记录。 / The bilingual workbench source is maintained in `website/`. See the website record for deployment and validation details. [网站验收 / Website status](docs/development/WEB_DEVELOPMENT_STATUS.md)
 

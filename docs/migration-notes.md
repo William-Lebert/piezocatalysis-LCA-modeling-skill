@@ -1,5 +1,35 @@
 # Migration notes / 迁移说明
 
+## v2.5.0 → v2.6.0-rc.1
+
+1. 备份原软件、清单、输入原件、报告和交付目录。用原版本核验，保留摘要。Keep the original software and a read-only copy of the inputs, reports and deliveries. Verify them with their original version first.
+2. 在独立目录[解压并校验](source-archive.md)。合法 `/1`、`/2` 批次沿用原格式。Use a separate installation. Keep raw bytes, including any UTF-8 BOM, and preserve paths relative to the original manifest.
+3. 分开核验旧批次和新复算。使用同一份原清单，选择未使用的输出目录。Check the old batch with the new tool, then rerun into a fresh directory. Compare input hashes, quantities, units, warnings and comparison eligibility. Generator hashes can change between versions.
+
+下例在候选源码根目录执行。将两个占位路径改为 v2.5.0 源码根目录和该版本 A13 已完成的批次目录。单例可单独使用 `verify-delivery`。Run from the candidate root with the old source tree and its completed A13 batch. The `paired-recheck` directory must be new.
+
+```sh
+ARCHIVED=/path/to/v2.5.0
+SAVED=/path/to/old-pair
+CLI=piezocatalysis-lca-modeling/scripts/piezolca.py
+INPUT=piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/paired-batch.json
+python "$ARCHIVED/$CLI" verify-batch "$SAVED"
+python "$CLI" verify-batch "$SAVED"
+python "$CLI" verify-delivery "$SAVED/PPC/delivery"
+python "$CLI" batch "$ARCHIVED/$INPUT" --output-dir paired-recheck
+python "$CLI" verify-batch paired-recheck
+```
+
+**复核差异 / Review differences**
+
+- 单位换算后等浓度且等体积时，净去除为零，按去除量缩放的倍数未知。保留微小真实差值。Recheck old removal-based factors, including cumulative zero across cycles. Do not round small differences away.
+- 映射 CSV 表头重复、行宽错误需回到原表修正。保留原件，为修订输入重建来源记录。Resolve ambiguous columns or malformed rows before IPC. Recheck reference exchanges and factors per impact category. Never edit stored digests to force a match.
+- 对照电表编号和读数，核对每项负载只计一次。重新打开网页项目后审查旧报告与新输入的对应关系。Check meter grouping and select one basis per load. Regenerate reports after replacing a source file. Keep unknown catalyst losses separate from confirmed emissions.
+
+**回退 / Rollback**　保留新旧输出。切回原版本，在另一空路径用原始输入重新生成。用原版核验旧交付，避免把新版报告混入旧批次。Retain both result sets. Use the old version with the original inputs in a third, unused directory. Older tools may not understand newer evidence fields. Investigate any discrepancy before using a result.
+
+## Earlier upgrades / 历史升级路径
+
 For the direct upgrade from v1.8.0 to the archived v1.9.0, see the [upgrade and rollback guide](development/V1_8_0_COMPATIBILITY.md). The steps below also cover upgrades from v1.9.0 to a local development candidate.
 
 从 v1.8.0 直接升级到已归档的 v1.9.0，参见[升级与回退指南](development/V1_8_0_COMPATIBILITY.md)。下列步骤也适用于从 v1.9.0 升级到本地开发候选。

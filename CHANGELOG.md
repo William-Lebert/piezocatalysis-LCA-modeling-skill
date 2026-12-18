@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 2.6.0-rc.1 · Local candidate
+
+Since 2.5.0, the workbench traces meter readings and catalyst balances from a source table to a reviewed project. The Skill checks mapping inputs, provider references and characterization factors before relying on them. Batch calculations preserve the failing sample’s error and can release a late result on a subsequent calculation.
+
+See the [claims and evidence](docs/RELEASE_VALIDATION.md), [operating instructions](USER_MANUAL_BILINGUAL.md) and [upgrade checks](docs/migration-notes.md). The scope covers research software and synthetic examples. The archived citation remains at 2.5.0.
+
+### Change history
+
 - Recheck unsettled openLCA results when a later calculation finishes on the same client. Release matching late results without reading their impacts or changing the original timeout error.
 
 - Map meter IDs in both workflow languages and locate readings skipped during continuity checks. Carry the verified single-run catalyst balance and outstanding disposal evidence from Quick Audit through Guided LCA and background checks. Matching projects can add these notes to contribution figures without changing inventory or result data.
