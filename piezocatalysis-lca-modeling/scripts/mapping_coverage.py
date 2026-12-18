@@ -172,6 +172,19 @@ def review_link(request, system, consumer, provider_id):
     exchange, error = consumer_exchange(consumer, request['exchange_internal_id'])
     if error:
         return {'status': error}
+    links = links_for_exchange(system, ident(consumer), request['exchange_internal_id'])
+    return review_exchange_link(request, exchange, links, provider_id)
+
+
+def links_for_exchange(system, consumer_id, internal_id):
+    for link in system['processLinks']:
+        if (ident(link.get('process')) == consumer_id
+                and (link.get('exchange') or {}).get('internalId') == internal_id):
+            yield link
+
+
+def review_exchange_link(request, exchange, links, provider_id):
+    """Check the selected exchange against its links, including competing providers."""
     # A numeric 0/1 compares equal to False/True but is not a direction flag.
     direction = exchange.get('isInput')
     if (ident(exchange.get('flow')) != request['flow_uuid']
@@ -180,15 +193,18 @@ def review_link(request, system, consumer, provider_id):
     for key, field in (('unit_uuid', 'unit'), ('flow_property_uuid', 'flowProperty')):
         if key in request and request[key] != ident(exchange.get(field)):
             return {'status': 'consumer_exchange_mismatch', 'field': key}
-    links = [link for link in system.get('processLinks', [])
-             if ident(link.get('process')) == ident(consumer)
-             and (link.get('exchange') or {}).get('internalId') == request['exchange_internal_id']]
-    matching = [link for link in links if ident(link.get('provider')) == provider_id
-                and ident(link.get('flow')) == request['flow_uuid']]
-    if len(matching) == 1 and len(links) == 1: status = 'linked_to_selected_provider'
-    elif not links: status = 'not_linked'
-    else: status = 'different_or_multiple_provider_links'
-    return {'status': status, 'matching_links': len(matching), 'all_links_for_exchange': len(links)}
+    total = matching = 0
+    for link in links:
+        total += 1
+        if ident(link.get('provider')) == provider_id and ident(link.get('flow')) == request['flow_uuid']:
+            matching += 1
+    if matching == total == 1:
+        status = 'linked_to_selected_provider'
+    elif not total:
+        status = 'not_linked'
+    else:
+        status = 'different_or_multiple_provider_links'
+    return {'status': status, 'matching_links': matching, 'all_links_for_exchange': total}
 
 
 def audit(client, request):

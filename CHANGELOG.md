@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep malformed reference exchanges out of cycle model plans without losing subsequent rows. Foreground link checks now reuse the exchange and links selected for each row.
+
 - Check the provider’s reference exchange before confirming an openLCA link. Malformed consumer exchange lists now produce a review status and leave other checks available.
 
 - Keep malformed openLCA reference exchanges visible for review and prevent their selection without blocking valid alternatives. Thanks to @jia1ovo for the shared reference exchange checks. Coverage checks also require boolean directions before reporting matching metadata or a provider link.

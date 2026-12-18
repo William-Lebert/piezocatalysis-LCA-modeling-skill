@@ -50,6 +50,26 @@ class ForegroundLinksTest(unittest.TestCase):
         self.entities[self.row['provider_uuid']]['exchanges'][0]['isInput'] = False
         self.assertEqual(inspect(self.entities, self.system, [self.row])['exchanges'][0]['status'], 'requires_review')
 
+    def test_link_review_reuses_selected_exchange_and_links(self):
+        class CountedId(dict):
+            reads = 0
+
+            def get(self, key, default=None):
+                if key == 'internalId':
+                    self.reads += 1
+                return super().get(key, default)
+
+        exchanges = self.entities[self.row['consumer_uuid']]['exchanges']
+        exchanges[0] = CountedId(exchanges[0])
+        link = self.entities[self.system]['processLinks'][0]
+        link['exchange'] = CountedId(link['exchange'])
+        link['provider'] = {'@id': self.row['provider_uuid'], 'name': 'Selected treatment'}
+        check = inspect(self.entities, self.system, [self.row])['exchanges'][0]
+        self.assertEqual(check['status'], 'linked')
+        self.assertEqual(check['actual_providers'], ['Selected treatment'])
+        self.assertEqual(exchanges[0].reads, 1)
+        self.assertEqual(link['exchange'].reads, 1)
+
     def test_invalid_exchange_data_keeps_foreground_link_under_review(self):
         self.entities[self.system]['processLinks'][0]['provider'] = {'@id': self.row['provider_uuid']}
         for role in ('consumer_uuid', 'provider_uuid'):

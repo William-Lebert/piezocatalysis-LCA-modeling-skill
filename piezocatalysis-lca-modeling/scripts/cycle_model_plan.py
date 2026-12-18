@@ -8,7 +8,7 @@ import sys
 
 from inventory_handoff import load_handoff, sha
 from openlca_readonly import Client, IPCError
-from mapping_coverage import ident, read_entity
+from mapping_coverage import ident, read_entity, reference_exchange
 from cyclic_foreground import TERMINAL_CATALYST_ACTIVITY
 
 
@@ -36,11 +36,10 @@ def preflight(handoff, client, database_name, *, system_processes=None):
                 if process is None:
                     issues.append('process_uuid_not_found')
                 else:
-                    refs = [e for e in process.get('exchanges', []) if e.get('isQuantitativeReference') is True]
-                    if len(refs) != 1:
+                    e = reference_exchange(process)
+                    if e is None:
                         issues.append('reference_exchange_invalid')
                     else:
-                        e=refs[0]
                         location_id = ident(process.get('location'))
                         if location_id and location_id not in locations:
                             location = read_entity(client, 'Location', location_id)

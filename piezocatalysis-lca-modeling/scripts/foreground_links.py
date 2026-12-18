@@ -10,7 +10,9 @@ import sys
 from pathlib import Path
 
 from audit_and_scale_inventory import csv_rows, unit_factor
-from mapping_coverage import consumer_exchange, ident, read_entity, reference_exchange, review_link
+from mapping_coverage import (
+    consumer_exchange, ident, links_for_exchange, read_entity, reference_exchange, review_exchange_link,
+)
 from openlca_ipc import Client, IPCError, valid_uuid
 
 
@@ -117,8 +119,7 @@ def inspect(client, system_id, rows):
         e, error = consumer_exchange(consumer or {}, eid)
         if error:
             continue
-        links = [l for l in system['processLinks'] if ident(l.get('process')) == consumer_id
-                 and (l.get('exchange') or {}).get('internalId') == eid]
+        links = list(links_for_exchange(system, consumer_id, eid))
         check['actual_providers'] = [(l.get('provider') or {}).get('name') or ident(l.get('provider')) or '?' for l in links]
         ref = reference_exchange(provider or {})
         if ref is None or e.get('isQuantitativeReference') or row['direction'] not in ('input', 'output'):
@@ -133,7 +134,7 @@ def inspect(client, system_id, rows):
             continue
         request = {'exchange_internal_id': eid, 'flow_uuid': ident(ref['flow']),
                    'is_input': row['direction'] == 'input', 'flow_property_uuid': ident(ref['flowProperty'])}
-        status = review_link(request, system, consumer, provider_id)['status']
+        status = review_exchange_link(request, e, links, provider_id)['status']
         if status == 'not_linked':
             check['status'] = 'not_linked'
         elif status == 'linked_to_selected_provider' and provider_id in members:

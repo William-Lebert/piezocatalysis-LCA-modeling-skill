@@ -270,6 +270,17 @@ class MappingCoverageTests(unittest.TestCase):
                 result = review_link(request, {'processLinks': [link]}, consumer, 'p')
                 self.assertEqual(result['status'], 'consumer_exchange_mismatch')
 
+    def test_competing_links_prevent_confirmation_even_with_one_match(self):
+        request, consumer, link = self.provider_fixture()
+        competing = dict(link, provider={'@id': 'other'})
+        unrelated = dict(link, exchange={'internalId': 3})
+        for extra, count in ((competing, 1), (link, 2)):
+            with self.subTest(matches=count):
+                system = {'processLinks': [link, unrelated, extra]}
+                result = review_link(request, system, consumer, 'p')
+                self.assertEqual(result, {'status': 'different_or_multiple_provider_links',
+                                          'matching_links': count, 'all_links_for_exchange': 2})
+
     def test_provider_link_is_checked_for_specific_consumer_exchange(self):
         req, consumer, link = self.provider_fixture()
         self.assertEqual(review_link(req,{'processLinks':[link]},consumer,'p')['status'],'linked_to_selected_provider')
