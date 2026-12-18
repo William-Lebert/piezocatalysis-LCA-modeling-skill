@@ -1,0 +1,7 @@
+run,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,power_W,time_min,meter_kWh,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,catalyst_recovered_g,experiment_location,experiment_date,calibration_id,final_recovered_destination,pollutant,water_matrix,process_route,pH,meter_start_kWh,meter_end_kWh,meter_id
+AF01,2500,2500,22,5,96,25,0.035,300,6,12,300,3,3,0.285,Bench-F,2026-12-11,CF1,stored,MB,synthetic wastewater,photo,7.1,4.100,4.135,M-A
+AF02,2500,2500,22,4,96,25,0.036,300,6,12,300,3,3,0.180,Bench-F,2026-12-11,CF2,disposed,MB,synthetic wastewater,photo,7.1,4.100,4.136,M-B
+AF03,2500,2250,22,4,96,25,0.036,300,6,12,300,3,3,0.270,Bench-F,2026-12-11,CF3,stored,MB,synthetic wastewater,photo,7.2,4.135,4.171,M-A
+AF04,2000,2000,15,<0.1,96,25,0.037,300,6,12,300,3,3,,Bench-F,2026-12-11,CF4,unknown,MB,synthetic wastewater,photo,7.1,4.136,4.173,M-B
+AF05,2000,2000,15,15,0,25,0,300,6,12,300,3,1,0,Bench-F,2026-12-11,CF5,unknown,MB,synthetic wastewater,photo,7.1,4.171,4.171,M-A
+AF06,1800,1800,18,3,96,25,0.034,300,6,12,300,3,3,0.260,Bench-F,2026-12-11,CF6,stored,MB,synthetic wastewater,photo,7.1,4.173,4.207,M-B

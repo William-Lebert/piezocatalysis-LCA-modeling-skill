@@ -1,3 +1,4 @@
+import { sourceRows, type TableInput, type Mapping, type Preparation } from './table-input';
 import { object } from '../io/files';
 import { t, type Lang, type Pair } from '../site';
 
@@ -68,7 +69,12 @@ const byStatus: Record<string, Pair> = {
   ],
 };
 type Location = { id: string; source: string };
-export type Gap = { field: string; status: string; detail?: string; locations?: Location[] };
+export type Gap = {
+  field: string;
+  status: string;
+  detail?: string;
+  locations?: Location[];
+};
 
 const warningNotes = new Map([
   [
@@ -148,6 +154,73 @@ export function advice({ field, status }: Gap, lang: Lang) {
   );
 }
 
+// Only convert reported dry masses. The CLI owns the balance, especially for missing observations.
+function catalystBalance(result: Record<string, unknown> | null) {
+  if (result?.catalyst_mass_basis !== 'dry' || result.cycle_count !== 1) return;
+  if (
+    result.fresh_catalyst_g !== undefined &&
+    result.fresh_catalyst_g !== result.initial_catalyst_g
+  )
+    return;
+  function mg(value: unknown) {
+    return typeof value === 'number' && value >= 0 && Number.isFinite(value * 1000)
+      ? Number((value * 1000).toPrecision(12))
+      : null;
+  }
+  const dose = mg(result.initial_catalyst_g);
+  const recovered = mg(result.final_recovered_g);
+  const destination = result.final_recovered_destination;
+  return {
+    dose,
+    recovered,
+    unaccounted: dose === null || recovered === null ? null : mg(result.unaccounted_catalyst_g),
+    destination: destination === 'disposed' || destination === 'retained' ? destination : 'unknown',
+  };
+}
+
+export type AuditRun = {
+  id: string;
+  mass: number | null;
+  interval?: number[];
+  gaps: Gap[];
+  warnings: string[];
+  balance?: ReturnType<typeof catalystBalance>;
+};
+
+// Only use a hash-checked report paired with this physical source row, never a matching name alone.
+export function linkedAuditRun(
+  report: string | undefined,
+  quick: Preparation | undefined,
+  input: TableInput,
+  mapping: Mapping,
+  row: number,
+) {
+  if (!report || !quick || row < 0) return;
+  if (quick.input !== input && (!input.fileSha256 || input.fileSha256 !== quick.input.fileSha256))
+    return;
+  const table = input.table;
+  for (const key of ['run', 'catalyst_g'] as const) {
+    const a = quick.mapping[key],
+      b = mapping[key];
+    if (
+      a.unit !== b.unit ||
+      quick.input.table.headers.indexOf(a.column) !== table.headers.indexOf(b.column)
+    )
+      return;
+  }
+  const rows = sourceRows(quick);
+  const id = String(table.rows[row]?.[table.headers.indexOf(mapping.run.column)] ?? '').trim();
+  if (!rows || rows.get(id) !== row) return;
+  const summary = auditSummary(JSON.parse(report));
+  if (
+    !summary ||
+    summary.runs.length !== rows.size ||
+    !summary.runs.every((run) => rows.has(run.id))
+  )
+    return;
+  return summary.runs.find((run) => run.id === id);
+}
+
 // Summarize only the local report, after inspectResult has checked its schema and input hash.
 // An unfamiliar nested shape must not turn into a misleading "no gaps" or zero result.
 export function auditSummary(report: {
@@ -155,10 +228,7 @@ export function auditSummary(report: {
   issues: unknown[];
   variables?: unknown;
 }) {
-  const runs = new Map<
-    string,
-    { id: string; mass: number | null; interval?: number[]; gaps: Gap[]; warnings: string[] }
-  >();
+  const runs = new Map<string, AuditRun>();
   for (const run of report.campaigns) {
     if (!object(run) || typeof run.id !== 'string' || !run.id.trim() || runs.has(run.id)) return;
     const result = run.campaign;
@@ -176,7 +246,14 @@ export function auditSummary(report: {
         : undefined;
     const warnings = run.warnings ?? [];
     if (!Array.isArray(warnings) || !warnings.every((w) => typeof w === 'string')) return;
-    runs.set(run.id, { id: run.id, mass, interval, gaps: [], warnings });
+    runs.set(run.id, {
+      id: run.id,
+      mass,
+      interval,
+      gaps: [],
+      warnings,
+      balance: catalystBalance(result),
+    });
   }
   if (!runs.size) return;
   const shared: Gap[] = [];
@@ -214,7 +291,11 @@ export function groupRunGaps(runs: { id: string; gaps: Gap[] }[]) {
   for (const run of runs) {
     for (const gap of run.gaps) {
       const key = JSON.stringify([gap.field, gap.status]);
-      const group = groups.get(key) ?? { gap, count: 0, ids: new Set<string>() };
+      const group = groups.get(key) ?? {
+        gap,
+        count: 0,
+        ids: new Set<string>(),
+      };
       group.count++;
       group.ids.add(run.id);
       groups.set(key, group);
@@ -238,6 +319,7 @@ export function gapName(gap: Gap, lang: Lang) {
 }
 
 const statusLabels = new Map<string, Pair>([
+  ['final_catalyst_route_unconfirmed', ['Disposal route unconfirmed', '处置路径未确认']],
   ['missing', ['Missing', '缺失']],
   ['not_verified', ['Unverified', '未核实']],
   ['unknown', ['Unknown', '未知']],

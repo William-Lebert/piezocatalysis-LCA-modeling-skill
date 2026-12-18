@@ -4,7 +4,7 @@ import { readTable } from '../src/lib/io/table';
 import { comparePlans } from '../src/lib/workflows/plan-checks';
 import {
   defaultMapping,
-  meterContinuity,
+  meterReview,
   type Preparation,
 } from '../src/lib/workflows/table-input';
 
@@ -77,7 +77,7 @@ test('missing, supplemented and measured zero readings stay distinct', () => {
 
 function review(rows: string) {
   const table = readTable('run,meter_start_kWh,meter_end_Wh,meter_id\n' + rows, 'csv');
-  return meterContinuity(table, defaultMapping(table));
+  return meterReview(table, defaultMapping(table))?.issues;
 }
 test('mixed units, separate meters, touching intervals and zero draws', () => {
   expect(review('A,1,1020,m1\nB,1,1020,m2\nC,1.02,1020,m1\nD,1.02,1040,m1')).toEqual([]);
@@ -87,9 +87,9 @@ test('mixed units, separate meters, touching intervals and zero draws', () => {
 });
 test('AE03 overlaps AE02 by 20 Wh and leaves a separate 20 Wh gap', () => {
   const { input, mapping } = example();
-  expect(meterContinuity(input.table, mapping)).toEqual([]);
+  expect(meterReview(input.table, mapping)?.issues).toEqual([]);
   input.table.rows[2].splice(-2, 2, '18.435', '18.464');
-  expect(meterContinuity(input.table, mapping)).toMatchObject([
+  expect(meterReview(input.table, mapping)?.issues).toMatchObject([
     { kind: 'overlap', first: 1, second: 2, wh: 20 },
     { kind: 'gap', first: 2, second: 3, wh: 20 },
   ]);
@@ -105,7 +105,7 @@ test('repeat intervals, backward readings, missing and invalid endpoints', () =>
 
 test('cumulative readings keep small differences and a zero draw is not a duplicate', () => {
   const issues = review('A,10000000,10000000030,m\nB,10000000.01,10000000050,m');
-  expect(issues[0].wh).toBe(20);
+  expect(issues?.[0].wh).toBe(20);
   expect(review('A,0,0,m\nB,0,0,m')).toEqual([]);
 });
 test('a study boundary change is visible even with equal electricity', () => {

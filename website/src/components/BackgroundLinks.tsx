@@ -1,4 +1,6 @@
 import AmountReview from './AmountReview';
+import CatalystReview from './CatalystReview';
+import type { AuditRun } from '../lib/workflows/audit';
 import { useRef, useState } from 'react';
 import { download, localText, readJson } from '../lib/io/files';
 import { route, t, type Lang } from '../lib/site';
@@ -8,10 +10,12 @@ export default function BackgroundLinks({
   mapping,
   lang,
   windows,
+  auditRun,
 }: {
   mapping: TargetMapping;
   lang: Lang;
   windows: boolean;
+  auditRun?: AuditRun;
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const [report, setReport] = useState<ReturnType<typeof readLinks>>();
@@ -132,6 +136,20 @@ export default function BackgroundLinks({
           </strong>
         </p>
       )}
+      <CatalystReview run={auditRun} lang={lang} />
+      {report && (
+        <p className="mapping-scope">
+          {tr(
+            'These counts cover listed exchanges only. Review recovered catalyst and its disposal separately.',
+            '以上计数仅覆盖映射表内的交换。请单独核对催化剂回收和处置。',
+          )}
+          {!auditRun &&
+            tr(
+              ' Restore the source table and saved project containing both reports to review the audit here.',
+              '要在此查看审查记录，请用原表恢复含两份报告的研究项目。',
+            )}
+        </p>
+      )}
       {report && <AmountReview lang={lang} mapping={mapping} conflicts={report.conflicts} />}
       {report && (
         <p>
@@ -141,6 +159,14 @@ export default function BackgroundLinks({
           {tr(
             'Use --foreground-mapping target-mapping.csv when calculating with the same mapping. Keep foreground.json, this connection report and the JSON from openlca_readonly.py calculate (with contributions). Select them alongside the result Excel in the new tab.',
             '核算时请用同一份映射表，加上 --foreground-mapping target-mapping.csv。请保留 foreground.json、本次连接报告和 openlca_readonly.py calculate 生成的含贡献明细的 JSON。在新标签页导入结果 Excel 后选择这三份文件。',
+          )}
+        </p>
+      )}
+      {report && auditRun?.balance && (
+        <p>
+          {tr(
+            'To include the catalyst note in a contribution figure, save both tasks in a research project. Use that file and the original table after checking the three files above.',
+            '如需在贡献图中标注催化剂情况，保存包含两项任务的研究项目。在绘图页核对上述三份文件后，选择该项目和原表。',
           )}
         </p>
       )}

@@ -1178,3 +1178,22 @@ summary {
 .plan-check dd strong { color: var(--accent); font-size: 1.2rem; }
 .meter-continuity button { margin: .25rem .4rem .25rem 0; }
 .meter-continuity ul { max-height: 12rem; overflow: auto; }
+
+.meter-coverage, .catalyst-review, .mapping-scope {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meter-skipped, .catalyst-review {
+  margin-block: .85rem;
+  padding: .8rem 1rem;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--paper);
+}
+.meter-skipped {
+  border-color: var(--alert);
+  max-height: 17rem;
+  overflow: auto;
+}
+.meter-skipped p, .catalyst-review p { margin-block: .4rem; }
+.meter-skipped button { margin-inline-start: .6rem; }
+.meter-skipped > strong, .catalyst-review .disposal-gap { color: var(--alert); }

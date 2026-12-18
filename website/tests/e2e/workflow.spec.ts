@@ -1852,7 +1852,7 @@ for (const zh of [true, false]) {
         await writeFile(join(dir, 'quality.json'), result);
         await evidence.setInputFiles(join(dir, 'quality.json'));
         const aa04 = audit.locator('details').nth(3);
-        await expect(aa04.locator('strong')).toHaveText(
+        await expect(aa04.locator('summary strong')).toHaveText(
           (zh ? '区间 ' : 'Interval ') + '18.95 – 19 mg',
         );
         await aa04.locator('summary').click();
@@ -2644,6 +2644,188 @@ for (const zh of [true, false]) {
       await report.setInputFiles(join(dir, 'runs', 'foreground-1', 'workflow-state.json'));
       await expect(page.locator('#workflow-error')).toContainText('SHA-256');
       await guided(join(dir, 'changed'), 0.12);
+    },
+  );
+}
+for (const zh of [true, false]) {
+  const language = zh ? 'zh' : 'en';
+  const label = zh ? '下载' : 'Download';
+  const prefix = zh ? 'zh/' : '';
+  async function importAF(page: Page, csv: string) {
+    await page.goto(prefix + 'data/');
+    const input = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+    await expect(input).toBeEnabled();
+    await input.setInputFiles({ name: 'AF.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+    await page.getByRole('button', { name: /Quick Audit/ }).click();
+    await expect(page.locator('.table-workflow')).toBeVisible();
+  }
+  async function submitAF(page: Page) {
+    const form = page.locator('.table-workflow');
+    for (const box of await form.getByRole('checkbox').all()) await box.check();
+    await form.locator('[type=submit]').click();
+    await expect(form).toHaveCount(0);
+  }
+  async function prepareAF(page: Page) {
+    const form = page.locator('.table-workflow');
+    await form.locator('[name=energyMode]').selectOption('difference');
+    await form.locator('[name=limit-3]').selectOption('below_loq');
+    await form.locator('[name=source]').fill('AF series synthetic');
+    await form.locator('[name=boundary]').fill('Lab preparation and treatment');
+    await form.locator('[name=target]').fill('135');
+    await form.locator('[name=evidence]').selectOption('scenario');
+    await submitAF(page);
+  }
+  test(
+    language + ' AF01–AF06 · meter grouping, row coverage and review after import',
+    async ({ page }, info) => {
+      const csv = await readFile('tests/fixtures/AF.csv', 'utf8');
+      const ids = page.locator('#source-meter_id');
+      const notice = page.locator('.meter-continuity');
+      const coverage = page.locator('.meter-coverage');
+      await importAF(page, csv.replace('meter_id', 'meter_serial'));
+      await expect(ids).toHaveValue('meter_serial');
+      await expect(coverage).toContainText('6/6');
+      await expect(notice).toHaveCount(0);
+      const copy = csv
+        .replace('4.136,4.173', '4.100,4.136')
+        .replace('4.173,4.207', '4.136,4.170')
+        .replace('0.037,300', '0.036,300');
+      await importAF(page, copy.replace('meter_id', 'instrument_tag'));
+      await ids.selectOption('instrument_tag');
+      await expect(notice).toContainText(/M-B.*AF02.*AF04.*36 Wh/);
+      await expect(notice).not.toContainText('AF01');
+      await importAF(page, copy.replace('4.100,4.136,M-B', '4.100,4.136,'));
+      await expect(coverage).toContainText('5/6');
+      await expect(notice).toHaveCount(0);
+      const skipped = page.locator('.meter-skipped');
+      await expect(skipped).toContainText(
+        zh ? '行 2 · AF02 · 缺少电表编号' : 'Row 2 · AF02 · Missing meter ID',
+      );
+      await skipped.getByRole('button', { name: /AF02/ }).click();
+      await expect(page.locator('.run-preview')).toContainText('AF02');
+      await coverage.screenshot({ path: info.outputPath('coverage.png') });
+      await prepareAF(page);
+      await save(page, info.outputDir, 'campaigns.json', label);
+      const result = cli('experimental_quality.py', [info.outputPath('campaigns.json')]);
+      await page
+        .locator('#workflow-evidence')
+        .setInputFiles({
+          name: 'quality.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(result),
+        });
+      await expect(page.locator('.audit-summary')).toBeVisible();
+      await expect(skipped).toContainText('AF02');
+      expect(JSON.parse(result).issues).toHaveLength(13);
+    },
+  );
+  test(
+    language + ' AF02 · audit, project restore and unresolved disposal with 7/7 links',
+    async ({ page }, info) => {
+      const dir = info.outputPath('AF');
+      await mkdir(dir, { recursive: true });
+      await importAF(page, await readFile('tests/fixtures/AF.csv', 'utf8'));
+      await expect(page.locator('#source-meter_id')).toHaveValue('meter_id');
+      await expect(page.locator('.meter-continuity')).toHaveCount(0);
+      await prepareAF(page);
+      await save(page, dir, 'campaigns.json', label);
+      const result = cli('experimental_quality.py', [join(dir, 'campaigns.json')]);
+      await writeFile(join(dir, 'quality.json'), result);
+      const evidence = page.locator('#workflow-evidence');
+      await evidence.setInputFiles(join(dir, 'quality.json'));
+      const review = page.locator('.audit-summary');
+      const run = review.locator('[data-audit-row="1"]');
+      await run.locator('summary').click();
+      const disposal = zh ? '处置映射未确认' : 'Disposal mapping unconfirmed';
+      const summary = run.locator('.catalyst-review');
+      for (const s of ['300 mg', '180 mg', '60%', '120 mg', disposal])
+        await expect(summary).toContainText(s);
+      await expect(review.locator('[data-audit-row="3"] .catalyst-review')).toContainText(
+        zh ? '回收 不可用' : 'Recovered Unavailable',
+      );
+      await expect(review.locator('[data-audit-row="4"] .catalyst-review')).toContainText(
+        zh ? '回收 0 mg' : 'Recovered 0 mg',
+      );
+      await run.getByRole('button', { name: /Guided LCA/ }).click();
+      const form = page.locator('.table-workflow');
+      const row = form.getByLabel(zh ? '使用记录' : 'Records to use');
+      await expect(form.locator('.catalyst-review')).toContainText(disposal);
+      await row.selectOption('0');
+      await expect(form.locator('.catalyst-review')).not.toContainText(disposal);
+      await row.selectOption('1');
+      await expect(form.locator('.catalyst-review')).toContainText('120 mg');
+      await submitAF(page);
+      const card = page.locator('.catalyst-review');
+      await expect(card).toContainText(disposal);
+      for (const f of ['case.json', 'workflow.json']) await save(page, dir, f, label);
+      cli('workflow_state.py', ['resume', join(dir, 'workflow.json'), 'foreground']);
+      const fg = join(dir, 'runs/foreground-1');
+      await evidence.setInputFiles(join(fg, 'workflow-state.json'));
+      await expect(card).toContainText('120 mg');
+      const panel = page.locator('.research-project');
+      await panel.locator('summary').click();
+      const saved = page.waitForEvent('download');
+      await panel.getByRole('button', { name: /Save project|保存项目/ }).click();
+      const project = join(dir, 'project.json');
+      await (await saved).saveAs(project);
+      await page.reload();
+      await expect(page.locator('.workflow-task select')).toBeEnabled();
+      await panel.locator('summary').click();
+      await panel.locator('[name=project]').setInputFiles(project);
+      await panel.locator('[name=original]').setInputFiles('tests/fixtures/AF.csv');
+      await panel.locator('[type=submit]').click();
+      await expect(card).toContainText(disposal);
+      const foreground = join(fg, 'foreground.json');
+      await page.getByLabel(/从 foreground.json|View amounts from/).setInputFiles(foreground);
+      const w = page.waitForEvent('download');
+      await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
+      const csv = join(dir, 'mapping.csv');
+      await (await w).saveAs(csv);
+      const rows = Papa.parse<Record<string, string>>(await readFile(csv, 'utf8'), {
+        header: true,
+        skipEmptyLines: true,
+      }).data;
+      expect(rows).toHaveLength(7);
+      const hash = createHash('sha256')
+        .update(await readFile(foreground))
+        .digest('hex');
+      const links = {
+        schema_version: 'piezolca.foreground-links/1',
+        foreground_sha256: hash,
+        system_name: 'AF02',
+        system_uuid: 'AF-system',
+        model_reference: {
+          amount: 1,
+          unit: 'service',
+          unit_uuid: 'unit',
+          property_uuid: 'property',
+        },
+        exchanges: rows.map((r) => ({
+          exchange_key: r.exchange_key,
+          status: 'linked',
+          selected_provider: 'synthetic',
+          actual_providers: ['synthetic'],
+          waste_output: r.direction === 'output',
+          model_amount: Number(r.target_amount),
+          model_unit: r.target_unit,
+        })),
+      };
+      await page
+        .getByLabel(/导入本地连接报告|Open the local connection report/)
+        .setInputFiles({
+          name: 'links.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(links)),
+        });
+      await expect(page.locator('main')).toContainText(
+        zh ? '用量一致 · 7/7' : 'Quantities matched · 7/7',
+      );
+      await expect(card).toContainText(disposal);
+      await expect(card).toContainText('120 mg');
+      await card.screenshot({ path: join(dir, 'balance.png') });
+      await page.locator('#workflow-source').fill('{}');
+      await expect(card).toHaveCount(0);
     },
   );
 }

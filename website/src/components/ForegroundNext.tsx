@@ -1,3 +1,5 @@
+import CatalystReview from './CatalystReview';
+import type { AuditRun } from '../lib/workflows/audit';
 import { useRef, useState } from 'react';
 import { digest, maxBytes, object, readJson } from '../lib/io/files';
 import { ref, t, type Lang } from '../lib/site';
@@ -65,12 +67,14 @@ export default function ForegroundNext({
   raw,
   lang,
   windows,
+  auditRun,
   buildSha,
 }: {
   report: string;
   raw: string;
   lang: Lang;
   windows: boolean;
+  auditRun?: AuditRun;
   buildSha: string;
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
@@ -88,6 +92,7 @@ export default function ForegroundNext({
       <h2>
         {tr('Foreground complete · prepare for openLCA', '前景清单已生成 · 准备对接 openLCA')}
       </h2>
+      {!summary?.mapping && <CatalystReview run={auditRun} lang={lang} />}
       {typeof target.value === 'number' && typeof target.unit === 'string' && (
         <p>
           {tr('Target apparent removal', '目标表观去除量')} · {target.value} {target.unit}
@@ -169,6 +174,7 @@ export default function ForegroundNext({
           {summary.mapping ? (
             <BackgroundLinks
               key={summary.mapping.hash}
+              auditRun={auditRun}
               mapping={summary.mapping}
               lang={lang}
               windows={windows}
