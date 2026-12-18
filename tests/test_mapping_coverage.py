@@ -7,11 +7,11 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 SKILL = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling'
 REQUEST = SKILL / 'assets/examples/synthetic-coverage/request.json'
 sys.path.insert(0, str(SKILL / 'scripts'))
-from mapping_coverage import main, review_process, review_method, review_link
+from mapping_coverage import audit, main, review_process, review_method, review_link
 
 
 class MappingCoverageTests(unittest.TestCase):
@@ -69,9 +69,7 @@ class MappingCoverageTests(unittest.TestCase):
                     self.assertIn('utf-8', errors.getvalue())
                     self.assertEqual(output.getvalue(), '')
 
-    def test_cli_reports_match_for_utf8_and_utf8_bom(self):
-        raw = REQUEST.read_bytes()
-        request = json.loads(raw)
+    def coverage_entities(self, request):
         process, method, link = (request[key] for key in ('process', 'method', 'link'))
         category = method['categories'][0]
         factor = category['flows'][0]
@@ -106,12 +104,19 @@ class MappingCoverageTests(unittest.TestCase):
                 'isInput': link['is_input'],
             }]},
         }
+        return entities
 
+    def entity_responder(self, entities):
         def respond(operation, params):
             self.assertEqual(operation, 'data/get')
             kind, uid = params['@type'], params['@id']
-            return {'@type': kind, '@id': uid, **entities[kind, uid]}
+            if (kind, uid) in entities:
+                return {'@type': kind, '@id': uid, **entities[kind, uid]}
+        return respond
 
+    def test_cli_reports_match_for_utf8_and_utf8_bom(self):
+        raw = REQUEST.read_bytes()
+        respond = self.entity_responder(self.coverage_entities(json.loads(raw)))
         reports = []
         with TemporaryDirectory() as directory:
             path = Path(directory) / 'mapping.json'
@@ -215,6 +220,47 @@ class MappingCoverageTests(unittest.TestCase):
         link={'process':{'@id':'consumer'},'provider':{'@id':'p'},'flow':{'@id':'f'},'exchange':{'internalId':2}}
         return req, consumer, link
 
+    def test_invalid_provider_reference_cannot_confirm_a_physical_link(self):
+        request = json.loads(REQUEST.read_bytes())
+        provider = ('Process', request['process']['process_uuid'])
+        entities = self.coverage_entities(request)
+        client = Mock()
+        client.call.side_effect = self.entity_responder(entities)
+        ref = entities[provider]['exchanges'][0]
+        for exchanges in ([dict(ref, isInput=0)], [ref, None], [ref, ref], []):
+            with self.subTest(exchanges=exchanges):
+                entities[provider]['exchanges'] = exchanges
+                report = audit(client, request)
+                self.assertEqual(report['process']['status'], 'reference_exchange_invalid')
+                self.assertEqual(report['link']['matching_links'], 1)
+                self.assertEqual(report['link']['status'], 'provider_reference_invalid')
+                self.assertEqual(report['process']['provider_link_status'], report['link']['status'])
+
+    def test_missing_provider_cannot_confirm_a_physical_link(self):
+        request = json.loads(REQUEST.read_bytes())
+        entities = self.coverage_entities(request)
+        del entities['Process', request['process']['process_uuid']]
+        client = Mock()
+        client.call.side_effect = self.entity_responder(entities)
+        report = audit(client, request)
+        self.assertEqual(report['process']['status'], 'process_not_found')
+        self.assertEqual(report['link']['status'], 'provider_not_found')
+        self.assertEqual(report['process']['provider_link_status'], 'provider_not_found')
+
+    def test_malformed_consumer_list_is_distinct_from_absent_or_duplicate_exchange(self):
+        request, consumer, link = self.provider_fixture()
+        exchange = consumer['exchanges'][0]
+        cases = {
+            'consumer_exchange_invalid': (None, {}, [None], [exchange, None], [None, exchange]),
+            'consumer_exchange_not_unique': ([], [exchange, exchange]),
+        }
+        for expected, variants in cases.items():
+            for items in variants:
+                with self.subTest(items=items):
+                    consumer['exchanges'] = items
+                    result = review_link(request, {'processLinks': [link]}, consumer, 'p')
+                    self.assertEqual(result['status'], expected)
+
     def test_consumer_direction_number_cannot_prove_provider_link(self):
         request, consumer, link = self.provider_fixture()
         for value in (0, 1, 0.0, 1.0):
@@ -223,6 +269,17 @@ class MappingCoverageTests(unittest.TestCase):
                 request['is_input'] = bool(value)
                 result = review_link(request, {'processLinks': [link]}, consumer, 'p')
                 self.assertEqual(result['status'], 'consumer_exchange_mismatch')
+
+    def test_competing_links_prevent_confirmation_even_with_one_match(self):
+        request, consumer, link = self.provider_fixture()
+        competing = dict(link, provider={'@id': 'other'})
+        unrelated = dict(link, exchange={'internalId': 3})
+        for extra, count in ((competing, 1), (link, 2)):
+            with self.subTest(matches=count):
+                system = {'processLinks': [link, unrelated, extra]}
+                result = review_link(request, system, consumer, 'p')
+                self.assertEqual(result, {'status': 'different_or_multiple_provider_links',
+                                          'matching_links': count, 'all_links_for_exchange': 2})
 
     def test_provider_link_is_checked_for_specific_consumer_exchange(self):
         req, consumer, link = self.provider_fixture()

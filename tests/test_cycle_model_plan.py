@@ -27,6 +27,36 @@ def case():
  return {'schema_version':'piezolca.handoff/1','system':'fictional','boundary':'synthetic','functional_unit':{'value':1},'amount_basis':'per_functional_unit','inventory_sha256':'i','manifest_sha256':'m','mapping_sha256':'map','assignments_sha256':'a','handoff_code_sha256':'h','model_warnings':[],'campaign':{},'rows':[row]}
 
 class ModelPlanTests(unittest.TestCase):
+ def test_invalid_reference_only_blocks_its_own_row(self):
+  bad_id = '55555555-5555-4555-8555-555555555555'
+  handoff = case()
+  first = copy.deepcopy(handoff['rows'][0])
+  first.update(activity_id='bad', mapping_id='bad')
+  first['mapping_user_asserted']['process_uuid'] = bad_id
+  handoff['rows'].insert(0, first)
+  valid = preflight(case(), FakeClient(), 'synthetic')['rows'][0]
+  ref = FakeClient().process['exchanges'][0]
+  variants = {
+      'null list': None, 'null entry': [ref, None], 'text unit': [dict(ref, unit='kWh')],
+      'text marker': [ref, {'isQuantitativeReference': 'true'}],
+      'numeric direction': [dict(ref, isInput=0)], 'duplicate': [ref, ref],
+      'invalid flow': [dict(ref, flow=[])], 'invalid property': [dict(ref, flowProperty=1)],
+  }
+  for label, exchanges in variants.items():
+   with self.subTest(label=label):
+    client = FakeClient()
+    bad = dict(client.process, exchanges=exchanges)
+    bad['@id'] = bad_id
+    report = preflight(handoff, client, 'synthetic', system_processes={bad_id: bad})
+    rejected, following = report['rows']
+    self.assertEqual(rejected['status'], 'unresolved')
+    self.assertEqual(rejected['issues'], ['reference_exchange_invalid'])
+    self.assertIsNone(rejected['actual_reference'])
+    self.assertIsNone(rejected['dataset_amount_per_functional_unit'])
+    self.assertEqual(following, valid)
+    self.assertEqual(report['summary'], {'included_rows': 2, 'matched_rows': 1,
+                                        'unresolved_rows': 1, 'status': 'partial'})
+
  def test_matching_reference_and_cache(self):
   h=case();h['rows'].append(dict(h['rows'][0],activity_id='power2'));c=FakeClient();r=preflight(h,c,'synthetic')
   self.assertEqual(r['summary']['matched_rows'],2);self.assertEqual(c.calls,[('Process',PID),('Location',LOC)]);self.assertEqual(r['rows'][0]['dataset_amount_per_functional_unit'],2)
