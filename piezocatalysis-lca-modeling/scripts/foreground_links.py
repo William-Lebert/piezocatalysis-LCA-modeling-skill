@@ -27,9 +27,9 @@ def fixed_amount(exchange):
 def reference(process):
     if not process or process.get('allocationFactors'):
         return
-    refs = [e for e in process.get('exchanges', []) if e.get('isQuantitativeReference')]
-    if len(refs) == 1 and refs[0].get('isInput') is False and fixed_amount(refs[0]):
-        return refs[0]
+    ref = reference_exchange(process)
+    if ref is not None and ref.get('isInput') is False and fixed_amount(ref):
+        return ref
 
 
 def model_amounts(system, process, bindings):
@@ -42,15 +42,20 @@ def model_amounts(system, process, bindings):
     if not root or not any(uid == root for uid, *_ in bindings):
         return
     ref = reference(process(root))
-    selected = system.get('refExchange') or {}
+    selected = system.get('refExchange')
+    if ref is None or not isinstance(selected, dict):
+        return
+    # Boolean IDs compare equal to integer 0/1 but cannot identify an exchange.
+    if type(selected.get('internalId')) is not int or type(ref.get('internalId')) is not int:
+        return
     unit = system.get('targetUnit') or {}
     prop = ident(system.get('targetFlowProperty'))
     demand = system.get('targetAmount')
     providers = [ident(link.get('provider')) for link in system['processLinks']]
-    if (not ref or root in providers or not ident(unit) or not unit.get('name')
+    if (root in providers or not ident(unit) or not isinstance(unit.get('name'), str) or not unit['name']
             or ident(unit) != ident(ref.get('unit')) or not prop or prop != ident(ref.get('flowProperty'))
             or not ident(selected.get('flow')) or ident(selected['flow']) != ident(ref.get('flow'))
-            or selected.get('internalId') is None or selected['internalId'] != ref.get('internalId')
+            or selected['internalId'] != ref['internalId']
             or type(demand) not in (float, int) or not math.isfinite(demand) or demand <= 0):
         return
     scales = {root: demand / ref['amount']}
@@ -124,10 +129,18 @@ def inspect(client, system_id, rows):
         ref = reference_exchange(provider or {})
         if ref is None or e.get('isQuantitativeReference') or row['direction'] not in ('input', 'output'):
             continue
-        check['waste_output'] = (e.get('flow') or {}).get('flowType') == 'WASTE_FLOW' and e.get('isInput') is False
+        if not isinstance(e.get('flow'), dict):
+            continue
+        check['waste_output'] = e['flow'].get('flowType') == 'WASTE_FLOW' and e.get('isInput') is False
+        if not isinstance(e.get('unit'), dict):
+            continue
+        unit = e['unit'].get('name')
+        ref_unit = (ref.get('unit') or {}).get('name')
+        if not isinstance(unit, str) or not isinstance(ref_unit, str):
+            continue
         try:
-            unit_factor(row['target_unit'], (e.get('unit') or {}).get('name'))
-            unit_factor((e.get('unit') or {}).get('name'), (ref.get('unit') or {}).get('name'))
+            unit_factor(row['target_unit'], unit)
+            unit_factor(unit, ref_unit)
         except ValueError:
             continue
         if not ident(ref.get('flow')) or not ident(ref.get('flowProperty')) or ref.get('isInput') is not (row['direction'] == 'output'):

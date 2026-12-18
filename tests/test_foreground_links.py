@@ -207,6 +207,38 @@ class ForegroundLinksTest(unittest.TestCase):
         self.entities[rows[1]['consumer_uuid']]['exchanges'][1]['amount'] = 0
         self.assertEqual(inspect(self.entities, self.system, rows)['exchanges'][1]['model_amount'], 0)
 
+    def test_invalid_root_reference_cannot_scale_verified_links(self):
+        system, rows = self.v21()
+        root = self.entities[rows[0]['consumer_uuid']]['exchanges'][0]
+        selected = system['refExchange'] = dict(root)
+        for obj, change in (
+                (root, {'isQuantitativeReference': 'false'}),
+                (root, {'isQuantitativeReference': 1}),
+                (root, {'internalId': True}),
+                (selected, {'internalId': True}),
+                (system, {'refExchange': 'invalid'}),
+                (system, {'targetUnit': dict(system['targetUnit'], name=1)})):
+            with self.subTest(change=change, selected=obj is selected), patch.dict(obj, change):
+                report = inspect(self.entities, self.system, rows)
+                self.assertNotIn('model_reference', report)
+                for item in report['exchanges']:
+                    self.assertEqual(item['status'], 'linked')
+                    self.assertNotIn('model_amount', item)
+
+    def test_bad_exchange_metadata_preserves_independent_model_amount(self):
+        _, rows = self.v21()
+        consumer = self.entities[rows[1]['consumer_uuid']]['exchanges'][1]
+        provider = self.entities[rows[1]['provider_uuid']]['exchanges'][0]
+        valid = inspect(self.entities, self.system, rows)['exchanges'][0]
+        self.assertAlmostEqual(valid['model_amount'], 0.2)
+        for obj, change in ((consumer, {'flow': 'invalid'}), (consumer, {'unit': 'kg'}),
+                            (consumer, {'unit': {'name': []}}), (provider, {'unit': {'name': []}})):
+            with self.subTest(change=change, provider=obj is provider), patch.dict(obj, change):
+                bad, following = inspect(self.entities, self.system, rows[::-1])['exchanges']
+                self.assertEqual(bad['status'], 'requires_review')
+                self.assertNotIn('model_amount', bad)
+                self.assertEqual(following, valid)
+
     def test_unresolved_quantity_never_changes_verified_links(self):
         system, rows = self.v21()
         root = self.entities[rows[0]['consumer_uuid']]
