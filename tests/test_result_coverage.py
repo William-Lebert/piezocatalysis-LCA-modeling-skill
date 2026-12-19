@@ -1,10 +1,11 @@
+from copy import deepcopy
 import sys
 import unittest
 from uuid import UUID
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'piezocatalysis-lca-modeling/scripts'))
 from openlca_readonly import IPCError
-from result_coverage import contribution_summary, factors_for_selected, link_review
+from result_coverage import analyze, contribution_summary, factors_for_selected, link_review
 
 class CoverageTests(unittest.TestCase):
     def test_explicit_zero_factor_is_not_missing(self):
@@ -22,6 +23,34 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(row['matching_factors'], [factor, alias])
         with self.assertRaisesRegex(IPCError, 'factor data unavailable'):
             factors_for_selected({'impactFactors': [factor, None]}, [uid])
+
+    def test_inventory_matches_aliases_without_rewriting_or_summing_rows(self):
+        fid = 'aabbccdd-0000-4000-8000-000000000001'
+        other = str(UUID(int=2))
+        system = {'@id': 'system', 'processes': [], 'processLinks': []}
+        category = {'@id': 'category', 'impactFactors': [{'flow': {'@id': UUID(fid).hex}, 'value': 0}]}
+        rows = [{'enviFlow': {'flow': {'@id': key, 'flowType': 'ELEMENTARY_FLOW'}}, 'amount': amount}
+                for key, amount in [(fid.upper(), 10), (fid + ' ', 99), (UUID(fid).hex, 0)]]
+        report = {'target': system, 'total_flows': rows,
+                  'impacts': [{'category': category, 'amount': 0, 'contributions': []}]}
+        original = deepcopy(report)
+        for requested in (fid, UUID(fid).hex, fid.upper()):
+            with self.subTest(requested=requested):
+                result = analyze(report, system, {}, category, [other, requested])
+                missing, zero = result['selected_factor_checks']
+                self.assertEqual(missing['status'], 'no_factor_for_flow_uuid')
+                self.assertEqual(missing['inventory_occurrences'], [])
+                self.assertEqual((zero['flow_uuid'], zero['status']), (requested, 'explicit_zero_factor'))
+                self.assertEqual(zero['inventory_occurrences'], [rows[0], rows[2]])
+                self.assertEqual(result['inventory']['counts_by_flow_type'], {'ELEMENTARY_FLOW': 3})
+                self.assertEqual(report, original)
+        self.assertEqual(analyze(report, system, {}, category, [])['selected_factor_checks'], [])
+
+    def test_duplicate_selected_flow_aliases_are_rejected(self):
+        fid = 'aabbccdd-0000-4000-8000-000000000001'
+        for alias in (fid, fid.upper(), UUID(fid).hex):
+            with self.subTest(alias=alias), self.assertRaisesRegex(IPCError, 'distinct flow UUID'):
+                factors_for_selected({'impactFactors': []}, [fid, alias])
 
     def test_cancellation_does_not_produce_misleading_percentages(self):
         impact={'amount':0.0,'contributions':[{'amount':2,'techFlow':{'provider':{'@id':'p'}}},{'amount':-2,'techFlow':{'provider':{'@id':'q'}}}]}

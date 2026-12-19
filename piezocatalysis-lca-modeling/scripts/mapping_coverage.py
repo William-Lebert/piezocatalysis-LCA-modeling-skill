@@ -109,15 +109,32 @@ def factor_status(matches, property_id, unit_id):
     return 'factor_present'
 
 
+def selected_flows(flow_ids):
+    """Index by UUID identity, keeping the requested spelling and order for reports."""
+    selected = {}
+    for original in flow_ids:
+        key = valid_uuid(original)
+        if key in selected:
+            raise IPCError('select distinct flow UUIDs')
+        selected[key] = original
+    return selected
+
+
+def canonical_flow_id(flow):
+    """Return the shared inventory/factor lookup key, or None for invalid references."""
+    try:
+        return valid_uuid(ident(flow))
+    except argparse.ArgumentTypeError:
+        return None
+
+
 def factors_by_flow(factors):
     if not isinstance(factors, list):
         return None
     by_flow = {}
     for factor in factors:
-        flow_id = ident(factor.get('flow')) if isinstance(factor, dict) else None
-        try:
-            flow_id = valid_uuid(flow_id)
-        except argparse.ArgumentTypeError:
+        flow_id = canonical_flow_id(factor.get('flow')) if isinstance(factor, dict) else None
+        if flow_id is None:
             # An unidentifiable factor could belong to any requested flow.
             return None
         by_flow.setdefault(flow_id, []).append(factor)

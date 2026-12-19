@@ -72,6 +72,38 @@ class CoverageMatrixTests(unittest.TestCase):
         self.assertEqual(matrix['flows'][0]['compartment'], 'Elementary flows/Emission to air/unspecified')
         self.assertEqual(matrix['flows'][2]['inventory_occurrences'][0]['enviFlow']['isInput'], True)
 
+    def test_inventory_aliases_preserve_rows_order_and_explicit_zero(self):
+        fid = self.flow_ids[0]
+        first = self.calculation['total_flows'][0]
+        second = copy.deepcopy(first)
+        second['enviFlow']['flow']['@id'] = UUID(fid).hex
+        second['enviFlow']['isInput'] = True
+        second['amount'] = 0
+        self.calculation['total_flows'].append(second)
+        original = copy.deepcopy(self.calculation)
+        for requested in (fid, UUID(fid).hex):
+            with self.subTest(requested=requested):
+                matrix = audit(self.client, self.calculation, [requested])
+                flow, = matrix['flows']
+                self.assertEqual(flow['flow_uuid'], requested)
+                self.assertEqual(flow['inventory_occurrences'], [first, second])
+                self.assertEqual([(c['observed_in_inventory'], c['factor_value']) for c in matrix['checks']],
+                                 [(True, 1.0), (True, 0)])
+                self.assertEqual(self.calculation, original)
+
+    def test_duplicate_flow_aliases_rejected_before_reads(self):
+        fid = self.flow_ids[0]
+        with self.assertRaisesRegex(IPCError, 'distinct flow UUID'):
+            audit(self.client, self.calculation, [fid, UUID(fid).hex])
+        self.assertFalse(self.client.reads)
+
+    def test_compact_inventory_flow_still_requires_matching_metadata(self):
+        flow = self.calculation['total_flows'][0]['enviFlow']['flow']
+        flow['@id'] = UUID(flow['@id']).hex
+        flow['refUnit'] = 'g'
+        with self.assertRaisesRegex(IPCError, 'reference unit differs'):
+            audit(self.client, self.calculation, self.flow_ids)
+
     def test_factor_needing_review_is_not_reported_as_covered(self):
         category = self.client.entities[self.climate_id]
         original = category['impactFactors'][0]

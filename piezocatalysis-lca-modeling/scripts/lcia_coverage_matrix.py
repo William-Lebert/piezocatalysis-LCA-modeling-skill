@@ -9,7 +9,9 @@ import json
 from pathlib import Path
 import sys
 
-from mapping_coverage import factor_status, factors_by_flow, ident, read_entity
+from mapping_coverage import (
+    canonical_flow_id, factor_status, factors_by_flow, ident, read_entity, selected_flows,
+)
 from openlca_readonly import Client, IPCError, valid_uuid
 
 
@@ -30,6 +32,9 @@ def reference_basis(client, flow, cache):
 
 
 def audit(client, calculation, flow_ids, category_ids=None):
+    if not flow_ids:
+        raise IPCError('select at least one distinct flow UUID')
+    requested = selected_flows(flow_ids)
     method_ref = calculation['impact_method']
     method_id = valid_uuid(ident(method_ref))
     if method_id != ident(calculation['setup'].get('impactMethod')):
@@ -45,8 +50,6 @@ def audit(client, calculation, flow_ids, category_ids=None):
     selected = category_ids if category_ids is not None else list(results)
     if not selected or len(set(selected)) != len(selected) or not set(selected) <= (members & results.keys()):
         raise IPCError('select distinct categories belonging to the calculated method')
-    if not flow_ids or len(set(flow_ids)) != len(flow_ids):
-        raise IPCError('select at least one distinct flow UUID')
 
     categories = []
     for category_id in selected:
@@ -61,31 +64,31 @@ def audit(client, calculation, flow_ids, category_ids=None):
     inventory = calculation.get('total_flows')
     if not isinstance(inventory, list):
         raise IPCError('calculation has no total inventory; use --include-total-flows')
-    occurrences_by_flow = {flow_id: [] for flow_id in flow_ids}
+    occurrences_by_flow = {key: [] for key in requested}
     for entry in inventory:
-        flow_id = ident(entry['enviFlow']['flow'])
-        if flow_id in occurrences_by_flow:
-            occurrences_by_flow[flow_id].append(entry)
+        key = canonical_flow_id(entry['enviFlow']['flow'])
+        if key in occurrences_by_flow:
+            occurrences_by_flow[key].append(entry)
     factors_by_category = {}
     for category in categories:
         by_flow = factors_by_flow(category.get('impactFactors'))
         # Keep only selected pairs. An unreadable category is distinct from an absent factor.
         factors_by_category[ident(category)] = None if by_flow is None else {
-            fid: by_flow.get(valid_uuid(fid), []) for fid in flow_ids}
+            key: by_flow.get(key, []) for key in requested}
     basis_cache = {}
     rows = []
     flows = []
-    for flow_id in flow_ids:
-        flow = read_entity(client, 'Flow', valid_uuid(flow_id))
+    for key, flow_id in requested.items():
+        flow = read_entity(client, 'Flow', key)
         if flow is None:
             raise IPCError('flow not found: ' + flow_id)
         kind = flow.get('flowType')
         if kind not in ('ELEMENTARY_FLOW', 'PRODUCT_FLOW', 'WASTE_FLOW'):
             raise IPCError('flow type unavailable: ' + flow_id)
         elementary = kind == 'ELEMENTARY_FLOW'
-        occurrences = occurrences_by_flow[flow_id]
-        if any(entry['enviFlow']['flow'].get(key) != flow.get(key)
-               for entry in occurrences for key in ('name', 'category', 'flowType')):
+        occurrences = occurrences_by_flow[key]
+        if any(entry['enviFlow']['flow'].get(field) != flow.get(field)
+               for entry in occurrences for field in ('name', 'category', 'flowType')):
             raise IPCError('live flow differs from calculated inventory: ' + flow_id)
         property_id, unit_id, unit_name = reference_basis(client, flow, basis_cache) if elementary else (None, None, None)
         if unit_name and any(entry['enviFlow']['flow'].get('refUnit') != unit_name for entry in occurrences):
@@ -97,7 +100,7 @@ def audit(client, calculation, flow_ids, category_ids=None):
                       'inventory_occurrences': occurrences})
         for category in categories:
             factors = factors_by_category[ident(category)]
-            matches = factors[flow_id] if factors is not None else []
+            matches = factors[key] if factors is not None else []
             if not elementary:
                 status = 'not_applicable_technical_flow'
             elif factors is None:
@@ -133,6 +136,8 @@ def main():
     parser.add_argument('--database')
     parser.add_argument('--openlca-app', type=Path, default=Path('/Applications/openLCA.app'))
     args = parser.parse_args()
+    if len(set(args.flow_id)) != len(args.flow_id):
+        parser.error('select distinct flow UUIDs')
     if args.start_local and not (args.workspace and args.database):
         parser.error('--start-local requires --workspace and --database')
     if not args.start_local and (args.workspace or args.database):

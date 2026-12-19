@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.3 — 2026-12-19
+
+- Match inventory rows and LCIA factors by flow UUID in both coverage reports. Uppercase and compact forms now retain all matching rows in their original order. Selecting the same flow twice is rejected.
+- 单类别覆盖报告与 LCIA 覆盖矩阵统一按流 UUID 匹配清单和表征因子。大写和无连字符写法均保留全部匹配行及原顺序，重复选择同一流会被拒绝。
+
 ## 2.6.2 — 2026-12-19
 
 - After an unconfirmed disposal of a settled, ready openLCA result, stop polling its ID after two consecutive explicit absence replies. Keep checking unsettled calculations for late results. The original sample remains failed.

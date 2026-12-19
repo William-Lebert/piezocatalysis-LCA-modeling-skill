@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 
-from mapping_coverage import factors_by_flow, ident, read_entity
+from mapping_coverage import canonical_flow_id, factors_by_flow, ident, read_entity, selected_flows
 from openlca_readonly import Client, IPCError, calculate, numeric, positive, valid_uuid
 
 
@@ -61,12 +61,17 @@ def link_review(system, processes):
 
 
 def factors_for_selected(category, flow_ids):
+    return list(_factor_checks(category, flow_ids).values())
+
+
+def _factor_checks(category, flow_ids):
+    selected = selected_flows(flow_ids)
     by_flow = factors_by_flow(category.get('impactFactors'))
     if by_flow is None:
         raise IPCError('selected category factor data unavailable')
-    result=[]
-    for fid in flow_ids:
-        matches = by_flow.get(valid_uuid(fid), [])
+    result = {}
+    for key, fid in selected.items():
+        matches = by_flow.get(key, [])
         if not matches: status='no_factor_for_flow_uuid'
         elif len(matches)>1: status='multiple_factors_review_required'
         elif matches[0].get('formula'): status='formula_requires_evaluation'
@@ -75,8 +80,8 @@ def factors_for_selected(category, flow_ids):
             if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value): status='factor_value_unavailable'
             elif value==0: status='explicit_zero_factor'
             else: status='factor_value_present'
-        result.append({'flow_uuid':fid,'status':status,'matching_factors':matches,
-                       'scope':'Flow UUID only; compartment, geography, direction, property, unit and applicability require review.'})
+        result[key] = {'flow_uuid': fid, 'status': status, 'matching_factors': matches,
+                       'scope': 'Flow UUID only; compartment, geography, direction, property, unit and applicability require review.'}
     return result
 
 
@@ -87,17 +92,25 @@ def analyze(report,system,processes,category,flow_ids):
     if len(matches)!=1: raise IPCError('selected category not uniquely present in calculated method')
     inventory=report.get('total_flows')
     if not isinstance(inventory,list):raise IPCError('calculation has no total inventory')
-    counts={}
+    checks = _factor_checks(category, flow_ids)
+    for check in checks.values():
+        check['inventory_occurrences'] = []
+    counts = {}
     for entry in inventory:
-        f=(entry.get('enviFlow') or {}).get('flow') or {}
-        kind=f.get('flowType') or 'UNKNOWN';counts[kind]=counts.get(kind,0)+1
+        flow = (entry.get('enviFlow') or {}).get('flow') or {}
+        kind = flow.get('flowType') or 'UNKNOWN'
+        counts[kind] = counts.get(kind, 0) + 1
+        if checks:
+            check = checks.get(canonical_flow_id(flow))
+            if check is not None:
+                check['inventory_occurrences'].append(entry)
     return {'schema_version':'piezolca.result-coverage/1','calculation':report,
             'link_review':link_review(system,processes),
             'inventory':{'counts_by_flow_type':counts,'rows':inventory,
                          'scope':'Intervention flow totals can include unconnected product and waste flows; they are not all elementary emissions.'},
             'selected_category':matches[0]['category'],
             'hotspots':contribution_summary(matches[0]),
-            'selected_factor_checks':[{**r, 'inventory_occurrences':[v for v in inventory if ident((v.get('enviFlow') or {}).get('flow')) == r['flow_uuid']]} for r in factors_for_selected(category,flow_ids)],
+            'selected_factor_checks': list(checks.values()),
             'scope':'Factor checks cover only requested flow UUIDs and one selected category; no factor is not proof of no impact. Zero results do not prove completeness.'}
 
 
@@ -127,6 +140,8 @@ def main():
     p.add_argument('--summary-output',type=Path,help='new path for reduced summary; license restrictions may still apply')
     p.add_argument('--database-version',required=True);p.add_argument('--system-model',required=True);p.add_argument('--software-version',default='2.7.0');p.add_argument('--unit-label',required=True)
     args=p.parse_args()
+    if len(set(args.flow_id)) != len(args.flow_id):
+        p.error('select distinct flow UUIDs')
     if args.start_local != (args.workspace is not None):p.error('--workspace is required only with --start-local')
     try:
         with ExitStack() as stack:
