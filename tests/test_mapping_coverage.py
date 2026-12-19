@@ -12,6 +12,7 @@ SKILL = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling'
 REQUEST = SKILL / 'assets/examples/synthetic-coverage/request.json'
 sys.path.insert(0, str(SKILL / 'scripts'))
 from mapping_coverage import audit, main, review_process, review_method, review_link
+from openlca_ipc import IPCError
 
 
 class MappingCoverageTests(unittest.TestCase):
@@ -21,10 +22,12 @@ class MappingCoverageTests(unittest.TestCase):
                           'flowProperty':{'@id':'prop'},'unit':{'@id':'u','name':'kWh'}}]}
         self.request = {'name':'electricity','process_version':'1','geography':'CN','reference_flow_uuid':'f','reference_product':'electricity',
                         'flow_property_uuid':'prop','unit_uuid':'u','reference_is_input':False,'foreground_unit':'MJ','conversion_factor':1/3.6}
-        self.method = {'@id':'m','name':'method','version':'2','impactCategories':[{'@id':'c'}]}
+        self.cid = 'ab123456-89ab-4cde-8fab-0123456789ab'
+        self.other_cid = 'cd123456-89ab-4cde-8fab-0123456789ab'
+        self.method = {'@id':'m','name':'method','version':'2','impactCategories':[{'@id':self.cid}]}
         self.flow_id = 'a1234567-89ab-4cde-8fab-0123456789ab'
-        self.category = {'@id':'c','name':'climate','version':'1','impactFactors':[{'flow':{'@id':self.flow_id},'unit':{'@id':'kg'},'flowProperty':{'@id':'mass'},'value':1.0}]}
-        self.mreq = {'method_name':'method','method_version':'2','categories':[{'category_uuid':'c','category_name':'climate','category_version':'1',
+        self.category = {'@id':self.cid,'name':'climate','version':'1','impactFactors':[{'flow':{'@id':self.flow_id},'unit':{'@id':'kg'},'flowProperty':{'@id':'mass'},'value':1.0}]}
+        self.mreq = {'method_name':'method','method_version':'2','categories':[{'category_uuid':self.cid,'category_name':'climate','category_version':'1',
             'flows':[{'flow_uuid':self.flow_id,'unit_uuid':'kg','flow_property_uuid':'mass'}, {'flow_uuid':'b1234567-89ab-4cde-8fab-0123456789ab','unit_uuid':'kg','flow_property_uuid':'mass'}]}]}
 
     def test_cli_rejects_duplicate_process_and_category_fields_before_ipc(self):
@@ -142,6 +145,65 @@ class MappingCoverageTests(unittest.TestCase):
                 self.assertFalse(any(call.args[1]['@type'] == 'ImpactCategory'
                                      for call in client.call.call_args_list))
 
+    def test_equivalent_category_ids_keep_request_and_read_detail_once(self):
+        request = json.loads(REQUEST.read_bytes())
+        query = request['method']['categories'][0]
+        query['category_uuid'] = self.cid
+        entities = self.coverage_entities(request)
+        method = entities['ImpactMethod', request['method']['method_uuid']]
+        compact = self.cid.replace('-', '')
+        request['method']['categories'].append(dict(query, category_uuid=compact))
+        original = copy.deepcopy(request)
+        for member in (self.cid.upper(), compact):
+            with self.subTest(member=member):
+                method['impactCategories'] = [{'@type': 'ImpactCategory', '@id': member}]
+                client = Mock()
+                client.call.side_effect = self.entity_responder(entities)
+                report = audit(client, request)
+                rows = report['method']['categories']
+                self.assertEqual([r['category_uuid'] for r in rows], [self.cid, compact])
+                self.assertEqual([r['flows'][0]['factor_value'] for r in rows], [1.6, 1.6])
+                reads = [c.args[1]['@id'] for c in client.call.call_args_list
+                         if c.args[1]['@type'] == 'ImpactCategory']
+                self.assertEqual(reads, [self.cid])
+                self.assertEqual(request, original)
+
+    def test_invalid_category_references_prevent_false_membership(self):
+        request = json.loads(REQUEST.read_bytes())
+        cid = request['method']['categories'][0]['category_uuid']
+        entities = self.coverage_entities(request)
+        method = entities['ImpactMethod', request['method']['method_uuid']]
+        for bad in ({'@id': 'not-a-uuid'}, {'@id': cid + ' '}, {'@id': ' ' + cid},
+                    {'@id': cid, '@type': 'Flow'}):
+            for refs in ([bad], [{'@id': cid}, bad], [bad, {'@id': cid}]):
+                with self.subTest(refs=refs):
+                    method['impactCategories'] = refs
+                    client = Mock()
+                    client.call.side_effect = self.entity_responder(entities)
+                    report = audit(client, request)
+                    self.assertEqual(report['method']['status'], 'needs_review')
+                    self.assertEqual(report['method']['categories'][0], {
+                        'category_uuid': cid, 'status': 'category_membership_unavailable', 'flows': [],
+                    })
+                    self.assertEqual(report['link']['status'], 'linked_to_selected_provider')
+                    self.assertFalse(any(c.args[1]['@type'] == 'ImpactCategory'
+                                         for c in client.call.call_args_list))
+
+    def test_direct_category_review_normalizes_lookup_without_changing_output(self):
+        request = copy.deepcopy(self.mreq)
+        compact = self.cid.replace('-', '')
+        request['categories'][0]['category_uuid'] = compact
+        result = review_method(request, self.method, {self.cid.upper(): self.category})
+        row, = result['categories']
+        self.assertEqual(row['category_uuid'], compact)
+        self.assertEqual(row['flows'][0]['factor_value'], 1.0)
+
+    def test_conflicting_category_aliases_cannot_overwrite_factor_data(self):
+        conflicting = copy.deepcopy(self.category)
+        conflicting['impactFactors'][0]['value'] = 0.0
+        with self.assertRaisesRegex(IPCError, 'conflicting details'):
+            review_method(self.mreq, self.method, {self.cid: self.category, self.cid.upper(): conflicting})
+
     def test_cli_reports_match_for_utf8_and_utf8_bom(self):
         raw = REQUEST.read_bytes()
         respond = self.entity_responder(self.coverage_entities(json.loads(raw)))
@@ -211,41 +273,41 @@ class MappingCoverageTests(unittest.TestCase):
         self.assertEqual(review_process(self.request,p)['status'],'reference_exchange_invalid')
 
     def test_factor_presence_missing_factor_and_unit_mismatch(self):
-        r=review_method(self.mreq,self.method,{'c':self.category})
+        r=review_method(self.mreq,self.method,{self.cid:self.category})
         self.assertEqual([f['status'] for f in r['categories'][0]['flows']],['factor_present','no_characterization_factor'])
         self.assertEqual(r['categories'][0]['flows'][0]['factor_value'],1.0)
         q=copy.deepcopy(self.mreq); q['categories'][0]['flows'][0]['unit_uuid']='wrong'
-        self.assertEqual(review_method(q,self.method,{'c':self.category})['categories'][0]['flows'][0]['status'],'factor_unit_or_property_unverified')
+        self.assertEqual(review_method(q,self.method,{self.cid:self.category})['categories'][0]['flows'][0]['status'],'factor_unit_or_property_unverified')
 
     def test_method_version_and_category_membership(self):
-        q=copy.deepcopy(self.mreq); q['method_version']='old'; q['categories'][0]['category_uuid']='other'
+        q=copy.deepcopy(self.mreq); q['method_version']='old'; q['categories'][0]['category_uuid']=self.other_cid
         r=review_method(q,self.method,{})
         self.assertIn('method_version_mismatch',r['issues'])
         self.assertEqual(r['categories'][0]['status'],'category_not_in_method')
 
     def test_malformed_factor_binding_isolates_its_category(self):
         request = copy.deepcopy(self.mreq)
-        request['categories'].append({**request['categories'][0], 'category_uuid': 'valid'})
-        method = {**self.method, 'impactCategories': [{'@id': 'c'}, {'@id': 'valid'}]}
+        request['categories'].append({**request['categories'][0], 'category_uuid': self.other_cid})
+        method = {**self.method, 'impactCategories': [{'@id': self.cid}, {'@id': self.other_cid}]}
         for bad_factor in (None, 'bad', {'flow': None}, {'flow': {'@id': []}}, {'flow': {'@id': ''}}):
             with self.subTest(factor=bad_factor):
                 malformed = {**self.category, 'impactFactors': [*self.category['impactFactors'], bad_factor]}
-                rows = review_method(request, method, {'c': malformed, 'valid': self.category})['categories']
-                self.assertEqual(rows[0], {'category_uuid': 'c', 'status': 'factor_data_unavailable', 'flows': []})
+                rows = review_method(request, method, {self.cid: malformed, self.other_cid: self.category})['categories']
+                self.assertEqual(rows[0], {'category_uuid': self.cid, 'status': 'factor_data_unavailable', 'flows': []})
                 self.assertEqual(rows[1]['flows'][0]['factor_value'], 1.0)
 
     def test_invalid_factor_uuid_blocks_only_its_category(self):
         request = copy.deepcopy(self.mreq)
-        request['categories'].append(dict(request['categories'][0], category_uuid='valid'))
-        method = dict(self.method, impactCategories=[{'@id': 'c'}, {'@id': 'valid'}])
+        request['categories'].append(dict(request['categories'][0], category_uuid=self.other_cid))
+        method = dict(self.method, impactCategories=[{'@id': self.cid}, {'@id': self.other_cid}])
         original = self.category['impactFactors'][0]
         for bad in ('bad', self.flow_id + ' ', ' ' + self.flow_id):
             extra = dict(original, flow={'@id': bad}, value=8.8)
             for factors in ([extra], [original, extra], [extra, original]):
                 with self.subTest(bad=bad, factors=factors):
-                    categories = {'c': dict(self.category, impactFactors=factors), 'valid': self.category}
+                    categories = {self.cid: dict(self.category, impactFactors=factors), self.other_cid: self.category}
                     first, second = review_method(request, method, categories)['categories']
-                    self.assertEqual(first, {'category_uuid': 'c', 'status': 'factor_data_unavailable', 'flows': []})
+                    self.assertEqual(first, {'category_uuid': self.cid, 'status': 'factor_data_unavailable', 'flows': []})
                     self.assertEqual(second['flows'][0]['factor_value'], 1.0)
 
     def test_equivalent_flow_uuids_match_and_detect_duplicate_factors(self):
@@ -257,7 +319,7 @@ class MappingCoverageTests(unittest.TestCase):
                 for factors in ([original], [extra], [original, extra], [extra, original]):
                     with self.subTest(requested=requested, factors=factors):
                         category = dict(self.category, impactFactors=factors)
-                        report = review_method(self.mreq, self.method, {'c': category})
+                        report = review_method(self.mreq, self.method, {self.cid: category})
                         row = report['categories'][0]['flows'][0]
                         self.assertEqual(row['flow_uuid'], requested)
                         self.assertEqual(row['matching_factor_count'], len(factors))
@@ -270,21 +332,21 @@ class MappingCoverageTests(unittest.TestCase):
 
     def test_zero_factor_is_present_not_missing(self):
         self.category['impactFactors'][0]['value']=0
-        f=review_method(self.mreq,self.method,{'c':self.category})['categories'][0]['flows'][0]
+        f=review_method(self.mreq,self.method,{self.cid:self.category})['categories'][0]['flows'][0]
         self.assertEqual((f['status'],f['factor_value']),('factor_present',0))
 
     def test_missing_factor_unit_and_property_are_not_verified_by_matching_nulls(self):
         self.category['impactFactors'][0].pop('unit'); self.category['impactFactors'][0].pop('flowProperty')
         q=copy.deepcopy(self.mreq);q['categories'][0]['flows'][0].pop('unit_uuid');q['categories'][0]['flows'][0].pop('flow_property_uuid')
-        f=review_method(q,self.method,{'c':self.category})['categories'][0]['flows'][0]
+        f=review_method(q,self.method,{self.cid:self.category})['categories'][0]['flows'][0]
         self.assertEqual(f['status'],'factor_unit_or_property_unverified')
 
     def test_formula_and_missing_factor_values_require_review(self):
         factor=self.category['impactFactors'][0];factor.pop('value')
-        f=review_method(self.mreq,self.method,{'c':self.category})['categories'][0]['flows'][0]
+        f=review_method(self.mreq,self.method,{self.cid:self.category})['categories'][0]['flows'][0]
         self.assertEqual(f['status'],'factor_value_unavailable')
         factor['formula']='x*2';factor['value']=1.0
-        f=review_method(self.mreq,self.method,{'c':self.category})['categories'][0]['flows'][0]
+        f=review_method(self.mreq,self.method,{self.cid:self.category})['categories'][0]['flows'][0]
         self.assertEqual(f['status'],'factor_formula_requires_evaluation')
 
     def provider_fixture(self):

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.4 — 2026-12-20
+
+- Mapping coverage now distinguishes an unavailable category list from a valid list that excludes the category (contributed by jia1ovo). Equivalent category UUIDs share one detail lookup per audit. Invalid references require review without interrupting process and link checks.
+- 映射覆盖审计区分类别清单不可用和有效清单中无该类别，感谢 jia1ovo 的贡献。同一类别 UUID 的不同写法在一次审计中共用一次明细查询。引用无效时提示复核，过程与连接检查继续。
+
 ## 2.6.3 — 2026-12-19
 
 - Match inventory rows and LCIA factors by flow UUID in both coverage reports. Uppercase and compact forms now retain all matching rows in their original order. Selecting the same flow twice is rejected.

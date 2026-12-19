@@ -2,6 +2,7 @@
 """Review one selected openLCA process and selected LCIA flow coverage, without editing data."""
 import argparse
 from contextlib import ExitStack
+from functools import cache
 import json
 import math
 from pathlib import Path
@@ -142,19 +143,32 @@ def factors_by_flow(factors):
 
 
 def method_category_ids(method):
+    """An invalid reference makes membership unknown, unlike an empty list."""
     references = method.get('impactCategories')
     if not isinstance(references, list):
         return None
     ids = set()
     for reference in references:
-        category_id = ident(reference)
-        if not isinstance(category_id, str) or not category_id.strip():
+        if not isinstance(reference, dict) or reference.get('@type', 'ImpactCategory') != 'ImpactCategory':
             return None
-        ids.add(category_id)
+        try:
+            ids.add(valid_uuid(ident(reference)))
+        except argparse.ArgumentTypeError:
+            return None
     return ids
 
 
 def review_method(request, method, categories):
+    by_id = {}
+    for key, category in categories.items():
+        cid = valid_uuid(key)
+        if cid in by_id and by_id[cid] != category:
+            raise IPCError('conflicting details for the same impact category UUID')
+        by_id[cid] = category
+    return _review_method(request, method, by_id.get)
+
+
+def _review_method(request, method, get_category):
     if method is None:
         return {'status': 'method_not_found', 'issues': ['method_not_found'], 'categories': []}
     issues = []
@@ -169,9 +183,10 @@ def review_method(request, method, categories):
         cid = query['category_uuid']
         if members is None:
             rows.append({'category_uuid': cid, 'status': 'category_membership_unavailable', 'flows': []}); continue
-        cat = categories.get(cid)
-        if cid not in members:
+        key = valid_uuid(cid)
+        if key not in members:
             rows.append({'category_uuid': cid, 'status': 'category_not_in_method', 'flows': []}); continue
+        cat = get_category(key)
         if cat is None:
             rows.append({'category_uuid': cid, 'status': 'category_not_found', 'flows': []}); continue
         by_flow = factors_by_flow(cat.get('impactFactors'))
@@ -270,12 +285,14 @@ def audit(client, request):
         for flow in cat['flows']: valid_uuid(flow['flow_uuid'])
     process = read_entity(client, 'Process', p['process_uuid'])
     method = read_entity(client, 'ImpactMethod', m['method_uuid'])
-    members = method_category_ids(method) if method is not None else None
-    cats = {c['category_uuid']: read_entity(client, 'ImpactCategory', c['category_uuid'])
-            for c in m['categories'] if members is not None and c['category_uuid'] in members}
+
+    @cache
+    def get_category(cid):
+        return read_entity(client, 'ImpactCategory', cid)
+
     result = {'database_user_asserted': request.get('database'),
             'database_identity_verification': 'user_asserted_not_verified',
-            'process': review_process(p, process), 'method': review_method(m, method, cats),
+            'process': review_process(p, process), 'method': _review_method(m, method, get_category),
             'scope': 'Only requested flow UUIDs and selected categories were checked. Factor presence does not establish system connection or impact completeness; zero calculated impact alone does not establish coverage.'}
     if request.get('link'):
         link = request['link']
