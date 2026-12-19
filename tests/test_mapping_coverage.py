@@ -115,6 +115,33 @@ class MappingCoverageTests(unittest.TestCase):
                 return {'@type': kind, '@id': uid, **entities[kind, uid]}
         return respond
 
+    def test_audit_distinguishes_unavailable_category_membership_from_empty_list(self):
+        request = json.loads(REQUEST.read_bytes())
+        key = ('ImpactMethod', request['method']['method_uuid'])
+        category_id = request['method']['categories'][0]['category_uuid']
+        for members, expected in (
+            (None, 'category_membership_unavailable'),
+            ({}, 'category_membership_unavailable'),
+            ([{'@id': []}], 'category_membership_unavailable'),
+            ([{'@id': category_id}, None], 'category_membership_unavailable'),
+            ([], 'category_not_in_method'),
+        ):
+            with self.subTest(members=members):
+                entities = self.coverage_entities(request)
+                entities[key]['impactCategories'] = members
+                client = Mock()
+                client.call.side_effect = self.entity_responder(entities)
+                report = audit(client, request)
+                self.assertEqual(report['method']['categories'][0], {
+                    'category_uuid': category_id, 'status': expected, 'flows': [],
+                })
+                if expected == 'category_membership_unavailable':
+                    self.assertEqual(report['method']['status'], 'needs_review')
+                    self.assertIn(expected, report['method']['issues'])
+                self.assertEqual(report['link']['status'], 'linked_to_selected_provider')
+                self.assertFalse(any(call.args[1]['@type'] == 'ImpactCategory'
+                                     for call in client.call.call_args_list))
+
     def test_cli_reports_match_for_utf8_and_utf8_bom(self):
         raw = REQUEST.read_bytes()
         respond = self.entity_responder(self.coverage_entities(json.loads(raw)))

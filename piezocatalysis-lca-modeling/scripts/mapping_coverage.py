@@ -141,6 +141,19 @@ def factors_by_flow(factors):
     return by_flow
 
 
+def method_category_ids(method):
+    references = method.get('impactCategories')
+    if not isinstance(references, list):
+        return None
+    ids = set()
+    for reference in references:
+        category_id = ident(reference)
+        if not isinstance(category_id, str) or not category_id.strip():
+            return None
+        ids.add(category_id)
+    return ids
+
+
 def review_method(request, method, categories):
     if method is None:
         return {'status': 'method_not_found', 'issues': ['method_not_found'], 'categories': []}
@@ -148,10 +161,14 @@ def review_method(request, method, categories):
     for key, field in (('method_name', 'name'), ('method_version', 'version')):
         if request.get(key) in ('', None): issues.append(key + '_unverified')
         elif request[key] != method.get(field): issues.append(key + '_mismatch')
-    members = {ident(c) for c in method.get('impactCategories', [])}
+    members = method_category_ids(method)
+    if members is None:
+        issues.append('category_membership_unavailable')
     rows = []
     for query in request['categories']:
         cid = query['category_uuid']
+        if members is None:
+            rows.append({'category_uuid': cid, 'status': 'category_membership_unavailable', 'flows': []}); continue
         cat = categories.get(cid)
         if cid not in members:
             rows.append({'category_uuid': cid, 'status': 'category_not_in_method', 'flows': []}); continue
@@ -253,9 +270,9 @@ def audit(client, request):
         for flow in cat['flows']: valid_uuid(flow['flow_uuid'])
     process = read_entity(client, 'Process', p['process_uuid'])
     method = read_entity(client, 'ImpactMethod', m['method_uuid'])
-    members = {ident(x) for x in (method or {}).get('impactCategories', [])}
+    members = method_category_ids(method) if method is not None else None
     cats = {c['category_uuid']: read_entity(client, 'ImpactCategory', c['category_uuid'])
-            for c in m['categories'] if c['category_uuid'] in members}
+            for c in m['categories'] if members is not None and c['category_uuid'] in members}
     result = {'database_user_asserted': request.get('database'),
             'database_identity_verification': 'user_asserted_not_verified',
             'process': review_process(p, process), 'method': review_method(m, method, cats),
