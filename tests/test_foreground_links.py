@@ -83,6 +83,19 @@ class ForegroundLinksTest(unittest.TestCase):
                     self.assertNotIn('model_amount', check)
             process['exchanges'] = original
 
+    def test_malformed_product_system_links_keep_binding_under_review(self):
+        system = self.entities[self.system]
+        link = system['processLinks'][0]
+        link['provider'] = {'@id': self.row['provider_uuid']}
+        for records in ([link, None], [link, {**link, 'exchange': {'internalId': 4.0}}]):
+            with self.subTest(records=records):
+                system['processLinks'] = records
+                report = inspect(self.entities, self.system, [self.row])
+                check = report['exchanges'][0]
+                self.assertEqual(check['status'], 'requires_review')
+                self.assertNotIn('model_amount', check)
+                self.assertNotIn('model_reference', report)
+
     def test_incomplete_binding_and_reused_exchange(self):
         incomplete = dict(self.row, provider_uuid='')
         self.assertEqual(inspect(self.entities, self.system, [incomplete])['exchanges'][0]['status'], 'not_checked')
@@ -248,7 +261,7 @@ class ForegroundLinksTest(unittest.TestCase):
                             (prep['exchanges'][1], {'amount': float('nan')}),
                             (system, {'targetUnit': {'@id': 'unknown'}}),
                             (system, {'processLinks': system['processLinks'] + [
-                                {'provider': {'@id': rows[0]['provider_uuid']}}]})]:
+                                {**system['processLinks'][0], 'exchange': {'internalId': 99}}]})]:
             with self.subTest(change=change), patch.dict(obj, change):
                 report = inspect(self.entities, self.system, rows)
                 self.assertEqual([x['status'] for x in report['exchanges']], ['linked', 'linked'])

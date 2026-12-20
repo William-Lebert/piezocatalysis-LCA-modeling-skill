@@ -11,7 +11,7 @@ from pathlib import Path
 
 from audit_and_scale_inventory import csv_rows, unit_factor
 from mapping_coverage import (
-    consumer_exchange, ident, links_for_exchange, read_entity, reference_exchange, review_exchange_link,
+    consumer_exchange, ident, process_links_by_exchange, read_entity, reference_exchange, review_exchange_link,
 )
 from openlca_ipc import Client, IPCError, valid_uuid
 
@@ -89,6 +89,7 @@ def inspect(client, system_id, rows):
     if not system or not isinstance(system.get('processes'), list) or not isinstance(system.get('processLinks'), list):
         raise ValueError('product system or its link records unavailable')
     members = {ident(p) for p in system['processes']}
+    indexed_links = process_links_by_exchange(system)
     inspected = {}
 
     def process(uid):
@@ -121,10 +122,12 @@ def inspect(client, system_id, rows):
         check['selected_provider'] = (provider or {}).get('name') or provider_id
         consumer = process(consumer_id) if consumer_id in members else None
         check['status'] = 'requires_review'
+        if indexed_links is None:
+            continue
         e, error = consumer_exchange(consumer or {}, eid)
         if error:
             continue
-        links = list(links_for_exchange(system, consumer_id, eid))
+        links = indexed_links.get(pair, [])
         check['actual_providers'] = [(l.get('provider') or {}).get('name') or ident(l.get('provider')) or '?' for l in links]
         ref = reference_exchange(provider or {})
         if ref is None or e.get('isQuantitativeReference') or row['direction'] not in ('input', 'output'):
@@ -155,7 +158,7 @@ def inspect(client, system_id, rows):
         bindings.append((consumer_id, e, provider_id, row, check))
     report = {'schema_version': 'piezolca.foreground-links/1', 'foreground_sha256': hashes.pop(),
               'system_uuid': system_id, 'system_name': system.get('name') or system_id, 'exchanges': checks}
-    model = model_amounts(system, process, bindings)
+    model = model_amounts(system, process, bindings) if indexed_links is not None else None
     if model:
         report['model_reference'] = model
     # Include the system links and the entities used to assess the selected exchanges.

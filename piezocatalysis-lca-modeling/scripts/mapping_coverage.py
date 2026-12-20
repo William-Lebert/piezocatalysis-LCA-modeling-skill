@@ -258,20 +258,34 @@ def review_link(request, system, consumer, provider_id):
         return {'status': 'product_system_not_found'}
     if consumer is None:
         return {'status': 'consumer_not_found'}
-    if not isinstance(system.get('processLinks'), list):
+    links = process_links_by_exchange(system)
+    if links is None:
         return {'status': 'link_data_unavailable'}
     exchange, error = consumer_exchange(consumer, request['exchange_internal_id'])
     if error:
         return {'status': error}
-    links = links_for_exchange(system, ident(consumer), request['exchange_internal_id'])
-    return review_exchange_link(request, exchange, links, provider_id)
+    matches = links.get((ident(consumer), request['exchange_internal_id']), [])
+    return review_exchange_link(request, exchange, matches, provider_id)
 
 
-def links_for_exchange(system, consumer_id, internal_id):
-    for link in system['processLinks']:
-        if (ident(link.get('process')) == consumer_id
-                and (link.get('exchange') or {}).get('internalId') == internal_id):
-            yield link
+def process_links_by_exchange(system):
+    """Index complete link records. A malformed record can hide a competing link."""
+    links = system.get('processLinks')
+    if not isinstance(links, list):
+        return None
+    indexed = {}
+    for link in links:
+        if not isinstance(link, dict):
+            return None
+        consumer, provider, flow = (ident(link.get(field)) for field in ('process', 'provider', 'flow'))
+        if any(not isinstance(uid, str) or not uid.strip() for uid in (consumer, provider, flow)):
+            return None
+        exchange = link.get('exchange')
+        exchange_id = exchange.get('internalId') if isinstance(exchange, dict) else None
+        if type(exchange_id) is not int:
+            return None
+        indexed.setdefault((consumer, exchange_id), []).append(link)
+    return indexed
 
 
 def review_exchange_link(request, exchange, links, provider_id):

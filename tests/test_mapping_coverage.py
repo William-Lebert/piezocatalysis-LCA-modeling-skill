@@ -419,6 +419,16 @@ class MappingCoverageTests(unittest.TestCase):
                 self.assertEqual(result, {'status': 'different_or_multiple_provider_links',
                                           'matching_links': count, 'all_links_for_exchange': 2})
 
+    def test_malformed_link_records_cannot_confirm_or_rule_out_a_provider(self):
+        request, consumer, link = self.provider_fixture()
+        for malformed in (None, {**link, 'process': {}}, {**link, 'exchange': '2'},
+                          {**link, 'exchange': {'internalId': 2.0}},
+                          {**link, 'exchange': {'internalId': True}}, {**link, 'provider': []},
+                          {**link, 'flow': None}):
+            with self.subTest(link=malformed):
+                result = review_link(request, {'processLinks': [link, malformed]}, consumer, 'p')
+                self.assertEqual(result, {'status': 'link_data_unavailable'})
+
     def test_provider_link_is_checked_for_specific_consumer_exchange(self):
         req, consumer, link = self.provider_fixture()
         self.assertEqual(review_link(req,{'processLinks':[link]},consumer,'p')['status'],'linked_to_selected_provider')
