@@ -142,20 +142,38 @@ def factors_by_flow(factors):
     return by_flow
 
 
-def method_category_ids(method):
-    """An invalid reference makes membership unknown, unlike an empty list."""
+def category_ref_id(reference):
+    if not isinstance(reference, dict) or reference.get('@type', 'ImpactCategory') != 'ImpactCategory':
+        raise IPCError('invalid impact category reference')
+    try:
+        return valid_uuid(ident(reference))
+    except argparse.ArgumentTypeError as exc:
+        raise IPCError('invalid impact category UUID') from exc
+
+
+def require_method_categories(method):
+    """Calculation and matrix checks require an unambiguous category list."""
     references = method.get('impactCategories')
     if not isinstance(references, list):
-        return None
+        raise IPCError('impact category membership unavailable: expected an impactCategories list')
     ids = set()
-    for reference in references:
-        if not isinstance(reference, dict) or reference.get('@type', 'ImpactCategory') != 'ImpactCategory':
-            return None
+    for index, reference in enumerate(references):
         try:
-            ids.add(valid_uuid(ident(reference)))
-        except argparse.ArgumentTypeError:
-            return None
+            cid = category_ref_id(reference)
+        except IPCError as exc:
+            raise IPCError(f'impact category membership unavailable: impactCategories[{index}]: {exc}') from exc
+        if cid in ids:
+            raise IPCError(f'impact category membership unavailable: duplicate category {cid}')
+        ids.add(cid)
     return ids
+
+
+def method_category_ids(method):
+    """A mapping audit can still report process and link evidence without membership."""
+    try:
+        return require_method_categories(method)
+    except IPCError:
+        return None
 
 
 def review_method(request, method, categories):
@@ -171,6 +189,14 @@ def review_method(request, method, categories):
 def _review_method(request, method, get_category):
     if method is None:
         return {'status': 'method_not_found', 'issues': ['method_not_found'], 'categories': []}
+
+    @cache
+    def category_details(cid):
+        category = get_category(cid)
+        if category is None:
+            return None, None
+        return category, factors_by_flow(category.get('impactFactors'))
+
     issues = []
     for key, field in (('method_name', 'name'), ('method_version', 'version')):
         if request.get(key) in ('', None): issues.append(key + '_unverified')
@@ -186,10 +212,9 @@ def _review_method(request, method, get_category):
         key = valid_uuid(cid)
         if key not in members:
             rows.append({'category_uuid': cid, 'status': 'category_not_in_method', 'flows': []}); continue
-        cat = get_category(key)
+        cat, by_flow = category_details(key)
         if cat is None:
             rows.append({'category_uuid': cid, 'status': 'category_not_found', 'flows': []}); continue
-        by_flow = factors_by_flow(cat.get('impactFactors'))
         if by_flow is None:
             rows.append({'category_uuid': cid, 'status': 'factor_data_unavailable', 'flows': []}); continue
         catissues = []
@@ -286,7 +311,6 @@ def audit(client, request):
     process = read_entity(client, 'Process', p['process_uuid'])
     method = read_entity(client, 'ImpactMethod', m['method_uuid'])
 
-    @cache
     def get_category(cid):
         return read_entity(client, 'ImpactCategory', cid)
 

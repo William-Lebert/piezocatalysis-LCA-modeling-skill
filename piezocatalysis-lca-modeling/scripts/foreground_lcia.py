@@ -12,7 +12,9 @@ from types import SimpleNamespace
 
 from evidence_chain import read_json
 from foreground_uncertainty import RANDOM_ALGORITHM, REPORT_SCHEMA
-from mapping_coverage import factor_status, factors_by_flow, ident, read_entity
+from mapping_coverage import (
+    category_ref_id, factor_status, factors_by_flow, ident, read_entity, require_method_categories,
+)
 from openlca_local_launch import digest, launch
 from openlca_readonly import Client, IPCError, calculate, known_ref, numeric, positive, valid_uuid
 from scenario_binding import check_parameter_overrides, check_system_reference
@@ -56,7 +58,15 @@ def match_sample_ledger(report, ledger, ledger_hash):
     return matches
 
 
-def prepare(client, binding):
+def _category_keys(categories):
+    """Keep the binding spelling for sample rows and downstream statistics."""
+    keys = {valid_uuid(cid): cid for cid in categories}
+    if len(keys) != len(categories):
+        raise ValueError('bound impact category UUIDs must be unique')
+    return keys
+
+
+def prepare(client, binding, *, category_keys=None):
     system = read_entity(client, 'ProductSystem', binding['system_id'])
     process = read_entity(client, 'Process', binding['process_id'])
     method = read_entity(client, 'ImpactMethod', binding['method_id'])
@@ -99,11 +109,14 @@ def prepare(client, binding):
     check_parameter_overrides(overrides, params)
 
     categories = binding['categories']
-    if {ident(ref) for ref in method.get('impactCategories', [])} != categories.keys():
+    if category_keys is None:
+        category_keys = _category_keys(categories)
+    if require_method_categories(method) != category_keys.keys():
         raise IPCError('bound impact categories do not match the method')
     missing = []
-    for cid, unit in categories.items():
-        category = read_entity(client, 'ImpactCategory', cid)
+    for key, cid in category_keys.items():
+        unit = categories[cid]
+        category = read_entity(client, 'ImpactCategory', key)
         if not category or category.get('refUnit') != unit or not isinstance(category.get('impactFactors'), list):
             raise IPCError(f'{cid}: characterization data or reference unit unavailable')
         by_flow = factors_by_flow(category['impactFactors'])
@@ -147,7 +160,22 @@ def sample_amounts(sample, binding):
     return amounts
 
 
-def verify_result(report, amounts, binding):
+def bound_impacts(rows, categories, *, category_keys=None):
+    # Each bound category must occur exactly once, even across equivalent UUID spellings.
+    remaining = _category_keys(categories) if category_keys is None else category_keys.copy()
+    impacts = []
+    for row in rows:
+        ref = row['category']
+        cid = remaining.pop(category_ref_id(ref), None)
+        if cid is None or ref.get('refUnit') != categories[cid]:
+            raise IPCError('engine result categories or units differ from binding')
+        impacts.append({'category_id': cid, 'unit': categories[cid], 'amount': row['amount']})
+    if remaining:
+        raise IPCError('engine result categories or units differ from binding')
+    return impacts
+
+
+def verify_result(report, amounts, binding, *, category_keys=None):
     expected = {row['flow_id']: amounts[activity] for activity, row in binding['activities'].items()}
     actual = {}
     for row in report['total_flows']:
@@ -160,13 +188,7 @@ def verify_result(report, amounts, binding):
         actual[flow] = value
     if {flow for flow, amount in expected.items() if amount != 0} - actual.keys():
         raise IPCError('engine inventory omitted a nonzero sample flow')
-    impacts = [
-        {'category_id': ident(row['category']), 'unit': row['category'].get('refUnit'), 'amount': row['amount']}
-        for row in report['impacts']
-    ]
-    if (len(impacts) != len(binding['categories'])
-            or {r['category_id']: r['unit'] for r in impacts} != binding['categories']):
-        raise IPCError('engine result categories or units differ from binding')
+    impacts = bound_impacts(report['impacts'], binding['categories'], category_keys=category_keys)
     return {'result_id': report['result_id'], 'inventory': actual, 'impacts': impacts}
 
 
@@ -195,6 +217,11 @@ def summarize(results, categories):
 
 
 def validate_request(samples, binding):
+    records, _ = _validate_request(samples, binding)
+    return records
+
+
+def _validate_request(samples, binding):
     if (not isinstance(samples, dict) or samples.get('schema_version') != REPORT_SCHEMA
             or not isinstance(binding, dict) or binding.get('schema_version') != BINDING):
         raise ValueError('expected T-1002 foreground report and versioned openLCA binding')
@@ -202,8 +229,8 @@ def validate_request(samples, binding):
         valid_uuid(binding[key])
     if not binding['categories'] or not binding['activities']:
         raise ValueError('categories and activity bindings must be nonempty')
-    for cid, unit in binding['categories'].items():
-        valid_uuid(cid)
+    category_keys = _category_keys(binding['categories'])
+    for unit in binding['categories'].values():
         if not isinstance(unit, str) or not unit.strip():
             raise ValueError('impact unit is required')
     flows, names = set(), set()
@@ -225,14 +252,14 @@ def validate_request(samples, binding):
             or any(not isinstance(r.get('reason'), str) or not r['reason'].strip()
                    for r in records if r['status'] == 'invalid')):
         raise ValueError('inconsistent seed, sample counts or invalid reasons')
-    return records
+    return records, category_keys
 
 
 def run(client, samples, binding, context, wait_seconds):
-    records = validate_request(samples, binding)
+    records, category_keys = _validate_request(samples, binding)
     error = None
     try:
-        overrides = prepare(client, binding)
+        overrides = prepare(client, binding, category_keys=category_keys)
     except (IPCError, ValueError) as exc:
         error = str(exc)
     setup = SimpleNamespace(
@@ -261,7 +288,7 @@ def run(client, samples, binding, context, wait_seconds):
                                   known_ref(client, 'ImpactMethod', setup.method_id))
                 calculated = calculate(client, setup, references=references, include_contributions=False)
                 stage = 'result_check'
-                item.update(verify_result(calculated, amounts, binding), status='calculated')
+                item.update(verify_result(calculated, amounts, binding, category_keys=category_keys), status='calculated')
             except (IPCError, ValueError, KeyError, TypeError, OverflowError) as exc:
                 item.update(status='failed', stage=stage, reason=str(exc))
         results.append(item)

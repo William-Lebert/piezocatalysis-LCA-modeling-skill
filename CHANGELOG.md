@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.5 — 2026-12-20
+
+- Batch calculations, the openLCA adapter and coverage matrices now check category references by UUID and reject ambiguous method lists. A failed batch preflight preserves each sample's reason. Mapping audits reuse the factor index for equivalent requests within one audit.
+- 批量复算、openLCA 适配器和覆盖矩阵统一按 UUID 核对影响类别，拒绝无效或重复的类别引用。批次预检失败时逐样本记录原因，保留原有无效样本。映射审计在单次请求内复用同一类别的表征因子索引。
+
 ## 2.6.4 — 2026-12-20
 
 - Mapping coverage now distinguishes an unavailable category list from a valid list that excludes the category (contributed by jia1ovo). Equivalent category UUIDs share one detail lookup per audit. Invalid references require review without interrupting process and link checks.

@@ -6,14 +6,15 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 SKILL = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling'
 sys.path.insert(0, str(SKILL / 'scripts'))
 
 from backend_contract import REQUEST, capability_report, plan_request
 from evidence_chain import read_json
-from openlca_adapter import BINDING, validate_binding
-from openlca_readonly import Client
+from openlca_adapter import BINDING, calculate_bound, validate_binding
+from openlca_readonly import Client, IPCError
 
 
 class BackendContractTests(unittest.TestCase):
@@ -100,6 +101,33 @@ class BackendContractTests(unittest.TestCase):
         for invalid in ({'software_version': '2.6.0'}, {'source_sha256': 'not-a-digest'}, {'put': True}):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 validate_binding(plan, dict(binding, database=dict(binding['database'], **invalid)))
+
+    def test_bound_backend_checks_method_references_before_calculation(self):
+        plan, binding = self.binding_plan()
+        cid, = binding['categories']
+        alias = cid.replace('-', '')
+        ref = {'@id': cid}
+        exchange = dict(internalId=1, flow=ref, isQuantitativeReference=True)
+        entities = {
+            'ProductSystem': dict(refProcess=ref, targetUnit=ref, targetFlowProperty=ref, refExchange=exchange),
+            'Process': dict(exchanges=[exchange]),
+            'ImpactMethod': {},
+        }
+        client = Mock()
+        client.call.side_effect = lambda op, p: {**p, **entities[p['@type']]}
+        with patch('openlca_adapter.calculate') as calculate:
+            for refs in (None, [dict(ref, **{'@type': 'Flow'})], [ref, {'@id': alias}]):
+                entities['ImpactMethod']['impactCategories'] = refs
+                with self.subTest(refs=refs), self.assertRaisesRegex(IPCError, 'unavailable'):
+                    calculate_bound(client, plan, binding, 'hash', {})
+            calculate.assert_not_called()
+            entities['ImpactMethod']['impactCategories'] = [{'@id': alias}]
+            category = {'@id': alias, 'refUnit': binding['categories'][cid]}
+            calculate.return_value = dict(impacts=[dict(category=category, amount=3)], total_flows=[],
+                                          database={}, software={}, setup={}, result_id='r',
+                                          calculated_at_utc='synthetic', warnings=[])
+            actual = calculate_bound(client, plan, binding, 'hash', {})
+            self.assertEqual(actual['absolute_impacts'], [dict(category_id=cid, unit=category['refUnit'], amount=3)])
 
     def test_plan_cli_rejects_duplicate_model_and_request_keys(self):
         duplicate_model = json.dumps(self.model).replace(

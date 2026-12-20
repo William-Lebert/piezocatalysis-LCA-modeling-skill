@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from uuid import UUID
 
 from evidence_chain import read_json
-from foreground_lcia import database_digest
-from mapping_coverage import ident, read_entity
+from foreground_lcia import bound_impacts, database_digest
+from mapping_coverage import read_entity, require_method_categories
 from openlca_local_launch import launch
 from openlca_readonly import Client, IPCError, calculate
 from scenario_binding import check_system_reference
@@ -67,8 +67,7 @@ def calculate_bound(client, plan, binding, binding_hash, connection):
         raise ValueError('bound product system, reference process or method is unavailable')
     reference = check_system_reference(system, process, {'root_uuid': binding['root_process_id'],
                                        'unit_uuid': binding['unit_id'], 'property_uuid': binding['flow_property_id']})
-    category_ids = [ident(category) for category in method.get('impactCategories', [])]
-    if len(category_ids) != len(binding['categories']) or set(category_ids) != binding['categories'].keys():
+    if require_method_categories(method) != binding['categories'].keys():
         raise ValueError('actual method category IDs differ from the author-reviewed binding')
 
     database = binding['database']
@@ -79,11 +78,7 @@ def calculate_bound(client, plan, binding, binding_hash, connection):
                             functional_unit=plan['functional_unit'], wait_seconds=plan['wait_seconds'],
                             include_total_flows=plan['include_inventory'])
     native = calculate(client, setup)
-    impacts = [{'category_id': ident(row['category']), 'unit': row['category'].get('refUnit'), 'amount': row['amount']}
-               for row in native['impacts']]
-    if (len(impacts) != len(binding['categories'])
-            or {row['category_id']: row['unit'] for row in impacts} != binding['categories']):
-        raise ValueError('actual result categories or units differ from the author-reviewed binding')
+    impacts = bound_impacts(native['impacts'], binding['categories'])
     output = {'backend': 'openlca', 'calculation_kind': 'actual_deterministic',
               'model_spec_sha256': plan['model_spec_sha256'], 'request_sha256': plan.get('request_sha256'),
               'binding_sha256': binding_hash, 'system': plan['system'], 'functional_unit': plan['functional_unit'],

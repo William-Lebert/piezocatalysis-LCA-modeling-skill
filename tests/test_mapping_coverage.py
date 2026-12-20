@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 SKILL = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling'
 REQUEST = SKILL / 'assets/examples/synthetic-coverage/request.json'
 sys.path.insert(0, str(SKILL / 'scripts'))
-from mapping_coverage import audit, main, review_process, review_method, review_link
+from mapping_coverage import audit, factors_by_flow, main, review_process, review_method, review_link
 from openlca_ipc import IPCError
 
 
@@ -127,6 +127,7 @@ class MappingCoverageTests(unittest.TestCase):
             ({}, 'category_membership_unavailable'),
             ([{'@id': []}], 'category_membership_unavailable'),
             ([{'@id': category_id}, None], 'category_membership_unavailable'),
+            ([{'@id': category_id}, {'@id': category_id.replace('-', '')}], 'category_membership_unavailable'),
             ([], 'category_not_in_method'),
         ):
             with self.subTest(members=members):
@@ -159,7 +160,9 @@ class MappingCoverageTests(unittest.TestCase):
                 method['impactCategories'] = [{'@type': 'ImpactCategory', '@id': member}]
                 client = Mock()
                 client.call.side_effect = self.entity_responder(entities)
-                report = audit(client, request)
+                with patch('mapping_coverage.factors_by_flow', wraps=factors_by_flow) as index:
+                    report = audit(client, request)
+                self.assertEqual(index.call_count, 1)
                 rows = report['method']['categories']
                 self.assertEqual([r['category_uuid'] for r in rows], [self.cid, compact])
                 self.assertEqual([r['flows'][0]['factor_value'] for r in rows], [1.6, 1.6])

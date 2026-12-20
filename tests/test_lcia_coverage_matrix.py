@@ -147,6 +147,37 @@ class CoverageMatrixTests(unittest.TestCase):
         with self.assertRaisesRegex(IPCError, 'distinct categories'):
             audit(self.client, self.calculation, self.flow_ids, [self.climate_id, self.climate_id])
 
+    def test_method_category_errors_stop_before_detail_reads(self):
+        method = self.client.entities[self.method_id]
+        first, second = method['impactCategories']
+        for refs in (None, {}, [None], [dict(first, **{'@type': 'Flow'}), second],
+                     [first, second, {'@id': 'bad'}], [first, second, first],
+                     [first, second, {'@id': UUID(self.climate_id).hex}], []):
+            with self.subTest(refs=refs):
+                method['impactCategories'] = refs
+                with self.assertRaisesRegex(IPCError, 'distinct categories' if refs == [] else 'unavailable'):
+                    audit(self.client, self.calculation, self.flow_ids)
+                self.assertEqual(self.client.reads['ImpactCategory'], 0)
+
+    def test_category_selection_and_results_match_by_uuid_without_losing_order(self):
+        compact = UUID(self.climate_id).hex
+        second = UUID(self.toxicity_id).hex
+        method = self.client.entities[self.method_id]
+        method['impactCategories'] = [{'@id': compact}, {'@id': self.toxicity_id}]
+        report = copy.deepcopy(self.calculation)
+        report['impacts'][1]['category']['@id'] = second
+        original = copy.deepcopy(report)
+        result = audit(self.client, report, self.flow_ids[:1], [self.toxicity_id, compact])
+        self.assertEqual([r['category_uuid'] for r in result['checks']], [self.toxicity_id, self.climate_id])
+        self.assertEqual([r['factor_value'] for r in result['checks']], [0, 1.0])
+        self.assertEqual(report, original)
+        with self.assertRaisesRegex(IPCError, 'distinct categories'):
+            audit(self.client, report, self.flow_ids, [compact, self.climate_id])
+        report['impacts'][1]['category']['@id'] = compact
+        with self.assertRaisesRegex(IPCError, 'duplicate categories'):
+            audit(self.client, report, self.flow_ids)
+        self.assertEqual(self.client.reads['ImpactCategory'], 2)
+
     def test_stale_inventory_reference_unit_cannot_use_current_factors(self):
         self.calculation['total_flows'][0]['enviFlow']['flow']['refUnit'] = 'g'
         with self.assertRaisesRegex(IPCError, 'reference unit differs'):

@@ -10,7 +10,8 @@ from pathlib import Path
 import sys
 
 from mapping_coverage import (
-    canonical_flow_id, factor_status, factors_by_flow, ident, read_entity, selected_flows,
+    canonical_flow_id, category_ref_id, factor_status, factors_by_flow, ident, read_entity,
+    require_method_categories, selected_flows,
 )
 from openlca_readonly import Client, IPCError, valid_uuid
 
@@ -43,17 +44,17 @@ def audit(client, calculation, flow_ids, category_ids=None):
     if (method is None or method.get('name') != method_ref.get('name')
             or method_ref.get('version') not in (None, method.get('version'))):
         raise IPCError('live LCIA method differs from calculation')
-    members = {ident(row) for row in method['impactCategories']}
-    results = {ident(row['category']): row['category'] for row in calculation['impacts']}
+    members = require_method_categories(method)
+    results = {category_ref_id(row['category']): row['category'] for row in calculation['impacts']}
     if len(results) != len(calculation['impacts']):
         raise IPCError('calculation has duplicate categories')
-    selected = category_ids if category_ids is not None else list(results)
+    selected = [valid_uuid(cid) for cid in category_ids] if category_ids is not None else list(results)
     if not selected or len(set(selected)) != len(selected) or not set(selected) <= (members & results.keys()):
         raise IPCError('select distinct categories belonging to the calculated method')
 
     categories = []
     for category_id in selected:
-        category = read_entity(client, 'ImpactCategory', valid_uuid(category_id))
+        category = read_entity(client, 'ImpactCategory', category_id)
         ref = results[category_id]
         if (category is None or category.get('name') != ref.get('name')
                 or category.get('refUnit') != ref.get('refUnit')

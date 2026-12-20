@@ -82,6 +82,27 @@ class ForegroundLciaTests(unittest.TestCase):
             with self.assertRaisesRegex(IPCError, 'categories or units'):
                 verify_result(actual, {'power': 0}, binding)
 
+    def test_category_aliases_cannot_duplicate_bindings_or_mask_invalid_results(self):
+        binding, sample = fixture()
+        alias = uuid(6).replace('-', '').upper()
+        binding['categories'][alias] = 'impact units'
+        with self.assertRaisesRegex(ValueError, 'unique'):
+            validate_request(ledger(sample), binding)
+        del binding['categories'][alias]
+        actual = response()
+        ref = actual['impacts'][0]['category']
+        ref['@id'] = alias
+        self.assertEqual(verify_result(actual, {'power': 2}, binding)['impacts'][0]['category_id'], uuid(6))
+        for change in ({'@id': 'bad'}, {'@type': 'Flow'}, {'refUnit': 'wrong'}):
+            with self.subTest(change=change), self.assertRaises(IPCError):
+                copy = deepcopy(actual)
+                copy['impacts'][0]['category'].update(change)
+                verify_result(copy, {'power': 2}, binding)
+        binding['categories'][uuid(11)] = 'impact units'
+        actual['impacts'].extend(response()['impacts'])
+        with self.assertRaises(IPCError):
+            verify_result(actual, {'power': 2}, binding)
+
     def test_only_successful_calculations_enter_statistics(self):
         binding,_=fixture()
         responses=[{'status':'failed','reason':'timeout'},{'status':'invalid_foreground','reason':'invalid mass'}]

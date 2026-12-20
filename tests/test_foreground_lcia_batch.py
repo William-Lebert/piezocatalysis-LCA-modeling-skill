@@ -143,6 +143,66 @@ class BatchIsolationTests(unittest.TestCase):
         stats, = report['impact_statistics']
         self.assertEqual((stats['count'], stats['mean']), (3 - failures, mean))
 
+    def test_invalid_method_categories_fail_before_calculation_and_recover(self):
+        baseline = self.run_batch()
+        method = ENTITIES['ImpactMethod']
+        alias = {'@id': uuid(6).replace('-', '')}
+        for refs, reason in (
+            (None, 'expected an impactCategories list'), ({}, 'expected an impactCategories list'),
+            ([None], 'impactCategories[0]'), ([dict(CATEGORY, **{'@type': 'Flow'})], 'invalid impact category reference'),
+            ([CATEGORY, {'@id': 'invalid'}], 'impactCategories[1]: invalid impact category UUID'),
+            ([CATEGORY, CATEGORY], 'duplicate category'), ([CATEGORY, alias], 'duplicate category'),
+            ([], 'do not match'),
+        ):
+            with self.subTest(refs=refs), patch.dict(method, impactCategories=refs):
+                report = self.calculate_batch()
+                self.assert_batch(report, 3, None)
+                self.assertFalse(any(c['method'].startswith('result/') for c in self.server.calls))
+                self.assertEqual(report['samples'][2], baseline['samples'][2])
+                for row in report['samples']:
+                    if row['sample_id'] == 3:
+                        continue
+                    self.assertEqual((row['status'], row['stage']), ('failed', 'preflight'))
+                    self.assertIn(reason, row['reason'])
+                    self.assertFalse({'impacts', 'inventory', 'result_id'} & row.keys())
+        self.assertEqual(self.run_batch(), baseline)
+
+    def test_method_binding_and_result_aliases_preserve_sample_statistics(self):
+        baseline = self.run_batch()
+        compact = uuid(6).replace('-', '')
+        with patch.dict(ENTITIES['ImpactMethod'], impactCategories=[{'@id': compact}]):
+            self.assertEqual(self.run_batch(), baseline)
+        samples, binding = batch()
+        binding['categories'] = {compact: 'impact units'}
+        original = deepcopy(binding)
+        report = run(Client(self.server.server_port), samples, binding, CONTEXT, 5)
+        self.assertEqual(binding, original)
+        self.assert_batch(report, 0, 3.5)
+        self.assertEqual(report['impact_statistics'][0]['category_id'], compact)
+        for row, expected in zip(report['samples'], baseline['samples']):
+            if row['status'] == 'calculated':
+                self.assertEqual(row['inventory'], expected['inventory'])
+                self.assertEqual(row['impacts'], [dict(expected['impacts'][0], category_id=compact)])
+
+    def test_wrong_result_category_type_isolated_after_disposal(self):
+        baseline = self.run_batch()
+        original = BatchHandler.result
+
+        def reply(handler, method, params):
+            result = original(handler, method, params)
+            if method == 'result/total-impacts' and params['@id'] == '2':
+                result[0]['impactCategory'] = dict(CATEGORY, **{'@type': 'Flow'})
+            return result
+
+        with patch.object(BatchHandler, 'result', reply):
+            report = self.run_batch()
+        self.assert_batch(report, 1, 3.75)
+        failed = report['samples'][1]
+        self.assertEqual((failed['status'], failed['stage']), ('failed', 'result_check'))
+        self.assertIn('invalid impact category reference', failed['reason'])
+        self.assertFalse({'impacts', 'inventory', 'result_id'} & failed.keys())
+        self.assertEqual(report['samples'][2:], baseline['samples'][2:])
+
     def test_ambiguous_or_malformed_factors_fail_before_batch_calculation(self):
         category = ENTITIES['ImpactCategory']
         factor, = category['impactFactors']
