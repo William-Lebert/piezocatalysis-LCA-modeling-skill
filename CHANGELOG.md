@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.6 — 2026-12-21
+
+- Provider checks now reject malformed product system links (contributed by jia1ovo). Equivalent process and flow UUIDs share one lookup, so duplicate or competing links cannot be hidden by formatting. Conflicting reference types and non-integer exchange IDs require review before reporting linked amounts.
+- 供应方核验拒绝畸形产品系统连接记录，感谢 jia1ovo 的贡献。按 UUID 识别同一过程和流，避免因写法差异漏掉重复或竞争连接。引用类型冲突或交换编号非整数时，相关用量留待复核。
+
 ## 2.6.5 — 2026-12-20
 
 - Batch calculations, the openLCA adapter and coverage matrices now check category references by UUID and reject ambiguous method lists. A failed batch preflight preserves each sample's reason. Mapping audits reuse the factor index for equivalent requests within one audit.

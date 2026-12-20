@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import sys
+from typing import NamedTuple
 
 from audit_and_scale_inventory import unit_factor
 from openlca_ipc import Client, EntityNotFound, IPCError, valid_uuid
@@ -60,7 +61,7 @@ def review_process(request, process):
     if process is None:
         return {'status': 'process_not_found', 'issues': ['process_not_found']}
     ref = reference_exchange(process)
-    if ref is None:
+    if ref is None or (ref.get('flow') or {}).get('@type', 'Flow') != 'Flow':
         return {'status': 'reference_exchange_invalid', 'issues': ['reference_exchange_invalid']}
     loc = process.get('location') or {}
     actual = {'process_uuid': ident(process), 'name': process.get('name'),
@@ -121,12 +122,16 @@ def selected_flows(flow_ids):
     return selected
 
 
-def canonical_flow_id(flow):
-    """Return the shared inventory/factor lookup key, or None for invalid references."""
+def canonical_uuid(value):
     try:
-        return valid_uuid(ident(flow))
+        return valid_uuid(value)
     except argparse.ArgumentTypeError:
         return None
+
+
+def canonical_flow_id(flow):
+    """Return the shared inventory/factor lookup key, or None for invalid references."""
+    return canonical_uuid(ident(flow))
 
 
 def factors_by_flow(factors):
@@ -240,13 +245,16 @@ def _review_method(request, method, get_category):
 def consumer_exchange(consumer, internal_id):
     """A malformed entry could hide a second match for the requested ID."""
     exchanges = consumer.get('exchanges', [])
-    if not isinstance(exchanges, list):
+    if type(internal_id) is not int or not isinstance(exchanges, list):
         return None, 'consumer_exchange_invalid'
     matches = []
     for exchange in exchanges:
         if not isinstance(exchange, dict):
             return None, 'consumer_exchange_invalid'
-        if exchange.get('internalId') == internal_id:
+        eid = exchange.get('internalId')
+        if eid == internal_id:
+            if type(eid) is not int or exchange.get('@type', 'Exchange') != 'Exchange':
+                return None, 'consumer_exchange_invalid'
             matches.append(exchange)
     if len(matches) != 1:
         return None, 'consumer_exchange_not_unique'
@@ -258,37 +266,67 @@ def review_link(request, system, consumer, provider_id):
         return {'status': 'product_system_not_found'}
     if consumer is None:
         return {'status': 'consumer_not_found'}
-    if not isinstance(system.get('processLinks'), list):
+    links = process_links_by_exchange(system)
+    consumer_id = link_ref_id(consumer, 'Process')
+    if links is None or consumer_id is None:
         return {'status': 'link_data_unavailable'}
     exchange, error = consumer_exchange(consumer, request['exchange_internal_id'])
     if error:
         return {'status': error}
-    links = links_for_exchange(system, ident(consumer), request['exchange_internal_id'])
-    return review_exchange_link(request, exchange, links, provider_id)
+    matches = links.get((consumer_id, request['exchange_internal_id']), [])
+    return review_exchange_link(request, exchange, matches, provider_id)
 
 
-def links_for_exchange(system, consumer_id, internal_id):
-    for link in system['processLinks']:
-        if (ident(link.get('process')) == consumer_id
-                and (link.get('exchange') or {}).get('internalId') == internal_id):
-            yield link
+def link_ref_id(ref, kind):
+    """Allow omitted reference types in older exports, but never conflicting ones."""
+    if not isinstance(ref, dict) or ref.get('@type', kind) != kind:
+        return None
+    return canonical_uuid(ident(ref))
+
+
+class ProviderLink(NamedTuple):
+    provider_id: str
+    flow_id: str
+    label: str
+
+
+def process_links_by_exchange(system):
+    """Group by UUID identity. Keep every match so duplicates remain visible."""
+    links = system.get('processLinks')
+    if not isinstance(links, list):
+        return None
+    indexed = {}
+    for link in links:
+        if not isinstance(link, dict):
+            return None
+        consumer = link_ref_id(link.get('process'), 'Process')
+        provider = link_ref_id(link.get('provider'), 'Process')
+        flow = link_ref_id(link.get('flow'), 'Flow')
+        exchange = link.get('exchange')
+        if None in (consumer, provider, flow) or not isinstance(exchange, dict):
+            return None
+        exchange_id = exchange.get('internalId')
+        if type(exchange_id) is not int or exchange.get('@type', 'Exchange') != 'Exchange':
+            return None
+        label = link['provider'].get('name') or ident(link['provider'])
+        indexed.setdefault((consumer, exchange_id), []).append(ProviderLink(provider, flow, label))
+    return indexed
 
 
 def review_exchange_link(request, exchange, links, provider_id):
     """Check the selected exchange against its links, including competing providers."""
     # A numeric 0/1 compares equal to False/True but is not a direction flag.
     direction = exchange.get('isInput')
-    if (ident(exchange.get('flow')) != request['flow_uuid']
+    flow_id = link_ref_id(exchange.get('flow'), 'Flow')
+    if (flow_id is None or flow_id != valid_uuid(request['flow_uuid'])
             or not isinstance(direction, bool) or direction is not request['is_input']):
         return {'status': 'consumer_exchange_mismatch'}
     for key, field in (('unit_uuid', 'unit'), ('flow_property_uuid', 'flowProperty')):
         if key in request and request[key] != ident(exchange.get(field)):
             return {'status': 'consumer_exchange_mismatch', 'field': key}
-    total = matching = 0
-    for link in links:
-        total += 1
-        if ident(link.get('provider')) == provider_id and ident(link.get('flow')) == request['flow_uuid']:
-            matching += 1
+    provider_id = valid_uuid(provider_id)
+    total = len(links)
+    matching = sum(link.provider_id == provider_id and link.flow_id == flow_id for link in links)
     if matching == total == 1:
         status = 'linked_to_selected_provider'
     elif not total:
@@ -300,7 +338,8 @@ def review_exchange_link(request, exchange, links, provider_id):
 
 def audit(client, request):
     p = request['process']; m = request['method']
-    valid_uuid(p['process_uuid']); valid_uuid(m['method_uuid'])
+    provider_id = valid_uuid(p['process_uuid'])
+    valid_uuid(m['method_uuid'])
     if not isinstance(m['categories'], list) or not m['categories']:
         raise ValueError('at least one impact category is required')
     for cat in m['categories']:
@@ -308,7 +347,7 @@ def audit(client, request):
         if not isinstance(cat['flows'], list) or not cat['flows']:
             raise ValueError('at least one selected elementary flow is required per category')
         for flow in cat['flows']: valid_uuid(flow['flow_uuid'])
-    process = read_entity(client, 'Process', p['process_uuid'])
+    process = read_entity(client, 'Process', provider_id)
     method = read_entity(client, 'ImpactMethod', m['method_uuid'])
 
     def get_category(cid):
@@ -320,20 +359,22 @@ def audit(client, request):
             'scope': 'Only requested flow UUIDs and selected categories were checked. Factor presence does not establish system connection or impact completeness; zero calculated impact alone does not establish coverage.'}
     if request.get('link'):
         link = request['link']
-        for key in ('system_uuid', 'consumer_uuid', 'flow_uuid'): valid_uuid(link[key])
+        system_id = valid_uuid(link['system_uuid'])
+        consumer_id = valid_uuid(link['consumer_uuid'])
+        flow_id = valid_uuid(link['flow_uuid'])
         for key in ('unit_uuid', 'flow_property_uuid'):
             if key in link:
                 valid_uuid(link[key])
         if isinstance(link['exchange_internal_id'], bool) or not isinstance(link['exchange_internal_id'], int) or not isinstance(link['is_input'], bool):
             raise ValueError('link requires an integer exchange_internal_id and boolean is_input')
-        system = read_entity(client, 'ProductSystem', link['system_uuid'])
-        consumer = read_entity(client, 'Process', link['consumer_uuid'])
-        result['link'] = review_link(link, system, consumer, p['process_uuid'])
+        system = read_entity(client, 'ProductSystem', system_id)
+        consumer = read_entity(client, 'Process', consumer_id)
+        result['link'] = review_link(link, system, consumer, provider_id)
         ref = result['process'].get('actual_reference')
         if result['link']['status'] == 'linked_to_selected_provider':
             if ref is None:
                 result['link']['status'] = 'provider_not_found' if process is None else 'provider_reference_invalid'
-            elif ref['reference_flow_uuid'] != link['flow_uuid']:
+            elif canonical_uuid(ref['reference_flow_uuid']) != flow_id:
                 result['link']['status'] = 'provider_reference_flow_mismatch'
             elif not isinstance(ref['reference_is_input'], bool) or ref['reference_is_input'] == link['is_input']:
                 result['link']['status'] = 'provider_reference_direction_mismatch'

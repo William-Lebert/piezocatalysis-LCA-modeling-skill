@@ -353,10 +353,64 @@ class MappingCoverageTests(unittest.TestCase):
         self.assertEqual(f['status'],'factor_formula_requires_evaluation')
 
     def provider_fixture(self):
-        req={'exchange_internal_id':2,'flow_uuid':'f','is_input':True}
-        consumer={'@id':'consumer','exchanges':[{'internalId':2,'flow':{'@id':'f'},'isInput':True}]}
-        link={'process':{'@id':'consumer'},'provider':{'@id':'p'},'flow':{'@id':'f'},'exchange':{'internalId':2}}
-        return req, consumer, link
+        request = json.loads(REQUEST.read_bytes())
+        entities = self.coverage_entities(request)
+        link = request['link']
+        consumer = entities['Process', link['consumer_uuid']]
+        consumer['@id'] = link['consumer_uuid']
+        record, = entities['ProductSystem', link['system_uuid']]['processLinks']
+        return link, consumer, record
+
+    def test_link_uuid_aliases_cannot_hide_competing_providers(self):
+        request, consumer, link = self.provider_fixture()
+        provider = link['provider']['@id']
+        for spelling in (consumer['@id'].upper(), consumer['@id'].replace('-', '')):
+            alias = copy.deepcopy(link)
+            alias['process']['@id'] = spelling
+            alias['provider']['@id'] = provider.replace('-', '')
+            alias['flow']['@id'] = request['flow_uuid'].replace('-', '')
+            with self.subTest(spelling=spelling):
+                self.assertEqual(review_link(request, {'processLinks': [alias]}, consumer, provider)['status'],
+                                 'linked_to_selected_provider')
+                for extra, count in ((alias, 2), (dict(alias, provider={'@id': self.other_cid}), 1)):
+                    report = review_link(request, {'processLinks': [link, extra]}, consumer, provider)
+                    self.assertEqual(report, {'status': 'different_or_multiple_provider_links',
+                                              'matching_links': count, 'all_links_for_exchange': 2})
+
+    def test_audit_matches_link_request_aliases_without_changing_inputs(self):
+        request = json.loads(REQUEST.read_bytes())
+        entities = self.coverage_entities(request)
+        client = Mock()
+        client.call.side_effect = self.entity_responder(entities)
+        expected = audit(client, request)
+        request['process']['process_uuid'] = request['process']['process_uuid'].replace('-', '')
+        for key in ('consumer_uuid', 'system_uuid', 'flow_uuid'):
+            request['link'][key] = request['link'][key].replace('-', '').upper()
+        original = copy.deepcopy(request)
+        self.assertEqual(audit(client, request), expected)
+        self.assertEqual(request, original)
+
+    def test_invalid_link_identity_or_type_prevents_confirmation(self):
+        request, consumer, link = self.provider_fixture()
+        for field in ('process', 'provider', 'flow', 'exchange'):
+            changes = [{'@type': 'Unit'}]
+            if field != 'exchange':
+                changes.append({'@id': 'invalid'})
+            for change in changes:
+                with self.subTest(field=field, change=change):
+                    bad = copy.deepcopy(link)
+                    bad[field].update(change)
+                    result = review_link(request, {'processLinks': [bad]}, consumer, link['provider']['@id'])
+                    self.assertEqual(result, {'status': 'link_data_unavailable'})
+
+    def test_consumer_exchange_ids_require_exact_integers(self):
+        request, consumer, link = self.provider_fixture()
+        for bad in (True, 1.0):
+            with self.subTest(value=bad):
+                link['exchange']['internalId'] = request['exchange_internal_id'] = 1
+                consumer['exchanges'][0]['internalId'] = bad
+                result = review_link(request, {'processLinks': [link]}, consumer, link['provider']['@id'])
+                self.assertEqual(result, {'status': 'consumer_exchange_invalid'})
 
     def test_invalid_provider_reference_cannot_confirm_a_physical_link(self):
         request = json.loads(REQUEST.read_bytes())
@@ -396,7 +450,7 @@ class MappingCoverageTests(unittest.TestCase):
             for items in variants:
                 with self.subTest(items=items):
                     consumer['exchanges'] = items
-                    result = review_link(request, {'processLinks': [link]}, consumer, 'p')
+                    result = review_link(request, {'processLinks': [link]}, consumer, link['provider']['@id'])
                     self.assertEqual(result['status'], expected)
 
     def test_consumer_direction_number_cannot_prove_provider_link(self):
@@ -405,25 +459,35 @@ class MappingCoverageTests(unittest.TestCase):
             with self.subTest(value=value):
                 consumer['exchanges'][0]['isInput'] = value
                 request['is_input'] = bool(value)
-                result = review_link(request, {'processLinks': [link]}, consumer, 'p')
+                result = review_link(request, {'processLinks': [link]}, consumer, link['provider']['@id'])
                 self.assertEqual(result['status'], 'consumer_exchange_mismatch')
 
     def test_competing_links_prevent_confirmation_even_with_one_match(self):
         request, consumer, link = self.provider_fixture()
-        competing = dict(link, provider={'@id': 'other'})
+        competing = dict(link, provider={'@id': self.other_cid})
         unrelated = dict(link, exchange={'internalId': 3})
         for extra, count in ((competing, 1), (link, 2)):
             with self.subTest(matches=count):
                 system = {'processLinks': [link, unrelated, extra]}
-                result = review_link(request, system, consumer, 'p')
+                result = review_link(request, system, consumer, link['provider']['@id'])
                 self.assertEqual(result, {'status': 'different_or_multiple_provider_links',
                                           'matching_links': count, 'all_links_for_exchange': 2})
 
+    def test_malformed_link_records_cannot_confirm_or_rule_out_a_provider(self):
+        request, consumer, link = self.provider_fixture()
+        for malformed in (None, {**link, 'process': {}}, {**link, 'exchange': '2'},
+                          {**link, 'exchange': {'internalId': 2.0}},
+                          {**link, 'exchange': {'internalId': True}}, {**link, 'provider': []},
+                          {**link, 'flow': None}):
+            with self.subTest(link=malformed):
+                result = review_link(request, {'processLinks': [link, malformed]}, consumer, link['provider']['@id'])
+                self.assertEqual(result, {'status': 'link_data_unavailable'})
+
     def test_provider_link_is_checked_for_specific_consumer_exchange(self):
         req, consumer, link = self.provider_fixture()
-        self.assertEqual(review_link(req,{'processLinks':[link]},consumer,'p')['status'],'linked_to_selected_provider')
-        self.assertEqual(review_link(req,{'processLinks':[]},consumer,'p')['status'],'not_linked')
-        self.assertEqual(review_link(req,{'processLinks':[link]},consumer,'other')['status'],'different_or_multiple_provider_links')
-        self.assertEqual(review_link(dict(req,is_input=False),{'processLinks':[link]},consumer,'p')['status'],'consumer_exchange_mismatch')
+        self.assertEqual(review_link(req,{'processLinks':[link]},consumer,link['provider']['@id'])['status'],'linked_to_selected_provider')
+        self.assertEqual(review_link(req,{'processLinks':[]},consumer,link['provider']['@id'])['status'],'not_linked')
+        self.assertEqual(review_link(req,{'processLinks':[link]},consumer,self.other_cid)['status'],'different_or_multiple_provider_links')
+        self.assertEqual(review_link(dict(req,is_input=False),{'processLinks':[link]},consumer,link['provider']['@id'])['status'],'consumer_exchange_mismatch')
 
 if __name__ == '__main__': unittest.main()

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read selected foreground exchange connections from an existing openLCA IPC server."""
 import argparse
+from collections import Counter
 import csv
 import hashlib
 import json
@@ -11,7 +12,8 @@ from pathlib import Path
 
 from audit_and_scale_inventory import csv_rows, unit_factor
 from mapping_coverage import (
-    consumer_exchange, ident, links_for_exchange, read_entity, reference_exchange, review_exchange_link,
+    consumer_exchange, ident, link_ref_id, process_links_by_exchange, read_entity,
+    reference_exchange, review_exchange_link,
 )
 from openlca_ipc import Client, IPCError, valid_uuid
 
@@ -32,13 +34,13 @@ def reference(process):
         return ref
 
 
-def model_amounts(system, process, bindings):
+def model_amounts(system, process, bindings, indexed_links):
     """Snapshot a single treatment reference and its optional direct preparation process.
 
     Scale by the system's own demand, never by the CSV target or its batch factor.
     Multiple paths, loops and unbound or parameterized quantities stay unchecked.
     """
-    root = ident(system.get('refProcess'))
+    root = link_ref_id(system.get('refProcess'), 'Process')
     if not root or not any(uid == root for uid, *_ in bindings):
         return
     ref = reference(process(root))
@@ -51,7 +53,7 @@ def model_amounts(system, process, bindings):
     unit = system.get('targetUnit') or {}
     prop = ident(system.get('targetFlowProperty'))
     demand = system.get('targetAmount')
-    providers = [ident(link.get('provider')) for link in system['processLinks']]
+    providers = Counter(link.provider_id for links in indexed_links.values() for link in links)
     if (root in providers or not ident(unit) or not isinstance(unit.get('name'), str) or not unit['name']
             or ident(unit) != ident(ref.get('unit')) or not prop or prop != ident(ref.get('flowProperty'))
             or not ident(selected.get('flow')) or ident(selected['flow']) != ident(ref.get('flow'))
@@ -63,7 +65,7 @@ def model_amounts(system, process, bindings):
         return
     for uid, exchange, pid, row, check in bindings:
         if (uid != root or row['exchange_key'] != 'internal:dry-catalyst'
-                or providers.count(pid) != 1 or check['status'] != 'linked'
+                or providers[pid] != 1 or check['status'] != 'linked'
                 or exchange.get('isInput') is not True):
             continue
         output = reference(process(pid))
@@ -88,7 +90,8 @@ def inspect(client, system_id, rows):
     system = read_entity(client, 'ProductSystem', system_id)
     if not system or not isinstance(system.get('processes'), list) or not isinstance(system.get('processLinks'), list):
         raise ValueError('product system or its link records unavailable')
-    members = {ident(p) for p in system['processes']}
+    members = {link_ref_id(p, 'Process') for p in system['processes']}
+    indexed_links = process_links_by_exchange(system)
     inspected = {}
 
     def process(uid):
@@ -121,11 +124,13 @@ def inspect(client, system_id, rows):
         check['selected_provider'] = (provider or {}).get('name') or provider_id
         consumer = process(consumer_id) if consumer_id in members else None
         check['status'] = 'requires_review'
+        if indexed_links is None:
+            continue
         e, error = consumer_exchange(consumer or {}, eid)
         if error:
             continue
-        links = list(links_for_exchange(system, consumer_id, eid))
-        check['actual_providers'] = [(l.get('provider') or {}).get('name') or ident(l.get('provider')) or '?' for l in links]
+        links = indexed_links.get(pair, [])
+        check['actual_providers'] = [link.label for link in links]
         ref = reference_exchange(provider or {})
         if ref is None or e.get('isQuantitativeReference') or row['direction'] not in ('input', 'output'):
             continue
@@ -143,9 +148,10 @@ def inspect(client, system_id, rows):
             unit_factor(unit, ref_unit)
         except ValueError:
             continue
-        if not ident(ref.get('flow')) or not ident(ref.get('flowProperty')) or ref.get('isInput') is not (row['direction'] == 'output'):
+        flow_id = link_ref_id(ref.get('flow'), 'Flow')
+        if not flow_id or not ident(ref.get('flowProperty')) or ref.get('isInput') is not (row['direction'] == 'output'):
             continue
-        request = {'exchange_internal_id': eid, 'flow_uuid': ident(ref['flow']),
+        request = {'exchange_internal_id': eid, 'flow_uuid': flow_id,
                    'is_input': row['direction'] == 'input', 'flow_property_uuid': ident(ref['flowProperty'])}
         status = review_exchange_link(request, e, links, provider_id)['status']
         if status == 'not_linked':
@@ -155,7 +161,7 @@ def inspect(client, system_id, rows):
         bindings.append((consumer_id, e, provider_id, row, check))
     report = {'schema_version': 'piezolca.foreground-links/1', 'foreground_sha256': hashes.pop(),
               'system_uuid': system_id, 'system_name': system.get('name') or system_id, 'exchanges': checks}
-    model = model_amounts(system, process, bindings)
+    model = model_amounts(system, process, bindings, indexed_links) if indexed_links is not None else None
     if model:
         report['model_reference'] = model
     # Include the system links and the entities used to assess the selected exchanges.

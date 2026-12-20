@@ -29,7 +29,7 @@ class ForegroundLinksTest(unittest.TestCase):
         self.row = dict(exchange_key='activity:out', foreground_sha256='a' * 64, consumer_uuid=consumer,
                         exchange_internal_id='4', provider_uuid=selected, direction='output', target_unit='L')
         unit = {'@id': 'litre', 'name': 'L'}
-        flow = {'@id': 'water', 'flowType': 'WASTE_FLOW'}
+        flow = {'@id': str(UUID(int=5)), 'flowType': 'WASTE_FLOW'}
         exchange = {'internalId': 4, 'isInput': False, 'flow': flow, 'unit': unit, 'flowProperty': {'@id': 'vol'}}
         self.entities = StoredEntities({
             system: {'@id': system, '@type': 'ProductSystem', 'processes': [{'@id': p} for p in (consumer, selected, other)],
@@ -82,6 +82,64 @@ class ForegroundLinksTest(unittest.TestCase):
                     self.assertEqual(check['status'], 'requires_review')
                     self.assertNotIn('model_amount', check)
             process['exchanges'] = original
+
+    def test_malformed_product_system_links_keep_binding_under_review(self):
+        system = self.entities[self.system]
+        link = system['processLinks'][0]
+        link['provider'] = {'@id': self.row['provider_uuid']}
+        for records in ([link, None], [link, {**link, 'exchange': {'internalId': 4.0}}]):
+            with self.subTest(records=records):
+                system['processLinks'] = records
+                report = inspect(self.entities, self.system, [self.row])
+                check = report['exchanges'][0]
+                self.assertEqual(check['status'], 'requires_review')
+                self.assertNotIn('model_amount', check)
+                self.assertNotIn('model_reference', report)
+
+    def test_alias_links_keep_scale_and_reject_conflicting_paths(self):
+        system, rows = self.v21()
+        link = system['processLinks'][0]
+        for field in ('process', 'provider', 'flow'):
+            link[field] = {'@id': link[field]['@id'].replace('-', '')}
+
+        def checks():
+            return inspect(self.entities, self.system, rows)['exchanges']
+
+        normal = checks()
+        # Another path to this preparation process prevents a unique scale.
+        system['processLinks'].append(dict(link, provider={'@id': rows[0]['provider_uuid']},
+                                          exchange={'internalId': 99}))
+        self.assertNotIn('model_amount', checks()[1])
+        system['processLinks'].pop()
+        self.assertAlmostEqual(normal[0]['model_amount'], 0.2)
+        self.assertAlmostEqual(normal[1]['model_amount'], 0.6)
+        for provider in (rows[0]['provider_uuid'], rows[1]['provider_uuid']):
+            with self.subTest(provider=provider):
+                system['processLinks'].append(dict(link, process={'@id': rows[0]['consumer_uuid']},
+                                                   provider={'@id': provider}))
+                first, second = checks()
+                self.assertEqual(first['status'], 'requires_review')
+                self.assertNotIn('model_amount', first)
+                self.assertNotIn('model_amount', second)
+                system['processLinks'].pop()
+        self.assertEqual(checks(), normal)
+
+    def test_foreground_rejects_wrong_link_types_and_float_consumer_ids(self):
+        system, rows = self.v21()
+        link = system['processLinks'][0]
+        for field in ('process', 'provider', 'flow', 'exchange'):
+            with self.subTest(field=field), patch.dict(link[field], {'@type': 'Unit'}):
+                report = inspect(self.entities, self.system, rows)
+                self.assertNotIn('model_reference', report)
+                for check in report['exchanges']:
+                    self.assertEqual(check['status'], 'requires_review')
+                    self.assertNotIn('model_amount', check)
+        consumer = self.entities[rows[0]['consumer_uuid']]
+        consumer['exchanges'][1]['internalId'] = 4.0
+        first, second = inspect(self.entities, self.system, rows)['exchanges']
+        self.assertEqual(first['status'], 'requires_review')
+        self.assertNotIn('model_amount', first)
+        self.assertNotIn('model_amount', second)
 
     def test_incomplete_binding_and_reused_exchange(self):
         incomplete = dict(self.row, provider_uuid='')
@@ -147,8 +205,8 @@ class ForegroundLinksTest(unittest.TestCase):
             return dict(internalId=1, isQuantitativeReference=True, isInput=False, amount=amount,
                         flow={'@id': flow}, flowProperty={'@id': unit['name']}, unit=unit)
         target = product('removal', service, 1)
-        catalyst = product('catalyst', kg, 0.004)
-        precursor = product('precursor', kg, 1)
+        catalyst = product(str(UUID(int=6)), kg, 0.004)
+        precursor = product(str(UUID(int=7)), kg, 1)
         system = self.entities[self.system]
         system.update(refProcess={'@id': root}, refExchange=target, targetAmount=1, targetUnit=service,
                       targetFlowProperty=target['flowProperty'], processLinks=[])
@@ -248,7 +306,7 @@ class ForegroundLinksTest(unittest.TestCase):
                             (prep['exchanges'][1], {'amount': float('nan')}),
                             (system, {'targetUnit': {'@id': 'unknown'}}),
                             (system, {'processLinks': system['processLinks'] + [
-                                {'provider': {'@id': rows[0]['provider_uuid']}}]})]:
+                                {**system['processLinks'][0], 'exchange': {'internalId': 99}}]})]:
             with self.subTest(change=change), patch.dict(obj, change):
                 report = inspect(self.entities, self.system, rows)
                 self.assertEqual([x['status'] for x in report['exchanges']], ['linked', 'linked'])

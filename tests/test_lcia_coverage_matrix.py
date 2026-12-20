@@ -184,17 +184,18 @@ class CoverageMatrixTests(unittest.TestCase):
             audit(self.client, self.calculation, self.flow_ids)
 
     def test_link_requires_requested_consumer_unit_and_property(self):
-        request = {'exchange_internal_id': 1, 'flow_uuid': 'flow', 'is_input': True,
+        uid, pid, fid = self.flow_ids
+        request = {'exchange_internal_id': 1, 'flow_uuid': fid, 'is_input': True,
                    'unit_uuid': 'kwh', 'flow_property_uuid': 'energy'}
-        consumer = {'@id': 'consumer', 'exchanges': [
-            {'internalId': 1, 'flow': {'@id': 'flow'}, 'isInput': True,
+        consumer = {'@id': uid, 'exchanges': [
+            {'internalId': 1, 'flow': {'@id': fid}, 'isInput': True,
              'unit': {'@id': 'kwh'}, 'flowProperty': {'@id': 'energy'}}
         ]}
-        system = {'processLinks': [{'process': {'@id': 'consumer'}, 'flow': {'@id': 'flow'},
-                                    'provider': {'@id': 'provider'}, 'exchange': {'internalId': 1}}]}
-        self.assertEqual(review_link(request, system, consumer, 'provider')['status'], 'linked_to_selected_provider')
+        system = {'processLinks': [{'process': {'@id': uid}, 'flow': {'@id': fid},
+                                    'provider': {'@id': pid}, 'exchange': {'internalId': 1}}]}
+        self.assertEqual(review_link(request, system, consumer, pid)['status'], 'linked_to_selected_provider')
         for field in ('unit_uuid', 'flow_property_uuid'):
-            result = review_link(dict(request, **{field: 'wrong'}), system, consumer, 'provider')
+            result = review_link(dict(request, **{field: 'wrong'}), system, consumer, pid)
             self.assertEqual(result, {'status': 'consumer_exchange_mismatch', 'field': field})
 
 
