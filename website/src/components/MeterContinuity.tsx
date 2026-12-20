@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { t, type Lang, type Pair } from '../lib/site';
 import type { Table } from '../lib/io/table';
-import { meterReview, type Mapping } from '../lib/workflows/table-input';
+import { meterReview, type Mapping, type Device } from '../lib/workflows/table-input';
 
 const labels = {
   repeat: ['Repeated interval', '重复读数区间'],
@@ -10,26 +10,33 @@ const labels = {
   gap: ['Gap', '读数间断'],
 } satisfies Record<string, Pair>;
 
-export default function MeterContinuity({
-  lang,
-  table,
-  mapping,
-  row,
-  inspect,
-}: {
+type Props = {
   lang: Lang;
   table: Table;
   mapping: Mapping;
   row: number;
   inspect?: (index: number) => void;
-}) {
+};
+
+export default function MeterContinuity({ devices, ...props }: Props & { devices?: Device[] }) {
+  return (
+    <>
+      <Intervals {...props} />
+      {devices?.map(
+        (device) => device.register && <Intervals key={device.column} {...props} device={device} />,
+      )}
+    </>
+  );
+}
+
+function Intervals({ lang, table, mapping, row, inspect, device }: Props & { device?: Device }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
-  const review = useMemo(() => meterReview(table, mapping), [table, mapping]);
+  const review = useMemo(() => meterReview(table, mapping, device), [table, mapping, device]);
   if (!review) return null;
   const issues = review.issues.filter(
     (issue) => row === -1 || issue.first === row || issue.second === row,
   );
-  const id = mapping.meter_id.column;
+  const id = device ? device.meterColumn : mapping.meter_id.column;
   const ambiguous = review.ambiguous;
   const skipped = review.skipped;
   const firstSkip = skipped[0];
@@ -51,9 +58,14 @@ export default function MeterContinuity({
   }
   const first = issues[0];
   return (
-    <section className="meter-coverage">
+    <section className="meter-coverage" data-device={device?.column}>
       <p aria-live="polite">
         <strong>
+          {device && (
+            <>
+              <bdi>{device.column}</bdi> ·{' '}
+            </>
+          )}
           {tr('Meter intervals screened', '电表区间已核查')} · {review.checked}/{table.rows.length}
         </strong>
         {' · '}
@@ -68,10 +80,15 @@ export default function MeterContinuity({
       </p>
       {ambiguous && (
         <p role="alert">
-          {tr(
-            'Multiple ID columns found. Select one to avoid comparing different meters.',
-            '检测到多个编号列，请指定一列，避免跨表比较。',
-          )}
+          {device
+            ? tr(
+                'Select a meter ID column to check this device across runs.',
+                '请指定分表编号列，才能跨实验核查该设备。',
+              )
+            : tr(
+                'Multiple ID columns found. Select one to avoid comparing different meters.',
+                '检测到多个编号列，请指定一列，避免跨表比较。',
+              )}
         </p>
       )}
       {firstSkip && (
@@ -101,13 +118,20 @@ export default function MeterContinuity({
           </strong>
           <p>{detail(first)}</p>
           {issues.length > 1 && (
-            <details>
+            <details open={!!device}>
               <summary>
                 {tr('Other intervals', '其余区间')} · {issues.length - 1}
               </summary>
               <ul>
                 {issues.slice(1).map((issue) => (
-                  <li key={issue.first + '-' + issue.second + '-' + issue.kind}>{detail(issue)}</li>
+                  <li key={issue.first + '-' + issue.second + '-' + issue.kind}>
+                    {detail(issue)}{' '}
+                    {device && inspect && row === -1 && (
+                      <button type="button" onClick={() => inspect(issue.second)}>
+                        {tr('Inspect', '查看')} · {run(issue.second)}
+                      </button>
+                    )}
+                  </li>
                 ))}
               </ul>
             </details>

@@ -114,15 +114,31 @@ Import the [synthetic AG series](tests/fixtures/AG.csv) in Quick Audit. Choose f
 
 Open AG03 in Guided LCA from the imported audit report. For zero recovery and four effective uses, check whether this is a documented last cycle, a historical reuse estimate or an unverified scenario. At the same target, four uses require about 0.762 g of precursor and one use requires 3.048 g. Missing recovery stays unknown. Review the evidence independently and do not assign unaccounted mass to emissions.
 
+### 分表连续性与单次读数来源 / Submeter intervals and per-run sources
+
+导入[合成 AJ01—AJ06](tests/fixtures/AJ.csv)，在 Quick Audit 选择主表净值 `meter_Wh`，目标填 120 mg，AJ04 选低于 LOQ。将搅拌和水泵设为独立追加，核对 `pump_meter_id`。主表与每台设备分别核查。缺表号、缺端点或读数回退时先核对原始记录，警示不会自动修改用量。
+
+1. 泵表 P-A 的 AJ02 和 AJ03 重复 6 Wh，AJ02 和 AJ04 重叠 2 Wh。P-B 的 AJ05 与 AJ02 读数相同，分属不同表。AJ01 缺结束读数，泵表可核查 5/6。
+2. 在副本中按合成记录更正 AJ03 的水泵净值为 3 Wh、起止值为 5.011 和 5.014 kWh，AJ04 起止值为 5.014 和 5.018 kWh。重新导入并按上述步骤映射。
+3. 选择水泵默认来源“起止差值”。在计算预览中将 AJ01 的“本次读数来源”设为“净用电”，AJ05 选“起止差值”。选回“默认”可撤销该行设置。AJ02 净值 4 Wh 与实测差值 6 Wh 有冲突，本合成案例采用差值。AJ06 实测 0 Wh。仅计入选定读数，缺测不会自动切换来源。
+4. 导回 Quick Audit 报告，从 AJ03 进入 Guided LCA。每次去除 36 mg，处理用电 26 + 6 + 3 = 35 Wh。按 120 mg 折算为 0.11667 kWh。原始交接数据和修正副本的摘要不同，分别保存并重新核验。
+
+Import the [synthetic AJ table](tests/fixtures/AJ.csv) in Quick Audit. Select `meter_Wh` as the main net reading, set a 120 mg target and mark AJ04 below LOQ. Add the stirrer and pump as independent devices. Check `pump_meter_id`. Each device is screened separately by meter ID. Review missing IDs, incomplete intervals and resets against the original records. Warnings never adjust consumption.
+
+1. P-A repeats 6 Wh across AJ02 and AJ03. AJ02 and AJ04 overlap by 2 Wh. P-B in AJ05 has the same readings as AJ02 on a different meter. AJ01 lacks a final reading, leaving 5/6 intervals screened.
+2. In a copy, correct AJ03 to 3 Wh with pump readings 5.011–5.014 kWh and AJ04 to 5.014–5.018 kWh. Import and map the copy again.
+3. Use **Final minus initial** as the pump default. In the preview set **Reading for this run** to **Net use** for AJ01 and **Final minus initial** for AJ05. Choose **Default** to remove an override. The synthetic log supports 6 Wh for AJ02 despite a conflicting 4 Wh entry. AJ06 records zero. A missing value never switches the source automatically.
+4. Import the Quick Audit report and continue from AJ03 to Guided LCA. Each run removes 36 mg and uses 26 + 6 + 3 = 35 Wh for treatment. Scaling to 120 mg gives 0.11667 kWh. Keep the original and corrected files separate and verify each against its own digest.
+
 ### 分表起止读数与设备覆盖 / Auxiliary readings and device coverage
 
-导入[合成 AI01—AI06](tests/fixtures/AI.csv)。Quick Audit 选择主表净用电 `meter_Wh`，目标为水相表观去除 160 mg，AI04 选低于 LOQ。将搅拌和水泵默认设为独立追加。检查水泵的表号、时段和单位后，选择净用电或起止差值。切换来源会清除该设备的逐行例外。AI03 的 SP 是同一笔读数，仅该行将水泵标为已计入。AI05 的主表已含搅拌，仅该行将搅拌设为总表已含。
+导入[合成 AI01—AI06](tests/fixtures/AI.csv)。Quick Audit 选择主表净用电 `meter_Wh`，目标为水相表观去除 160 mg，AI04 选低于 LOQ。将搅拌和水泵默认设为独立追加。检查水泵的表号、时段和单位后，选择净用电或起止差值。调整分表默认来源后，已单独指定的读数来源和计量范围仍保留，请复核计量范围。AI03 的 SP 是同一笔读数，仅该行将水泵标为已计入。AI05 的主表已含搅拌，仅该行将搅拌设为总表已含。
 
 - 水泵可使用 `pump_Wh`、`pump_start_kWh`、`pump_end_kWh` 与 `pump_meter_id`。起止读数按同名、唯一成对且带 Wh 或 kWh 单位的列识别。没有净用电列时可直接选起止读数。列名不规则时先在工作台重命名，保留真实单位。缺测不按零计算，表底回退需查明原因。
 - AI02 单次去除 40 mg。水泵为 (1.009 − 1.005) kWh = 4 Wh，目标用电 (27 + 7 + 4) Wh × 4 = 0.152 kWh。AI05 的 5 Wh 净读数与 6 Wh 起止差相差 1 Wh。按所选来源分别得到 0.156 和 0.160 kWh，不能把两者相加。
 - 在副本中移除 `pump_Wh`，只追加搅拌，保留泵的起止列但不选用。AI02 只计入 0.136 kWh。即使模型对七项交换的连接与用量均通过，设备覆盖提示仍保留。导入匹配的前景清单、连接和核算报告后，贡献图及其 PNG、SVG 也保留提示。独立 Excel 无法说明原表是否有设备漏计。未列入原表或单位不明的设备需人工核对。
 
-Import the [synthetic AI series](tests/fixtures/AI.csv). In Quick Audit use the main net meter (`meter_Wh`), target 160 mg of apparent aqueous removal and mark AI04 below LOQ. Add the stirrer and pump as separate devices. Check the meter, interval and units before selecting net use or the difference. Changing the source clears that device’s run exceptions. Count the shared SP reading only once in AI03. In AI05 only, mark the stirrer as included in the main meter.
+Import the [synthetic AI series](tests/fixtures/AI.csv). In Quick Audit use the main net meter (`meter_Wh`), target 160 mg of apparent aqueous removal and mark AI04 below LOQ. Add the stirrer and pump as separate devices. Check the meter, interval and units before selecting net use or the difference. Changing the device default preserves explicit per-run choices. Review coverage after a change. Count the shared SP reading only once in AI03. In AI05 only, mark the stirrer as included in the main meter.
 
 - Use a common device name and explicit Wh or kWh units. A unique pair such as `pump_start_kWh` and `pump_end_kWh` works with or without `pump_Wh`. Check `pump_meter_id`. Rename ambiguous headers in the workbench without changing units. Missing values stay missing. Investigate any backward readings.
 - AI02 removes 40 mg per run. The pump uses 4 Wh, giving (27 + 7 + 4) Wh × 4 = 0.152 kWh. AI05 has a 5 Wh net reading and a 6 Wh difference. The selected source gives 0.156 or 0.160 kWh for the target. Only one source counts.

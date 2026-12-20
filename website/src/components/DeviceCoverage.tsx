@@ -128,7 +128,7 @@ export default function DeviceCoverage({
               </span>
               {register.start.column !== column && (
                 <label>
-                  {tr('Use one reading per run', '每次仅采用一种读数')}
+                  {tr('Default reading source', '默认读数来源')}
                   <select
                     name="deviceSource"
                     aria-label={column + tr(' source', ' 用电来源')}
@@ -136,7 +136,6 @@ export default function DeviceCoverage({
                     onChange={(e) =>
                       update(column, {
                         register: { ...register, source: e.target.value as typeof register.source },
-                        byRow: undefined,
                       })
                     }
                   >
@@ -148,10 +147,12 @@ export default function DeviceCoverage({
                 </label>
               )}
               <small>
-                {tr(
-                  'Check the same meter and interval. Changes reset this device’s run exceptions.',
-                  '请核对表号和计量时段。切换来源会重置该设备的单次设置。',
-                )}
+                {tr('Check the meter and interval.', '请核对表号和计量时段。')}
+                {register.start.column !== column &&
+                  tr(
+                    ' Choose a different source for individual runs in the preview. Run choices override the default.',
+                    '可在计算预览中逐次选择读数来源，单次设置优先于默认值。',
+                  )}
               </small>
             </div>
           )}

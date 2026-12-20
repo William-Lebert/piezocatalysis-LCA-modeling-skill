@@ -13,6 +13,7 @@ import { comparePlans, targetElectricity } from '../src/lib/workflows/plan-check
 import {
   defaultMapping,
   makeTaskInput,
+  meterReview,
   previewRun,
   reviewRows,
   type Device,
@@ -281,8 +282,8 @@ test('AH · rebuild the other language from source bytes and reject invalid exce
   await expect(restore()).rejects.toThrow('project');
 });
 
-function seriesAI() {
-  const table = readTable(readFileSync('tests/fixtures/AI.csv', 'utf8'), 'csv');
+function deviceSeries(name = 'AI.csv') {
+  const table = readTable(readFileSync('tests/fixtures/' + name, 'utf8'), 'csv');
   const mapping = defaultMapping(table);
   const group = deviceGroups(table, mapping).find((g) => g.name === 'pump');
   const register = group && registerFor(group);
@@ -298,7 +299,7 @@ function seriesAI() {
   const mixer: Device = { ...stirrer, meterColumn: 'stirrer_meter_id', byRow: { 4: 'included' } };
   const entry: Preparation = {
     ...example([mixer, pump]),
-    input: { table, name: 'AI.csv' },
+    input: { table, name },
     mapping,
   };
   entry.study.trackCoverage = true;
@@ -307,7 +308,7 @@ function seriesAI() {
 }
 
 test('AI02 · both CLI inputs use one reading only, with a traceable 4 Wh difference', () => {
-  const { entry, pump, table, mapping } = seriesAI();
+  const { entry, pump, table, mapping } = deviceSeries();
   const reading = exportReading(entry);
   expect(reading.value).toBe(0.038);
   expect(reading.source).toMatch(/pump_end_kWh.*pump_start_kWh.*1.009 kWh.*1.005 kWh.*4 Wh/);
@@ -319,7 +320,7 @@ test('AI02 · both CLI inputs use one reading only, with a traceable 4 Wh differ
   expect(comparePlans(entry, other)).toBeDefined();
 });
 test('AI05 · detect only a real disagreement, preserve measured zero and missing net', () => {
-  const { entry, pump, table, mapping } = seriesAI();
+  const { entry, pump, table, mapping } = deviceSeries();
   const parts = (i: number) =>
     previewRun(table, mapping, i, undefined, 'meter', entry.study.devices).combined?.parts?.[1];
   expect(parts(1)?.comparison).toBeUndefined();
@@ -336,7 +337,7 @@ test('AI05 · detect only a real disagreement, preserve measured zero and missin
 test.each(['', '1.004', '-1', 'invalid'])(
   'AI02 · %s cannot silently replace a bad pair with net or zero',
   (raw) => {
-    const { entry, pump, table } = seriesAI();
+    const { entry, pump, table } = deviceSeries();
     table.rows[1][table.headers.indexOf('pump_end_kWh')] = raw;
     expect(() => exportReading(entry)).toThrow();
     pump.register.source = 'net';
@@ -345,7 +346,7 @@ test.each(['', '1.004', '-1', 'invalid'])(
   },
 );
 test('AI02 · mixed Wh and kWh endpoints and ambiguous or swapped registrations', () => {
-  const { entry, pump, table, mapping } = seriesAI();
+  const { entry, pump, table, mapping } = deviceSeries();
   const index = table.headers.indexOf('pump_end_kWh');
   table.headers[index] = 'pump_end_Wh';
   table.rows[1][index] = '1009';
@@ -360,7 +361,7 @@ test('AI02 · mixed Wh and kWh endpoints and ambiguous or swapped registrations'
   expect(pumpGroup && registerFor(pumpGroup)).toBeUndefined();
 });
 test('AI02 · no positive assertion of coverage, mark omitted devices across languages', () => {
-  const { entry, pump, mixer, table, mapping } = seriesAI();
+  const { entry, pump, mixer, table, mapping } = deviceSeries();
   expect(pendingDevices(table, mapping, [mixer, pump])).toEqual([]);
   entry.study.devices = [mixer];
   expect(pendingDevices(table, mapping, [mixer])).toEqual(['pump']);
@@ -388,4 +389,99 @@ test('Group Chinese endpoints once, preserve incomplete devices and ignore unlab
     end: { unit: 'kWh' },
   });
   expect(registerFor(groups[1])).toBeUndefined();
+});
+
+function seriesAJ() {
+  const { entry, pump, mixer, table, mapping } = deviceSeries('AJ.csv');
+  entry.study.target = 120;
+  entry.study.uses = 2;
+  delete pump.byRow;
+  delete mixer.byRow;
+  return { entry, pump, table, mapping };
+}
+
+test('AJ · check intervals within each auxiliary meter even when using net values', () => {
+  const { pump, table, mapping } = seriesAJ();
+  pump.register.source = 'net';
+  expect(meterReview(table, mapping)?.issues).toEqual([]);
+  expect(meterReview(table, mapping, pump)).toMatchObject({
+    checked: 5,
+    skipped: [{ index: 0, reason: 'reading' }],
+    issues: [
+      { kind: 'repeat', first: 1, second: 2, wh: 6, meter: 'P-A' },
+      { kind: 'overlap', first: 1, second: 3, wh: 2, meter: 'P-A' },
+      { kind: 'gap', first: 3, second: 5, wh: 5, meter: 'P-A' },
+    ],
+  });
+  table.rows[2][table.headers.indexOf('pump_meter_id')] = '';
+  const check = meterReview(table, mapping, pump);
+  expect(check?.skipped).toContainEqual({ index: 2, reason: 'id' });
+  expect(check?.issues.some((i) => i.kind === 'repeat')).toBe(false);
+  delete pump.meterColumn;
+  expect(meterReview(table, mapping, pump)).toMatchObject({
+    ambiguous: true,
+    checked: 0,
+    issues: [],
+  });
+});
+
+test('AJ · row sources drive preview, plan comparison and both CLI inputs without fallback', () => {
+  const { entry, pump, table, mapping } = seriesAJ();
+  entry.row = 0;
+  expect(() => exportReading(entry)).toThrow();
+  pump.register.byRow = { 0: 'net', 4: 'difference' };
+  expect(exportReading(entry)).toMatchObject({
+    value: 0.033,
+    source: expect.stringContaining('Using net reading'),
+  });
+  entry.row = 4;
+  pump.register.source = 'net';
+  expect(exportReading(entry)).toMatchObject({
+    value: 0.033,
+    source: expect.stringContaining('Using difference'),
+  });
+  const other = { ...entry, study: structuredClone(entry.study) };
+  delete pump.register.byRow[4];
+  expect(exportReading(entry).value).toBeNull();
+  expect(comparePlans(entry, other)).toBeDefined();
+  entry.row = 5;
+  const zero = previewRun(table, mapping, 5, undefined, 'meter', entry.study.devices);
+  expect(zero.combined?.parts?.[1].value).toBe(0);
+  expect(exportReading(entry).value).toBe(0.028);
+  pump.register.byRow[5] = 'difference';
+  expect(exportReading(entry).value).toBe(0.028);
+});
+
+test('AJ · project restores the selected row sources and rejects invalid or changed choices', async () => {
+  const { entry, pump } = seriesAJ();
+  pump.register.byRow = { 0: 'net', 4: 'difference' };
+  entry.row = -1;
+  entry.study.limits = new Map([[3, 'below_loq']]);
+  const source = new File([readFileSync('tests/fixtures/AJ.csv', 'utf8')], 'AJ.csv');
+  entry.input.fileSha256 = await digest(await source.arrayBuffer());
+  const raw = makeTaskInput(entry.input, 'quick', -1, entry.mapping, entry.study, 'en');
+  const saved = JSON.parse(
+    await saveProject(
+      {
+        active: 'quick',
+        prepared: { quick: entry },
+        drafts: { quick: raw },
+        reports: {},
+        review: false,
+      },
+      'a'.repeat(40),
+    ),
+  );
+  const reg = saved.project.records.quick.study.devices[1].register;
+  async function restore() {
+    saved.sha256 = await digest(JSON.stringify(saved.project));
+    return restoreProject(new File([JSON.stringify(saved)], 'project.json'), source, 'zh');
+  }
+  expect((await restore()).drafts.quick).toBe(raw);
+  for (const value of [{ 6: 'net' }, { '04': 'net' }, { 4: 'auto' }, ['net'], null]) {
+    reg.byRow = value;
+    await expect(restore()).rejects.toThrow('project');
+  }
+  reg.byRow = { 0: 'net', 4: 'net' };
+  await expect(restore()).rejects.toThrow('sourceChanged');
 });

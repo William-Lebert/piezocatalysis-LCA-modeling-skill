@@ -3,7 +3,17 @@ import type { Lang } from '../site';
 import type { Device, Mapping } from './table-input';
 
 type Column = { column: string; unit: 'Wh' | 'kWh' };
-export type Register = { start: Column; end: Column; source: 'net' | 'difference' };
+export type ReadingSource = 'net' | 'difference';
+export type Register = {
+  start: Column;
+  end: Column;
+  source: ReadingSource;
+  byRow?: Record<number, ReadingSource>;
+};
+
+export function sourceAt(device: Device, index: number) {
+  return device.register?.byRow?.[index] ?? device.register?.source;
+}
 type Group = { name: string; net: Column[]; start: Column[]; end: Column[] };
 
 // A name identifies candidate columns only. Neither a name nor a meter ID

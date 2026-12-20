@@ -172,6 +172,16 @@ function prepareRecord(
     typeof v.column === 'string' &&
     headers.includes(v.column) &&
     (v.unit === 'Wh' || v.unit === 'kWh');
+  const validOverrides = (v: unknown, allowed: (choice: string) => boolean) =>
+    v === undefined ||
+    (object(v) &&
+      Object.entries(v).every(
+        ([key, choice]) =>
+          /^(0|[1-9]\d*)$/.test(key) &&
+          Number(key) < table.rows.length &&
+          typeof choice === 'string' &&
+          allowed(choice),
+      ));
   if (devices !== undefined)
     check(
       Array.isArray(devices) &&
@@ -189,16 +199,12 @@ function prepareRecord(
               (object(item.register) &&
                 endpoint(item.register.start) &&
                 endpoint(item.register.end) &&
-                (item.register.source === 'net' || item.register.source === 'difference'))) &&
-            (item.byRow === undefined ||
-              (object(item.byRow) &&
-                Object.entries(item.byRow).every(
-                  ([key, scope]) =>
-                    /^(0|[1-9]\d*)$/.test(key) &&
-                    Number(key) < table.rows.length &&
-                    typeof scope === 'string' &&
-                    Object.hasOwn(rowScopes, scope),
-                ))),
+                (item.register.source === 'net' || item.register.source === 'difference') &&
+                validOverrides(
+                  item.register.byRow,
+                  (choice) => choice === 'net' || choice === 'difference',
+                ))) &&
+            validOverrides(item.byRow, (scope) => Object.hasOwn(rowScopes, scope)),
         ),
     );
   if (reuseBasis !== undefined)
