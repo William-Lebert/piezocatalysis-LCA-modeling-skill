@@ -204,7 +204,10 @@ function limitCell(cell: Cell | undefined) {
 export type Device = {
   column: string;
   unit: 'Wh' | 'kWh';
-  scope: '' | 'add' | 'included' | 'outside';
+  scope: '' | keyof typeof scopes;
+  meterColumn?: string;
+  // Immutable source row indices, including when a single run is handed off.
+  byRow?: Record<number, keyof typeof rowScopes>;
 };
 export const coverageError: Pair = [
   'Included devices exceed the main meter. Check coverage and units.',
@@ -215,6 +218,16 @@ export const scopes = {
   included: ['Already in main meter', '总表已含'],
   outside: ['Outside study boundary', '研究边界外'],
 } as const;
+export const rowScopes = {
+  ...scopes,
+  duplicate: ['Already counted in another column', '同一笔读数 · 已在其他列计入'],
+  separate: ['Verified separate channel or interval', '已核实为独立通道或时段'],
+} as const;
+
+export function scopeAt(device: Device, index: number) {
+  return device.byRow?.[index] ?? device.scope;
+}
+
 export const reuseBases = {
   last: ['Last cycle of a documented series', '有记录的末次循环'],
   history: ['Prior reuse records', '有历史复用记录'],
@@ -685,6 +698,13 @@ export function deviceWarning(
     ]);
   const used = new Set(Object.values(mapping).map((field) => field.column));
   for (const device of devices) {
+    if (
+      device.meterColumn &&
+      (!table.headers.includes(device.meterColumn) ||
+        used.has(device.meterColumn) ||
+        devices.some((d) => d.column === device.meterColumn))
+    )
+      return t(lang, ['Choose a separate meter ID column.', '请为附加设备选择单独的电表编号列。']);
     const { column, unit, scope } = device;
     if (
       !column ||
@@ -713,49 +733,108 @@ export function deviceWarning(
   }
 }
 
+type DeviceReading = Pick<Device, 'column' | 'unit' | 'meterColumn'> & {
+  meter: string;
+  label: string;
+  value: number | null;
+  scope: ReturnType<typeof scopeAt>;
+  kWh?: number;
+  added: boolean;
+};
+type DeviceTotal = {
+  kWh?: number | null;
+  parts?: DeviceReading[];
+  error?: string;
+  repeat?: { other: string; part: DeviceReading };
+  orphan?: DeviceReading;
+  missingId?: DeviceReading;
+};
+
 // Add decimal quantities before converting the total to a JS number. An unknown
 // independent reading makes the total unknown, even if the other meters read zero.
 function deviceTotal(
   table: Table,
+  mapping: Mapping,
   index: number,
   devices: Device[],
   primary: number | null,
   unit: string,
-) {
+): DeviceTotal {
   const main = primary === null ? null : decimalQuantity(primary, unit, 'energy');
   const terms = main ? [main] : [];
   const included: Decimal[] = [];
-  const parts = [];
+  const parts: DeviceReading[] = [];
+  const meterId = (column?: string) =>
+    column ? String(table.rows[index][table.headers.indexOf(column)] ?? '').trim() : '';
+  const mainId = meterId(mapping.meter_id.column);
   let incomplete = primary === null;
   for (const device of devices) {
     const position = table.headers.indexOf(device.column);
     const cell = table.rows[index][position];
     const label = table.originalHeaders?.[position] ?? device.column;
     let value: number | null = null;
-    if (device.scope !== 'outside' && !missing(cell)) {
+    const scope = scopeAt(device, index);
+    const added = scope === 'add' || scope === 'separate';
+    let kWh: number | undefined;
+    if (scope !== 'outside' && !missing(cell)) {
       try {
         value = numericCell(cell, false);
         const term = decimalQuantity(value, device.unit, 'energy');
-        if (device.scope === 'add') terms.push(term);
-        else included.push(term);
+        kWh = term.normalized;
+        if (added) terms.push(term);
+        else if (scope === 'included') included.push(term);
       } catch {
         return { error: label };
       }
     }
-    if (device.scope === 'add' && value === null) incomplete = true;
-    parts.push({ ...device, label, value });
+    if (added && value === null) incomplete = true;
+    parts.push({
+      column: device.column,
+      unit: device.unit,
+      meterColumn: device.meterColumn,
+      meter: meterId(device.meterColumn),
+      label,
+      value,
+      scope,
+      kWh,
+      added,
+    });
   }
-  if (!main) return { parts, kWh: null };
+  // Only positive, equal readings on the same meter in this run are candidates.
+  // A repeated ID alone does not identify a time interval or a channel.
+  const counted = new Map<string, string>();
+  const key = (id: string, amount?: number) => (id && amount ? amount + ':' + id : '');
+  if (mainId && main?.normalized)
+    counted.set(key(mainId, main.normalized), mapping.meter_id.column);
+  // An included device may also be the source of a copied auxiliary reading.
+  for (const part of parts)
+    if (part.scope === 'included' && part.meter && part.kWh)
+      counted.set(key(part.meter, part.kWh), part.column);
+  let repeat: DeviceTotal['repeat'];
+  for (const part of parts) {
+    const token = key(part.meter, part.kWh);
+    if (!token || part.scope !== 'add') continue;
+    const other = counted.get(token);
+    if (other && !repeat) repeat = { other, part };
+    counted.set(token, part.column);
+  }
+  for (const part of parts)
+    if (part.scope === 'separate' && part.meter && part.kWh)
+      counted.set(key(part.meter, part.kWh), part.column);
+  const orphan = parts.find((p) => p.scope === 'duplicate' && !counted.has(key(p.meter, p.kWh)));
+  const missingId = parts.find((p) => p.added && p.meterColumn && !p.meter);
+  const review = { parts, repeat, orphan, missingId };
+  if (!main || orphan) return { ...review, kWh: null };
   const power = Math.min(...terms.map((term) => term.power), ...included.map((term) => term.power));
   const digits = (term: Decimal) => term.digits * 10n ** BigInt(term.power - power);
   const sumDigits = (list: Decimal[]) => list.reduce((v, term) => v + digits(term), 0n);
-  if (sumDigits(included) > digits(main)) return { error: 'coverage' };
-  if (incomplete) return { parts, kWh: null };
+  if (sumDigits(included) > digits(main)) return { ...review, error: 'coverage' };
+  if (incomplete) return { ...review, kWh: null };
   const sum = sumDigits(terms);
   const text = sum + 'e' + power;
   const kWh = Number(text);
-  if (!retainsPrecision(text, kWh)) return { error: 'kWh' };
-  return { parts, kWh };
+  if (!retainsPrecision(text, kWh)) return { ...review, error: 'kWh' };
+  return { ...review, kWh };
 }
 
 // Never write normalized values back to the table.
@@ -880,6 +959,7 @@ export function previewRun(
     devices?.length && (mode === 'meter' || mode === 'difference')
       ? deviceTotal(
           table,
+          mapping,
           Math.max(rowIndex, 0),
           devices,
           meter ? Number(meter.reading) : null,
@@ -934,6 +1014,9 @@ export function reviewRows(
         ? delta
         : undefined;
     if (
+      preview.combined?.repeat ||
+      preview.combined?.orphan ||
+      preview.combined?.missingId ||
       (preview.combined && preview.combined.kWh == null) ||
       preview.meterConflict ||
       discrepancy ||
@@ -1193,9 +1276,17 @@ export function makeTaskInput(
     function meteredTreatment() {
       const main = netElectricity();
       if (!study.devices?.length) return main;
-      const total = deviceTotal(table, index, study.devices, main.value, main.unit);
+      const total = deviceTotal(table, mapping, index, study.devices, main.value, main.unit);
+      if (total.repeat || total.orphan)
+        throw Error(
+          at +
+            ' · ' +
+            id +
+            ' · ' +
+            t(lang, ['Review duplicate device readings.', '请核对重复计量。']),
+        );
       if (total.error === 'coverage') throw Error(at + ' · ' + id + ' · ' + t(lang, coverageError));
-      if (!total.parts)
+      if (total.error || !total.parts)
         throw Error(
           at +
             ' · ' +
@@ -1208,7 +1299,9 @@ export function makeTaskInput(
       const detail = total.parts.map((part) =>
         [
           part.label,
-          t(sourceLang, scopes[part.scope as keyof typeof scopes]),
+          part.meterColumn &&
+            part.meterColumn + ' = ' + (part.meter || t(sourceLang, ['missing', '缺测'])),
+          part.scope && t(sourceLang, rowScopes[part.scope]),
           part.scope === 'outside'
             ? ''
             : part.value === null

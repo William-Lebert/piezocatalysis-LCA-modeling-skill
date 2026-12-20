@@ -1,0 +1,7 @@
+run,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,power_W,time_min,meter_Wh,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,catalyst_recovered_g,experiment_location,experiment_date,calibration_id,final_recovered_destination,pollutant,water_matrix,process_route,pH,meter_start_kWh,meter_end_kWh,meter_id,stirrer_Wh,stirrer_meter_id,pump_Wh,pump_meter_id
+AH01,1500,1500,28,6,80,20,23,300,8,16,400,4,1,0.29,Bench-H,2026-12-19,AH-C1,stored,MB,synthetic water,photo,7.2,5.010,5.033,R1,5,S1,5,P1
+AH02,1500,1500,30,6,80,20,24,300,8,16,400,4,3,0.18,Bench-H,2026-12-19,AH-C1,disposed,MB,synthetic water,photo,7.2,5.033,5.057,R1,6,S1,5,P1
+AH03,1500,1500,30,6,80,20,24,300,8,16,400,4,2,0.25,Bench-H,2026-12-19,AH-C1,stored,MB,synthetic water,photo,7.2,5.057,5.081,R1,6,SP3,6,SP3
+AH04,1500,1500,22,<0.10,80,20,25,300,8,16,400,4,1,0,Bench-H,2026-12-19,AH-C1,unknown,MB,synthetic water,photo,7.2,5.081,5.106,R1,6,S1,0,P1
+AH05,1500,1500,30,6,80,20,30,300,8,16,400,4,2,0.28,Bench-H,2026-12-19,AH-C1,stored,MB,synthetic water,photo,7.2,5.106,5.130,R1,6,S1,5,P1
+AH06,1500,1400,28,5,80,20,26,300,8,16,400,4,1,,Bench-H,2026-12-19,AH-C1,unknown,MB,synthetic water,photo,7.2,5.130,5.156,R1,6,S1,,P1

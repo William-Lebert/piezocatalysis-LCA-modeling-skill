@@ -16,6 +16,7 @@ import {
   meterColumns,
   reuseBases,
   scopes,
+  rowScopes,
   type Device,
   type ReuseBasis,
   makeTaskInput,
@@ -174,7 +175,18 @@ function prepareRecord(
             typeof item.column === 'string' &&
             (item.unit === 'Wh' || item.unit === 'kWh') &&
             typeof item.scope === 'string' &&
-            Object.hasOwn(scopes, item.scope),
+            Object.hasOwn(scopes, item.scope) &&
+            (item.meterColumn === undefined ||
+              (typeof item.meterColumn === 'string' && headers.includes(item.meterColumn))) &&
+            (item.byRow === undefined ||
+              (object(item.byRow) &&
+                Object.entries(item.byRow).every(
+                  ([key, scope]) =>
+                    /^(0|[1-9]\d*)$/.test(key) &&
+                    Number(key) < table.rows.length &&
+                    typeof scope === 'string' &&
+                    Object.hasOwn(rowScopes, scope),
+                ))),
         ),
     );
   if (reuseBasis !== undefined)

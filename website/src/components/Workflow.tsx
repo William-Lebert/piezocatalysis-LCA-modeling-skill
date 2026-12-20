@@ -15,7 +15,8 @@ import ForegroundNext from './ForegroundNext';
 import { readTable } from '../lib/io/table';
 import {
   takeTable,
-  scopes,
+  rowScopes,
+  scopeAt,
   reuseBases,
   type TableInput,
   type Preparation,
@@ -294,11 +295,18 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
       )}
       {!preparing && active && (active.study.devices?.length || active.study.reuseBasis) && (
         <div className="device-total">
-          {active.study.devices?.map(device => (
-            <p key={device.column}>
-              <bdi>{device.column}</bdi> · {device.unit} · {device.scope && t(lang, scopes[device.scope])}
-            </p>
-          ))}
+          {active.study.devices?.map(device => {
+            const scope = scopeAt(device, active.row);
+            const exceptions = Object.entries(device.byRow ?? {});
+            return <div key={device.column}>
+              <p><bdi>{device.column}</bdi> · {device.unit} · {device.meterColumn && <><bdi>{device.meterColumn}</bdi> · </>}
+                {scope && t(lang, rowScopes[scope])}</p>
+              {active.row === -1 && exceptions.length > 0 && <details>
+                <summary>{tr('Run exceptions', '单次实验设置')} · {exceptions.length}</summary>
+                {exceptions.map(([i, choice]) => <p key={i}>{Number(i)+1} · {String(active.input.table.rows[Number(i)][active.input.table.headers.indexOf(active.mapping.run.column)] ?? '')} · {t(lang, rowScopes[choice])}</p>)}
+              </details>}
+            </div>;
+          })}
           {active.study.reuseBasis && (
             <p>{tr('Reuse basis', '复用依据')} · {t(lang, reuseBases[active.study.reuseBasis])}</p>
           )}

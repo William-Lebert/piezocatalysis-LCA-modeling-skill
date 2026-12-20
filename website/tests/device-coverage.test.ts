@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { digest } from '../src/lib/io/files';
+import { restoreProject, saveProject } from '../src/lib/workflows/project';
 import { expect, test } from 'vitest';
 import { readTable } from '../src/lib/io/table';
 import { comparePlans, targetElectricity } from '../src/lib/workflows/plan-checks';
@@ -139,4 +141,136 @@ test('AG02 · compare boundaries even when two plans have equal totals', () => {
   expect(
     comparePlans(audit, { ...guided, study: { ...guided.study, devices: [stirrer] } }),
   ).toMatchObject({ boundary: true, guided: { kWh: 0.16 } });
+});
+
+const ahCsv = readFileSync('tests/fixtures/AH.csv', 'utf8');
+function series() {
+  const table = readTable(ahCsv, 'csv');
+  const mixer: Device = { ...stirrer, meterColumn: 'stirrer_meter_id' };
+  const pump: Device = {
+    column: 'pump_Wh',
+    unit: 'Wh',
+    scope: 'add',
+    meterColumn: 'pump_meter_id',
+  };
+  const entry = example([mixer, pump]);
+  entry.input = { table, name: 'AH.csv' };
+  entry.mapping = defaultMapping(table);
+  entry.study.energyMode = 'meter';
+  entry.study.target = 144;
+  entry.study.limits = new Map([[3, 'below_loq']]);
+  const preview = (i: number) =>
+    previewRun(table, entry.mapping, i, undefined, 'meter', entry.study.devices).combined;
+  return { entry, table, mixer, pump, preview };
+}
+
+test('AH03 · require a decision on a shared reading, never drop both copies', () => {
+  const { entry, mixer, pump, preview } = series();
+  entry.row = 2;
+  expect(preview(2)?.repeat).toMatchObject({
+    other: 'stirrer_Wh',
+    part: { meter: 'SP3', value: 6 },
+  });
+  expect(() => exportReading(entry)).toThrow(/AH03.*duplicate/);
+  expect(preview(0)?.repeat).toBeUndefined();
+  expect(preview(0)?.kWh).toBe(0.033);
+  pump.byRow = { 2: 'separate' };
+  expect(exportReading(entry).value).toBe(0.036);
+  pump.byRow = { 2: 'duplicate' };
+  expect(exportReading(entry).value).toBe(0.03);
+  mixer.byRow = { 2: 'duplicate' };
+  expect(() => exportReading(entry)).toThrow(/AH03.*duplicate/);
+  mixer.byRow = { 2: 'outside' };
+  expect(preview(2)?.orphan?.column).toBe('pump_Wh');
+  expect(preview(2)?.kWh).toBeNull();
+});
+
+test('AH03 · compare Wh with kWh and distinguish missing IDs, different readings and zero', () => {
+  const { table, pump, preview } = series();
+  const i = table.headers.indexOf('pump_Wh');
+  table.headers[i] = 'pump_kWh';
+  pump.column = 'pump_kWh';
+  pump.unit = 'kWh';
+  table.rows[2][i] = '0.006';
+  expect(preview(2)?.repeat?.part.meter).toBe('SP3');
+  table.rows[2][i] = '0.005';
+  expect(preview(2)?.repeat).toBeUndefined();
+  table.rows[2][i] = '0.006';
+  table.rows[2][table.headers.indexOf('pump_meter_id')] = '';
+  expect(preview(2)?.missingId?.column).toBe('pump_kWh');
+  expect(preview(2)?.repeat).toBeUndefined();
+  table.rows[2][table.headers.indexOf('pump_meter_id')] = 'R1';
+  table.rows[2][i] = '0.024';
+  expect(preview(2)?.repeat?.other).toBe('meter_id');
+  expect(preview(3)?.kWh).toBe(0.031);
+  expect(preview(5)?.kWh).toBeNull();
+});
+
+test('AH05 · compare only the current run and the effective device boundary', () => {
+  const { entry, mixer, pump, preview } = series();
+  mixer.byRow = { 4: 'included' };
+  pump.byRow = { 2: 'duplicate' };
+  expect(preview(1)?.kWh).toBe(0.035);
+  expect(preview(4)?.kWh).toBe(0.035);
+  const audit = { ...entry, row: -1 };
+  const other = {
+    ...entry,
+    study: { ...entry.study, devices: [{ ...mixer, byRow: undefined }, pump] },
+  };
+  expect(comparePlans(audit, other)).toBeUndefined();
+  expect(comparePlans(audit, { ...other, row: 4 })).toMatchObject({
+    id: 'AH05',
+    boundary: true,
+    quick: { kWh: 0.14 },
+    guided: { kWh: 0.164 },
+  });
+  expect(
+    comparePlans(audit, {
+      ...entry,
+      study: { ...entry.study, devices: [{ ...mixer, meterColumn: undefined }, pump] },
+    })?.boundary,
+  ).toBe(true);
+});
+
+test('AH · rebuild the other language from source bytes and reject invalid exceptions', async () => {
+  const { entry, mixer, pump } = series();
+  mixer.byRow = { 4: 'included' };
+  pump.byRow = { 2: 'duplicate' };
+  entry.row = -1;
+  const source = new File([ahCsv], 'AH.csv');
+  entry.input.fileSha256 = await digest(await source.arrayBuffer());
+  const raw = makeTaskInput(entry.input, 'quick', -1, entry.mapping, entry.study, 'en');
+  const saved = JSON.parse(
+    await saveProject(
+      {
+        active: 'quick',
+        prepared: { quick: entry },
+        drafts: { quick: raw },
+        reports: {},
+        review: false,
+      },
+      'a'.repeat(40),
+    ),
+  );
+  async function restore() {
+    saved.sha256 = await digest(JSON.stringify(saved.project));
+    return restoreProject(new File([JSON.stringify(saved)], 'project.json'), source, 'zh');
+  }
+  expect((await restore()).drafts.quick).toBe(raw);
+  const device = saved.project.records.quick.study.devices[0];
+  for (const value of [
+    { 6: 'add' },
+    { '-1': 'outside' },
+    { '04': 'add' },
+    { 4: 'other' },
+    ['add'],
+    null,
+  ]) {
+    device.byRow = value;
+    await expect(restore()).rejects.toThrow('project');
+  }
+  device.byRow = { 4: 'outside' };
+  await expect(restore()).rejects.toThrow('sourceChanged');
+  device.meterColumn = 'missing';
+  await expect(restore()).rejects.toThrow('project');
 });
