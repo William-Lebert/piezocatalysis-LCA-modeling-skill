@@ -1,3 +1,4 @@
+import { coverageNote, deviceColumns, pendingDevices } from '../lib/workflows/device-coverage';
 import DeviceCoverage from './DeviceCoverage';
 import CatalystReview from './CatalystReview';
 import { linkedAuditRun } from '../lib/workflows/audit';
@@ -107,9 +108,10 @@ export default function TableWorkflow({
   const [overrides, setOverrides] = useState<Partial<Record<keyof Mapping, boolean>>>({});
   const fields = taskFields(task);
   const context = conditionColumns(table);
+  const pending = pendingDevices(table, mapping, devices);
   const unused = table.headers.filter(
     (name) =>
-      !devices.some((device) => device.column === name || device.meterColumn === name) &&
+      !devices.some((device) => deviceColumns(device).includes(name)) &&
       !context.some((c) => c.column === name) &&
       !fields.some(([key]) => activeField(key, mode) && mapping[key].column === name),
   );
@@ -121,6 +123,11 @@ export default function TableWorkflow({
   const findings = useMemo(
     () => (blocked ? [] : reviewRows(table, mapping, row, additions, task, mode, devices)),
     [blocked, table, mapping, row, additions, task, mode, devices],
+  );
+  const registerIssues = findings.flatMap(({ id, index, combined }) =>
+    (combined?.parts ?? [])
+      .filter((p) => p.comparison || p.pairError)
+      .map((part) => ({ id, index, part })),
   );
   const conflicts = findings.filter((item) => item.meterConflict);
   const firstConflict = conflicts[0];
@@ -246,6 +253,24 @@ export default function TableWorkflow({
       (Number.isFinite(ratio) && display(ratio) > 1 ? ' · ' + display(ratio) + '×' : '')
     );
   }
+  function registerMessage(part: (typeof registerIssues)[number]['part']) {
+    const pair = part.comparison;
+    const prefix = [part.column, part.meter].filter(Boolean).join(' · ') + ' · ';
+    if (part.pairError) return prefix + t(lang, part.pairError);
+    if (!pair) return '';
+    return (
+      prefix +
+      tr('Net use ', '净用电 ') +
+      display(pair.net * 1000) +
+      ' Wh · ' +
+      tr('Final minus initial ', '起止差值 ') +
+      display(pair.difference * 1000) +
+      ' Wh · ' +
+      tr('Difference ', '相差 ') +
+      display(Math.abs(pair.difference - pair.net) * 1000) +
+      ' Wh'
+    );
+  }
   function deviceNotice(item: typeof preview) {
     const { repeat, orphan, missingId } = item.combined ?? {};
     if (orphan)
@@ -302,6 +327,9 @@ export default function TableWorkflow({
       );
     if (item.combined?.kWh === null)
       messages.push(tr('Incomplete meter total', '设备用电合计缺测'));
+    for (const part of item.combined?.parts ?? []) {
+      if (part.comparison || part.pairError) messages.push(registerMessage(part));
+    }
     if (item.meterConflict) messages.push(comparison(item.meterConflict));
     if (item.discrepancy)
       messages.push(
@@ -364,6 +392,7 @@ export default function TableWorkflow({
           if (!mode) return;
           const parameters = {
             energyMode: mode,
+            trackCoverage: true as const,
             ...(devices.length ? { devices } : {}),
             ...(checkReuse && basis ? { reuseBasis: basis } : {}),
             limits,
@@ -573,9 +602,18 @@ export default function TableWorkflow({
             </option>
           </select>
         </label>
+        {!byMeter && !devices.length && pending.length > 0 && (
+          <p role="status" className="device-warning">
+            {coverageNote(pending, lang)} ·{' '}
+            {tr(
+              'Select a main meter to review separate readings. Power estimates exclude these columns.',
+              '选择主表用电来源后可核对分表。功率估算不包含这些列。',
+            )}
+          </p>
+        )}
         {(byMeter || devices.length > 0) && (
           <DeviceCoverage
-            {...{ table, mapping, devices, lang }}
+            {...{ table, mapping, devices, lang, pending }}
             change={(next) => {
               setDevices(next);
               setError('');
@@ -583,6 +621,31 @@ export default function TableWorkflow({
           />
         )}
         {meterIssue && <p role="alert">{meterIssue}</p>}
+        {registerIssues.length > 0 && (
+          <div className="meter-conflict" role="alert">
+            <strong>
+              {tr('Check device readings', '分表读数待核实')} · {registerIssues.length}
+            </strong>
+            {registerIssues.slice(0, 5).map(({ id, index, part }) => (
+              <p key={index + '-' + part.column}>
+                {String(id)} · {registerMessage(part)}{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInspect(index);
+                    document.querySelector<HTMLElement>('.table-workflow .run-preview')?.focus();
+                  }}
+                >
+                  {tr('Inspect', '查看')} · {String(id)}
+                </button>
+              </p>
+            ))}
+            {tr(
+              'Check the selected source for each device. The two readings are never added together.',
+              '请核对每台设备选用的来源。净用电与起止差值不会相加。',
+            )}
+          </div>
+        )}
         {unresolved && (
           <div role="alert" className="meter-conflict">
             <strong>
@@ -1030,7 +1093,18 @@ export default function TableWorkflow({
                           part.scope !== 'outside' &&
                           (part.value === null
                             ? tr(' · missing', ' · 缺测')
-                            : (part.added ? ' · +' : ' · ') + part.value + ' ' + device.unit)}
+                            : (part.added ? ' · +' : ' · ') + part.value + ' ' + part.unit)}
+                        {part?.equation && (
+                          <p>
+                            {part.equation} ·{' '}
+                            {part.readingSource === 'net'
+                              ? tr('Using net reading', '采用净用电')
+                              : tr('Using difference', '采用起止差值')}
+                          </p>
+                        )}
+                        {part && (part.comparison || part.pairError) && (
+                          <p className="device-warning">{registerMessage(part)}</p>
+                        )}
                       </div>
                       <label>
                         {tr('This run only', '仅本次实验')} ·{' '}
@@ -1381,6 +1455,16 @@ export default function TableWorkflow({
           type="checkbox"
           required
         />{' '}
+        {registerIssues.length > 0 &&
+          tr(
+            'I checked the conflicting device readings and selected the source. ',
+            '已核对分表差异及所选读数来源。 ',
+          )}
+        {pending.length > 0 &&
+          tr(
+            'Unmapped device readings are excluded and remain pending. ',
+            '未映射的设备读数暂不计入，保留待核实提示。 ',
+          )}
         {conflicts.length > 0 &&
           tr(
             'I checked the conflicting meter records and confirmed my source. ',

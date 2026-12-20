@@ -1,3 +1,10 @@
+import {
+  coverageNote,
+  deviceGroups,
+  registerFor,
+  pendingDevices,
+  type Register,
+} from './device-coverage';
 import { decimalIdentity, jsonText, maxBytes, retainsPrecision, type Cell } from '../io/files';
 import type { Table } from '../io/table';
 import {
@@ -206,6 +213,8 @@ export type Device = {
   unit: 'Wh' | 'kWh';
   scope: '' | keyof typeof scopes;
   meterColumn?: string;
+  // When there is no net column the start column is the device key.
+  register?: Register;
   // Immutable source row indices, including when a single run is handed off.
   byRow?: Record<number, keyof typeof rowScopes>;
 };
@@ -235,6 +244,8 @@ export const reuseBases = {
 } as const;
 export type ReuseBasis = keyof typeof reuseBases;
 type Study = {
+  // Older saved inputs predate annotations on omitted devices.
+  trackCoverage?: true;
   devices?: Device[];
   reuseBasis?: ReuseBasis;
   energyMode?: EnergyMode;
@@ -534,7 +545,8 @@ export function meterWarning(table: Table, mapping: Mapping, mode: EnergyMode | 
   }
 }
 
-function meterEndpoints(table: Table, mapping: Mapping, index: number) {
+type MeterPair = Pick<Mapping, 'meter_start_kWh' | 'meter_end_kWh'>;
+function meterEndpoints(table: Table, mapping: MeterPair, index: number) {
   function endpoint(key: 'meter_start_kWh' | 'meter_end_kWh') {
     const { column, unit } = mapping[key];
     const i = table.headers.indexOf(column);
@@ -549,7 +561,7 @@ function meterEndpoints(table: Table, mapping: Mapping, index: number) {
   return { start: endpoint('meter_start_kWh'), end: endpoint('meter_end_kWh') };
 }
 
-function meterDifference(table: Table, mapping: Mapping, index: number) {
+function meterDifference(table: Table, mapping: MeterPair, index: number) {
   try {
     const { start, end } = meterEndpoints(table, mapping, index);
     const kWh = differenceOf(end.value, start.value);
@@ -705,12 +717,45 @@ export function deviceWarning(
         devices.some((d) => d.column === device.meterColumn))
     )
       return t(lang, ['Choose a separate meter ID column.', '请为附加设备选择单独的电表编号列。']);
-    const { column, unit, scope } = device;
+    const { column, unit, scope, register } = device;
+    const pairOnly = register && column === register.start.column;
+    if (register) {
+      const { start, end, source } = register;
+      const group = deviceGroups(table, mapping).find(
+        (g) => (g.net[0] ?? g.start[0])?.column === column,
+      );
+      const expected = group && registerFor(group);
+      if (
+        !expected ||
+        expected.start.column !== start.column ||
+        expected.end.column !== end.column ||
+        expected.start.unit !== start.unit ||
+        expected.end.unit !== end.unit ||
+        (source !== 'net' && source !== 'difference') ||
+        (pairOnly && source !== 'difference') ||
+        start.column === end.column ||
+        end.column === column ||
+        [start, end].some(
+          (c) =>
+            !table.headers.includes(c.column) ||
+            used.has(c.column) ||
+            (c.unit !== 'Wh' && c.unit !== 'kWh') ||
+            unitConflict(table, c) ||
+            devices.some((d) => d.meterColumn === c.column),
+        )
+      )
+        return t(lang, [
+          'Check the two device readings, columns and units.',
+          '请核对分表起止读数列和单位。',
+        ]);
+      used.add(end.column);
+      if (!pairOnly) used.add(start.column);
+    }
     if (
       !column ||
       !table.headers.includes(column) ||
       used.has(column) ||
-      cumulativeHeader(table, mapping, column)
+      (!pairOnly && cumulativeHeader(table, mapping, column))
     )
       return (
         column +
@@ -740,6 +785,12 @@ type DeviceReading = Pick<Device, 'column' | 'unit' | 'meterColumn'> & {
   scope: ReturnType<typeof scopeAt>;
   kWh?: number;
   added: boolean;
+  equation?: string;
+  comparison?: { net: number; difference: number };
+  pairError?: Pair;
+  readingSource?: Register['source'];
+  registerSource?: string;
+  net?: number;
 };
 type DeviceTotal = {
   kWh?: number | null;
@@ -776,21 +827,56 @@ function deviceTotal(
     const scope = scopeAt(device, index);
     const added = scope === 'add' || scope === 'separate';
     let kWh: number | undefined;
-    if (scope !== 'outside' && !missing(cell)) {
+    const reg = device.register;
+    const usePair = reg?.source === 'difference';
+    const pair =
+      reg && scope !== 'outside'
+        ? meterDifference(table, { meter_start_kWh: reg.start, meter_end_kWh: reg.end }, index)
+        : undefined;
+    const unit = usePair ? 'Wh' : device.unit;
+    let net: number | undefined;
+    if (scope !== 'outside') {
       try {
-        value = numericCell(cell, false);
-        const term = decimalQuantity(value, device.unit, 'energy');
-        kWh = term.normalized;
-        if (added) terms.push(term);
-        else if (scope === 'included') included.push(term);
+        if (reg?.start.column !== device.column && !missing(cell)) {
+          value = numericCell(cell, false);
+          net = decimalQuantity(value, device.unit, 'energy').normalized;
+        }
+        if (usePair) {
+          if (pair?.kWh === undefined) value = null;
+          else {
+            const { digits, power } = decimalQuantity(pair.kWh, 'kWh', 'energy');
+            value = Number(digits + 'e' + (power + 3));
+            if (
+              !Number.isFinite(value) ||
+              decimalQuantity(value, 'Wh', 'energy').normalized !== pair.kWh
+            )
+              throw Error('precision');
+          }
+        }
+        if (value !== null) {
+          const term = decimalQuantity(value, unit, 'energy');
+          kWh = term.normalized;
+          if (added) terms.push(term);
+          else if (scope === 'included') included.push(term);
+        }
       } catch {
         return { error: label };
       }
     }
+    const comparison =
+      net !== undefined && pair?.kWh !== undefined && net !== pair.kWh
+        ? { net, difference: pair.kWh }
+        : undefined;
     if (added && value === null) incomplete = true;
     parts.push({
       column: device.column,
-      unit: device.unit,
+      unit,
+      equation: pair?.equation,
+      pairError: pair?.error,
+      comparison,
+      readingSource: pair && reg?.source,
+      registerSource: pair?.source,
+      net,
       meterColumn: device.meterColumn,
       meter: meterId(device.meterColumn),
       label,
@@ -824,6 +910,10 @@ function deviceTotal(
   const orphan = parts.find((p) => p.scope === 'duplicate' && !counted.has(key(p.meter, p.kWh)));
   const missingId = parts.find((p) => p.added && p.meterColumn && !p.meter);
   const review = { parts, repeat, orphan, missingId };
+  const badPair = parts.find(
+    (part, i) => part.pairError && devices[i].register?.source === 'difference',
+  );
+  if (badPair) return { ...review, error: badPair.column };
   if (!main || orphan) return { ...review, kWh: null };
   const power = Math.min(...terms.map((term) => term.power), ...included.map((term) => term.power));
   const digits = (term: Decimal) => term.digits * 10n ** BigInt(term.power - power);
@@ -1017,6 +1107,7 @@ export function reviewRows(
       preview.combined?.repeat ||
       preview.combined?.orphan ||
       preview.combined?.missingId ||
+      preview.combined?.parts?.some((p) => p.comparison || p.pairError) ||
       (preview.combined && preview.combined.kWh == null) ||
       preview.meterConflict ||
       discrepancy ||
@@ -1048,6 +1139,9 @@ export function makeTaskInput(
   if ((mapping.meter_Wh.column || hasReadings(mapping)) && !study.energyMode)
     throw Error(t(lang, ['Select the electricity source.', '请选择处理用电来源。']));
   const mode = study.energyMode ?? 'average';
+  const pending = study.trackCoverage
+    ? coverageNote(pendingDevices(table, mapping, study.devices), sourceLang)
+    : '';
   const warning =
     meterWarning(table, mapping, mode, lang) ??
     deviceWarning(table, mapping, study.devices ?? [], mode, lang);
@@ -1259,7 +1353,7 @@ export function makeTaskInput(
       return {
         ...q,
         evidence_class: mode === 'nameplate' ? 'scenario' : q.evidence_class,
-        source: [q.source, basis].filter(Boolean).join(' · '),
+        source: [q.source, basis, key === 'power_W' && pending].filter(Boolean).join(' · '),
       };
     };
     function netElectricity() {
@@ -1275,7 +1369,8 @@ export function makeTaskInput(
     }
     function meteredTreatment() {
       const main = netElectricity();
-      if (!study.devices?.length) return main;
+      if (!study.devices?.length)
+        return pending ? { ...main, source: main.source + ' · ' + pending } : main;
       const total = deviceTotal(table, mapping, index, study.devices, main.value, main.unit);
       if (total.repeat || total.orphan)
         throw Error(
@@ -1302,6 +1397,15 @@ export function makeTaskInput(
           part.meterColumn &&
             part.meterColumn + ' = ' + (part.meter || t(sourceLang, ['missing', '缺测'])),
           part.scope && t(sourceLang, rowScopes[part.scope]),
+          part.registerSource,
+          part.readingSource &&
+            part.net !== undefined &&
+            t(sourceLang, ['Net use ', '净用电 ']) + part.net + ' kWh',
+          part.readingSource &&
+            (part.readingSource === 'net'
+              ? t(sourceLang, ['Using net reading', '采用净用电'])
+              : t(sourceLang, ['Using difference', '采用起止差值'])),
+          part.pairError && t(sourceLang, part.pairError),
           part.scope === 'outside'
             ? ''
             : part.value === null
@@ -1319,7 +1423,9 @@ export function makeTaskInput(
         ...main,
         value: total.kWh,
         unit: 'kWh',
-        source: [main.source, ...(mode === 'difference' ? [] : [primary]), ...detail].join(' · '),
+        source: [main.source, ...(mode === 'difference' ? [] : [primary]), ...detail, pending]
+          .filter(Boolean)
+          .join(' · '),
       };
     }
     const energy = {

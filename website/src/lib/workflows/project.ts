@@ -1,3 +1,4 @@
+import { pendingDevices } from './device-coverage';
 import {
   digest,
   jsonText,
@@ -165,6 +166,12 @@ function prepareRecord(
       typeof study.uses === 'number',
   );
   const { devices, reuseBasis } = study;
+  check(study.trackCoverage === undefined || study.trackCoverage === true);
+  const endpoint = (v: unknown) =>
+    object(v) &&
+    typeof v.column === 'string' &&
+    headers.includes(v.column) &&
+    (v.unit === 'Wh' || v.unit === 'kWh');
   if (devices !== undefined)
     check(
       Array.isArray(devices) &&
@@ -178,6 +185,11 @@ function prepareRecord(
             Object.hasOwn(scopes, item.scope) &&
             (item.meterColumn === undefined ||
               (typeof item.meterColumn === 'string' && headers.includes(item.meterColumn))) &&
+            (item.register === undefined ||
+              (object(item.register) &&
+                endpoint(item.register.start) &&
+                endpoint(item.register.end) &&
+                (item.register.source === 'net' || item.register.source === 'difference'))) &&
             (item.byRow === undefined ||
               (object(item.byRow) &&
                 Object.entries(item.byRow).every(
@@ -213,6 +225,7 @@ function prepareRecord(
     study: {
       energyMode,
       devices: devices as Device[] | undefined,
+      trackCoverage: study.trackCoverage,
       reuseBasis: reuseBasis as ReuseBasis | undefined,
       limits,
       source: study.source,
@@ -303,5 +316,8 @@ export async function projectAudit(
     guided.row,
   );
   check(run?.balance);
-  return run;
+  return {
+    ...run,
+    pending: pendingDevices(guided.input.table, guided.mapping, guided.study.devices),
+  };
 }

@@ -1,0 +1,7 @@
+run,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,power_W,time_min,meter_Wh,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,catalyst_recovered_g,experiment_location,experiment_date,calibration_id,final_recovered_destination,pollutant,water_matrix,process_route,pH,meter_start_kWh,meter_end_kWh,meter_id,stirrer_Wh,stirrer_meter_id,pump_Wh,pump_meter_id,pump_start_kWh,pump_end_kWh
+AI01,2000,2000,25,6,90,18,26,360,9.6,18,500,6,1,0.35,Bench-I,2026-12-18,CI-1,stored,MO,synthetic water,photo,7,7.500,7.526,R2,5,S2,5,P2,1.000,1.005
+AI02,2000,2000,26,6,90,18,27,360,9.6,18,500,6,3,0.27,Bench-I,2026-12-18,CI-1,disposed,MO,synthetic water,photo,7,7.526,7.553,R2,7,S2,4,P2,1.005,1.009
+AI03,2000,2000,28,7,90,18,28,360,9.6,18,500,6,2,0.30,Bench-I,2026-12-18,CI-1,stored,MO,synthetic water,photo,7,7.553,7.581,R2,6,SP,6,SP,3.000,3.006
+AI04,2000,2000,20,<0.05,90,18,27,360,9.6,18,500,6,1,0,Bench-I,2026-12-18,CI-1,unknown,MO,synthetic water,photo,7,7.581,7.608,R2,7,S2,0,P2,1.009,1.009
+AI05,2000,2000,27,7,90,18,34,360,9.6,18,500,6,2,0.32,Bench-I,2026-12-18,CI-1,stored,MO,synthetic water,photo,7,7.608,7.635,R2,7,S2,5,P2,1.009,1.015
+AI06,2000,1800,25,5,90,18,28,360,9.6,18,500,6,1,,Bench-I,2026-12-18,CI-1,unknown,MO,synthetic water,photo,7,7.635,7.663,R2,6,S2,,P2,1.015,1.018

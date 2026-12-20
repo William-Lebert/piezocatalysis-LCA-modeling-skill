@@ -1,3 +1,4 @@
+import { mappingWarning } from '../lib/workflows/device-coverage';
 import AmountReview from './AmountReview';
 import CatalystReview from './CatalystReview';
 import type { AuditRun } from '../lib/workflows/audit';
@@ -23,6 +24,7 @@ export default function BackgroundLinks({
   const seq = useRef(0);
   const linked = [...(report?.rows.values() ?? [])].filter((r) => r.status === 'linked').length;
   const count = mapping.rows.length;
+  const pending = mappingWarning(mapping, lang);
   const fmt = (n: number) =>
     new Intl.NumberFormat(lang, { maximumSignificantDigits: 10 }).format(n);
   return (
@@ -134,6 +136,15 @@ export default function BackgroundLinks({
               report.checked < count &&
               ' · ' + tr('Unchecked', '用量未核验') + ' ' + (count - report.checked)}
           </strong>
+        </p>
+      )}
+      {pending && (
+        <p className="device-warning" role="status">
+          {pending} ·{' '}
+          {tr(
+            'Connection and quantity checks only cover mapped exchanges.',
+            '连接与用量核验仅覆盖已映射的交换。',
+          )}
         </p>
       )}
       <CatalystReview run={auditRun} lang={lang} />

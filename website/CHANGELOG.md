@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 分表起止读数与设备覆盖
+
+Quick Audit 和 Guided LCA 可核对附加设备净用电与起止差值，按指定来源计入一次。未映射的设备读数随现有来源字段传递到目标映射表、连接核验和有来源依据的贡献图。连接与用量均为 7/7 时仍单列提示。
+
+Quick Audit and Guided LCA compare auxiliary net consumption with the difference between meter readings and count one selected source. The existing source field carries pending device coverage into target mappings, link review and verified contribution figures, even when both model checks show 7/7.
+
 ## Unreleased · 分表查重与逐实验计量范围
 
 Quick Audit 和 Guided LCA 支持映射附加设备表号，提示同一实验中可能重复计入的读数。可按实验确认共享读数、独立通道或总表已含的设备。项目恢复保留逐行设置，原有用电量和来源字段继续用于导出。
