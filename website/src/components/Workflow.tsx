@@ -15,6 +15,8 @@ import ForegroundNext from './ForegroundNext';
 import { readTable } from '../lib/io/table';
 import {
   takeTable,
+  scopes,
+  reuseBases,
   type TableInput,
   type Preparation,
   type TableTask,
@@ -289,6 +291,18 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
       )}
       {!preparing && active && (
         <MeterContinuity lang={lang} table={active.input.table} mapping={active.mapping} row={active.row} />
+      )}
+      {!preparing && active && (active.study.devices?.length || active.study.reuseBasis) && (
+        <div className="device-total">
+          {active.study.devices?.map(device => (
+            <p key={device.column}>
+              <bdi>{device.column}</bdi> · {device.unit} · {device.scope && t(lang, scopes[device.scope])}
+            </p>
+          ))}
+          {active.study.reuseBasis && (
+            <p>{tr('Reuse basis', '复用依据')} · {t(lang, reuseBases[active.study.reuseBasis])}</p>
+          )}
+        </div>
       )}
       {!preparing && auditRun && (!result || JSON.parse(result).status !== 'PASS') && (
         <CatalystReview lang={lang} run={auditRun} />

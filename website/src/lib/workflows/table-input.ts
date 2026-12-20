@@ -201,7 +201,29 @@ function limitCell(cell: Cell | undefined) {
   }
 }
 
+export type Device = {
+  column: string;
+  unit: 'Wh' | 'kWh';
+  scope: '' | 'add' | 'included' | 'outside';
+};
+export const coverageError: Pair = [
+  'Included devices exceed the main meter. Check coverage and units.',
+  '已含设备的用电量超过主表，请核对计量范围与单位。',
+];
+export const scopes = {
+  add: ['Independent · add once', '独立计量 · 追加一次'],
+  included: ['Already in main meter', '总表已含'],
+  outside: ['Outside study boundary', '研究边界外'],
+} as const;
+export const reuseBases = {
+  last: ['Last cycle of a documented series', '有记录的末次循环'],
+  history: ['Prior reuse records', '有历史复用记录'],
+  scenario: ['Scenario only · unverified', '仅为情景假设 · 未核实'],
+} as const;
+export type ReuseBasis = keyof typeof reuseBases;
 type Study = {
+  devices?: Device[];
+  reuseBasis?: ReuseBasis;
   energyMode?: EnergyMode;
   limits?: Limits;
   source: string;
@@ -461,8 +483,7 @@ export function hasReadings(mapping: Mapping) {
   return !!(mapping.meter_start_kWh.column || mapping.meter_end_kWh.column);
 }
 
-function cumulativeHeader(table: Table, mapping: Mapping) {
-  const { column } = mapping.meter_Wh;
+function cumulativeHeader(table: Table, mapping: Mapping, column = mapping.meter_Wh.column) {
   if (!column) return;
   if (column === mapping.meter_start_kWh.column || column === mapping.meter_end_kWh.column)
     return column;
@@ -643,6 +664,100 @@ export function meterReview(table: Table, mapping: Mapping) {
   return { issues, skipped, checked: table.rows.length - skipped.length };
 }
 
+// Auxiliary meters represent net consumption per run. Never infer independence from a header.
+export function deviceUnit(table: Table, column: string) {
+  const original = table.originalHeaders?.[table.headers.indexOf(column)];
+  return headerUnit(original ?? '') ?? headerUnit(column);
+}
+
+export function deviceWarning(
+  table: Table,
+  mapping: Mapping,
+  devices: Device[],
+  mode: EnergyMode | '',
+  lang: Lang,
+) {
+  if (!devices.length) return;
+  if (mode !== 'meter' && mode !== 'difference')
+    return t(lang, [
+      'Choose a main meter or remove the device columns.',
+      '请选择主电表来源，或移除附加设备列。',
+    ]);
+  const used = new Set(Object.values(mapping).map((field) => field.column));
+  for (const device of devices) {
+    const { column, unit, scope } = device;
+    if (
+      !column ||
+      !table.headers.includes(column) ||
+      used.has(column) ||
+      cumulativeHeader(table, mapping, column)
+    )
+      return (
+        column +
+        ' · ' +
+        t(lang, ['Choose a separate net consumption column.', '请选择未重复映射的单次净用电列。'])
+      );
+    if ((unit !== 'Wh' && unit !== 'kWh') || unitConflict(table, device))
+      return (
+        column +
+        ' · ' +
+        t(lang, ['Check the device unit against the column header.', '请核对设备用电单位和列名。'])
+      );
+    if (!Object.hasOwn(scopes, scope))
+      return (
+        column +
+        ' · ' +
+        t(lang, ['Confirm device coverage before applying.', '应用前请确认设备计量范围。'])
+      );
+    used.add(column);
+  }
+}
+
+// Add decimal quantities before converting the total to a JS number. An unknown
+// independent reading makes the total unknown, even if the other meters read zero.
+function deviceTotal(
+  table: Table,
+  index: number,
+  devices: Device[],
+  primary: number | null,
+  unit: string,
+) {
+  const main = primary === null ? null : decimalQuantity(primary, unit, 'energy');
+  const terms = main ? [main] : [];
+  const included: Decimal[] = [];
+  const parts = [];
+  let incomplete = primary === null;
+  for (const device of devices) {
+    const position = table.headers.indexOf(device.column);
+    const cell = table.rows[index][position];
+    const label = table.originalHeaders?.[position] ?? device.column;
+    let value: number | null = null;
+    if (device.scope !== 'outside' && !missing(cell)) {
+      try {
+        value = numericCell(cell, false);
+        const term = decimalQuantity(value, device.unit, 'energy');
+        if (device.scope === 'add') terms.push(term);
+        else included.push(term);
+      } catch {
+        return { error: label };
+      }
+    }
+    if (device.scope === 'add' && value === null) incomplete = true;
+    parts.push({ ...device, label, value });
+  }
+  if (!main) return { parts, kWh: null };
+  const power = Math.min(...terms.map((term) => term.power), ...included.map((term) => term.power));
+  const digits = (term: Decimal) => term.digits * 10n ** BigInt(term.power - power);
+  const sumDigits = (list: Decimal[]) => list.reduce((v, term) => v + digits(term), 0n);
+  if (sumDigits(included) > digits(main)) return { error: 'coverage' };
+  if (incomplete) return { parts, kWh: null };
+  const sum = sumDigits(terms);
+  const text = sum + 'e' + power;
+  const kWh = Number(text);
+  if (!retainsPrecision(text, kWh)) return { error: 'kWh' };
+  return { parts, kWh };
+}
+
 // Never write normalized values back to the table.
 export function previewRun(
   table: Table,
@@ -650,6 +765,7 @@ export function previewRun(
   rowIndex: number,
   extra?: Addition,
   mode?: EnergyMode | '',
+  devices?: Device[],
 ) {
   const row = table.rows[Math.max(rowIndex, 0)];
   const cell = (key: Key) => row[table.headers.indexOf(mapping[key].column)];
@@ -755,6 +871,21 @@ export function previewRun(
       return;
     }
   }
+  const meter = !pair
+    ? net
+    : pair.kWh === undefined
+      ? undefined
+      : { reading: pair.kWh, supplemented: false, kWh: pair.kWh };
+  const combined =
+    devices?.length && (mode === 'meter' || mode === 'difference')
+      ? deviceTotal(
+          table,
+          Math.max(rowIndex, 0),
+          devices,
+          meter ? Number(meter.reading) : null,
+          pair ? 'kWh' : mapping.meter_Wh.unit,
+        )
+      : undefined;
   return {
     id: cell('run'),
     volume: cell('volume_L'),
@@ -765,11 +896,8 @@ export function previewRun(
     interval,
     pair,
     meterConflict,
-    meter: !pair
-      ? net
-      : pair.kWh === undefined
-        ? undefined
-        : { reading: pair.kWh, supplemented: false, kWh: pair.kWh },
+    meter,
+    combined,
     missingMeter: missing(reading),
     increase,
     missingPower: missing(cell('power_W')),
@@ -785,10 +913,11 @@ export function reviewRows(
   additions?: Additions,
   task: TableTask = 'quick',
   mode: EnergyMode | '' = 'average',
+  devices?: Device[],
 ) {
   const findings = [];
   for (const index of row === -1 ? table.rows.keys() : [row]) {
-    const preview = previewRun(table, mapping, index, additions?.get(index), mode);
+    const preview = previewRun(table, mapping, index, additions?.get(index), mode, devices);
     const excess =
       task === 'quick'
         ? recoveryState(table, mapping, index, additions?.get(index)).excess
@@ -805,6 +934,7 @@ export function reviewRows(
         ? delta
         : undefined;
     if (
+      (preview.combined && preview.combined.kWh == null) ||
       preview.meterConflict ||
       discrepancy ||
       excess ||
@@ -835,7 +965,9 @@ export function makeTaskInput(
   if ((mapping.meter_Wh.column || hasReadings(mapping)) && !study.energyMode)
     throw Error(t(lang, ['Select the electricity source.', '请选择处理用电来源。']));
   const mode = study.energyMode ?? 'average';
-  const warning = meterWarning(table, mapping, mode, lang);
+  const warning =
+    meterWarning(table, mapping, mode, lang) ??
+    deviceWarning(table, mapping, study.devices ?? [], mode, lang);
   if (warning) throw Error(warning);
   if (mode === 'meter' && !mapping.meter_Wh.column)
     throw Error(t(lang, ['Choose a meter column.', '请选择电表用量列。']));
@@ -944,7 +1076,7 @@ export function makeTaskInput(
       cin = quantity('in_mg_L'),
       limit = limitCell(row[indexes.out_mg_L]);
     // Existing provenance fields follow the input through both CLI paths and foreground.json.
-    if (context.length || mode === 'difference') {
+    if (context.length || mode === 'difference' || study.devices?.length) {
       if (context.length) cin.source += ' · ' + JSON.stringify(conditions(table, context, index));
       if (input.fileSha256) cin.source += ' · SHA-256 ' + input.fileSha256;
     }
@@ -1058,13 +1190,52 @@ export function makeTaskInput(
         source: source + ' · ' + pair.source,
       };
     }
+    function meteredTreatment() {
+      const main = netElectricity();
+      if (!study.devices?.length) return main;
+      const total = deviceTotal(table, index, study.devices, main.value, main.unit);
+      if (total.error === 'coverage') throw Error(at + ' · ' + id + ' · ' + t(lang, coverageError));
+      if (!total.parts)
+        throw Error(
+          at +
+            ' · ' +
+            id +
+            ' · ' +
+            total.error +
+            ' · ' +
+            t(lang, ['Check device readings and total precision.', '请核对设备读数及合计精度。']),
+        );
+      const detail = total.parts.map((part) =>
+        [
+          part.label,
+          t(sourceLang, scopes[part.scope as keyof typeof scopes]),
+          part.scope === 'outside'
+            ? ''
+            : part.value === null
+              ? t(sourceLang, ['not recorded', '未记录'])
+              : part.value + ' ' + part.unit,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      );
+      const primary =
+        main.value === null
+          ? t(sourceLang, ['not recorded', '未记录'])
+          : main.value + ' ' + main.unit;
+      return {
+        ...main,
+        value: total.kWh,
+        unit: 'kWh',
+        source: [main.source, ...(mode === 'difference' ? [] : [primary]), ...detail].join(' · '),
+      };
+    }
     const energy = {
       activity_id: 'treatment-energy',
       flow_name: 'treatment electricity',
       kind: 'energy',
       direction: 'input',
       ...(mode === 'meter' || mode === 'difference'
-        ? { quantity: netElectricity() }
+        ? { quantity: meteredTreatment() }
         : { power: energyInput('power_W'), duration: quantity('time_min') }),
     };
     const shared = {
@@ -1093,7 +1264,9 @@ export function makeTaskInput(
           catalyst_dose: dose,
           effective_uses: {
             ...declared(study.uses, 'uses'),
-            source: usesSource,
+            source: study.reuseBasis
+              ? usesSource + ' · ' + t(sourceLang, reuseBases[study.reuseBasis])
+              : usesSource,
           },
         },
         flows: [

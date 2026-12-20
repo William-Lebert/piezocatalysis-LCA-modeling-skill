@@ -1,0 +1,7 @@
+run,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,power_W,time_min,meter_Wh,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,catalyst_recovered_g,experiment_location,experiment_date,calibration_id,final_recovered_destination,pollutant,water_matrix,process_route,pH,meter_start_kWh,meter_end_kWh,meter_id,stirrer_Wh,stirrer_meter_id
+AG01,2000,2000,24,5,100,24,31,400,8,16,400,4,1,0.380,Bench-G,2026-12-16,UV01,stored,RhB,laboratory water,photo,6.9,11.200,11.231,P1,8,S1
+AG02,2000,2000,24,4,100,24,32,400,8,16,400,4,4,0.240,Bench-G,2026-12-16,UV01,disposed,RhB,laboratory water,photo,6.9,11.200,11.232,P2,8,S2
+AG03,2000,2000,24,3,100,24,32,400,8,16,400,4,4,0,Bench-G,2026-12-16,UV01,unknown,RhB,laboratory water,photo,6.9,11.231,11.263,P1,8,S1
+AG04,2000,2000,16,<0.08,100,24,33,400,8,16,400,4,2,,Bench-G,2026-12-16,UV01,unknown,RhB,laboratory water,photo,6.9,11.232,11.265,P2,8,S2
+AG05,2000,1800,20,5,100,24,30,400,8,16,400,4,1,0.342,Bench-G,2026-12-16,UV01,stored,RhB,laboratory water,photo,6.9,11.263,11.293,P1,8,S1
+AG06,2000,2000,20,20,0,24,0,400,8,16,400,4,1,0.390,Bench-G,2026-12-16,UV01,stored,RhB,laboratory water,photo,6.9,11.265,11.265,P2,8,S2

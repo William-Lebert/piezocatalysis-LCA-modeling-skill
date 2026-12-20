@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 多设备计量与复用依据
+
+Quick Audit 和 Guided LCA 区分独立追加、总表已含及研究边界外的设备用电。预览和导出只计算一次，按原字段记录来源。零回收且复用时可核对依据并比较单次使用的前驱体需求。研究项目保留选择。
+
+Quick Audit and Guided LCA distinguish independent device readings, equipment covered by the main meter and out-of-scope loads. Previews and exports count each selected load once and record its source. For zero recovery with multiple uses, review the reuse basis and compare precursor demand with a single use. Saved projects retain these choices.
+
 ## Unreleased · 回收量单位和干基质量守恒
 
 Quick Audit 按回收量列单位导出补录值，保留输入来源。单次无补投实验在提交前检查干基回收超量，按行显示投入、回收和超出量。可在副本中修正超量记录。独立核验要求不变。

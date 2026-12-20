@@ -104,6 +104,16 @@ Choose LOQ for AF04 and a target of 135 mg apparent removal. Import the Quick Au
 
 To annotate a contribution figure, save the project with both verified reports. After loading the workbook, foreground, connection and calculation evidence, select **Add catalyst review to the figure** and supply the project and original table. A matching review appears on PNG and SVG exports. Standalone plots still work without a project.
 
+### 独立设备与复用依据 / Device coverage and reuse evidence
+
+导入[合成 AG01—AG06](tests/fixtures/AG.csv)。Quick Audit 选电表起止差值，AG04 选 LOQ，目标 160 mg。添加每次处理的 `stirrer_Wh`，选择“独立计量”。AG02 反应器 32 Wh 加搅拌 8 Wh，四次共 0.160 kWh。若改用已含搅拌的 40 Wh 净用电总表，选择“总表已含”，结果仍是 0.160 kWh。研究边界外用电不计入。相同设置适用于所有选中行，计量范围不同时请分开准备。每次追加的是独立净读数，不能使用累计值、制备用电或已计入的读数。缺少任一独立用量时合计缺测。切换主表后需重新确认范围。
+
+导回审查报告后，从 AG03 进入 Guided LCA。回收为零但有效使用 4 次时，请根据实验记录选择末次循环、历史复用记录或仅作情景假设。在相同目标下，4 次与 1 次的前驱体分别约为 0.762 g 和 3.048 g。次数由用户确认，缺测不按零回收处理。来源记录供独立审查，未核清的质量不能推断为排放。
+
+Import the [synthetic AG series](tests/fixtures/AG.csv) in Quick Audit. Choose final minus initial, mark AG04 below LOQ and target 160 mg apparent removal. Add `stirrer_Wh` as independent. AG02 needs four runs of 32 Wh plus 8 Wh each, or 0.160 kWh. For a 40 Wh net meter covering both devices, choose **Already in main meter** to keep the same total. Exclude equipment outside the boundary. Prepare runs with different meter coverage separately. Use independent net readings in Wh or kWh, excluding cumulative readings and preparation. A missing independent reading leaves the total unknown. Confirm coverage again after changing the main source.
+
+Open AG03 in Guided LCA from the imported audit report. For zero recovery and four effective uses, check whether this is a documented last cycle, a historical reuse estimate or an unverified scenario. At the same target, four uses require about 0.762 g of precursor and one use requires 3.048 g. Missing recovery stays unknown. Review the evidence independently and do not assign unaccounted mass to emissions.
+
 ### 核对电表与恢复研究项目 / Meter checks and local projects
 
 用[合成 AD01—AD06](tests/fixtures/AD.csv) 准备 Quick Audit。AD04 选 LOQ，目标填 120 mg。AD02 净用电和起止差值均为 0.036 kWh。将副本的净用电改为 0.360 kWh，页面标出 10 倍差异。点击查看实验，核对计量时段、精度和小数点。以 AD02 的 40 mg/次计算，两种来源分别对应 1.08 和 0.108 kWh。仅按确认的来源生成输入，不自动改变记录或推定仪器误差。

@@ -14,6 +14,10 @@ import { inspectResult } from './handoff';
 import {
   fields,
   meterColumns,
+  reuseBases,
+  scopes,
+  type Device,
+  type ReuseBasis,
   makeTaskInput,
   type Addition,
   type LimitKind,
@@ -159,6 +163,24 @@ function prepareRecord(
       typeof study.production === 'number' &&
       typeof study.uses === 'number',
   );
+  const { devices, reuseBasis } = study;
+  if (devices !== undefined)
+    check(
+      Array.isArray(devices) &&
+        devices.length <= headers.length &&
+        devices.every(
+          (item) =>
+            object(item) &&
+            typeof item.column === 'string' &&
+            (item.unit === 'Wh' || item.unit === 'kWh') &&
+            typeof item.scope === 'string' &&
+            Object.hasOwn(scopes, item.scope),
+        ),
+    );
+  if (reuseBasis !== undefined)
+    check(
+      task === 'guided' && typeof reuseBasis === 'string' && Object.hasOwn(reuseBases, reuseBasis),
+    );
   const energyMode = study.energyMode;
   check(
     energyMode === 'difference' ||
@@ -178,6 +200,8 @@ function prepareRecord(
     mapping: mapping as Mapping,
     study: {
       energyMode,
+      devices: devices as Device[] | undefined,
+      reuseBasis: reuseBasis as ReuseBasis | undefined,
       limits,
       source: study.source,
       evidence: study.evidence,
