@@ -1,5 +1,6 @@
 import {
   activeField,
+  scopeAt,
   previewRun,
   taskFields,
   type EnergyMode,
@@ -57,7 +58,12 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
   });
   const coverage = (entry: Preparation) =>
     (entry.study.devices ?? [])
-      .map((d) => [entry.input.table.headers.indexOf(d.column), d.unit, d.scope])
+      .map((d) => [
+        entry.input.table.headers.indexOf(d.column),
+        d.unit,
+        scopeAt(d, row),
+        entry.input.table.headers.indexOf(d.meterColumn ?? ''),
+      ])
       .sort();
   const boundary =
     audit.study.boundary !== foreground.study.boundary ||

@@ -1207,12 +1207,23 @@ summary {
 }
 .device-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 1.6fr) auto;
+  grid-template-columns: minmax(0, 1fr) 5rem minmax(0, 1.3fr) minmax(0, 1.6fr) auto;
   gap: .6rem;
   align-items: end;
   border-block-start: 1px solid var(--line);
   padding-block: .7rem;
 }
+.device-exception {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: .6rem;
+  align-items: center;
+  border-block-start: 1px solid var(--line);
+  padding-block: .6rem;
+}
+.device-exception label { min-width: 0; }
+.device-exception select { width: 100%; }
+.device-warning { color: var(--alert); font-weight: 600; }
 .device-row bdi { align-self: center; }
 .device-row label { min-width: 0; }
 .reuse-check { border-color: var(--alert); }

@@ -2997,3 +2997,136 @@ for (const zh of [true, false]) {
     );
   }
 }
+
+for (const zh of [true, false]) {
+  test(
+    (zh ? 'zh' : 'en') + ' AH01–AH06 · shared submeter and per-run device coverage',
+    async ({ page }, info) => {
+      const dir = info.outputPath('AH');
+      await mkdir(dir, { recursive: true });
+      const original = 'tests/fixtures/AH.csv';
+      const label = zh ? '下载' : 'Download';
+      const form = page.locator('.table-workflow');
+      const field = (key: string) => form.locator('[name=' + key + ']');
+      const preview = form.locator('.run-preview');
+      const evidence = page.locator('#workflow-evidence');
+      const apply = async () => {
+        for (const box of await form.getByRole('checkbox').all()) await box.check();
+        await form.locator('[type=submit]').click();
+        await expect(form).toHaveCount(0);
+      };
+      await page.goto((zh ? 'zh/' : '') + 'data/');
+      const input = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+      await expect(input).toBeEnabled();
+      await input.setInputFiles(original);
+      await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+      await page.getByRole('button', { name: /Quick Audit/ }).click();
+      await field('energyMode').selectOption('meter');
+      await field('limit-3').selectOption('below_loq');
+      await field('source').fill('AH series synthetic');
+      await field('target').fill('144');
+      await field('boundary').fill('Lab preparation and treatment');
+      await field('evidence').selectOption('scenario');
+      for (const [i, name] of ['stirrer', 'pump'].entries()) {
+        await field('deviceColumn').selectOption(name + '_Wh');
+        await expect(field('deviceMeter').nth(i)).toHaveValue(name + '_meter_id');
+        await field('deviceScope').nth(i).selectOption('add');
+      }
+      const warning = form.getByRole('alert').filter({ hasText: 'SP3' });
+      await expect(warning).toContainText(/AH03.*SP3.*stirrer_Wh.*pump_Wh.*6 Wh/);
+      await expect(form.locator('[type=submit]')).toBeDisabled();
+      await warning.getByRole('button').click();
+      await expect(preview).toContainText('0.144 kWh');
+      await expect(preview).toContainText(zh ? '疑似重复计量' : 'Possible double count');
+      await page.setViewportSize({ width: 360, height: 800 });
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+        .toBeLessThanOrEqual(360);
+      await preview.screenshot({ path: join(dir, 'repeat.png') });
+      await page.setViewportSize({ width: 1366, height: 880 });
+      await field('runScope').last().selectOption('duplicate');
+      await expect(warning).toHaveCount(0);
+      await expect(preview).toContainText('0.120 kWh');
+      await preview.screenshot({ path: join(dir, 'AH03.png') });
+      await field('deviceRun').selectOption('4');
+      await expect(preview).toContainText('0.164 kWh');
+      await expect(preview.locator('.meter-conflict')).toContainText('stirrer_Wh 6 Wh');
+      await field('runScope').first().selectOption('included');
+      await expect(preview).toContainText('0.140 kWh');
+      await preview.screenshot({ path: join(dir, 'AH05.png') });
+      await field('deviceRun').selectOption('1');
+      await expect(preview.locator('.device-total')).toContainText('0.035 kWh');
+      await expect(field('runScope').first()).toHaveValue('');
+      await preview.screenshot({ path: join(dir, 'AH02.png') });
+      await apply();
+      await save(page, dir, 'campaigns.json', label);
+      const path = join(dir, 'campaigns.json');
+      const campaigns = JSON.parse(await readFile(path, 'utf8')).campaigns;
+      for (const [i, value] of [0.033, 0.035, 0.03, 0.031, 0.035, null].entries()) {
+        const items = campaigns[i].record.cycles[0].activities;
+        expect(items).toHaveLength(1);
+        expect(items[0].quantity).toMatchObject({ value, unit: 'kWh' });
+      }
+      expect(campaigns[2].record.cycles[0].activities[0].quantity.source).toContain('SP3');
+      const report = cli('experimental_quality.py', [path]);
+      expect(JSON.parse(report).issues).toHaveLength(14);
+      await writeFile(join(dir, 'quality.json'), report);
+      await evidence.setInputFiles(join(dir, 'quality.json'));
+      await expect(page.locator('.audit-summary')).toBeVisible();
+      const panel = page.locator('.research-project');
+      await panel.locator('summary').click();
+      const download = page.waitForEvent('download');
+      await panel.getByRole('button', { name: /Save project|保存项目/ }).click();
+      const project = join(dir, 'project.json');
+      await (await download).saveAs(project);
+      await page.reload();
+      await expect(page.locator('.workflow-task select')).toBeEnabled();
+      await panel.locator('summary').click();
+      await panel.locator('[name=project]').setInputFiles(project);
+      await panel.locator('[name=original]').setInputFiles(original);
+      await panel.locator('[type=submit]').click();
+      for (const [index, expected] of [
+        [2, 0.12],
+        [4, 0.14],
+        [1, 0.14],
+      ] as const) {
+        const folder = join(dir, 'AH0' + (index + 1));
+        await mkdir(folder, { recursive: true });
+        const row = page.locator('[data-audit-row="' + index + '"]');
+        await expect(row).toBeVisible();
+        if ((await row.getAttribute('open')) === null) await row.locator('summary').click();
+        await row.getByRole('button', { name: /Guided LCA/ }).click();
+        await expect(preview).toContainText(expected.toFixed(3) + ' kWh');
+        await expect(field('runScope').last()).toHaveValue(index === 2 ? 'duplicate' : '');
+        await expect(field('runScope').first()).toHaveValue(index === 4 ? 'included' : '');
+        await apply();
+        await expect(page.locator('.plan-check')).toHaveCount(0);
+        for (const file of ['case.json', 'workflow.json']) await save(page, folder, file, label);
+        cli('workflow_state.py', ['resume', join(folder, 'workflow.json'), 'foreground']);
+        const run = join(folder, 'runs', 'foreground-1');
+        await evidence.setInputFiles(join(run, 'workflow-state.json'));
+        await expect(page.locator('details[open] pre')).toContainText('PASS');
+        const fg = join(run, 'foreground.json');
+        await page.getByLabel(/从 foreground.json|View amounts from/).setInputFiles(fg);
+        const csv = page.waitForEvent('download');
+        await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
+        const file = join(folder, 'mapping.csv');
+        await (await csv).saveAs(file);
+        const rows = Papa.parse<Record<string, string>>(await readFile(file, 'utf8'), {
+          header: true,
+          skipEmptyLines: true,
+        }).data;
+        expect(rows).toHaveLength(7);
+        const hash = createHash('sha256')
+          .update(await readFile(fg))
+          .digest('hex');
+        expect(rows.every((r) => r.foreground_sha256 === hash)).toBe(true);
+        const power = rows.filter((r) => r.exchange_key === 'activity:treatment-energy');
+        expect(power).toHaveLength(1);
+        expect(Number(power[0].original_amount)).toBeCloseTo(expected / 4, 12);
+        expect(Number(power[0].target_amount)).toBeCloseTo(expected, 12);
+        if (index !== 1) await page.locator('.workflow-task select').selectOption('quick');
+      }
+    },
+  );
+}

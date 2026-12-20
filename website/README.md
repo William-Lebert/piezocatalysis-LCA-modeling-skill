@@ -106,13 +106,29 @@ To annotate a contribution figure, save the project with both verified reports. 
 
 ### 独立设备与复用依据 / Device coverage and reuse evidence
 
-导入[合成 AG01—AG06](tests/fixtures/AG.csv)。Quick Audit 选电表起止差值，AG04 选 LOQ，目标 160 mg。添加每次处理的 `stirrer_Wh`，选择“独立计量”。AG02 反应器 32 Wh 加搅拌 8 Wh，四次共 0.160 kWh。若改用已含搅拌的 40 Wh 净用电总表，选择“总表已含”，结果仍是 0.160 kWh。研究边界外用电不计入。相同设置适用于所有选中行，计量范围不同时请分开准备。每次追加的是独立净读数，不能使用累计值、制备用电或已计入的读数。缺少任一独立用量时合计缺测。切换主表后需重新确认范围。
+导入[合成 AG01—AG06](tests/fixtures/AG.csv)。Quick Audit 选电表起止差值，AG04 选 LOQ，目标 160 mg。添加每次处理的 `stirrer_Wh`，选择“独立计量”。AG02 反应器 32 Wh 加搅拌 8 Wh，四次共 0.160 kWh。若改用已含搅拌的 40 Wh 净用电总表，选择“总表已含”，结果仍是 0.160 kWh。研究边界外用电不计入。默认设置适用于所有选中行，单次实验的例外可在计算预览中指定。每次追加的是独立净读数，不能使用累计值、制备用电或已计入的读数。缺少任一独立用量时合计缺测。切换主表后需重新确认范围。
 
 导回审查报告后，从 AG03 进入 Guided LCA。回收为零但有效使用 4 次时，请根据实验记录选择末次循环、历史复用记录或仅作情景假设。在相同目标下，4 次与 1 次的前驱体分别约为 0.762 g 和 3.048 g。次数由用户确认，缺测不按零回收处理。来源记录供独立审查，未核清的质量不能推断为排放。
 
-Import the [synthetic AG series](tests/fixtures/AG.csv) in Quick Audit. Choose final minus initial, mark AG04 below LOQ and target 160 mg apparent removal. Add `stirrer_Wh` as independent. AG02 needs four runs of 32 Wh plus 8 Wh each, or 0.160 kWh. For a 40 Wh net meter covering both devices, choose **Already in main meter** to keep the same total. Exclude equipment outside the boundary. Prepare runs with different meter coverage separately. Use independent net readings in Wh or kWh, excluding cumulative readings and preparation. A missing independent reading leaves the total unknown. Confirm coverage again after changing the main source.
+Import the [synthetic AG series](tests/fixtures/AG.csv) in Quick Audit. Choose final minus initial, mark AG04 below LOQ and target 160 mg apparent removal. Add `stirrer_Wh` as independent. AG02 needs four runs of 32 Wh plus 8 Wh each, or 0.160 kWh. For a 40 Wh net meter covering both devices, choose **Already in main meter** to keep the same total. Exclude equipment outside the boundary. Use the run preview to override the default for individual runs. Use independent net readings in Wh or kWh, excluding cumulative readings and preparation. A missing independent reading leaves the total unknown. Confirm coverage again after changing the main source.
 
 Open AG03 in Guided LCA from the imported audit report. For zero recovery and four effective uses, check whether this is a documented last cycle, a historical reuse estimate or an unverified scenario. At the same target, four uses require about 0.762 g of precursor and one use requires 3.048 g. Missing recovery stays unknown. Review the evidence independently and do not assign unaccounted mass to emissions.
+
+### 分表编号与单次计量范围 / Submeters and run-specific coverage
+
+导入[合成 AH01—AH06](tests/fixtures/AH.csv)，Quick Audit 选择“每次处理用电量”列 `meter_Wh`，目标 144 mg，AH04 选 LOQ。依次添加 `stirrer_Wh` 和 `pump_Wh`，核对分表编号列 `stirrer_meter_id`、`pump_meter_id`，两台设备默认独立追加。未映射或缺失编号的读数无法按表号查重。
+
+1. AH01 的两个 5 Wh 分属不同表，均计入。AH03 的 SP3 在同一时段为两台设备合计计量 6 Wh。点击“核对分表读数”，在水泵的“仅本次实验”中选“同一笔读数”，保留搅拌列的 6 Wh。目标用电由 0.144 变为 0.120 kWh。若有证据证明是独立通道或不同时段，可明确选择分别计入。
+2. AH05 的净用电 30 Wh 已含搅拌。仅将 AH05 的搅拌改为“总表已含”，水泵仍追加 5 Wh。目标用电由 0.164 变为 0.140 kWh。AH02 仍为 24 + 6 + 5 = 35 Wh。选回默认可撤销单行设置。切换主要用电来源时需重新核对计量范围。
+
+同次实验中，表号相同且单位换算后相等的正读数若可能重复追加，须先核实再应用。表号或数值本身不足以证明时段重合。Quick Audit 交接和项目恢复沿用原表行号及有效设置。旧项目不会自动补填新表号，重新映射后应复核报告。
+
+Import the [synthetic AH series](tests/fixtures/AH.csv). Select net consumption per run (`meter_Wh`) in Quick Audit, target 144 mg and mark AH04 below LOQ. Add `stirrer_Wh` and `pump_Wh` as independent devices and check the two meter ID columns. Missing or unmapped IDs cannot be compared.
+
+1. AH01 has two distinct meters reading 5 Wh each. In AH03 both columns contain the same 6 Wh reading from SP3. Review the warning and mark the pump reading as already counted for this run only. Target use changes from 0.144 to 0.120 kWh. Confirm separate channels or intervals only when supported by records.
+2. For AH05 only, mark the stirrer as included in the 30 Wh main reading. The pump adds 5 Wh. Target use changes from 0.164 to 0.140 kWh. AH02 still uses 35 Wh per run. Revert to the default to remove an exception. Recheck coverage after changing the main source.
+
+Equal positive readings on the same meter within a run require review before applying a possible duplicate. Check the interval and channel independently. Handoff and project recovery retain the source row and effective scope. Older projects keep their original mappings. Recheck the report after remapping.
 
 ### 核对电表与恢复研究项目 / Meter checks and local projects
 

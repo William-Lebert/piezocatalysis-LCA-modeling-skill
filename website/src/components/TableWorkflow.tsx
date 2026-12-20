@@ -11,6 +11,7 @@ import {
   defaultMapping,
   meterColumns,
   scopes,
+  rowScopes,
   coverageError,
   reuseBases,
   deviceWarning,
@@ -78,7 +79,7 @@ export default function TableWorkflow({
   const [devices, setDevices] = useState<Device[]>(study?.devices ?? []);
   const [basis, setBasis] = useState<ReuseBasis | ''>(study?.reuseBasis ?? '');
   function resetScopes() {
-    setDevices((previous) => previous.map((d) => ({ ...d, scope: '' })));
+    setDevices((previous) => previous.map((d) => ({ ...d, scope: '', byRow: undefined })));
   }
   const [choice, setChoice] = useState<EnergyMode | ''>(study?.energyMode ?? '');
   const [limits, setLimits] = useState<Limits>(() => study?.limits ?? new Map());
@@ -108,7 +109,7 @@ export default function TableWorkflow({
   const context = conditionColumns(table);
   const unused = table.headers.filter(
     (name) =>
-      !devices.some((device) => device.column === name) &&
+      !devices.some((device) => device.column === name || device.meterColumn === name) &&
       !context.some((c) => c.column === name) &&
       !fields.some(([key]) => activeField(key, mode) && mapping[key].column === name),
   );
@@ -124,6 +125,7 @@ export default function TableWorkflow({
   const conflicts = findings.filter((item) => item.meterConflict);
   const firstConflict = conflicts[0];
   const deviceError = findings.find((item) => item.combined?.error);
+  const unresolved = findings.find((item) => item.combined?.repeat || item.combined?.orphan);
   const badPair = findings.find((item) => item.pair?.error);
   const censored = findings.filter((item) => item.limit);
   const imbalance = findings.find((item) => item.excess);
@@ -176,7 +178,40 @@ export default function TableWorkflow({
     );
     return Math.abs(gap - sum) <= Number.EPSILON * 8 * Math.max(meter?.kWh ?? 0, sum);
   };
+  const matching = preview.combined?.parts?.filter(
+    (p) =>
+      p.scope === 'add' &&
+      gap > 0 &&
+      p.kWh &&
+      Math.abs(gap - p.kWh) <= Number.EPSILON * 8 * Math.max(meter?.kWh ?? 0, p.kWh),
+  );
+  function withScope(column: string, choice: keyof typeof rowScopes | '') {
+    return devices.map((device) => {
+      if (device.column !== column) return device;
+      const byRow = { ...device.byRow };
+      if (choice) byRow[selected] = choice;
+      else delete byRow[selected];
+      return { ...device, byRow: Object.keys(byRow).length ? byRow : undefined };
+    });
+  }
   const targetEnergy = targetElectricity(preview, mode, Number(target));
+  const repeated = preview.combined?.repeat;
+  const countedOnce =
+    repeated &&
+    targetElectricity(
+      previewRun(
+        table,
+        mapping,
+        selected,
+        additions.get(selected),
+        mode,
+        withScope(repeated.part.column, 'duplicate'),
+      ),
+      mode,
+      Number(target),
+    );
+  const formatEnergy = (v: number) =>
+    devices.length && Number.isInteger(v * 1000) ? v.toFixed(3) : display(v);
   const origin = effectiveUses(table, mapping, row);
   const uses = editedUses ?? String(origin.value ?? '');
   const precursor =
@@ -211,8 +246,37 @@ export default function TableWorkflow({
       (Number.isFinite(ratio) && display(ratio) > 1 ? ' · ' + display(ratio) + '×' : '')
     );
   }
+  function deviceNotice(item: typeof preview) {
+    const { repeat, orphan, missingId } = item.combined ?? {};
+    if (orphan)
+      return (
+        orphan.column +
+        tr(
+          ' · No matching reading is still counted. Review this exception.',
+          ' · 没有仍在计入的匹配读数，请核对本行设置。',
+        )
+      );
+    if (repeat)
+      return (
+        tr('Possible double count', '疑似重复计量') +
+        ' · ' +
+        repeat.part.meter +
+        ' · ' +
+        repeat.other +
+        ' / ' +
+        repeat.part.column +
+        ' · ' +
+        repeat.part.value +
+        ' ' +
+        repeat.part.unit
+      );
+    if (missingId)
+      return missingId.column + tr(' · Missing meter ID, not checked', ' · 分表编号缺失，未查重');
+  }
   function reasons(item: (typeof findings)[number]) {
     const messages = [];
+    const notice = deviceNotice(item);
+    if (notice) messages.push(notice);
     if (item.excess) messages.push(tr('Recovered mass exceeds dose', '回收量超过投加量'));
     if (item.water?.outlet !== undefined)
       messages.push(
@@ -519,6 +583,23 @@ export default function TableWorkflow({
           />
         )}
         {meterIssue && <p role="alert">{meterIssue}</p>}
+        {unresolved && (
+          <div role="alert" className="meter-conflict">
+            <strong>
+              {tr('Row ', '行 ')}
+              {unresolved.index + 1} · {String(unresolved.id)} · {deviceNotice(unresolved)}
+            </strong>
+            <button
+              type="button"
+              onClick={() => {
+                setInspect(unresolved.index);
+                document.querySelector<HTMLElement>('.table-workflow .run-preview')?.focus();
+              }}
+            >
+              {tr('Review meter readings', '核对分表读数')} · {String(unresolved.id)}
+            </button>
+          </div>
+        )}
         {deviceError?.combined?.error && (
           <p role="alert">
             {tr('Row ', '行 ')}
@@ -780,6 +861,26 @@ export default function TableWorkflow({
           )}
         </section>
       )}
+      {row === -1 && devices.length > 0 && (
+        <label>
+          {tr(
+            'Preview and edit coverage for one run (all rows remain selected)',
+            '预览并调整单次计量范围（仍使用全部行）',
+          )}
+          <select
+            name="deviceRun"
+            value={selected}
+            onChange={(e) => setInspect(Number(e.target.value))}
+          >
+            {table.rows.map((r, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: exceptions use immutable source row positions.
+              <option key={i} value={i}>
+                {i + 1} · {String(r[table.headers.indexOf(mapping.run.column)] ?? '')}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <section className="run-preview" tabIndex={-1} aria-live="polite">
         <h3>
           {tr('Calculation preview', '计算预览')} · {tr('Row ', '行 ')}
@@ -890,15 +991,84 @@ export default function TableWorkflow({
             </p>
             {preview.combined && (
               <div className="device-total">
-                {preview.combined.parts?.map((part) => (
-                  <p key={part.column}>
-                    <bdi>{part.column}</bdi> · {part.scope && t(lang, scopes[part.scope])}
-                    {part.scope !== 'outside' &&
-                      (part.value === null
-                        ? tr(' · missing', ' · 缺测')
-                        : (part.scope === 'add' ? ' · +' : ' · ') + part.value + ' ' + part.unit)}
+                {deviceNotice(preview) && <p className="device-warning">{deviceNotice(preview)}</p>}
+                {preview.combined.repeat && (
+                  <p>
+                    {tr(
+                      'Check the channel and interval. For a shared reading, mark one copy as already counted. Otherwise confirm a separate reading.',
+                      '请核对通道与时段。共享同一笔读数时，选一列标为已在其他列计入；若为不同通道或时段，请确认独立计量。',
+                    )}
                   </p>
-                ))}
+                )}
+                {countedOnce !== undefined && targetEnergy !== undefined && (
+                  <p>
+                    {tr(
+                      'If counted once, electricity for target',
+                      '若该笔只计一次，目标处理用电量',
+                    )}{' '}
+                    ·
+                    <strong>
+                      {' '}
+                      {formatEnergy(targetEnergy)} → {formatEnergy(countedOnce)} kWh
+                    </strong>
+                  </p>
+                )}
+                {devices.map((device, i) => {
+                  const part = preview.combined?.parts?.[i];
+                  const local = device.byRow?.[selected];
+                  return (
+                    <div className="device-exception" key={device.column}>
+                      <div>
+                        <bdi>{device.column}</bdi>{' '}
+                        {part?.meter && (
+                          <>
+                            · <bdi>{part.meter}</bdi>{' '}
+                          </>
+                        )}
+                        {part?.scope && <>· {t(lang, rowScopes[part.scope])}</>}
+                        {part &&
+                          part.scope !== 'outside' &&
+                          (part.value === null
+                            ? tr(' · missing', ' · 缺测')
+                            : (part.added ? ' · +' : ' · ') + part.value + ' ' + device.unit)}
+                      </div>
+                      <label>
+                        {tr('This run only', '仅本次实验')} ·{' '}
+                        <bdi>{String(id ?? selected + 1)}</bdi>
+                        <select
+                          name="runScope"
+                          aria-label={device.column + tr(' this run only', ' 仅本次实验')}
+                          value={local ?? ''}
+                          onChange={(e) => {
+                            setDevices(
+                              withScope(
+                                device.column,
+                                e.target.value as keyof typeof rowScopes | '',
+                              ),
+                            );
+                            setError('');
+                          }}
+                        >
+                          <option value="">
+                            {tr('Default', '默认')} ·{' '}
+                            {device.scope && t(lang, scopes[device.scope])}
+                          </option>
+                          {Object.entries(rowScopes).map(([key, label]) => (
+                            <option
+                              key={key}
+                              value={key}
+                              disabled={
+                                !device.meterColumn && (key === 'duplicate' || key === 'separate')
+                              }
+                            >
+                              {t(lang, label)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  );
+                })}
                 <strong>
                   {tr('Total per run', '单次处理用电合计')} ·{' '}
                   {preview.combined.kWh == null
@@ -918,6 +1088,17 @@ export default function TableWorkflow({
                       'The difference matches the included equipment. No second addition.',
                       '差值与总表已含设备用电一致，不再追加。',
                     )}
+                  </strong>
+                )}
+                {!!matching?.length && !coversGap('add') && (
+                  <strong>
+                    {' '}
+                    ·{' '}
+                    {tr(
+                      'Possible double count. The gap matches an individual device. Check whether it is included',
+                      '疑似重复计量。差值与单台设备用电一致，请核实总表是否已含',
+                    )}{' '}
+                    · {matching.map((p) => p.column + ' ' + p.value + ' ' + p.unit).join(' / ')}
                   </strong>
                 )}
                 {coversGap('add') && (
@@ -958,17 +1139,14 @@ export default function TableWorkflow({
                 kWh
               </p>
             )}
-            {task === 'guided' && targetEnergy !== undefined && Number.isFinite(targetEnergy) && (
-              <p>
-                {tr('Treatment electricity for target', '目标处理用电量')} ·{' '}
-                <strong>
-                  {devices.length && Number.isInteger(targetEnergy * 1000)
-                    ? targetEnergy.toFixed(3)
-                    : display(targetEnergy)}{' '}
-                  kWh
-                </strong>
-              </p>
-            )}
+            {(task === 'guided' || devices.length > 0) &&
+              targetEnergy !== undefined &&
+              Number.isFinite(targetEnergy) && (
+                <p>
+                  {tr('Treatment electricity for target', '目标处理用电量')} ·{' '}
+                  <strong>{formatEnergy(targetEnergy)} kWh</strong>
+                </p>
+              )}
             {unequal && (
               <p role="alert">
                 {tr(
@@ -1284,6 +1462,7 @@ export default function TableWorkflow({
         <button
           type="submit"
           disabled={
+            !!unresolved ||
             !!deviceError ||
             !!badPair ||
             !!meterIssue ||

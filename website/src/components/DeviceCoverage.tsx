@@ -17,6 +17,8 @@ export default function DeviceCoverage({
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const taken = new Set([...Object.values(mapping), ...devices].map((field) => field.column));
+  const ids = table.headers.filter((column) => !taken.has(column) && !deviceUnit(table, column));
+  for (const device of devices) if (device.meterColumn) taken.add(device.meterColumn);
   const candidates = table.headers.filter(
     (column) => !taken.has(column) && [undefined, 'Wh', 'kWh'].includes(deviceUnit(table, column)),
   );
@@ -34,7 +36,7 @@ export default function DeviceCoverage({
           '仅追加同一次处理的独立净用电量。请核实各设备之间、设备与主表之间均无重复计量。',
         )}
       </p>
-      {devices.map(({ column, unit, scope }) => (
+      {devices.map(({ column, unit, scope, meterColumn }) => (
         <div key={column} className="device-row">
           <bdi>{column}</bdi>
           <label>
@@ -49,7 +51,23 @@ export default function DeviceCoverage({
             </select>
           </label>
           <label>
-            {tr('Coverage', '计量范围')}
+            {tr('Meter ID column', '分表编号列')}
+            <select
+              name="deviceMeter"
+              aria-label={column + tr(' meter ID column', ' 分表编号列')}
+              value={meterColumn ?? ''}
+              onChange={(e) => update(column, { meterColumn: e.target.value || undefined })}
+            >
+              <option value="">{tr('Not mapped', '未映射')}</option>
+              {ids.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {tr('Default coverage', '默认计量范围')}
             <select
               name="deviceScope"
               required
@@ -74,6 +92,14 @@ export default function DeviceCoverage({
           </button>
         </div>
       ))}
+      {devices.length > 0 && (
+        <small>
+          {tr(
+            'Change exceptions in the run preview. Unmapped meters cannot be checked for duplicates.',
+            '在计算预览中可单独修改某次实验。未映射表号的设备无法按表号查重。',
+          )}
+        </small>
+      )}
       {candidates.length > 0 && (
         <label>
           {tr('Add a device column', '添加设备用电列')}
@@ -82,11 +108,24 @@ export default function DeviceCoverage({
             value=""
             onChange={(e) => {
               const column = e.target.value;
-              if (column)
-                change([
-                  ...devices,
-                  { column, unit: deviceUnit(table, column) === 'kWh' ? 'kWh' : 'Wh', scope: '' },
-                ]);
+              if (!column) return;
+              const stem = column.replace(/[_ -]k?Wh$/i, '');
+              const matches = ids.filter(
+                (id) =>
+                  id !== column &&
+                  [stem + '_meter_id', stem + '电表编号', stem + '_电表编号'].some(
+                    (alias) => alias.toLowerCase() === id.toLowerCase(),
+                  ),
+              );
+              change([
+                ...devices,
+                {
+                  column,
+                  meterColumn: matches.length === 1 ? matches[0] : undefined,
+                  unit: deviceUnit(table, column) === 'kWh' ? 'kWh' : 'Wh',
+                  scope: '',
+                },
+              ]);
             }}
           >
             <option value="">{tr('Select a column…', '选择用电列…')}</option>

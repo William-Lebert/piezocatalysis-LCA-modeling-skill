@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 分表查重与逐实验计量范围
+
+Quick Audit 和 Guided LCA 支持映射附加设备表号，提示同一实验中可能重复计入的读数。可按实验确认共享读数、独立通道或总表已含的设备。项目恢复保留逐行设置，原有用电量和来源字段继续用于导出。
+
+Map auxiliary meter IDs and review possible double counting in Quick Audit and Guided LCA. Each run can override the default coverage for shared readings, separate channels or equipment already metered. Project recovery retains these choices. Exports use the existing quantity and source fields.
+
 ## Unreleased · 多设备计量与复用依据
 
 Quick Audit 和 Guided LCA 区分独立追加、总表已含及研究边界外的设备用电。预览和导出只计算一次，按原字段记录来源。零回收且复用时可核对依据并比较单次使用的前驱体需求。研究项目保留选择。
