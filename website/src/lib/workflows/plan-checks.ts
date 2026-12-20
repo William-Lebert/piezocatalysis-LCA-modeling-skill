@@ -14,14 +14,16 @@ export function targetElectricity(
   const source =
     mode === 'meter' || mode === 'difference' ? run.meter : mode ? run.energy : undefined;
   if (!source || !run.water || run.unequal || run.water.mass <= 0 || !(target > 0)) return;
-  const kWh = (target / run.water.mass) * source.kWh;
+  const perRun = run.combined ? run.combined.kWh : source.kWh;
+  if (perRun == null) return;
+  const kWh = (target / run.water.mass) * perRun;
   return Number.isFinite(kWh) ? kWh : undefined;
 }
 
 function plan(entry: Preparation, row: number) {
   const { input, mapping, study, additions } = entry;
   const mode = study.energyMode ?? 'average';
-  const run = previewRun(input.table, mapping, row, additions?.get(row), mode);
+  const run = previewRun(input.table, mapping, row, additions?.get(row), mode, study.devices);
   return {
     id: String(run.id ?? '').trim(),
     target: study.target,
@@ -53,7 +55,13 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
     const j = foreground.input.table.headers.indexOf(b.column);
     return i !== j || (i >= 0 && a.unit !== b.unit);
   });
-  const boundary = audit.study.boundary !== foreground.study.boundary;
+  const coverage = (entry: Preparation) =>
+    (entry.study.devices ?? [])
+      .map((d) => [entry.input.table.headers.indexOf(d.column), d.unit, d.scope])
+      .sort();
+  const boundary =
+    audit.study.boundary !== foreground.study.boundary ||
+    JSON.stringify(coverage(audit)) !== JSON.stringify(coverage(foreground));
   const provenance =
     audit.study.evidence !== foreground.study.evidence ||
     audit.study.source !== foreground.study.source;

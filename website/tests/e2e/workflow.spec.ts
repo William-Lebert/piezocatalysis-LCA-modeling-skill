@@ -2829,3 +2829,171 @@ for (const zh of [true, false]) {
     },
   );
 }
+
+for (const zh of [true, false]) {
+  const label = zh ? '下载' : 'Download';
+  for (const included of [false, true]) {
+    test(
+      (zh ? 'zh' : 'en') +
+        ' AG01–AG06 · ' +
+        (included
+          ? 'AG02 main meter includes stirrer'
+          : 'AG02 independent stirrer and AG03 reuse evidence'),
+      async ({ page }, info) => {
+        const dir = info.outputPath('AG');
+        await mkdir(dir, { recursive: true });
+        const original = await readFile('tests/fixtures/AG.csv', 'utf8');
+        // A second meter configuration covers both devices, keeping the reactor endpoints.
+        const csv = included
+          ? original
+              .trimEnd()
+              .split('\n')
+              .map((line, i) => {
+                const cells = line.split(',');
+                if (i) cells[7] = String(Number(cells[7]) + Number(cells[26]));
+                return cells.join(',');
+              })
+              .join('\n')
+          : original;
+        const file = { name: 'AG.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) };
+        const form = page.locator('.table-workflow');
+        const field = (key: string) => form.locator('[name=' + key + ']');
+        const preview = form.locator('.run-preview');
+        const evidence = page.locator('#workflow-evidence');
+        async function apply() {
+          for (const box of await form.getByRole('checkbox').all()) await box.check();
+          await form.locator('[type=submit]').click();
+          await expect(form).toHaveCount(0);
+        }
+        async function handoff(i: number) {
+          const row = page.locator('[data-audit-row="' + i + '"]');
+          if ((await row.getAttribute('open')) === null) await row.locator('summary').click();
+          await row.getByRole('button', { name: /Guided LCA/ }).click();
+          await expect(field('deviceScope')).toHaveValue(included ? 'included' : 'add');
+        }
+        async function foreground(name: string) {
+          const folder = join(dir, name);
+          await mkdir(folder, { recursive: true });
+          for (const file of ['case.json', 'workflow.json']) await save(page, folder, file, label);
+          cli('workflow_state.py', ['resume', join(folder, 'workflow.json'), 'foreground']);
+          const run = join(folder, 'runs', 'foreground-1');
+          await evidence.setInputFiles(join(run, 'workflow-state.json'));
+          await expect(page.locator('details[open] pre')).toContainText('PASS');
+          const fg = join(run, 'foreground.json');
+          await page.getByLabel(/从 foreground.json|View amounts from/).setInputFiles(fg);
+          const download = page.waitForEvent('download');
+          await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
+          const path = join(folder, 'mapping.csv');
+          await (await download).saveAs(path);
+          const rows = Papa.parse<Record<string, string>>(await readFile(path, 'utf8'), {
+            header: true,
+            skipEmptyLines: true,
+          }).data;
+          expect(rows).toHaveLength(7);
+          const hash = createHash('sha256')
+            .update(await readFile(fg))
+            .digest('hex');
+          expect(rows.every((r) => r.foreground_sha256 === hash)).toBeTruthy();
+          const energy = rows.filter((r) => r.exchange_key === 'activity:treatment-energy');
+          expect(energy).toHaveLength(1);
+          expect(energy[0].source).toContain('stirrer_Wh');
+          return {
+            electricity: Number(energy[0].target_amount),
+            precursor: Number(
+              rows.find((r) => r.exchange_key === 'activity:precursor')?.target_amount,
+            ),
+          };
+        }
+        await page.goto((zh ? 'zh/' : '') + 'data/');
+        const input = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+        await expect(input).toBeEnabled();
+        await input.setInputFiles(file);
+        await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+        await page.getByRole('button', { name: /Quick Audit/ }).click();
+        await field('energyMode').selectOption(included ? 'meter' : 'difference');
+        await field('deviceColumn').selectOption('stirrer_Wh');
+        await expect(form.locator('[type=submit]')).toBeDisabled();
+        await field('deviceScope').selectOption(included ? 'included' : 'add');
+        await field('limit-3').selectOption('below_loq');
+        await field('source').fill('AG series synthetic');
+        await field('target').fill('160');
+        await field('boundary').fill('Lab preparation and treatment');
+        await field('evidence').selectOption('scenario');
+        await apply();
+        await save(page, dir, 'campaigns.json', label);
+        const filename = join(dir, 'campaigns.json');
+        const data = JSON.parse(await readFile(filename, 'utf8'));
+        for (const [index, expected] of [0.039, 0.04, 0.04, 0.041, 0.038, 0.008].entries()) {
+          const entries = data.campaigns[index].record.cycles[0].activities;
+          expect(entries).toHaveLength(1);
+          expect(entries[0].quantity).toMatchObject({ value: expected, unit: 'kWh' });
+        }
+        const report = cli('experimental_quality.py', [filename]);
+        expect(JSON.parse(report).issues).toHaveLength(13);
+        await writeFile(join(dir, 'quality.json'), report);
+        await evidence.setInputFiles(join(dir, 'quality.json'));
+        await handoff(1);
+        await expect(preview).toContainText('0.160 kWh');
+        if (included) {
+          await expect(preview).toContainText(zh ? '不再追加' : 'No second addition');
+          await field('deviceScope').selectOption('add');
+          await expect(preview).toContainText(zh ? '可能重复计入' : 'Possible double count');
+          await field('deviceScope').selectOption('included');
+        } else {
+          await field('energyMode').selectOption('meter');
+          await expect(field('deviceScope')).toHaveValue('');
+          await field('energyMode').selectOption('difference');
+          await field('deviceScope').selectOption('add');
+        }
+        await expect(preview.locator('.device-total')).toContainText('0.04 kWh');
+        await page.setViewportSize({ width: 360, height: 800 });
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+          .toBeLessThanOrEqual(360);
+        await form.locator('.device-coverage').screenshot({ path: join(dir, 'device.png') });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await preview.screenshot({ path: join(dir, 'total.png') });
+        await apply();
+        await expect(page.locator('.plan-check')).toHaveCount(0);
+        expect((await foreground('AG02')).electricity).toBeCloseTo(0.16, 14);
+        if (included) return;
+        await page.locator('.workflow-task select').selectOption('quick');
+        await handoff(2);
+        await expect(field('uses')).toHaveValue('4');
+        const warning = form.locator('.reuse-check');
+        await expect(warning).toContainText(zh ? '回收 0 mg' : 'Recovered 0 mg');
+        await expect(warning).toContainText(/0\.762.*3\.048/);
+        await expect(field('reuseBasis')).toHaveValue('');
+        await field('reuseBasis').selectOption('scenario');
+        await warning.screenshot({ path: join(dir, 'reuse.png') });
+        await apply();
+        expect((await foreground('four')).precursor).toBeCloseTo(((160 / 42) * 0.8) / 4, 12);
+        const panel = page.locator('.research-project');
+        await panel.locator('summary').click();
+        const download = page.waitForEvent('download');
+        await panel.getByRole('button', { name: /Save project|保存项目/ }).click();
+        const project = join(dir, 'project.json');
+        await (await download).saveAs(project);
+        await page.reload();
+        await expect(page.locator('.workflow-task select')).toBeEnabled();
+        await panel.locator('summary').click();
+        await panel.locator('[name=project]').setInputFiles(project);
+        await panel.locator('[name=original]').setInputFiles(file);
+        await panel.locator('[type=submit]').click();
+        await expect(page.locator('details[open] pre')).toContainText('PASS');
+        await page
+          .getByRole('button', {
+            name: /用此表准备另一份输入|Prepare another input from this table/,
+          })
+          .click();
+        await expect(field('deviceScope')).toHaveValue('add');
+        await expect(field('reuseBasis')).toHaveValue('scenario');
+        await field('uses').fill('1');
+        await expect(warning).toHaveCount(0);
+        await expect(form.locator('#uses-source')).toContainText('3.04761');
+        await apply();
+        expect((await foreground('one')).precursor).toBeCloseTo((160 / 42) * 0.8, 12);
+      },
+    );
+  }
+}

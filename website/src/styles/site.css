@@ -1197,3 +1197,28 @@ summary {
 .meter-skipped p, .catalyst-review p { margin-block: .4rem; }
 .meter-skipped button { margin-inline-start: .6rem; }
 .meter-skipped > strong, .catalyst-review .disposal-gap { color: var(--alert); }
+
+.device-coverage, .device-total, .reuse-check {
+  background: var(--panel);
+  margin-block: .8rem;
+  border-inline-start: 3px solid var(--accent);
+  padding: .8rem 1rem;
+  overflow-wrap: anywhere;
+}
+.device-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 1.6fr) auto;
+  gap: .6rem;
+  align-items: end;
+  border-block-start: 1px solid var(--line);
+  padding-block: .7rem;
+}
+.device-row bdi { align-self: center; }
+.device-row label { min-width: 0; }
+.reuse-check { border-color: var(--alert); }
+.reuse-check strong { color: var(--alert); }
+.reuse-check select { display: block; width: min(100%, 24rem); }
+@media (max-width: 48rem) {
+  .device-row { grid-template-columns: minmax(0, 1fr); }
+  .device-row button { justify-self: start; }
+}
