@@ -1,3 +1,4 @@
+import { coverageNote, pendingDevices } from '../lib/workflows/device-coverage';
 import CatalystReview from './CatalystReview';
 import MeterContinuity from './MeterContinuity';
 import { linkedAuditRun } from '../lib/workflows/audit';
@@ -120,6 +121,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     ? linkedAuditRun(reports.quick, prepared.quick, guidedInput.input, guidedInput.mapping, guidedInput.row)
     : undefined;
   const active = path !== 'batch' ? prepared[path] : undefined;
+  const pending = active ? pendingDevices(active.input.table, active.mapping, active.study.devices) : [];
   const affectedTasks = (['quick', 'guided'] as const).filter(
     (task) =>
       (drafts[task] !== '' && drafts[task] !== templates[task]) ||
@@ -293,6 +295,9 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
       {!preparing && active && (
         <MeterContinuity lang={lang} table={active.input.table} mapping={active.mapping} row={active.row} />
       )}
+      {!preparing && pending.length > 0 && <p className="device-warning" role="status">
+        {coverageNote(pending, lang)} · {tr('Unmapped readings excluded. Review the original table before interpreting results.', '未映射读数未计入，请在解释结果前核对原表。')}
+      </p>}
       {!preparing && active && (active.study.devices?.length || active.study.reuseBasis) && (
         <div className="device-total">
           {active.study.devices?.map(device => {
@@ -300,6 +305,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
             const exceptions = Object.entries(device.byRow ?? {});
             return <div key={device.column}>
               <p><bdi>{device.column}</bdi> · {device.unit} · {device.meterColumn && <><bdi>{device.meterColumn}</bdi> · </>}
+                {device.register && <>{device.register.end.column} − {device.register.start.column} · {device.register.source === 'net' ? tr('Using net reading', '采用净用电') : tr('Using difference', '采用起止差值')} · </>}
                 {scope && t(lang, rowScopes[scope])}</p>
               {active.row === -1 && exceptions.length > 0 && <details>
                 <summary>{tr('Run exceptions', '单次实验设置')} · {exceptions.length}</summary>

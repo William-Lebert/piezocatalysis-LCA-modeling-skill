@@ -1,3 +1,9 @@
+import {
+  deviceGroups,
+  pendingDevices,
+  registerFor,
+  mappingWarning,
+} from '../src/lib/workflows/device-coverage';
 import { readFileSync } from 'node:fs';
 import { digest } from '../src/lib/io/files';
 import { restoreProject, saveProject } from '../src/lib/workflows/project';
@@ -273,4 +279,113 @@ test('AH · rebuild the other language from source bytes and reject invalid exce
   await expect(restore()).rejects.toThrow('sourceChanged');
   device.meterColumn = 'missing';
   await expect(restore()).rejects.toThrow('project');
+});
+
+function seriesAI() {
+  const table = readTable(readFileSync('tests/fixtures/AI.csv', 'utf8'), 'csv');
+  const mapping = defaultMapping(table);
+  const group = deviceGroups(table, mapping).find((g) => g.name === 'pump');
+  const register = group && registerFor(group);
+  if (!register) throw Error('missing pump readings');
+  const pump: Device & { register: typeof register } = {
+    column: 'pump_Wh',
+    meterColumn: 'pump_meter_id',
+    unit: 'Wh',
+    scope: 'add',
+    register: { ...register, source: 'difference' },
+    byRow: { 2: 'duplicate' },
+  };
+  const mixer: Device = { ...stirrer, meterColumn: 'stirrer_meter_id', byRow: { 4: 'included' } };
+  const entry: Preparation = {
+    ...example([mixer, pump]),
+    input: { table, name: 'AI.csv' },
+    mapping,
+  };
+  entry.study.trackCoverage = true;
+  entry.study.energyMode = 'meter';
+  return { entry, pump, mixer, table, mapping };
+}
+
+test('AI02 · both CLI inputs use one reading only, with a traceable 4 Wh difference', () => {
+  const { entry, pump, table, mapping } = seriesAI();
+  const reading = exportReading(entry);
+  expect(reading.value).toBe(0.038);
+  expect(reading.source).toMatch(/pump_end_kWh.*pump_start_kWh.*1.009 kWh.*1.005 kWh.*4 Wh/);
+  const run = previewRun(table, mapping, 1, undefined, 'meter', entry.study.devices);
+  expect(targetElectricity(run, 'meter', 160)).toBe(0.152);
+  const other = { ...entry, study: structuredClone(entry.study) };
+  pump.register.source = 'net';
+  expect(exportReading(entry).value).toBe(0.038);
+  expect(comparePlans(entry, other)).toBeDefined();
+});
+test('AI05 · detect only a real disagreement, preserve measured zero and missing net', () => {
+  const { entry, pump, table, mapping } = seriesAI();
+  const parts = (i: number) =>
+    previewRun(table, mapping, i, undefined, 'meter', entry.study.devices).combined?.parts?.[1];
+  expect(parts(1)?.comparison).toBeUndefined();
+  expect(parts(3)?.value).toBe(0);
+  expect(parts(4)?.comparison).toEqual({ net: 0.005, difference: 0.006 });
+  entry.row = 4;
+  expect(exportReading(entry).value).toBe(0.04);
+  pump.register.source = 'net';
+  expect(exportReading(entry).value).toBe(0.039);
+  expect(parts(5)?.value).toBeNull();
+  pump.register.source = 'difference';
+  expect(parts(5)?.value).toBe(3);
+});
+test.each(['', '1.004', '-1', 'invalid'])(
+  'AI02 · %s cannot silently replace a bad pair with net or zero',
+  (raw) => {
+    const { entry, pump, table } = seriesAI();
+    table.rows[1][table.headers.indexOf('pump_end_kWh')] = raw;
+    expect(() => exportReading(entry)).toThrow();
+    pump.register.source = 'net';
+    expect(exportReading(entry).value).toBe(0.038);
+    expect(exportReading(entry).source).toMatch(/Check|below/);
+  },
+);
+test('AI02 · mixed Wh and kWh endpoints and ambiguous or swapped registrations', () => {
+  const { entry, pump, table, mapping } = seriesAI();
+  const index = table.headers.indexOf('pump_end_kWh');
+  table.headers[index] = 'pump_end_Wh';
+  table.rows[1][index] = '1009';
+  pump.register.end = { column: 'pump_end_Wh', unit: 'Wh' };
+  expect(exportReading(entry).value).toBe(0.038);
+  const { start, end } = pump.register;
+  pump.register = { source: 'difference', start: end, end: start };
+  expect(() => exportReading(entry)).toThrow(/device readings/);
+  table.headers.push('pump_final_Wh');
+  const pumpGroup = deviceGroups(table, mapping).find((g) => g.name === 'pump');
+  expect(pumpGroup?.end).toHaveLength(2);
+  expect(pumpGroup && registerFor(pumpGroup)).toBeUndefined();
+});
+test('AI02 · no positive assertion of coverage, mark omitted devices across languages', () => {
+  const { entry, pump, mixer, table, mapping } = seriesAI();
+  expect(pendingDevices(table, mapping, [mixer, pump])).toEqual([]);
+  entry.study.devices = [mixer];
+  expect(pendingDevices(table, mapping, [mixer])).toEqual(['pump']);
+  const q = exportReading(entry);
+  expect(q.value).toBe(0.034);
+  const map = { rows: [{ key: 'activity:treatment-energy', source: q.source }] };
+  expect(mappingWarning(map, 'zh')).toBe('设备覆盖待核实 · pump');
+  pump.scope = 'outside';
+  entry.study.devices.push(pump);
+  expect(exportReading(entry).source).not.toContain('Device coverage pending');
+  expect(exportReading(entry).value).toBe(0.034);
+});
+
+test('Group Chinese endpoints once, preserve incomplete devices and ignore unlabelled columns', () => {
+  const table = readTable(
+    '水泵电表起始读数 [Wh],水泵电表结束读数 (kWh),风机起始_Wh,备注\n0,0.001,0,ok\n',
+    'csv',
+  );
+  const mapping = defaultMapping(table);
+  const groups = deviceGroups(table, mapping);
+  expect(pendingDevices(table, mapping)).toEqual(['水泵', '风机']);
+  expect(registerFor(groups[0])).toMatchObject({
+    source: 'difference',
+    start: { unit: 'Wh' },
+    end: { unit: 'kWh' },
+  });
+  expect(registerFor(groups[1])).toBeUndefined();
 });

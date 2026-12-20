@@ -3130,3 +3130,181 @@ for (const zh of [true, false]) {
     },
   );
 }
+
+for (const zh of [true, false]) {
+  for (const omit of [false, true]) {
+    test(
+      (zh ? 'zh' : 'en') + ' AI01–AI06 · ' + (omit ? 'omitted pump' : 'meter difference'),
+      async ({ page }, info) => {
+        const dir = info.outputPath('AI');
+        await mkdir(dir, { recursive: true });
+        const original = join(dir, 'AI.csv');
+        const data = await readFile('tests/fixtures/AI.csv', 'utf8');
+        const parsed = Papa.parse<string[]>(data, { skipEmptyLines: true }).data;
+        const net = parsed[0].indexOf('pump_Wh');
+        if (omit) for (const row of parsed) row.splice(net, 1);
+        await writeFile(original, omit ? Papa.unparse(parsed, { newline: '\n' }) + '\n' : data);
+        const form = page.locator('.table-workflow');
+        const field = (key: string) => form.locator('[name=' + key + ']');
+        const preview = form.locator('.run-preview');
+        const label = zh ? '下载' : 'Download';
+        const note = zh ? '设备覆盖待核实 · pump' : 'Device coverage pending · pump';
+        const evidence = page.locator('#workflow-evidence');
+        const apply = async () => {
+          for (const box of await form.getByRole('checkbox').all()) await box.check();
+          await form.locator('[type=submit]').click();
+          await expect(form).toHaveCount(0);
+          await expect(page.locator('.device-warning').filter({ hasText: note })).toHaveCount(
+            omit ? 1 : 0,
+          );
+        };
+        await page.goto((zh ? 'zh/' : '') + 'data/');
+        const input = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+        await expect(input).toBeEnabled();
+        await input.setInputFiles(original);
+        await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+        await page.getByRole('button', { name: /Quick Audit/ }).click();
+        await field('energyMode').selectOption('meter');
+        await field('limit-3').selectOption('below_loq');
+        await field('source').fill('AI series synthetic');
+        await field('target').fill('160');
+        await field('boundary').fill('Lab preparation and treatment');
+        await field('evidence').selectOption('scenario');
+        await field('deviceColumn').selectOption('stirrer_Wh');
+        await field('deviceScope').first().selectOption('add');
+        const warning = form.locator('.device-coverage .device-warning');
+        await expect(warning).toContainText(note);
+        await field('deviceColumn').selectOption(omit ? 'pump_start_kWh' : 'pump_Wh');
+        await expect(field('deviceMeter').last()).toHaveValue('pump_meter_id');
+        await field('deviceScope').last().selectOption('add');
+        await expect(warning).toHaveCount(0);
+        if (!omit) {
+          const conflict = form
+            .getByRole('alert')
+            .filter({ hasText: 'AI05' })
+            .filter({ hasText: 'pump_Wh' });
+          await expect(conflict).toContainText(/AI05.*5 Wh.*6 Wh.*1 Wh/);
+          await conflict.getByRole('button', { name: /AI05/ }).click();
+          await field('runScope').first().selectOption('included');
+          await expect(preview).toContainText('0.156 kWh');
+          await field('deviceSource').selectOption('difference');
+          await expect(preview).toContainText('0.160 kWh');
+          await preview.screenshot({ path: join(dir, 'AI05.png') });
+        }
+        await field('deviceRun').selectOption('2');
+        await field('runScope').last().selectOption('duplicate');
+        await field('deviceRun').selectOption('4');
+        await field('runScope').first().selectOption('included');
+        await field('deviceRun').selectOption('1');
+        await expect(preview).toContainText('1.009 kWh − 1.005 kWh = 0.004 kWh');
+        await expect(preview).toContainText('+4 Wh');
+        await expect(preview).toContainText('0.152 kWh');
+        await preview.screenshot({ path: join(dir, 'AI02.png') });
+        await page.setViewportSize({ width: 360, height: 800 });
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+          .toBeLessThanOrEqual(360);
+        await page.setViewportSize({ width: 1366, height: 880 });
+        if (omit) {
+          await form.locator('.device-row button').last().click();
+          await expect(warning).toContainText(note);
+          await expect(preview).toContainText('0.136 kWh');
+        }
+        await apply();
+        await save(page, dir, 'campaigns.json', label);
+        const path = join(dir, 'campaigns.json');
+        const { campaigns } = JSON.parse(await readFile(path, 'utf8'));
+        const readings = omit ? [31, 34, 34, 34, 34, 34] : [36, 38, 34, 34, 40, 37];
+        for (const [i, wh] of readings.entries()) {
+          const items = campaigns[i].record.cycles[0].activities;
+          expect(items).toHaveLength(1);
+          expect(items[0].quantity).toMatchObject({ value: wh / 1000, unit: 'kWh' });
+          expect(items[0].quantity.source.includes(note)).toBe(omit);
+        }
+        const report = cli('experimental_quality.py', [path]);
+        await writeFile(join(dir, 'quality.json'), report);
+        await evidence.setInputFiles(join(dir, 'quality.json'));
+        await expect(page.locator('.audit-summary')).toBeVisible();
+        const row = page.locator('[data-audit-row="1"]');
+        if ((await row.getAttribute('open')) === null) await row.locator('summary').click();
+        await row.getByRole('button', { name: /Guided LCA/ }).click();
+        const target = omit ? '0.136' : '0.152';
+        await expect(preview).toContainText(target + ' kWh');
+        if (!omit) await expect(field('deviceSource')).toHaveValue('difference');
+        await apply();
+        await expect(page.locator('.plan-check')).toHaveCount(0);
+        for (const file of ['case.json', 'workflow.json']) await save(page, dir, file, label);
+        cli('workflow_state.py', ['resume', join(dir, 'workflow.json'), 'foreground']);
+        const run = join(dir, 'runs', 'foreground-1');
+        await evidence.setInputFiles(join(run, 'workflow-state.json'));
+        await expect(page.locator('details[open] pre')).toContainText('PASS');
+        const panel = page.locator('.research-project');
+        await panel.locator('summary').click();
+        const download = page.waitForEvent('download');
+        await panel.getByRole('button', { name: /Save project|保存项目/ }).click();
+        const project = join(dir, 'both.json');
+        await (await download).saveAs(project);
+        await page.reload();
+        await expect(page.locator('.workflow-task select')).toBeEnabled();
+        await panel.locator('summary').click();
+        await panel.locator('[name=project]').setInputFiles(project);
+        await panel.locator('[name=original]').setInputFiles(original);
+        await panel.locator('[type=submit]').click();
+        await page
+          .getByLabel(/从 foreground.json|View amounts from/)
+          .setInputFiles(join(run, 'foreground.json'));
+        const csv = page.waitForEvent('download');
+        await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
+        const file = join(dir, 'mapping.csv');
+        await (await csv).saveAs(file);
+        const rows = Papa.parse<Record<string, string>>(await readFile(file, 'utf8'), {
+          header: true,
+          skipEmptyLines: true,
+        }).data;
+        expect(rows).toHaveLength(7);
+        const power = rows.filter((r) => r.exchange_key === 'activity:treatment-energy');
+        expect(power).toHaveLength(1);
+        expect(Number(power[0].target_amount)).toBeCloseTo(Number(target), 12);
+        expect(power[0].source.includes(note)).toBe(omit);
+        // This fixture represents a system matching exactly the seven declared exchanges.
+        const links = {
+          schema_version: 'piezolca.foreground-links/1',
+          foreground_sha256: power[0].foreground_sha256,
+          system_name: 'AI02',
+          system_uuid: 'AI-system',
+          model_reference: {
+            amount: 1,
+            unit: 'service',
+            unit_uuid: 'unit',
+            property_uuid: 'property',
+          },
+          exchanges: rows.map((r) => ({
+            exchange_key: r.exchange_key,
+            status: 'linked',
+            selected_provider: 'synthetic',
+            actual_providers: ['synthetic'],
+            waste_output: r.direction === 'output',
+            model_amount: Number(r.target_amount),
+            model_unit: r.target_unit,
+          })),
+        };
+        await page
+          .getByLabel(/导入本地连接报告|Open the local connection report/)
+          .setInputFiles({
+            name: 'links.json',
+            mimeType: 'application/json',
+            buffer: Buffer.from(JSON.stringify(links)),
+          });
+        await expect(page.locator('main')).toContainText(
+          zh ? '用量一致 · 7/7' : 'Quantities matched · 7/7',
+        );
+        await expect(page.locator('main')).toContainText(
+          zh ? '已连接到预期过程 · 7/7' : 'Connected to intended provider · 7/7',
+        );
+        await expect(page.locator('.device-warning').filter({ hasText: note })).toHaveCount(
+          omit ? 2 : 0,
+        );
+      },
+    );
+  }
+}

@@ -1,3 +1,9 @@
+import {
+  deviceGroups,
+  deviceColumns,
+  registerFor,
+  coverageNote,
+} from '../lib/workflows/device-coverage';
 import { t, type Lang } from '../lib/site';
 import type { Table } from '../lib/io/table';
 import { deviceUnit, scopes, type Device, type Mapping } from '../lib/workflows/table-input';
@@ -6,19 +12,31 @@ export default function DeviceCoverage({
   table,
   mapping,
   devices,
+  pending,
   lang,
   change,
 }: {
   table: Table;
   mapping: Mapping;
   devices: Device[];
+  pending: string[];
   lang: Lang;
   change: (devices: Device[]) => void;
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const taken = new Set([...Object.values(mapping), ...devices].map((field) => field.column));
   const ids = table.headers.filter((column) => !taken.has(column) && !deviceUnit(table, column));
-  for (const device of devices) if (device.meterColumn) taken.add(device.meterColumn);
+  for (const column of devices.flatMap(deviceColumns)) if (column) taken.add(column);
+  const groups = deviceGroups(table, mapping);
+  const pairs = new Map<string, { register: NonNullable<Device['register']>; name: string }>();
+  for (const group of groups) {
+    const register = registerFor(group);
+    if (!register) continue;
+    const anchor = group.net[0] ?? register.start;
+    pairs.set(anchor.column, { register, name: group.name });
+    if (anchor !== register.start) taken.add(register.start.column);
+    taken.add(register.end.column);
+  }
   const candidates = table.headers.filter(
     (column) => !taken.has(column) && [undefined, 'Wh', 'kWh'].includes(deviceUnit(table, column)),
   );
@@ -32,24 +50,37 @@ export default function DeviceCoverage({
       <strong>{tr('Other equipment per run', '每次处理的其他设备')}</strong>
       <p>
         {tr(
-          'Add only separate net readings from the same run. Check that they do not overlap the main meter or each other.',
-          '仅追加同一次处理的独立净用电量。请核实各设备之间、设备与主表之间均无重复计量。',
+          'Add only independent readings from this run. Pair columns such as pump_start_kWh and pump_end_kWh by using the same device name.',
+          '仅追加本次实验独立计量的用电。起止读数列请使用相同的设备名，例如 pump_start_kWh 和 pump_end_kWh。',
         )}
       </p>
-      {devices.map(({ column, unit, scope, meterColumn }) => (
+      {pending.length > 0 && (
+        <p className="device-warning" role="status">
+          {coverageNote(pending, lang)} ·{' '}
+          {tr(
+            'Map each candidate below or review why it is excluded. Unmapped columns do not contribute to the total.',
+            '请在下方逐台核对。未映射的列不会计入合计。',
+          )}
+        </p>
+      )}
+      {devices.map(({ column, unit, scope, meterColumn, register }) => (
         <div key={column} className="device-row">
-          <bdi>{column}</bdi>
-          <label>
-            {tr('Unit', '单位')}
-            <select
-              aria-label={column + tr(' unit', ' 单位')}
-              value={unit}
-              onChange={(e) => update(column, { unit: e.target.value as Device['unit'] })}
-            >
-              <option>Wh</option>
-              <option>kWh</option>
-            </select>
-          </label>
+          <bdi>{pairs.get(column)?.name ?? column}</bdi>
+          {register?.start.column === column ? (
+            <span>{tr('Meter pair', '起止读数')}</span>
+          ) : (
+            <label>
+              {tr('Unit', '单位')}
+              <select
+                aria-label={column + tr(' unit', ' 单位')}
+                value={unit}
+                onChange={(e) => update(column, { unit: e.target.value as Device['unit'] })}
+              >
+                <option>Wh</option>
+                <option>kWh</option>
+              </select>
+            </label>
+          )}
           <label>
             {tr('Meter ID column', '分表编号列')}
             <select
@@ -90,6 +121,40 @@ export default function DeviceCoverage({
           >
             {tr('Remove', '移除')}
           </button>
+          {register && (
+            <div className="device-register">
+              <span>
+                {register.end.column} − {register.start.column}
+              </span>
+              {register.start.column !== column && (
+                <label>
+                  {tr('Use one reading per run', '每次仅采用一种读数')}
+                  <select
+                    name="deviceSource"
+                    aria-label={column + tr(' source', ' 用电来源')}
+                    value={register.source}
+                    onChange={(e) =>
+                      update(column, {
+                        register: { ...register, source: e.target.value as typeof register.source },
+                        byRow: undefined,
+                      })
+                    }
+                  >
+                    <option value="net">
+                      {tr('Net use', '净用电')} · {column}
+                    </option>
+                    <option value="difference">{tr('Final minus initial', '起止差值')}</option>
+                  </select>
+                </label>
+              )}
+              <small>
+                {tr(
+                  'Check the same meter and interval. Changes reset this device’s run exceptions.',
+                  '请核对表号和计量时段。切换来源会重置该设备的单次设置。',
+                )}
+              </small>
+            </div>
+          )}
         </div>
       ))}
       {devices.length > 0 && (
@@ -109,7 +174,8 @@ export default function DeviceCoverage({
             onChange={(e) => {
               const column = e.target.value;
               if (!column) return;
-              const stem = column.replace(/[_ -]k?Wh$/i, '');
+              const pair = pairs.get(column);
+              const stem = pair?.name ?? column.replace(/[_ -]k?Wh$/i, '');
               const matches = ids.filter(
                 (id) =>
                   id !== column &&
@@ -121,6 +187,7 @@ export default function DeviceCoverage({
                 ...devices,
                 {
                   column,
+                  register: pair?.register,
                   meterColumn: matches.length === 1 ? matches[0] : undefined,
                   unit: deviceUnit(table, column) === 'kWh' ? 'kWh' : 'Wh',
                   scope: '',
@@ -132,6 +199,7 @@ export default function DeviceCoverage({
             {candidates.map((column) => (
               <option key={column} value={column}>
                 {column}
+                {pairs.has(column) ? ' · ' + tr('Initial and final readings', '起止读数') : ''}
               </option>
             ))}
           </select>

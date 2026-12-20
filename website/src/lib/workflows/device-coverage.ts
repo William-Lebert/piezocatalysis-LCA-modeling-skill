@@ -1,0 +1,83 @@
+import type { Table } from '../io/table';
+import type { Lang } from '../site';
+import type { Device, Mapping } from './table-input';
+
+type Column = { column: string; unit: 'Wh' | 'kWh' };
+export type Register = { start: Column; end: Column; source: 'net' | 'difference' };
+type Group = { name: string; net: Column[]; start: Column[]; end: Column[] };
+
+// A name identifies candidate columns only. Neither a name nor a meter ID
+// establishes whether a device belongs inside the experimental boundary.
+export function deviceGroups(table: Table, mapping: Mapping) {
+  const groups = new Map<string, Group>();
+  const parse = (s?: string) => s?.trim().match(/^(.+?)[\s_([·-]+(kWh|Wh)[)\]]?$/);
+  const reserved = new Set(Object.values(mapping).map((m) => m.column));
+  for (const [index, column] of table.headers.entries()) {
+    if (reserved.has(column)) continue;
+    const match = parse(column) ?? parse(table.originalHeaders?.[index]);
+    if (!match) continue;
+    const [, stem, unit] = match;
+    const endpoint = stem.match(
+      /^(.+?)(?:[ _-]+(?:meter[ _-]+)?(start|initial|end|final)|[ _-]?(?:电表)?(起始|结束|期初|期末)(?:读数)?)$/i,
+    );
+    const name = endpoint?.[1] ?? stem;
+    const key = name.toLowerCase();
+    if (key === 'meter' || key === '电表') continue;
+    const part = !endpoint
+      ? 'net'
+      : /^(start|initial|起始|期初)$/i.test(endpoint[2] ?? endpoint[3])
+        ? 'start'
+        : 'end';
+    const group: Group = groups.get(key) ?? { name, net: [], start: [], end: [] };
+    group[part].push({ column, unit: unit as Column['unit'] });
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+export function registerFor(group: Group): Register | undefined {
+  if (group.start.length !== 1 || group.end.length !== 1 || group.net.length > 1) return;
+  return {
+    start: group.start[0],
+    end: group.end[0],
+    source: group.net.length ? 'net' : 'difference',
+  };
+}
+
+export function deviceColumns(d: Device) {
+  return [d.column, d.register?.start.column, d.register?.end.column, d.meterColumn];
+}
+
+export function pendingDevices(table: Table, mapping: Mapping, devices: Device[] = []) {
+  const mapped = new Set(
+    devices
+      .filter((d) => d.scope)
+      .flatMap((d) => [d.column, d.register?.start.column, d.register?.end.column]),
+  );
+  return deviceGroups(table, mapping)
+    .filter((g) => [...g.net, ...g.start, ...g.end].some((c) => !mapped.has(c.column)))
+    .map((g) => g.name);
+}
+
+const warning = { zh: '设备覆盖待核实', en: 'Device coverage pending' };
+export function coverageNote(names: string[], lang: Lang) {
+  if (!names.length) return '';
+  return warning[lang] + ' · ' + names.join(', ');
+}
+
+// The existing treatment electricity source travels through both CLI tools.
+// Read warnings only, never infer successful coverage from a source string.
+export function mappingWarning(
+  mapping: { rows: { key: string; source: string }[] } | undefined,
+  lang: Lang,
+) {
+  const source = mapping?.rows.find((r) => r.key === 'activity:treatment-energy')?.source;
+  if (!source) return '';
+  for (const label of Object.values(warning)) {
+    const marker = ' · ' + label + ' · ';
+    const at = source.lastIndexOf(marker);
+    if (at >= 0)
+      return coverageNote([source.slice(at + marker.length).split('; duration:')[0]], lang);
+  }
+  return '';
+}

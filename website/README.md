@@ -114,6 +114,20 @@ Import the [synthetic AG series](tests/fixtures/AG.csv) in Quick Audit. Choose f
 
 Open AG03 in Guided LCA from the imported audit report. For zero recovery and four effective uses, check whether this is a documented last cycle, a historical reuse estimate or an unverified scenario. At the same target, four uses require about 0.762 g of precursor and one use requires 3.048 g. Missing recovery stays unknown. Review the evidence independently and do not assign unaccounted mass to emissions.
 
+### 分表起止读数与设备覆盖 / Auxiliary readings and device coverage
+
+导入[合成 AI01—AI06](tests/fixtures/AI.csv)。Quick Audit 选择主表净用电 `meter_Wh`，目标为水相表观去除 160 mg，AI04 选低于 LOQ。将搅拌和水泵默认设为独立追加。检查水泵的表号、时段和单位后，选择净用电或起止差值。切换来源会清除该设备的逐行例外。AI03 的 SP 是同一笔读数，仅该行将水泵标为已计入。AI05 的主表已含搅拌，仅该行将搅拌设为总表已含。
+
+- 水泵可使用 `pump_Wh`、`pump_start_kWh`、`pump_end_kWh` 与 `pump_meter_id`。起止读数按同名、唯一成对且带 Wh 或 kWh 单位的列识别。没有净用电列时可直接选起止读数。列名不规则时先在工作台重命名，保留真实单位。缺测不按零计算，表底回退需查明原因。
+- AI02 单次去除 40 mg。水泵为 (1.009 − 1.005) kWh = 4 Wh，目标用电 (27 + 7 + 4) Wh × 4 = 0.152 kWh。AI05 的 5 Wh 净读数与 6 Wh 起止差相差 1 Wh。按所选来源分别得到 0.156 和 0.160 kWh，不能把两者相加。
+- 在副本中移除 `pump_Wh`，只追加搅拌，保留泵的起止列但不选用。AI02 只计入 0.136 kWh。即使模型对七项交换的连接与用量均通过，设备覆盖提示仍保留。导入匹配的前景清单、连接和核算报告后，贡献图及其 PNG、SVG 也保留提示。独立 Excel 无法说明原表是否有设备漏计。未列入原表或单位不明的设备需人工核对。
+
+Import the [synthetic AI series](tests/fixtures/AI.csv). In Quick Audit use the main net meter (`meter_Wh`), target 160 mg of apparent aqueous removal and mark AI04 below LOQ. Add the stirrer and pump as separate devices. Check the meter, interval and units before selecting net use or the difference. Changing the source clears that device’s run exceptions. Count the shared SP reading only once in AI03. In AI05 only, mark the stirrer as included in the main meter.
+
+- Use a common device name and explicit Wh or kWh units. A unique pair such as `pump_start_kWh` and `pump_end_kWh` works with or without `pump_Wh`. Check `pump_meter_id`. Rename ambiguous headers in the workbench without changing units. Missing values stay missing. Investigate any backward readings.
+- AI02 removes 40 mg per run. The pump uses 4 Wh, giving (27 + 7 + 4) Wh × 4 = 0.152 kWh. AI05 has a 5 Wh net reading and a 6 Wh difference. The selected source gives 0.156 or 0.160 kWh for the target. Only one source counts.
+- Remove `pump_Wh` in a copy and leave both pump readings unmapped. AI02 then totals 0.136 kWh. Both model checks can pass for all seven declared exchanges while the pump remains flagged. Matching foreground, link and calculation files carry this warning into contribution figures and their PNG and SVG downloads. A standalone workbook cannot establish experimental coverage. Check equipment absent from the table or lacking explicit units independently.
+
 ### 分表编号与单次计量范围 / Submeters and run-specific coverage
 
 导入[合成 AH01—AH06](tests/fixtures/AH.csv)，Quick Audit 选择“每次处理用电量”列 `meter_Wh`，目标 144 mg，AH04 选 LOQ。依次添加 `stirrer_Wh` 和 `pump_Wh`，核对分表编号列 `stirrer_meter_id`、`pump_meter_id`，两台设备默认独立追加。未映射或缺失编号的读数无法按表号查重。

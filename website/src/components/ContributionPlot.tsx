@@ -1,3 +1,4 @@
+import { coverageNote, mappingWarning } from '../lib/workflows/device-coverage';
 import CatalystReview, { catalystNote } from './CatalystReview';
 import type { AuditRun } from '../lib/workflows/audit';
 import { projectAudit } from '../lib/workflows/project';
@@ -23,7 +24,7 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
     () => reviewSource(book, evidence),
     [book, evidence],
   );
-  const [review, setReview] = useState<AuditRun>();
+  const [review, setReview] = useState<AuditRun & { pending: string[] }>();
   const [reviewError, setReviewError] = useState(false);
   const reviewSeq = useRef(0);
   function clearReview() {
@@ -31,7 +32,8 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
     setReview(undefined);
     setReviewError(false);
   }
-  const auditNote = review ? catalystNote(review, lang) : '';
+  const devices = mappingWarning(mapping, lang) || coverageNote(review?.pending ?? [], lang);
+  const auditNote = [devices, review ? catalystNote(review, lang) : ''].filter(Boolean).join('\n');
   const [sheet, setSheet] = useState('');
   const [category, setCategory] = useState('');
   const [mode, setMode] = useState('bar');
@@ -232,8 +234,8 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
                 <details key={proof.foreground_sha256} className="plot-audit">
                   <summary>
                     {tr(
-                      'Add catalyst review to the figure (optional)',
-                      '在图中附上催化剂核查提示（可选）',
+                      'Add device and catalyst review to the figure (optional)',
+                      '在图中附上设备与催化剂核查提示（可选）',
                     )}
                   </summary>
                   <p>
@@ -417,6 +419,12 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
       </div>
       {(series || polar) && book && (
         <>
+          {devices && (
+            <p role="status" className="device-warning">
+              {devices} ·{' '}
+              {tr('The model checks do not cover omitted devices.', '模型核验不覆盖遗漏设备。')}
+            </p>
+          )}
           <div className="plot-frame">
             {polar ? (
               <PolarFigure
