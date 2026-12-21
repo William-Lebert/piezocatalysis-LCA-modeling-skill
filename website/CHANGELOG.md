@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 跨设备电表与主表逐次选源
+
+Quick Audit 和 Guided LCA 会按相同表号提醒主表和附加设备间的重复或重叠读数，显示涉及的实验、设备和电量。计算预览可逐行指定主表净用电或起止差值。项目恢复、方案对照及导出沿用所选来源。保留旧项目和科研文件格式。
+
+Quick Audit and Guided LCA now flag repeated or overlapping intervals across device columns sharing a meter ID. Choose net use or the difference between main readings per run. Project restore, plan comparison and exports respect that choice. Existing projects and scientific file formats remain supported.
+
 ## Unreleased · 分表连续性与逐实验读数选择
 
 Quick Audit 和 Guided LCA 按设备及电表编号提示跨实验重复、重叠、间断、回退和缺测。每次实验可沿用设备默认来源，也可单独选择净用电或起止差值。研究项目保留单次选择，已有 JSON 和 CSV 字段继续记录实际采用的读数和用量。

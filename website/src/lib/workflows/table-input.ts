@@ -174,6 +174,25 @@ export function defaultMapping(table: Table): Mapping {
 }
 
 export type EnergyMode = 'difference' | 'meter' | 'average' | 'nameplate';
+export type MainSources = Record<number, 'meter' | 'difference'>;
+
+export function energyAt<T extends EnergyMode | ''>(mode: T, index: number, sources?: MainSources) {
+  return mode === 'meter' || mode === 'difference' ? (sources?.[index] ?? mode) : mode;
+}
+
+// Only the sources used by the selected rows participate in column validation.
+export function selectedModes(
+  mode: EnergyMode | '',
+  row: number,
+  count: number,
+  sources?: MainSources,
+) {
+  if (row >= 0 || !sources) return [energyAt(mode, row, sources)];
+  const modes = new Set<EnergyMode | ''>();
+  for (let index = 0; index < count; index++) modes.add(energyAt(mode, index, sources));
+  return Array.from(modes);
+}
+
 export function activeField(key: Key, mode: EnergyMode | '') {
   if (key === 'meter_start_kWh' || key === 'meter_end_kWh') return mode === 'difference';
   if (key === 'meter_Wh') return mode === 'meter';
@@ -250,6 +269,7 @@ type Study = {
   devices?: Device[];
   reuseBasis?: ReuseBasis;
   energyMode?: EnergyMode;
+  mainByRow?: MainSources;
   limits?: Limits;
   source: string;
   boundary: string;
@@ -694,7 +714,64 @@ export function meterReview(table: Table, mapping: Mapping, device?: Device) {
     }
   }
   issues.sort((a, b) => a.second - b.second || a.first - b.first);
-  return { issues, skipped, checked: table.rows.length - skipped.length };
+  return { issues, skipped, checked: table.rows.length - skipped.length, groups };
+}
+
+// An instrument can move between columns. Only compare explicitly identified,
+// positive intervals. A shared register warrants review, never automatic subtraction.
+export function crossMeterIssues(
+  reviews: { device?: Device; review: ReturnType<typeof meterReview> }[],
+) {
+  type Interval = MeterInterval & { column?: string };
+  const groups = new Map<string, Interval[]>();
+  const issues: (MeterIssue & { left?: string; right?: string })[] = [];
+  for (const { device, review } of reviews) {
+    if (!review?.groups) continue;
+    for (const [meter, intervals] of review.groups) {
+      if (!meter) continue;
+      const group = groups.get(meter) ?? [];
+      for (const interval of intervals) group.push({ ...interval, column: device?.column });
+      groups.set(meter, group);
+    }
+  }
+  for (const [meter, intervals] of groups) {
+    intervals.sort(
+      (a, b) => a.start.normalized - b.start.normalized || b.end.normalized - a.end.normalized,
+    );
+    // Track each channel separately so a long interval on the current channel
+    // cannot hide a shorter overlap on another one.
+    const furthest = new Map<string | undefined, Interval>();
+    const previous = new Map<string | undefined, Interval>();
+    for (const current of intervals) {
+      for (const [column, other] of furthest) {
+        if (column === current.column || other.end.normalized <= current.start.normalized) continue;
+        const last = previous.get(column);
+        const repeat =
+          last &&
+          last.start.normalized === current.start.normalized &&
+          last.end.normalized === current.end.normalized;
+        const partner = repeat ? last : other;
+        const upper = partner.end.normalized < current.end.normalized ? partner.end : current.end;
+        const wh = differenceOf(upper, current.start) * 1000;
+        if (!Number.isFinite(wh)) continue;
+        const [a, b] = partner.index <= current.index ? [partner, current] : [current, partner];
+        issues.push({
+          meter,
+          first: a.index,
+          second: b.index,
+          left: a.column,
+          right: b.column,
+          kind: repeat ? 'repeat' : 'overlap',
+          wh: Number(wh.toPrecision(12)),
+        });
+      }
+      previous.set(current.column, current);
+      const max = furthest.get(current.column);
+      if (!max || max.end.normalized < current.end.normalized)
+        furthest.set(current.column, current);
+    }
+  }
+  return issues.sort((a, b) => a.second - b.second || a.first - b.first);
 }
 
 // Auxiliary meters represent net consumption per run. Never infer independence from a header.
@@ -1091,10 +1168,18 @@ export function reviewRows(
   task: TableTask = 'quick',
   mode: EnergyMode | '' = 'average',
   devices?: Device[],
+  mainByRow?: MainSources,
 ) {
   const findings = [];
   for (const index of row === -1 ? table.rows.keys() : [row]) {
-    const preview = previewRun(table, mapping, index, additions?.get(index), mode, devices);
+    const preview = previewRun(
+      table,
+      mapping,
+      index,
+      additions?.get(index),
+      energyAt(mode, index, mainByRow),
+      devices,
+    );
     const excess =
       task === 'quick'
         ? recoveryState(table, mapping, index, additions?.get(index)).excess
@@ -1145,17 +1230,18 @@ export function makeTaskInput(
   const selected = task === 'quick' && rowIndex === -1 ? table.rows.keys() : [rowIndex];
   if ((mapping.meter_Wh.column || hasReadings(mapping)) && !study.energyMode)
     throw Error(t(lang, ['Select the electricity source.', '请选择处理用电来源。']));
-  const mode = study.energyMode ?? 'average';
+  const defaultMode = study.energyMode ?? 'average';
+  const modes = selectedModes(defaultMode, rowIndex, table.rows.length, study.mainByRow);
   const pending = study.trackCoverage
     ? coverageNote(pendingDevices(table, mapping, study.devices), sourceLang)
     : '';
   const warning =
-    meterWarning(table, mapping, mode, lang) ??
-    deviceWarning(table, mapping, study.devices ?? [], mode, lang);
+    modes.map((mode) => meterWarning(table, mapping, mode, lang)).find(Boolean) ??
+    deviceWarning(table, mapping, study.devices ?? [], defaultMode, lang);
   if (warning) throw Error(warning);
-  if (mode === 'meter' && !mapping.meter_Wh.column)
+  if (modes.includes('meter') && !mapping.meter_Wh.column)
     throw Error(t(lang, ['Choose a meter column.', '请选择电表用量列。']));
-  if (mode === 'average' && nameplateRows(table, mapping, rowIndex))
+  if (defaultMode === 'average' && nameplateRows(table, mapping, rowIndex))
     throw Error(
       t(lang, [
         'Use the nameplate scenario or a meter reading for runs marked as nameplate.',
@@ -1167,7 +1253,7 @@ export function makeTaskInput(
   ) as Record<Key, number>;
   const used = new Set<number>();
   for (const [key, label] of taskFields(task)) {
-    if (!activeField(key, mode)) continue;
+    if (!modes.some((mode) => activeField(key, mode))) continue;
     const index = indexes[key];
     if (index < 0 && !requiredColumn(key)) continue;
     if (index < 0 || used.has(index))
@@ -1181,6 +1267,7 @@ export function makeTaskInput(
   const campaigns = [];
   let size = 0;
   for (const index of selected) {
+    const mode = energyAt(defaultMode, index, study.mainByRow);
     const row = table.rows[index];
     const at = t(lang, ['Row ', '行 ']) + (index + 1);
     const idCell = row[indexes.run];

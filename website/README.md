@@ -114,6 +114,20 @@ Import the [synthetic AG series](tests/fixtures/AG.csv) in Quick Audit. Choose f
 
 Open AG03 in Guided LCA from the imported audit report. For zero recovery and four effective uses, check whether this is a documented last cycle, a historical reuse estimate or an unverified scenario. At the same target, four uses require about 0.762 g of precursor and one use requires 3.048 g. Missing recovery stays unknown. Review the evidence independently and do not assign unaccounted mass to emissions.
 
+### 跨设备电表与主表逐次选源 / Shared meters and main readings by run
+
+导入[合成 AK01—AK06](tests/fixtures/AK.csv)，在 Quick Audit 选择主表净用电作为默认值。添加 `stirrer_Wh` 和 `pump_Wh`，核对各自表号和起止列，选择独立计量。AK04 选低于 LOQ，目标填水相表观去除 120 mg。
+
+1. AK01 的 K-11 用于搅拌，读数为 5.000–5.008 kWh。AK02 将同一块表移到水泵，正确读数是 5.008–5.011 kWh。在副本中将 AK02 水泵改为 5.000–5.008 kWh、净值 8 Wh，可见跨设备重复 8 Wh。改为 5.006–5.011 kWh、净值 5 Wh，可见重叠 2 Wh。改用不同表号 K-99 时不跨表提示。请按表号、实际通道与复位记录核实。缺表号或端点时不能推断跨设备重复，系统不自动调整用量。
+2. 回到原表，在计算预览中将 AK01 的“本次主表读数来源”选为净用电 34 Wh，AK05 选起止差值 (8.169 − 8.133) kWh = 36 Wh。两行加上独立设备后分别为 46、45 Wh。切回“默认”可撤销该行选择。缺测不自动改用其他来源。调整后需重新确认。
+3. 导回 Quick Audit 报告，由 AK02 继续 Guided LCA。每次表观去除 30 mg，处理用电 35 + 4 + 3 = 42 Wh，目标处理用电 0.168 kWh。分别保存研究项目与原表，恢复时核对两项输入及来源。
+
+Import the [synthetic AK series](tests/fixtures/AK.csv). In Quick Audit select net consumption as the main default. Add the stirrer and pump independently, checking their IDs and register columns. Mark AK04 below LOQ and set the target to 120 mg of apparent aqueous removal.
+
+1. K-11 moves from the AK01 stirrer (5.000–5.008 kWh) to the AK02 pump (5.008–5.011 kWh). In a copy, set the pump to 5.000–5.008 kWh and 8 Wh net for a repeated interval, or 5.006–5.011 kWh and 5 Wh net for a 2 Wh overlap. Changing the pump ID to K-99 removes the cross-meter match. Verify channels, resets and original logs. Matching requires explicit IDs and valid endpoints. Warnings never subtract electricity.
+2. Reopen the original table. In the preview choose net use for AK01 (34 Wh) and the difference for AK05 (36 Wh). Totals with independent devices are 46 and 45 Wh. Choose **Default** to remove an override. Missing values never trigger a source change. Confirm again after editing.
+3. Import the audit report and continue from AK02 to Guided LCA. Each run removes 30 mg and uses 42 Wh, giving 0.168 kWh for the target. Save the project and original table separately to verify both inputs on restore.
+
 ### 分表连续性与单次读数来源 / Submeter intervals and per-run sources
 
 导入[合成 AJ01—AJ06](tests/fixtures/AJ.csv)，在 Quick Audit 选择主表净值 `meter_Wh`，目标填 120 mg，AJ04 选低于 LOQ。将搅拌和水泵设为独立追加，核对 `pump_meter_id`。主表与每台设备分别核查。缺表号、缺端点或读数回退时先核对原始记录，警示不会自动修改用量。

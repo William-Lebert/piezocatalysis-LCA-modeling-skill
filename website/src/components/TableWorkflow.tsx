@@ -27,6 +27,9 @@ import {
   conditionColumns,
   conditions,
   activeField,
+  energyAt,
+  selectedModes,
+  type MainSources,
   nameplateRows,
   hasReadings,
   meterWarning,
@@ -88,14 +91,22 @@ export default function TableWorkflow({
     setDevices((previous) => previous.map((d) => ({ ...d, scope: '', byRow: undefined })));
   }
   const [choice, setChoice] = useState<EnergyMode | ''>(study?.energyMode ?? '');
+  const [mainByRow, setMainByRow] = useState<MainSources>(study?.mainByRow ?? {});
   const [limits, setLimits] = useState<Limits>(() => study?.limits ?? new Map());
   const paired = hasReadings(mapping);
   const hasMeter = !!mapping.meter_Wh.column || paired;
   const rated = nameplateRows(input.table, mapping, row);
   const mode = rated && choice === 'average' ? '' : choice || (hasMeter || rated ? '' : 'average');
   const byMeter = mode === 'meter' || mode === 'difference';
+  const canSelectMain =
+    byMeter &&
+    !!mapping.meter_Wh.column &&
+    !!mapping.meter_start_kWh.column &&
+    !!mapping.meter_end_kWh.column;
+  const sources = canSelectMain && Object.keys(mainByRow).length ? mainByRow : undefined;
+  const modes = selectedModes(mode, row, input.table.rows.length, sources);
   const meterIssue =
-    meterWarning(input.table, mapping, mode, lang) ??
+    modes.map((m) => meterWarning(input.table, mapping, m, lang)).find(Boolean) ??
     deviceWarning(input.table, mapping, devices, mode, lang);
   const [editedUses, setEditedUses] = useState<string | undefined>(
     study?.uses ? String(study.uses) : undefined,
@@ -118,7 +129,9 @@ export default function TableWorkflow({
     (name) =>
       !devices.some((device) => deviceColumns(device).includes(name)) &&
       !context.some((c) => c.column === name) &&
-      !fields.some(([key]) => activeField(key, mode) && mapping[key].column === name),
+      !fields.some(
+        ([key]) => modes.some((m) => activeField(key, m)) && mapping[key].column === name,
+      ),
   );
   const conflict = fields.find(([key]) => !overrides[key] && unitConflict(table, mapping[key]));
   const blocked =
@@ -126,8 +139,8 @@ export default function TableWorkflow({
     !!conflict ||
     fields.some(([key]) => requiredColumn(key) && !mapping[key].column);
   const findings = useMemo(
-    () => (blocked ? [] : reviewRows(table, mapping, row, additions, task, mode, devices)),
-    [blocked, table, mapping, row, additions, task, mode, devices],
+    () => (blocked ? [] : reviewRows(table, mapping, row, additions, task, mode, devices, sources)),
+    [blocked, table, mapping, row, additions, task, mode, devices, sources],
   );
   const registerIssues = findings.flatMap(({ id, index, combined }) =>
     (combined?.parts ?? [])
@@ -148,6 +161,7 @@ export default function TableWorkflow({
     requestAnimationFrame(() => document.getElementById('add-catalyst_recovered_mg')?.focus());
   }
   const selected = row === -1 ? Math.max(0, inspect) : row;
+  const selectedMode = energyAt(mode, selected, sources);
   const auditRun = useMemo(
     () => (task === 'guided' ? linkedAuditRun(auditReport, quick, input, mapping, row) : undefined),
     [task, auditReport, quick, input, mapping, row],
@@ -157,7 +171,7 @@ export default function TableWorkflow({
     mapping,
     selected,
     additions.get(selected),
-    mode,
+    selectedMode,
     meterIssue ? undefined : devices,
   );
   const {
@@ -222,7 +236,7 @@ export default function TableWorkflow({
       return { ...device, byRow: Object.keys(byRow).length ? byRow : undefined };
     });
   }
-  const targetEnergy = targetElectricity(preview, mode, Number(target));
+  const targetEnergy = targetElectricity(preview, selectedMode, Number(target));
   const repeated = preview.combined?.repeat;
   const countedOnce =
     repeated &&
@@ -232,10 +246,10 @@ export default function TableWorkflow({
         mapping,
         selected,
         additions.get(selected),
-        mode,
+        selectedMode,
         withScope(repeated.part.column, 'duplicate'),
       ),
-      mode,
+      selectedMode,
       Number(target),
     );
   const formatEnergy = (v: number) =>
@@ -387,9 +401,11 @@ export default function TableWorkflow({
     if (key === 'out_mg_L') setLimits(new Map());
     if (['meter_start_kWh', 'meter_end_kWh', 'meter_Wh', 'power_W', 'time_min'].includes(key)) {
       setChoice('');
+      setMainByRow({});
       resetScopes();
     }
     if (key === 'meter_id') resetScopes();
+    if (key === 'run' || key === 'meter_id') setMainByRow({});
     if (['run', 'catalyst_g', 'effective_uses'].includes(key)) setBasis('');
     if (key === 'effective_uses') setEditedUses(undefined);
     setMapping({ ...mapping, [key]: value });
@@ -413,6 +429,7 @@ export default function TableWorkflow({
           if (!mode) return;
           const parameters = {
             energyMode: mode,
+            ...(sources ? { mainByRow: sources } : {}),
             trackCoverage: true as const,
             ...(devices.length ? { devices } : {}),
             ...(checkReuse && basis ? { reuseBasis: basis } : {}),
@@ -598,6 +615,7 @@ export default function TableWorkflow({
             value={mode}
             onChange={(e) => {
               resetScopes();
+              if (e.target.value !== 'meter' && e.target.value !== 'difference') setMainByRow({});
               setChoice(e.target.value as EnergyMode | '');
               setError('');
             }}
@@ -623,6 +641,14 @@ export default function TableWorkflow({
             </option>
           </select>
         </label>
+        {canSelectMain && (
+          <small>
+            {tr(
+              'This is the default. In the calculation preview, choose a different main meter source for any run with incomplete records.',
+              '此处为默认来源。若个别实验记录不全，可在下方计算预览中单独选择主表读数来源。',
+            )}
+          </small>
+        )}
         {!byMeter && !devices.length && pending.length > 0 && (
           <p role="status" className="device-warning">
             {coverageNote(pending, lang)} ·{' '}
@@ -855,7 +881,7 @@ export default function TableWorkflow({
           {...{ lang, table, row, mapping, editRow, additions }}
           editing={selected}
           setEditIndex={setInspect}
-          showMeter={mode === 'meter'}
+          showMeter={selectedMode === 'meter'}
           invalidMeter={!missingMeter && !meter}
           onChange={(next) => {
             setAdditions(next);
@@ -946,7 +972,7 @@ export default function TableWorkflow({
           )}
         </section>
       )}
-      {row === -1 && devices.length > 0 && (
+      {row === -1 && (devices.length > 0 || canSelectMain) && (
         <label>
           {tr(
             'Preview one run and edit its coverage and reading source (all rows remain selected)',
@@ -981,6 +1007,36 @@ export default function TableWorkflow({
               )
               .join(' · ')}
           </p>
+        )}
+        {canSelectMain && (
+          <label>
+            {tr('Main meter source for this run', '本次主表读数来源')} ·{' '}
+            <bdi>{String(id ?? '')}</bdi>
+            <select
+              name="mainRunSource"
+              value={mainByRow[selected] ?? ''}
+              onChange={(event) => {
+                const next = { ...mainByRow };
+                const value = event.target.value;
+                if (value === 'meter' || value === 'difference') next[selected] = value;
+                else delete next[selected];
+                setMainByRow(next);
+                setError('');
+              }}
+            >
+              <option value="">
+                {tr('Default', '默认')} ·{' '}
+                {mode === 'meter' ? tr('Net reading', '净用电') : tr('Difference', '起止差值')}
+              </option>
+              <option value="meter">
+                {tr('Net reading', '净用电')} · {mapping.meter_Wh.column}
+              </option>
+              <option value="difference">
+                {tr('Difference', '起止差值')} · {mapping.meter_end_kWh.column} −{' '}
+                {mapping.meter_start_kWh.column}
+              </option>
+            </select>
+          </label>
         )}
         {meterIssue ? (
           <p>{meterIssue}</p>
@@ -1042,9 +1098,14 @@ export default function TableWorkflow({
                 pair.error ? (
                   t(lang, pair.error)
                 ) : (
-                  <strong>{pair.equation}</strong>
+                  <strong>
+                    {pair.equation}
+                    {canSelectMain &&
+                      Number.isFinite(pair.kWh * 1000) &&
+                      ` · ${display(pair.kWh * 1000)} Wh`}
+                  </strong>
                 )
-              ) : mode === 'meter' ? (
+              ) : selectedMode === 'meter' ? (
                 meter ? (
                   <strong>
                     {meter.supplemented && tr('Manual entry · ', '补录 · ')}
@@ -1486,6 +1547,7 @@ export default function TableWorkflow({
           key={JSON.stringify([
             row,
             mode,
+            sources,
             devices,
             basis,
             conflicts.map(({ index, meterConflict }) => [index, meterConflict]),
@@ -1541,10 +1603,10 @@ export default function TableWorkflow({
             ' I checked the conditions and will verify service equivalence before comparing runs.',
             ' 已核对实验背景，跨实验比较前将独立核验服务等价性。',
           )}
-        {mode === 'difference' &&
+        {modes.includes('difference') &&
           tr(
-            ' I verified a continuous reading on the same meter for each run.',
-            ' 已核对每次实验的起止读数来自同一块表，计量时段无误。',
+            ' For each difference I verified the meter and the reading interval.',
+            ' 已核对采用差值的实验，起止读数来自同一块表，计量时段无误。',
           )}
         {hasMeter &&
           tr(' I checked the electricity source and coverage.', ' 已核对用电来源和计量范围。')}

@@ -14,6 +14,7 @@ import {
   defaultMapping,
   makeTaskInput,
   meterReview,
+  crossMeterIssues,
   previewRun,
   reviewRows,
   type Device,
@@ -484,4 +485,151 @@ test('AJ · project restores the selected row sources and rejects invalid or cha
   }
   reg.byRow = { 0: 'net', 4: 'net' };
   await expect(restore()).rejects.toThrow('sourceChanged');
+});
+
+function seriesAK() {
+  const series = deviceSeries('AK.csv');
+  const { entry, mixer, pump, table, mapping } = series;
+  const group = deviceGroups(table, mapping).find((g) => g.name === 'stirrer');
+  if (!group) throw Error('missing stirrer');
+  mixer.register = registerFor(group);
+  delete mixer.byRow;
+  delete pump.byRow;
+  entry.study.target = 120;
+  entry.study.uses = 2;
+  entry.study.limits = new Map([[3, 'below_loq']]);
+  return series;
+}
+
+test('AK · compare a physical meter across device columns and the primary register', () => {
+  const { table, mapping, pump, mixer } = seriesAK();
+  const issues = () =>
+    crossMeterIssues(
+      [undefined, mixer, pump].map((device) => ({
+        device,
+        review: meterReview(table, mapping, device),
+      })),
+    );
+  const set = (column: string, value: string) => {
+    table.rows[1][table.headers.indexOf(column)] = value;
+  };
+  expect(issues()).toEqual([]);
+  set('pump_start_kWh', '5.000');
+  set('pump_end_kWh', '5.008');
+  expect(issues()).toEqual([
+    {
+      meter: 'K-11',
+      first: 0,
+      second: 1,
+      left: 'stirrer_Wh',
+      right: 'pump_Wh',
+      kind: 'repeat',
+      wh: 8,
+    },
+  ]);
+  set('pump_start_kWh', '5.006');
+  set('pump_end_kWh', '5.011');
+  expect(issues()).toMatchObject([{ kind: 'overlap', wh: 2 }]);
+  set('pump_meter_id', 'K-99');
+  expect(issues()).toEqual([]);
+  table.rows[0][table.headers.indexOf('meter_end_kWh')] = '8.034';
+  set('pump_meter_id', 'M-7');
+  set('pump_start_kWh', '8.030');
+  set('pump_end_kWh', '8.034');
+  expect(issues()).toMatchObject([{ first: 0, second: 1, kind: 'overlap', wh: 4 }]);
+  set('pump_meter_id', '');
+  expect(issues()).toEqual([]);
+});
+
+test('AK · mixed main sources propagate to both tasks, totals and plan checks', () => {
+  const { entry, table, mapping } = seriesAK();
+  entry.row = 4;
+  expect(exportReading(entry).value).toBeNull();
+  const original = { ...entry, study: structuredClone(entry.study) };
+  entry.study.mainByRow = { 0: 'meter', 4: 'difference' };
+  expect(exportReading(entry)).toMatchObject({
+    value: 0.045,
+    source: expect.stringContaining('8.169 kWh − 8.133 kWh'),
+  });
+  expect(comparePlans(original, entry)?.guided.mode).toBe('difference');
+  entry.study.energyMode = 'difference';
+  entry.row = 0;
+  expect(exportReading(entry).value).toBe(0.046);
+  expect(
+    reviewRows(
+      table,
+      mapping,
+      -1,
+      undefined,
+      'quick',
+      'difference',
+      entry.study.devices,
+      entry.study.mainByRow,
+    ).some((f) => f.pair?.error),
+  ).toBe(false);
+  entry.row = 1;
+  expect(exportReading(entry).value).toBe(0.042);
+  entry.row = 5;
+  expect(exportReading(entry).value).toBe(0.037);
+  entry.row = 0;
+  mapping.meter_Wh.column = mapping.meter_end_kWh.column;
+  expect(() => exportReading(entry)).toThrow(/cumulative/);
+});
+
+test('AK · primary-only overrides preserve units, zeros and missing values without power fallback', () => {
+  const { entry, table } = seriesAK();
+  delete entry.study.devices;
+  entry.row = 4;
+  entry.study.mainByRow = { 4: 'difference' };
+  expect(exportReading(entry)).toMatchObject({ value: 0.036, unit: 'kWh' });
+  table.rows[4][table.headers.indexOf('meter_end_kWh')] = '8.133';
+  expect(exportReading(entry).value).toBe(0);
+  table.rows[4][table.headers.indexOf('meter_end_kWh')] = '8.100';
+  expect(() => exportReading(entry)).toThrow(/below initial/);
+  entry.study.mainByRow = { 4: 'meter' };
+  expect(exportReading(entry)).toMatchObject({ value: null, unit: 'Wh' });
+  entry.row = 0;
+  entry.study.energyMode = 'difference';
+  expect(() => exportReading(entry)).toThrow(/Check both readings/);
+  entry.study.mainByRow = { 0: 'meter' };
+  expect(exportReading(entry)).toMatchObject({ value: 34, unit: 'Wh' });
+});
+
+test('AK · saved primary selections must target valid rows and reproduce the task bytes', async () => {
+  const { entry } = seriesAK();
+  entry.row = -1;
+  entry.study.mainByRow = { 0: 'meter', 4: 'difference' };
+  const source = new File([readFileSync('tests/fixtures/AK.csv', 'utf8')], 'AK.csv');
+  entry.input.fileSha256 = await digest(await source.arrayBuffer());
+  const raw = makeTaskInput(entry.input, 'quick', -1, entry.mapping, entry.study, 'zh');
+  entry.sourceLang = 'zh';
+  const saved = JSON.parse(
+    await saveProject(
+      {
+        active: 'quick',
+        prepared: { quick: entry },
+        drafts: { quick: raw },
+        reports: {},
+        review: false,
+      },
+      'b'.repeat(40),
+    ),
+  );
+  async function restore(value: unknown) {
+    saved.project.records.quick.study.mainByRow = value;
+    saved.sha256 = await digest(JSON.stringify(saved.project));
+    return restoreProject(new File([JSON.stringify(saved)], 'project.json'), source, 'en');
+  }
+  expect((await restore(entry.study.mainByRow)).drafts.quick).toBe(raw);
+  for (const value of [
+    null,
+    ['meter'],
+    { 6: 'meter' },
+    { '04': 'difference' },
+    { 0: 'average' },
+    { 1: 'nameplate' },
+  ]) {
+    await expect(restore(value)).rejects.toThrow('project');
+  }
+  await expect(restore({ 4: 'meter' })).rejects.toThrow('sourceChanged');
 });
