@@ -141,6 +141,26 @@ class ForegroundLinksTest(unittest.TestCase):
         self.assertNotIn('model_amount', first)
         self.assertNotIn('model_amount', second)
 
+    def test_mapping_exchange_id_rejects_numeric_coercion(self):
+        _, rows = self.v21()
+        for value in (4.9, 4.0, True, False, float('inf')):
+            with self.subTest(value=value), patch.dict(rows[0], exchange_internal_id=value):
+                with self.assertRaisesRegex(ValueError, 'exchange_internal_id'):
+                    inspect(self.entities, self.system, rows)
+
+    def test_mapping_exchange_id_preserves_integer_text_and_missing_values(self):
+        _, rows = self.v21()
+        expected = inspect(self.entities, self.system, rows)
+        self.assertEqual(expected['exchanges'][0]['status'], 'linked')
+        for value in (4, '004', ' 4 '):
+            with self.subTest(value=value), patch.dict(rows[0], exchange_internal_id=value):
+                self.assertEqual(inspect(self.entities, self.system, rows), expected)
+        for value in (None, ''):
+            with self.subTest(value=value), patch.dict(rows[0], exchange_internal_id=value):
+                check = inspect(self.entities, self.system, rows)['exchanges'][0]
+                self.assertEqual(check['status'], 'not_checked')
+                self.assertNotIn('model_amount', check)
+
     def test_incomplete_binding_and_reused_exchange(self):
         incomplete = dict(self.row, provider_uuid='')
         self.assertEqual(inspect(self.entities, self.system, [incomplete])['exchanges'][0]['status'], 'not_checked')

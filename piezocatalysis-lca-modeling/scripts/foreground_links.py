@@ -112,10 +112,14 @@ def inspect(client, system_id, rows):
         check = {'exchange_key': key, 'status': 'not_checked', 'selected_provider': None,
                  'actual_providers': [], 'waste_output': False}
         checks.append(check)
-        if not all(row.get(k) for k in ('consumer_uuid', 'exchange_internal_id', 'provider_uuid')):
+        raw_id = row.get('exchange_internal_id')
+        # Check before the missing-value test and int() so False and fractions cannot alias IDs.
+        if raw_id is not None and type(raw_id) not in (int, str):
+            raise ValueError(f'{key}: exchange_internal_id must be an integer or integer text')
+        if not (row.get('consumer_uuid') and raw_id and row.get('provider_uuid')):
             continue
         consumer_id, provider_id = (valid_uuid(row[k]) for k in ('consumer_uuid', 'provider_uuid'))
-        eid = int(row['exchange_internal_id'])
+        eid = int(raw_id)
         pair = (consumer_id, eid)
         if pair in assigned:
             raise ValueError('multiple mapping rows refer to the same consuming exchange')

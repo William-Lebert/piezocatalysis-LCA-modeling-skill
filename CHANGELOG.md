@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.7 — 2026-12-21
+
+- Direct Python calls to foreground link checks now reject floating-point and boolean exchange IDs before conversion. Integer IDs and existing CSV mappings remain compatible.
+- Python 直接调用前景连接核验时，转换前拒绝浮点和布尔交换编号，避免小数被截断后误连供应方。整数编号和历史 CSV 映射保持兼容。
+
 ## 2.6.6 — 2026-12-21
 
 - Provider checks now reject malformed product system links (contributed by jia1ovo). Equivalent process and flow UUIDs share one lookup, so duplicate or competing links cannot be hidden by formatting. Conflicting reference types and non-integer exchange IDs require review before reporting linked amounts.
