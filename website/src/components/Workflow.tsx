@@ -295,6 +295,14 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
       {!preparing && active && (
         <MeterContinuity devices={active.study.devices} lang={lang} table={active.input.table} mapping={active.mapping} row={active.row} />
       )}
+      {!preparing && active?.study.mainByRow && (active.row === -1 || active.study.mainByRow[active.row]) && (
+        <div className="main-sources device-total">
+          <strong>{tr('Main meter · run selections', '主表 · 单次读数选择')}</strong>
+          {Object.entries(active.study.mainByRow).filter(([i]) => active.row === -1 || Number(i) === active.row).map(([i, choice]) => (
+            <p key={i}>{Number(i)+1} · <bdi>{String(active.input.table.rows[Number(i)][active.input.table.headers.indexOf(active.mapping.run.column)] ?? '')}</bdi> · {choice === 'meter' ? tr('Using net reading', '采用净用电') : tr('Using difference', '采用起止差值')}</p>
+          ))}
+        </div>
+      )}
       {!preparing && pending.length > 0 && <p className="device-warning" role="status">
         {coverageNote(pending, lang)} · {tr('Unmapped readings excluded. Review the original table before interpreting results.', '未映射读数未计入，请在解释结果前核对原表。')}
       </p>}

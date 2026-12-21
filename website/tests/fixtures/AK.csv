@@ -1,0 +1,7 @@
+run,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,power_W,time_min,meter_Wh,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,catalyst_recovered_g,experiment_location,experiment_date,calibration_id,final_recovered_destination,pollutant,water_matrix,process_route,pH,meter_start_kWh,meter_end_kWh,meter_id,stirrer_Wh,stirrer_meter_id,pump_Wh,pump_meter_id,pump_start_kWh,pump_end_kWh,stirrer_start_kWh,stirrer_end_kWh
+AK01,2000,2000,22,8,110,20,34,250,10,15,400,5,2,0.2,Lab-K,2026-12-20,KCAL,disposed,MO,synthetic water,photo,7.2,8.000,,M-7,8,K-11,4,P-8,6.000,6.004,5.000,5.008
+AK02,2000,2000,23,8,110,20,35,250,10,15,400,5,2,0.2,Lab-K,2026-12-20,KCAL,disposed,MO,synthetic water,photo,7.2,8.034,8.069,M-7,4,S-9,3,K-11,5.008,5.011,3.000,3.004
+AK03,2000,2000,25,9,110,20,33,250,10,15,400,5,2,0.2,Lab-K,2026-12-20,KCAL,disposed,MO,synthetic water,photo,7.2,8.069,8.102,M-7,4,S-9,4,K-11,5.011,5.015,3.004,3.008
+AK04,2000,2000,20,<0.05,110,20,31,250,10,15,400,5,2,0.2,Lab-K,2026-12-20,KCAL,disposed,MO,synthetic water,photo,7.2,8.102,8.133,M-7,5,S-9,3,K-11,5.015,5.018,3.008,3.013
+AK05,2000,2000,27,10,110,20,,250,10,15,400,5,2,0.2,Lab-K,2026-12-20,KCAL,disposed,MO,synthetic water,photo,7.2,8.133,8.169,M-7,4,S-9,5,K-11,5.018,5.023,3.013,3.017
+AK06,2000,2000,23,12,110,20,32,250,10,15,400,5,2,0.2,Lab-K,2026-12-20,KCAL,disposed,MO,synthetic water,photo,7.2,8.169,8.201,M-7,5,S-9,0,K-11,5.023,5.023,3.017,3.022

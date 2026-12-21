@@ -24,6 +24,7 @@ import {
   type Addition,
   type LimitKind,
   type Mapping,
+  type MainSources,
   type Preparation,
   type TableTask,
 } from './table-input';
@@ -218,6 +219,13 @@ function prepareRecord(
       energyMode === 'average' ||
       energyMode === 'nameplate',
   );
+  const mainByRow = study.mainByRow;
+  if (mainByRow !== undefined) {
+    check(
+      (energyMode === 'meter' || energyMode === 'difference') &&
+        validOverrides(mainByRow, (choice) => choice === 'meter' || choice === 'difference'),
+    );
+  }
   const limits = rowMap<LimitKind>(
     study.limits,
     table.rows.length,
@@ -230,6 +238,7 @@ function prepareRecord(
     mapping: mapping as Mapping,
     study: {
       energyMode,
+      mainByRow: mainByRow as MainSources | undefined,
       devices: devices as Device[] | undefined,
       trackCoverage: study.trackCoverage,
       reuseBasis: reuseBasis as ReuseBasis | undefined,

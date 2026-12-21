@@ -1,6 +1,7 @@
 import { sourceAt } from './device-coverage';
 import {
   activeField,
+  energyAt,
   scopeAt,
   previewRun,
   taskFields,
@@ -24,7 +25,7 @@ export function targetElectricity(
 
 function plan(entry: Preparation, row: number) {
   const { input, mapping, study, additions } = entry;
-  const mode = study.energyMode ?? 'average';
+  const mode = energyAt(study.energyMode ?? 'average', row, study.mainByRow);
   const run = previewRun(input.table, mapping, row, additions?.get(row), mode, study.devices);
   return {
     id: String(run.id ?? '').trim(),

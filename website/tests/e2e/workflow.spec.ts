@@ -3460,3 +3460,167 @@ for (const zh of [true, false]) {
     },
   );
 }
+
+for (const zh of [true, false]) {
+  test(
+    (zh ? 'zh' : 'en') + ' AK01–AK06 · shared meters and mixed primary readings',
+    async ({ page }, info) => {
+      const dir = info.outputPath('AK');
+      await mkdir(dir, { recursive: true });
+      const original = 'tests/fixtures/AK.csv';
+      const data = Papa.parse<Record<string, string>>(await readFile(original, 'utf8'), {
+        header: true,
+        skipEmptyLines: true,
+      }).data;
+      const form = page.locator('.table-workflow');
+      const field = (key: string) => form.locator('[name=' + key + ']');
+      const preview = form.locator('.run-preview');
+      const warning = form.locator('.cross-meter');
+      async function open(file: string) {
+        await page.goto((zh ? 'zh/' : '') + 'data/');
+        const input = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+        await expect(input).toBeEnabled();
+        await input.setInputFiles(file);
+        await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+        await page.getByRole('button', { name: /Quick Audit/ }).click();
+        await field('energyMode').selectOption('meter');
+        for (const name of ['stirrer_Wh', 'pump_Wh']) {
+          await field('deviceColumn').selectOption(name);
+          await field('deviceScope').last().selectOption('add');
+        }
+      }
+      async function trial(name: string, meter: string, start: string, end: string, wh: string) {
+        Object.assign(data[1], {
+          pump_meter_id: meter,
+          pump_start_kWh: start,
+          pump_end_kWh: end,
+          pump_Wh: wh,
+        });
+        const file = join(dir, name + '.csv');
+        await writeFile(file, Papa.unparse(data, { newline: '\n' }) + '\n');
+        await open(file);
+      }
+      await trial('repeat', 'K-11', '5.000', '5.008', '8');
+      await expect(warning).toContainText(zh ? '重复读数区间 8 Wh' : 'Repeated interval 8 Wh');
+      await expect(warning).toContainText(/K-11.*stirrer_Wh.*AK01.*pump_Wh.*AK02/s);
+      await warning.getByRole('button', { name: /AK02/ }).click();
+      await field('target').fill('120');
+      await expect(preview).toContainText('0.188 kWh');
+      await warning.screenshot({ path: join(dir, 'repeat.png') });
+      await trial('overlap', 'K-11', '5.006', '5.011', '5');
+      await expect(warning).toContainText(zh ? '读数重叠 2 Wh' : 'Overlap 2 Wh');
+      await warning.screenshot({ path: join(dir, 'overlap.png') });
+      await trial('different', 'K-99', '5.000', '5.008', '8');
+      await expect(warning).toHaveCount(0);
+      await open(original);
+      await expect(warning).toHaveCount(0);
+      await field('source').fill('AK synthetic');
+      await field('boundary').fill('Lab preparation and treatment');
+      await field('target').fill('120');
+      await field('limit-3').selectOption('below_loq');
+      await field('evidence').selectOption('scenario');
+      const choose = field('mainRunSource');
+      await field('deviceRun').selectOption('0');
+      await choose.selectOption('meter');
+      await expect(preview).toContainText('34 Wh → 0.034 kWh');
+      await preview.screenshot({ path: join(dir, 'AK01.png') });
+      await field('deviceRun').selectOption('4');
+      await expect(preview).toContainText(zh ? '电表用量缺测' : 'Meter reading missing');
+      const confirmation = form.getByRole('checkbox').last();
+      await confirmation.check();
+      await choose.selectOption('difference');
+      await expect(confirmation).not.toBeChecked();
+      await expect(preview).toContainText('8.169 kWh − 8.133 kWh = 0.036 kWh');
+      await expect(preview).toContainText('0.045 kWh');
+      await expect(preview).toContainText('36 Wh');
+      await preview.screenshot({ path: join(dir, 'AK05.png') });
+      await page.setViewportSize({ width: 360, height: 800 });
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+        .toBeLessThanOrEqual(360);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await field('deviceRun').selectOption('1');
+      await expect(preview).toContainText('0.168 kWh');
+      await preview.screenshot({ path: join(dir, 'AK02.png') });
+      async function apply() {
+        for (const box of await form.getByRole('checkbox').all()) await box.check();
+        await form.locator('[type=submit]').click();
+        await expect(form).toHaveCount(0);
+      }
+      await apply();
+      const label = zh ? '下载' : 'Download';
+      await save(page, dir, 'campaigns.json', label);
+      const file = join(dir, 'campaigns.json');
+      const { campaigns } = JSON.parse(await readFile(file, 'utf8'));
+      expect(campaigns).toHaveLength(6);
+      for (const [i, wh] of [46, 42, 41, 39, 45, 37].entries()) {
+        const activities = campaigns[i].record.cycles[0].activities;
+        expect(activities).toHaveLength(1);
+        expect(activities[0].quantity).toMatchObject({ unit: 'kWh', value: wh / 1000 });
+      }
+      expect(campaigns[0].record.cycles[0].activities[0].quantity.source).toContain('34 Wh');
+      expect(campaigns[4].record.cycles[0].activities[0].quantity.source).toContain(
+        '8.169 kWh − 8.133 kWh',
+      );
+      const report = cli('experimental_quality.py', [file]);
+      expect(JSON.parse(report).issues).toHaveLength(15);
+      expect(JSON.parse(report).campaigns[3].campaign.apparent_removal_interval_mg).toEqual([
+        39.9, 40,
+      ]);
+      await writeFile(join(dir, 'audit.json'), report);
+      const evidence = page.locator('#workflow-evidence');
+      await evidence.setInputFiles(join(dir, 'audit.json'));
+      const row = page.locator('[data-audit-row="1"]');
+      await expect(row.locator('summary')).toContainText('30 mg');
+      await row.locator('summary').click();
+      await row.getByRole('button', { name: /Guided LCA/ }).click();
+      await expect(preview).toContainText('0.168 kWh');
+      await apply();
+      await expect(page.locator('.plan-check')).toHaveCount(0);
+      for (const name of ['case.json', 'workflow.json']) await save(page, dir, name, label);
+      cli('workflow_state.py', ['resume', join(dir, 'workflow.json'), 'foreground']);
+      const run = join(dir, 'runs', 'foreground-1');
+      await evidence.setInputFiles(join(run, 'workflow-state.json'));
+      await page
+        .getByLabel(/从 foreground.json|View amounts from/)
+        .setInputFiles(join(run, 'foreground.json'));
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
+      const csv = join(dir, 'mapping.csv');
+      await (await download).saveAs(csv);
+      const rows = Papa.parse<Record<string, string>>(await readFile(csv, 'utf8'), {
+        header: true,
+        skipEmptyLines: true,
+      }).data;
+      const power = rows.filter((row) => row.exchange_key === 'activity:treatment-energy');
+      expect(power).toHaveLength(1);
+      expect(power[0]).toMatchObject({
+        original_amount: '0.042',
+        target_amount: '0.168',
+        target_unit: 'kWh',
+      });
+      const panel = page.locator('.research-project');
+      await panel.locator('summary').click();
+      const project = join(dir, 'both.json');
+      const saving = page.waitForEvent('download');
+      await panel.getByRole('button', { name: /Save project|保存项目/ }).click();
+      await (await saving).saveAs(project);
+      await page.goto((zh ? '' : 'zh/') + 'workflows/');
+      await expect(page.locator('.workflow-task select')).toBeEnabled();
+      await panel.locator('summary').click();
+      await panel.locator('[name=project]').setInputFiles(project);
+      await panel.locator('[name=original]').setInputFiles(original);
+      await panel.locator('[type=submit]').click();
+      await expect(page.locator('.workflow-task select')).toHaveValue('guided');
+      await page.locator('.workflow-task select').selectOption('quick');
+      const sources = page.locator('.main-sources');
+      await expect(sources).toContainText(zh ? 'AK01 · Using net reading' : 'AK01 · 采用净用电');
+      await expect(sources).toContainText(zh ? 'AK05 · Using difference' : 'AK05 · 采用起止差值');
+      const fifth = page.locator('[data-audit-row="4"]');
+      await fifth.locator('summary').click();
+      await fifth.getByRole('button', { name: /Guided LCA/ }).click();
+      await expect(choose).toHaveValue('difference');
+      await expect(preview).toContainText('0.045 kWh');
+    },
+  );
+}

@@ -1,7 +1,12 @@
 import { useMemo } from 'react';
 import { t, type Lang, type Pair } from '../lib/site';
 import type { Table } from '../lib/io/table';
-import { meterReview, type Mapping, type Device } from '../lib/workflows/table-input';
+import {
+  crossMeterIssues,
+  meterReview,
+  type Mapping,
+  type Device,
+} from '../lib/workflows/table-input';
 
 const labels = {
   repeat: ['Repeated interval', '重复读数区间'],
@@ -19,20 +24,79 @@ type Props = {
 };
 
 export default function MeterContinuity({ devices, ...props }: Props & { devices?: Device[] }) {
+  const { table, mapping, lang, row, inspect } = props;
+  const { reviews, cross } = useMemo(() => {
+    const reviews = [undefined, ...(devices ?? []).filter((d) => d.register)].map((device) => ({
+      device,
+      review: meterReview(table, mapping, device),
+    }));
+    return { reviews, cross: reviews.length > 1 ? crossMeterIssues(reviews) : [] };
+  }, [table, mapping, devices]);
+  const issues = cross.filter((issue) => row === -1 || issue.first === row || issue.second === row);
+  const tr = (en: string, zh: string) => t(lang, [en, zh]);
+  const run = (index: number, column?: string) =>
+    (column ?? tr('Main meter', '主表')) +
+    ' · ' +
+    (index + 1) +
+    ' · ' +
+    String(table.rows[index][table.headers.indexOf(mapping.run.column)] ?? '');
   return (
     <>
-      <Intervals {...props} />
-      {devices?.map(
-        (device) => device.register && <Intervals key={device.column} {...props} device={device} />,
+      {issues.length > 0 && (
+        <div className="meter-continuity cross-meter" role="alert">
+          <strong>
+            {tr('Check shared meters across devices', '核对跨设备电表读数')} · {issues.length}
+          </strong>
+          <ul>
+            {issues.map(({ meter, kind, wh, left, right, first, second }) => (
+              <li key={JSON.stringify([left, right, first, second])}>
+                <bdi>{meter}</bdi> · {t(lang, labels[kind])} {wh} Wh
+                <p>
+                  <bdi>{run(first, left)}</bdi> / <bdi>{run(second, right)}</bdi>
+                </p>
+                {inspect &&
+                  row === -1 &&
+                  [...new Set([first, second])].map((index) => (
+                    <button key={index} type="button" onClick={() => inspect(index)}>
+                      {tr('Inspect', '查看')} · {run(index, index === first ? left : right)}
+                    </button>
+                  ))}
+              </li>
+            ))}
+          </ul>
+          <p>
+            {tr(
+              'Check for copied readings, separate channels or a reset before adding these amounts. No readings were adjusted.',
+              '请对照原始记录，核实是否重复抄录、使用独立通道或电表已归零。未自动调整用量。',
+            )}
+          </p>
+        </div>
+      )}
+      {reviews.map(
+        ({ device, review }) =>
+          review && (
+            <Intervals
+              key={device ? 'device:' + device.column : 'main'}
+              {...props}
+              device={device}
+              review={review}
+            />
+          ),
       )}
     </>
   );
 }
 
-function Intervals({ lang, table, mapping, row, inspect, device }: Props & { device?: Device }) {
+function Intervals({
+  lang,
+  table,
+  mapping,
+  row,
+  inspect,
+  device,
+  review,
+}: Props & { device?: Device; review: NonNullable<ReturnType<typeof meterReview>> }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
-  const review = useMemo(() => meterReview(table, mapping, device), [table, mapping, device]);
-  if (!review) return null;
   const issues = review.issues.filter(
     (issue) => row === -1 || issue.first === row || issue.second === row,
   );
