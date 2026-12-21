@@ -1,3 +1,4 @@
+import { sourceAt } from './device-coverage';
 import {
   activeField,
   scopeAt,
@@ -62,7 +63,7 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
         entry.input.table.headers.indexOf(d.column),
         d.unit,
         scopeAt(d, row),
-        d.register?.source,
+        sourceAt(d, row),
         ...[d.register?.start, d.register?.end].map(
           (c) => c && [entry.input.table.headers.indexOf(c.column), c.unit],
         ),

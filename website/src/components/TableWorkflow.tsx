@@ -1,4 +1,9 @@
-import { coverageNote, deviceColumns, pendingDevices } from '../lib/workflows/device-coverage';
+import {
+  coverageNote,
+  deviceColumns,
+  pendingDevices,
+  type ReadingSource,
+} from '../lib/workflows/device-coverage';
 import DeviceCoverage from './DeviceCoverage';
 import CatalystReview from './CatalystReview';
 import { linkedAuditRun } from '../lib/workflows/audit';
@@ -192,6 +197,22 @@ export default function TableWorkflow({
       p.kWh &&
       Math.abs(gap - p.kWh) <= Number.EPSILON * 8 * Math.max(meter?.kWh ?? 0, p.kWh),
   );
+  function chooseSource(column: string, choice: ReadingSource | '') {
+    setDevices(
+      devices.map((device) => {
+        const register = device.register;
+        if (device.column !== column || !register) return device;
+        const byRow = { ...register.byRow };
+        if (choice) byRow[selected] = choice;
+        else delete byRow[selected];
+        return {
+          ...device,
+          register: { ...register, byRow: Object.keys(byRow).length ? byRow : undefined },
+        };
+      }),
+    );
+    setError('');
+  }
   function withScope(column: string, choice: keyof typeof rowScopes | '') {
     return devices.map((device) => {
       if (device.column !== column) return device;
@@ -679,8 +700,9 @@ export default function TableWorkflow({
             {badPair.index + 1} · {badPair.id} · {t(lang, badPair.pair.error)}
           </p>
         )}
-        {paired && !blocked && (
+        {!blocked && (paired || devices.some((d) => d.register)) && (
           <MeterContinuity
+            devices={devices}
             lang={lang}
             table={table}
             mapping={mapping}
@@ -927,8 +949,8 @@ export default function TableWorkflow({
       {row === -1 && devices.length > 0 && (
         <label>
           {tr(
-            'Preview and edit coverage for one run (all rows remain selected)',
-            '预览并调整单次计量范围（仍使用全部行）',
+            'Preview one run and edit its coverage and reading source (all rows remain selected)',
+            '预览并调整单次计量范围与读数来源（仍使用全部行）',
           )}
           <select
             name="deviceRun"
@@ -1079,6 +1101,7 @@ export default function TableWorkflow({
                 {devices.map((device, i) => {
                   const part = preview.combined?.parts?.[i];
                   const local = device.byRow?.[selected];
+                  const register = device.register;
                   return (
                     <div className="device-exception" key={device.column}>
                       <div>
@@ -1106,6 +1129,35 @@ export default function TableWorkflow({
                           <p className="device-warning">{registerMessage(part)}</p>
                         )}
                       </div>
+                      {register && register.start.column !== device.column && (
+                        <label>
+                          {tr('Reading for this run', '本次读数来源')} ·{' '}
+                          <bdi>{String(id ?? selected + 1)}</bdi>
+                          <select
+                            name="runSource"
+                            aria-label={
+                              device.column + tr(' reading for this run', ' 本次读数来源')
+                            }
+                            value={register.byRow?.[selected] ?? ''}
+                            onChange={(e) =>
+                              chooseSource(device.column, e.target.value as ReadingSource | '')
+                            }
+                          >
+                            <option value="">
+                              {tr('Default', '默认')} ·{' '}
+                              {register.source === 'net'
+                                ? tr('Net use', '净用电')
+                                : tr('Final minus initial', '起止差值')}
+                            </option>
+                            <option value="net">
+                              {tr('Net use', '净用电')} · {device.column}
+                            </option>
+                            <option value="difference">
+                              {tr('Final minus initial', '起止差值')}
+                            </option>
+                          </select>
+                        </label>
+                      )}
                       <label>
                         {tr('This run only', '仅本次实验')} ·{' '}
                         <bdi>{String(id ?? selected + 1)}</bdi>

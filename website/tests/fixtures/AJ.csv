@@ -1,0 +1,7 @@
+run,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,power_W,time_min,meter_Wh,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,catalyst_recovered_g,experiment_location,experiment_date,calibration_id,final_recovered_destination,pollutant,water_matrix,process_route,pH,meter_start_kWh,meter_end_kWh,meter_id,stirrer_Wh,stirrer_meter_id,pump_Wh,pump_meter_id,pump_start_kWh,pump_end_kWh
+AJ01,1500,1500,28,10,72,20,23,300,12,16,600,8,2,0.24,Bench-J,2026-12-19,AJ-CAL-1,disposed,RhB,synthetic water,photo,6.8,3.100,3.123,M-J,5,S-J,5,P-A,5.000,
+AJ02,1500,1500,30,10,72,20,24,300,12,16,600,8,2,0.24,Bench-J,2026-12-19,AJ-CAL-1,disposed,RhB,synthetic water,photo,6.8,3.123,3.147,M-J,5,S-J,4,P-A,5.005,5.011
+AJ03,1500,1500,32,8,72,20,26,300,12,16,600,8,2,0.24,Bench-J,2026-12-19,AJ-CAL-1,disposed,RhB,synthetic water,photo,6.8,3.147,3.173,M-J,6,S-J,6,P-A,5.005,5.011
+AJ04,1500,1500,24,<0.1,72,20,25,300,12,16,600,8,2,0.24,Bench-J,2026-12-19,AJ-CAL-1,disposed,RhB,synthetic water,photo,6.8,3.173,3.198,M-J,5,S-J,4,P-A,5.009,5.013
+AJ05,1500,1500,26,6,72,20,22,300,12,16,600,8,2,0.24,Bench-J,2026-12-19,AJ-CAL-1,disposed,RhB,synthetic water,photo,6.8,3.198,3.220,M-J,5,S-J,,P-B,5.005,5.011
+AJ06,1500,1500,31,9,72,20,24,300,12,16,600,8,2,0.24,Bench-J,2026-12-19,AJ-CAL-1,disposed,RhB,synthetic water,photo,6.8,3.220,3.244,M-J,4,S-J,0,P-A,5.018,5.018

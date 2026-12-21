@@ -2,6 +2,7 @@ import {
   coverageNote,
   deviceGroups,
   registerFor,
+  sourceAt,
   pendingDevices,
   type Register,
 } from './device-coverage';
@@ -595,14 +596,21 @@ type MeterIssue = {
 };
 
 // Diagnostics only. Never adjust a run's inventory or infer a reset.
-export function meterReview(table: Table, mapping: Mapping) {
+export function meterReview(table: Table, mapping: Mapping, device?: Device) {
+  if (device && !device.register) return;
+  const pair = device?.register
+    ? { meter_start_kWh: device.register.start, meter_end_kWh: device.register.end }
+    : mapping;
   const skipped: { index: number; reason: 'id' | 'reading' }[] = [];
   const issues: MeterIssue[] = [];
-  const startColumn = mapping.meter_start_kWh.column;
-  const endColumn = mapping.meter_end_kWh.column;
+  const startColumn = pair.meter_start_kWh.column;
+  const endColumn = pair.meter_end_kWh.column;
   if (!startColumn || !endColumn || startColumn === endColumn) return;
-  const idColumn = table.headers.indexOf(mapping.meter_id.column);
-  if (idColumn < 0 && meterColumns(table).length > 1)
+  const idColumn = table.headers.indexOf(
+    device ? (device.meterColumn ?? '') : mapping.meter_id.column,
+  );
+  // A device name alone does not identify the physical meter across runs.
+  if (idColumn < 0 && (device || meterColumns(table).length > 1))
     return { issues, skipped, checked: 0, ambiguous: true };
   const groups = new Map<string, MeterInterval[]>();
   const last = new Map<string, MeterInterval>();
@@ -637,7 +645,7 @@ export function meterReview(table: Table, mapping: Mapping) {
     last.delete(meter);
     let endpoints: ReturnType<typeof meterEndpoints>;
     try {
-      endpoints = meterEndpoints(table, mapping, index);
+      endpoints = meterEndpoints(table, pair, index);
     } catch {
       skipped.push({ index, reason: 'reading' });
       continue;
@@ -732,7 +740,7 @@ export function deviceWarning(
         expected.start.unit !== start.unit ||
         expected.end.unit !== end.unit ||
         (source !== 'net' && source !== 'difference') ||
-        (pairOnly && source !== 'difference') ||
+        (pairOnly && (source !== 'difference' || register.byRow !== undefined)) ||
         start.column === end.column ||
         end.column === column ||
         [start, end].some(
@@ -828,7 +836,8 @@ function deviceTotal(
     const added = scope === 'add' || scope === 'separate';
     let kWh: number | undefined;
     const reg = device.register;
-    const usePair = reg?.source === 'difference';
+    const readingSource = sourceAt(device, index);
+    const usePair = readingSource === 'difference';
     const pair =
       reg && scope !== 'outside'
         ? meterDifference(table, { meter_start_kWh: reg.start, meter_end_kWh: reg.end }, index)
@@ -874,7 +883,7 @@ function deviceTotal(
       equation: pair?.equation,
       pairError: pair?.error,
       comparison,
-      readingSource: pair && reg?.source,
+      readingSource: pair && readingSource,
       registerSource: pair?.source,
       net,
       meterColumn: device.meterColumn,
@@ -910,9 +919,7 @@ function deviceTotal(
   const orphan = parts.find((p) => p.scope === 'duplicate' && !counted.has(key(p.meter, p.kWh)));
   const missingId = parts.find((p) => p.added && p.meterColumn && !p.meter);
   const review = { parts, repeat, orphan, missingId };
-  const badPair = parts.find(
-    (part, i) => part.pairError && devices[i].register?.source === 'difference',
-  );
+  const badPair = parts.find((part) => part.pairError && part.readingSource === 'difference');
   if (badPair) return { ...review, error: badPair.column };
   if (!main || orphan) return { ...review, kWh: null };
   const power = Math.min(...terms.map((term) => term.power), ...included.map((term) => term.power));

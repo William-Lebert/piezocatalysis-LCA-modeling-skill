@@ -1,4 +1,4 @@
-import { coverageNote, pendingDevices } from '../lib/workflows/device-coverage';
+import { coverageNote, pendingDevices, sourceAt } from '../lib/workflows/device-coverage';
 import CatalystReview from './CatalystReview';
 import MeterContinuity from './MeterContinuity';
 import { linkedAuditRun } from '../lib/workflows/audit';
@@ -293,7 +293,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
         </p>
       )}
       {!preparing && active && (
-        <MeterContinuity lang={lang} table={active.input.table} mapping={active.mapping} row={active.row} />
+        <MeterContinuity devices={active.study.devices} lang={lang} table={active.input.table} mapping={active.mapping} row={active.row} />
       )}
       {!preparing && pending.length > 0 && <p className="device-warning" role="status">
         {coverageNote(pending, lang)} · {tr('Unmapped readings excluded. Review the original table before interpreting results.', '未映射读数未计入，请在解释结果前核对原表。')}
@@ -303,10 +303,16 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
           {active.study.devices?.map(device => {
             const scope = scopeAt(device, active.row);
             const exceptions = Object.entries(device.byRow ?? {});
+            const sources = Object.entries(device.register?.byRow ?? {});
+            const sourceLabel = (choice: string) => choice === 'net' ? tr('Using net reading', '采用净用电') : tr('Using difference', '采用起止差值');
             return <div key={device.column}>
               <p><bdi>{device.column}</bdi> · {device.unit} · {device.meterColumn && <><bdi>{device.meterColumn}</bdi> · </>}
-                {device.register && <>{device.register.end.column} − {device.register.start.column} · {device.register.source === 'net' ? tr('Using net reading', '采用净用电') : tr('Using difference', '采用起止差值')} · </>}
+                {device.register && <>{device.register.end.column} − {device.register.start.column} · {active.row === -1 && sources.length > 0 && tr('Default · ', '默认 · ')}{sourceLabel(sourceAt(device, active.row) ?? device.register.source)} · </>}
                 {scope && t(lang, rowScopes[scope])}</p>
+              {active.row === -1 && sources.length > 0 && <details className="run-sources">
+                <summary>{tr('Reading source overrides', '单次读数来源')} · {sources.length}</summary>
+                {sources.map(([i, choice]) => <p key={i}>{Number(i)+1} · {String(active.input.table.rows[Number(i)][active.input.table.headers.indexOf(active.mapping.run.column)] ?? '')} · {sourceLabel(choice)}</p>)}
+              </details>}
               {active.row === -1 && exceptions.length > 0 && <details>
                 <summary>{tr('Run exceptions', '单次实验设置')} · {exceptions.length}</summary>
                 {exceptions.map(([i, choice]) => <p key={i}>{Number(i)+1} · {String(active.input.table.rows[Number(i)][active.input.table.headers.indexOf(active.mapping.run.column)] ?? '')} · {t(lang, rowScopes[choice])}</p>)}
