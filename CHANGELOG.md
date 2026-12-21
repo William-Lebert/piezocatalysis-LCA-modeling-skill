@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.8 — 2026-12-21
+
+- Foreground checks now look up exchange ID 0 and detect duplicate bindings consistently across integer and text inputs. Missing IDs remain unchecked. Result coverage flags missing or mistyped native IDs and ambiguous flow matches for review.
+- 前景映射统一核对整数 0 和文本“0”，混用时仍能识别重复绑定。缺测仍为未核验。结果覆盖报告将原生编号缺失、类型异常或流匹配不明确的记录标为待复核。
+
 ## 2.6.7 — 2026-12-21
 
 - Direct Python calls to foreground link checks now reject floating-point and boolean exchange IDs before conversion. Integer IDs and existing CSV mappings remain compatible.

@@ -68,6 +68,47 @@ class CoverageTests(unittest.TestCase):
                            {'internalId':3,'flow':{'@id':'e','flowType':'ELEMENTARY_FLOW'}}]}
         rows=link_review(system,{'p':proc})['technical_exchanges'];self.assertEqual(len(rows),1)
         self.assertEqual(rows[0]['status'],'unlinked_candidate');self.assertEqual(rows[0]['flow']['@id'],'w')
+    def test_missing_or_noninteger_native_ids_cannot_prove_a_link(self):
+        process = {'@id': 'p'}
+        flow = {'@id': 'w', 'flowType': 'WASTE_FLOW'}
+        other = {**flow, '@id': 'other'}
+        for left, right in ((None, None), ('', ''), ('0', '0'), ('0', 0), (0, '0'),
+                            (False, 0), (0, False), (0.0, 0), (0, 0.0), (0, 0)):
+            with self.subTest(consumer=left, link=right):
+                exchange = {'flow': flow}
+                link = {'process': process, 'exchange': {}, 'flow': flow}
+                if left is not None:
+                    exchange['internalId'] = left
+                if right is not None:
+                    link['exchange']['internalId'] = right
+                proc = {'exchanges': [exchange, {'internalId': 2, 'flow': other}]}
+                system = {'processes': [process], 'processLinks': [link]}
+                first, second = link_review(system, {'p': proc})['technical_exchanges']
+                self.assertEqual(second['status'], 'unlinked_candidate')
+                if type(left) is int and type(right) is int:
+                    self.assertEqual(first['status'], 'linked')
+                    self.assertEqual(first['links'], [link])
+                else:
+                    self.assertEqual(first['status'], 'link_requires_review')
+                    self.assertEqual(first['links'], [])
+
+    def test_zero_exchange_id_needs_flow_identity_and_no_ambiguous_link(self):
+        process = {'@id': 'p'}
+        flow = {'flowType': 'PRODUCT_FLOW'}
+        link = {'process': process, 'exchange': {'internalId': 0}, 'flow': flow}
+        system = {'processes': [process], 'processLinks': [link]}
+        proc = {'exchanges': [{'internalId': 0, 'flow': flow}]}
+        for value in (None, '', [], {}):
+            with self.subTest(flow=value):
+                flow['@id'] = value
+                row, = link_review(system, {'p': proc})['technical_exchanges']
+                self.assertEqual(row['status'], 'link_requires_review')
+        flow['@id'] = 'f'
+        system['processLinks'].append(dict(link, exchange={}))
+        row, = link_review(system, {'p': proc})['technical_exchanges']
+        self.assertEqual(row['status'], 'link_requires_review')
+        self.assertEqual(row['links'], [link])
+
     def test_ambiguous_multiple_links_marked_for_review(self):
         link={'process':{'@id':'p'},'exchange':{'internalId':2},'flow':{'@id':'w'}}
         system={'processes':[{'@id':'p'}],'processLinks':[link,link]}

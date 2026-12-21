@@ -116,7 +116,7 @@ def inspect(client, system_id, rows):
         # Check before the missing-value test and int() so False and fractions cannot alias IDs.
         if raw_id is not None and type(raw_id) not in (int, str):
             raise ValueError(f'{key}: exchange_internal_id must be an integer or integer text')
-        if not (row.get('consumer_uuid') and raw_id and row.get('provider_uuid')):
+        if raw_id in (None, '') or not row.get('consumer_uuid') or not row.get('provider_uuid'):
             continue
         consumer_id, provider_id = (valid_uuid(row[k]) for k in ('consumer_uuid', 'provider_uuid'))
         eid = int(raw_id)

@@ -161,6 +161,33 @@ class ForegroundLinksTest(unittest.TestCase):
                 self.assertEqual(check['status'], 'not_checked')
                 self.assertNotIn('model_amount', check)
 
+    def test_zero_exchange_id_is_checked_like_integer_text(self):
+        system, rows = self.v21()
+        consumer = self.entities[rows[0]['consumer_uuid']]['exchanges'][1]
+        for present in (False, True):
+            if present:
+                consumer['internalId'] = system['processLinks'][0]['exchange']['internalId'] = 0
+            rows[0]['exchange_internal_id'] = '0'
+            expected = inspect(self.entities, self.system, rows)
+            first = expected['exchanges'][0]
+            if present:
+                self.assertEqual(first['status'], 'linked')
+                self.assertAlmostEqual(first['model_amount'], 0.2)
+            else:
+                self.assertEqual(first['status'], 'requires_review')
+                self.assertNotIn('model_amount', first)
+            for value in (0, '000', ' 0 '):
+                with self.subTest(present=present, value=value):
+                    rows[0]['exchange_internal_id'] = value
+                    self.assertEqual(inspect(self.entities, self.system, rows), expected)
+
+    def test_zero_exchange_id_cannot_bypass_duplicate_binding_check(self):
+        for a, b in ((0, '0'), ('00', 0)):
+            rows = [dict(self.row, exchange_key=key, exchange_internal_id=value)
+                    for key, value in [('first', a), ('second', b)]]
+            with self.subTest(first=a), self.assertRaisesRegex(ValueError, 'same consuming exchange'):
+                inspect(self.entities, self.system, rows)
+
     def test_incomplete_binding_and_reused_exchange(self):
         incomplete = dict(self.row, provider_uuid='')
         self.assertEqual(inspect(self.entities, self.system, [incomplete])['exchanges'][0]['status'], 'not_checked')

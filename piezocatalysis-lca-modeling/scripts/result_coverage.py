@@ -39,9 +39,17 @@ def link_review(system, processes):
     if not isinstance(system.get('processLinks'), list) or not isinstance(system.get('processes'), list):
         raise IPCError('product system has no process list or process links')
     links = system['processLinks']; indexed = {}
+    incomplete = set()
     for link in links:
-        key=(ident(link.get('process')), (link.get('exchange') or {}).get('internalId'))
-        indexed.setdefault(key, []).append(link)
+        pid = ident(link.get('process'))
+        eid = (link.get('exchange') or {}).get('internalId')
+        if type(eid) is not int:
+            # A malformed link cannot prove a match or establish a cutoff for this flow.
+            flow_id = ident(link.get('flow'))
+            if isinstance(flow_id, str):
+                incomplete.add((pid, flow_id))
+            continue
+        indexed.setdefault((pid, eid), []).append(link)
     rows=[]
     for ref in system['processes']:
         pid=ident(ref); process=processes.get(pid)
@@ -51,11 +59,20 @@ def link_review(system, processes):
         for e in exchanges:
             flow=e.get('flow') or {}; flow_type=flow.get('flowType')
             if flow_type not in ('PRODUCT_FLOW','WASTE_FLOW') or e.get('isQuantitativeReference') is True: continue
-            match=indexed.get((pid,e.get('internalId')),[])
-            rows.append({'process':ref, 'exchange_internal_id':e.get('internalId'), 'flow':flow,
+            eid = e.get('internalId')
+            flow_id = ident(flow)
+            valid_id = type(eid) is int
+            match = indexed.get((pid, eid), []) if valid_id else []
+            status = 'link_requires_review'
+            if valid_id and isinstance(flow_id, str) and flow_id and (pid, flow_id) not in incomplete:
+                if not match:
+                    status = 'unlinked_candidate'
+                elif len(match) == 1 and ident(match[0].get('flow')) == flow_id:
+                    status = 'linked'
+            rows.append({'process':ref, 'exchange_internal_id':eid, 'flow':flow,
                          'is_input':e.get('isInput'), 'amount':e.get('amount'), 'unit':e.get('unit'),
                          'flow_property':e.get('flowProperty'),
-                         'links':match, 'status':'unlinked_candidate' if not match else 'linked' if len(match)==1 and ident(match[0].get('flow'))==ident(flow) else 'link_requires_review'})
+                         'links':match, 'status':status})
     return {'system_link_count':len(links),'process_count':len(processes),'technical_exchanges':rows,
             'scope':'Non-reference product/waste exchanges in listed system processes; linked means one matching link record only, not provider/reference compatibility. Unlinked candidates include intended co-products or cutoffs; review their role.'}
 
