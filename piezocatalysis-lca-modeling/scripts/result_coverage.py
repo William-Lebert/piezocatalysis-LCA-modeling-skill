@@ -9,7 +9,9 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 
-from mapping_coverage import canonical_flow_id, factors_by_flow, ident, read_entity, selected_flows
+from mapping_coverage import (
+    canonical_flow_id, canonical_uuid, factors_by_flow, ident, read_entity, selected_flows,
+)
 from openlca_readonly import Client, IPCError, calculate, numeric, positive, valid_uuid
 
 
@@ -35,24 +37,42 @@ def contribution_summary(impact):
             'reconciliation':impact.get('reconciliation')}
 
 
+def _link_key(value):
+    """Compare UUIDs by identity and legacy text IDs exactly. Keep raw report values."""
+    if not isinstance(value, str) or not value:
+        return None
+    return canonical_uuid(value) or value
+
+
 def link_review(system, processes):
     if not isinstance(system.get('processLinks'), list) or not isinstance(system.get('processes'), list):
         raise IPCError('product system has no process list or process links')
-    links = system['processLinks']; indexed = {}
+    by_process = {}
+    for raw_id, process in processes.items():
+        key = _link_key(raw_id)
+        if key is None:
+            raise IPCError('missing process identifier in link review')
+        if key in by_process:
+            raise IPCError('ambiguous process identifier in link review: ' + raw_id)
+        by_process[key] = process
+
+    links = system['processLinks']
+    indexed = {}
     incomplete = set()
     for link in links:
-        pid = ident(link.get('process'))
+        pid = _link_key(ident(link.get('process')))
         eid = (link.get('exchange') or {}).get('internalId')
         if type(eid) is not int:
             # A malformed link cannot prove a match or establish a cutoff for this flow.
-            flow_id = ident(link.get('flow'))
-            if isinstance(flow_id, str):
+            flow_id = _link_key(ident(link.get('flow')))
+            if flow_id is not None:
                 incomplete.add((pid, flow_id))
             continue
         indexed.setdefault((pid, eid), []).append(link)
     rows=[]
     for ref in system['processes']:
-        pid=ident(ref); process=processes.get(pid)
+        pid = _link_key(ident(ref))
+        process = by_process.get(pid)
         if process is None: raise IPCError('process missing from link review: '+str(pid))
         exchanges=process.get('exchanges')
         if not isinstance(exchanges,list): raise IPCError('process exchanges unavailable: '+str(pid))
@@ -60,14 +80,14 @@ def link_review(system, processes):
             flow=e.get('flow') or {}; flow_type=flow.get('flowType')
             if flow_type not in ('PRODUCT_FLOW','WASTE_FLOW') or e.get('isQuantitativeReference') is True: continue
             eid = e.get('internalId')
-            flow_id = ident(flow)
+            flow_id = _link_key(ident(flow))
             valid_id = type(eid) is int
             match = indexed.get((pid, eid), []) if valid_id else []
             status = 'link_requires_review'
-            if valid_id and isinstance(flow_id, str) and flow_id and (pid, flow_id) not in incomplete:
+            if valid_id and flow_id is not None and (pid, flow_id) not in incomplete:
                 if not match:
                     status = 'unlinked_candidate'
-                elif len(match) == 1 and ident(match[0].get('flow')) == flow_id:
+                elif len(match) == 1 and _link_key(ident(match[0].get('flow'))) == flow_id:
                     status = 'linked'
             rows.append({'process':ref, 'exchange_internal_id':eid, 'flow':flow,
                          'is_input':e.get('isInput'), 'amount':e.get('amount'), 'unit':e.get('unit'),

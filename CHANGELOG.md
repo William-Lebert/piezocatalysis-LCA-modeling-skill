@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.9 — 2026-12-22
+
+- Result coverage now matches equivalent process and flow UUIDs across link records. Duplicate or incomplete links remain visible for review. Reports retain the original identifiers.
+- 结果覆盖报告按 UUID 核对过程和流。大小写或连字符写法不同不再导致漏连，重复连接和同流缺号记录仍提示复核，报告保留原始标识。
+
 ## 2.6.8 — 2026-12-21
 
 - Foreground checks now look up exchange ID 0 and detect duplicate bindings consistently across integer and text inputs. Missing IDs remain unchecked. Result coverage flags missing or mistyped native IDs and ambiguous flow matches for review.

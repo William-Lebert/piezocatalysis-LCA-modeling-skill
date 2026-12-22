@@ -109,6 +109,60 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(row['status'], 'link_requires_review')
         self.assertEqual(row['links'], [link])
 
+    def test_link_uuid_aliases_preserve_single_match_and_raw_evidence(self):
+        pid = 'aabbccdd-0000-4000-8000-000000000001'
+        fid = 'aaeeffdd-0000-4000-8000-000000000002'
+        flow = {'@id': fid, 'flowType': 'PRODUCT_FLOW'}
+        proc = {'exchanges': [{'internalId': 0, 'flow': flow}]}
+        link = {'process': {'@id': UUID(pid).hex}, 'exchange': {'internalId': 0},
+                'flow': {'@id': fid.upper()}}
+        system = {'processes': [{'@id': pid.upper()}], 'processLinks': [link]}
+        original = deepcopy((system, proc))
+        for key in (pid.upper(), pid, UUID(pid).hex):
+            with self.subTest(process_key=key):
+                row, = link_review(system, {key: proc})['technical_exchanges']
+                self.assertEqual(row['status'], 'linked')
+                self.assertEqual(row['links'], [link])
+                self.assertEqual((system, proc), original)
+
+    def test_conflicting_process_uuid_aliases_are_not_silently_selected(self):
+        pid = str(UUID(int=1))
+        system = {'processes': [{'@id': pid}], 'processLinks': []}
+        with self.assertRaisesRegex(IPCError, 'ambiguous process'):
+            link_review(system, {pid: {'exchanges': []}, UUID(pid).hex: {'exchanges': [{}]}})
+
+    def test_link_uuid_aliases_reveal_competing_and_incomplete_records(self):
+        pid = str(UUID(int=1))
+        flow = {'@id': str(UUID(int=2)), 'flowType': 'PRODUCT_FLOW'}
+        other = {**flow, '@id': str(UUID(int=3))}
+        proc = {'exchanges': [{'internalId': 19, 'flow': flow}, {'internalId': 20, 'flow': other}]}
+        link = {'process': {'@id': pid}, 'exchange': {'internalId': 19}, 'flow': flow}
+        second = dict(link, exchange={'internalId': 20}, flow=other)
+        system = {'processes': [link['process']], 'processLinks': [link, second]}
+        original = link_review(system, {pid: proc})
+        for key, exchange in [(UUID(pid).hex, {'internalId': 19}), (pid, {}), (UUID(pid).hex, {})]:
+            with self.subTest(process_key=key, exchange=exchange):
+                extra = {'process': {'@id': key}, 'exchange': exchange,
+                         'flow': {'@id': UUID(flow['@id']).hex}}
+                system['processLinks'].append(extra)
+                row, unaffected = link_review(system, {pid: proc})['technical_exchanges']
+                self.assertEqual(row['status'], 'link_requires_review')
+                self.assertEqual(row['links'], [link, extra] if exchange else [link])
+                self.assertEqual(unaffected, original['technical_exchanges'][1])
+                system['processLinks'].pop()
+                self.assertEqual(link_review(system, {pid: proc}), original)
+
+    def test_legacy_link_identifiers_remain_exact(self):
+        flow = {'@id': 'f', 'flowType': 'WASTE_FLOW'}
+        proc = {'exchanges': [{'internalId': 1, 'flow': flow}]}
+        for pid, fid, expected in [('p', 'f', 'linked'), ('P', 'f', 'unlinked_candidate'),
+                                   ('p', 'F', 'link_requires_review'), ('p', 'f ', 'link_requires_review')]:
+            with self.subTest(pid=pid, fid=fid):
+                link = {'process': {'@id': pid}, 'flow': {'@id': fid}, 'exchange': {'internalId': 1}}
+                system = {'processes': [{'@id': 'p'}], 'processLinks': [link]}
+                row, = link_review(system, {'p': proc})['technical_exchanges']
+                self.assertEqual(row['status'], expected)
+
     def test_ambiguous_multiple_links_marked_for_review(self):
         link={'process':{'@id':'p'},'exchange':{'internalId':2},'flow':{'@id':'w'}}
         system={'processes':[{'@id':'p'}],'processLinks':[link,link]}
