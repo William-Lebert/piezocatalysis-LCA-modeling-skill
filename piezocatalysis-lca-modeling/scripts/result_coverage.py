@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Interpret an openLCA calculation and inspect selected system links and LCIA factors (read-only)."""
 import argparse
+from collections import Counter
 from contextlib import ExitStack
 import hashlib
 import json
@@ -64,15 +65,28 @@ def link_review(system, processes):
         if process is None: raise IPCError('process missing from link review: '+str(pid))
         exchanges=process.get('exchanges')
         if not isinstance(exchanges,list): raise IPCError('process exchanges unavailable: '+str(pid))
+        # Count before filtering out reference and elementary exchanges. Numeric
+        # aliases such as True and 1.0 can also collide with an integer ID.
+        id_counts = Counter()
+        for exchange in exchanges:
+            if not isinstance(exchange, dict):
+                incomplete_processes.add(pid)
+                continue
+            exchange_id = exchange.get('internalId')
+            if isinstance(exchange_id, (int, float)):
+                id_counts[exchange_id] += 1
         for e in exchanges:
-            flow=e.get('flow') or {}; flow_type=flow.get('flowType')
+            if not isinstance(e, dict) or not isinstance(e.get('flow'), dict):
+                continue
+            flow = e['flow']
+            flow_type = flow.get('flowType')
             if flow_type not in ('PRODUCT_FLOW','WASTE_FLOW') or e.get('isQuantitativeReference') is True: continue
             eid = e.get('internalId')
             flow_id = ident(flow)
             valid_id = type(eid) is int
             match = indexed.get((pid, eid), []) if valid_id else []
             status = 'link_requires_review'
-            if (valid_id and isinstance(flow_id, str) and flow_id
+            if (valid_id and id_counts[eid] == 1 and isinstance(flow_id, str) and flow_id
                     and None not in incomplete_processes and pid not in incomplete_processes
                     and (pid, flow_id) not in incomplete):
                 if not match:

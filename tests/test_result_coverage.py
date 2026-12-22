@@ -124,6 +124,32 @@ class CoverageTests(unittest.TestCase):
                 self.assertEqual(first['links'], [link])
                 self.assertEqual(second['links'], [])
 
+    def test_duplicate_exchange_ids_are_ambiguous_only_within_their_process(self):
+        first, second = {'@id': 'p'}, {'@id': 'q'}
+        flow = {'@id': 'w', 'flowType': 'WASTE_FLOW'}
+        exchange = {'internalId': 0, 'flow': flow}
+        link = {'process': first, 'exchange': {'internalId': 0}, 'flow': flow}
+        processes = {'p': {'exchanges': [exchange, dict(exchange), dict(exchange, internalId=2)]},
+                     'q': {'exchanges': [exchange]}}
+        for links in ([], [link]):
+            with self.subTest(links=links):
+                system = {'processes': [first, second], 'processLinks': links}
+                rows = link_review(system, processes)['technical_exchanges']
+                self.assertEqual([row['status'] for row in rows],
+                                 ['link_requires_review'] * 2 + ['unlinked_candidate'] * 2)
+                self.assertEqual([row['links'] for row in rows], [links, links, [], []])
+
+    def test_invalid_exchange_entry_does_not_hide_a_possible_duplicate(self):
+        flow = {'@id': 'f', 'flowType': 'PRODUCT_FLOW'}
+        exchange = {'internalId': 1, 'flow': flow}
+        system = {'processes': [{'@id': 'p'}], 'processLinks': []}
+        for bad in (None, {'internalId': True, 'flow': flow},
+                    {'internalId': 1, 'flow': 'invalid'},
+                    {'internalId': 1, 'isQuantitativeReference': True, 'flow': flow}):
+            with self.subTest(bad=bad):
+                rows = link_review(system, {'p': {'exchanges': [exchange, bad]}})['technical_exchanges']
+                self.assertEqual(rows[0]['status'], 'link_requires_review')
+
     def test_ambiguous_multiple_links_marked_for_review(self):
         link={'process':{'@id':'p'},'exchange':{'internalId':2},'flow':{'@id':'w'}}
         system={'processes':[{'@id':'p'}],'processLinks':[link,link]}
