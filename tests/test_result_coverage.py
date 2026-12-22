@@ -109,6 +109,21 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(row['status'], 'link_requires_review')
         self.assertEqual(row['links'], [link])
 
+    def test_unassignable_link_does_not_prove_a_match_or_cutoff(self):
+        process = {'@id': 'p'}
+        flow = {'@id': 'w', 'flowType': 'WASTE_FLOW'}
+        link = {'process': process, 'exchange': {'internalId': 2}, 'flow': flow}
+        processes = {'p': {'exchanges': [{'internalId': 2, 'flow': flow},
+                      {'internalId': 3, 'flow': {**flow, '@id': 'other'}}]}}
+        for malformed in (None, {**link, 'process': {}}, {**link, 'process': {'@id': []}},
+                          {'process': process, 'exchange': []}, {**link, 'exchange': 'bad', 'flow': None}):
+            with self.subTest(malformed=malformed):
+                system = {'processes': [process], 'processLinks': [link, malformed]}
+                first, second = link_review(system, processes)['technical_exchanges']
+                self.assertEqual([first['status'], second['status']], ['link_requires_review'] * 2)
+                self.assertEqual(first['links'], [link])
+                self.assertEqual(second['links'], [])
+
     def test_ambiguous_multiple_links_marked_for_review(self):
         link={'process':{'@id':'p'},'exchange':{'internalId':2},'flow':{'@id':'w'}}
         system={'processes':[{'@id':'p'}],'processLinks':[link,link]}

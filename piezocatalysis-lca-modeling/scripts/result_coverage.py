@@ -40,14 +40,22 @@ def link_review(system, processes):
         raise IPCError('product system has no process list or process links')
     links = system['processLinks']; indexed = {}
     incomplete = set()
+    incomplete_processes = set()
     for link in links:
-        pid = ident(link.get('process'))
-        eid = (link.get('exchange') or {}).get('internalId')
+        pid = ident(link.get('process')) if isinstance(link, dict) else None
+        if not isinstance(pid, str) or not pid.strip():
+            # The record could refer to any consuming process.
+            incomplete_processes.add(None)
+            continue
+        exchange = link.get('exchange')
+        eid = exchange.get('internalId') if isinstance(exchange, dict) else None
         if type(eid) is not int:
             # A malformed link cannot prove a match or establish a cutoff for this flow.
             flow_id = ident(link.get('flow'))
-            if isinstance(flow_id, str):
+            if isinstance(flow_id, str) and flow_id.strip():
                 incomplete.add((pid, flow_id))
+            else:
+                incomplete_processes.add(pid)
             continue
         indexed.setdefault((pid, eid), []).append(link)
     rows=[]
@@ -64,7 +72,9 @@ def link_review(system, processes):
             valid_id = type(eid) is int
             match = indexed.get((pid, eid), []) if valid_id else []
             status = 'link_requires_review'
-            if valid_id and isinstance(flow_id, str) and flow_id and (pid, flow_id) not in incomplete:
+            if (valid_id and isinstance(flow_id, str) and flow_id
+                    and None not in incomplete_processes and pid not in incomplete_processes
+                    and (pid, flow_id) not in incomplete):
                 if not match:
                     status = 'unlinked_candidate'
                 elif len(match) == 1 and ident(match[0].get('flow')) == flow_id:
