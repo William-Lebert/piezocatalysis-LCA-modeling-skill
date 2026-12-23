@@ -150,6 +150,24 @@ class CoverageTests(unittest.TestCase):
                 rows = link_review(system, {'p': {'exchanges': [exchange, bad]}})['technical_exchanges']
                 self.assertEqual(rows[0]['status'], 'link_requires_review')
 
+    def test_equivalent_link_uuids_preserve_evidence_and_expose_competing_links(self):
+        pid = 'aaaaaaaa-0000-4000-8000-000000000001'
+        fid = 'bbbbbbbb-0000-4000-8000-000000000002'
+        flow = {'@id': fid, 'flowType': 'PRODUCT_FLOW'}
+        process = {'exchanges': [{'internalId': 0, 'flow': flow}]}
+        link = {'process': {'@id': pid.upper()}, 'exchange': {'internalId': 0},
+                'flow': {'@id': UUID(fid).hex}}
+        other = {**link, 'process': {'@id': pid}, 'flow': flow}
+        for extra, expected in (([], 'linked'), ([other], 'link_requires_review'),
+                                ([{**other, 'exchange': {}, 'flow': {'@id': fid.upper()}}], 'link_requires_review')):
+            with self.subTest(extra=extra):
+                system = {'processes': [{'@id': pid}], 'processLinks': [link, *extra]}
+                original = deepcopy(system)
+                row, = link_review(system, {pid: process})['technical_exchanges']
+                self.assertEqual(row['status'], expected)
+                self.assertEqual(row['links'][0], original['processLinks'][0])
+                self.assertEqual(system, original)
+
     def test_ambiguous_multiple_links_marked_for_review(self):
         link={'process':{'@id':'p'},'exchange':{'internalId':2},'flow':{'@id':'w'}}
         system={'processes':[{'@id':'p'}],'processLinks':[link,link]}
