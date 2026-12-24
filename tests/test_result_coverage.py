@@ -5,7 +5,7 @@ from uuid import UUID
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'piezocatalysis-lca-modeling/scripts'))
 from openlca_readonly import IPCError
-from result_coverage import analyze, contribution_summary, factors_for_selected, link_review
+from result_coverage import analyze, contribution_summary, factors_for_selected, link_review, redacted_summary
 
 class CoverageTests(unittest.TestCase):
     def test_explicit_zero_factor_is_not_missing(self):
@@ -162,6 +162,113 @@ class CoverageTests(unittest.TestCase):
                 system = {'processes': [{'@id': 'p'}], 'processLinks': [link]}
                 row, = link_review(system, {'p': proc})['technical_exchanges']
                 self.assertEqual(row['status'], expected)
+
+    def test_unassignable_link_does_not_prove_a_match_or_cutoff(self):
+        process = {'@id': 'p'}
+        flow = {'@id': 'w', 'flowType': 'WASTE_FLOW'}
+        link = {'process': process, 'exchange': {'internalId': 2}, 'flow': flow}
+        processes = {'p': {'exchanges': [{'internalId': 2, 'flow': flow},
+                      {'internalId': 3, 'flow': {**flow, '@id': 'other'}}]}}
+        for malformed in (None, {**link, 'process': {}}, {**link, 'process': {'@id': []}},
+                          {'process': process, 'exchange': []}, {**link, 'exchange': 'bad', 'flow': None}):
+            with self.subTest(malformed=malformed):
+                system = {'processes': [process], 'processLinks': [link, malformed]}
+                first, second = link_review(system, processes)['technical_exchanges']
+                self.assertEqual([first['status'], second['status']], ['link_requires_review'] * 2)
+                self.assertEqual(first['links'], [link])
+                self.assertEqual(second['links'], [])
+
+    def test_duplicate_exchange_ids_are_ambiguous_only_within_their_process(self):
+        first, second = {'@id': 'p'}, {'@id': 'q'}
+        flow = {'@id': 'w', 'flowType': 'WASTE_FLOW'}
+        exchange = {'internalId': 0, 'flow': flow}
+        link = {'process': first, 'exchange': {'internalId': 0}, 'flow': flow}
+        processes = {'p': {'exchanges': [exchange, dict(exchange), dict(exchange, internalId=2)]},
+                     'q': {'exchanges': [exchange]}}
+        for links in ([], [link]):
+            with self.subTest(links=links):
+                system = {'processes': [first, second], 'processLinks': links}
+                rows = link_review(system, processes)['technical_exchanges']
+                self.assertEqual([row['status'] for row in rows],
+                                 ['link_requires_review'] * 2 + ['unlinked_candidate'] * 2)
+                self.assertEqual([row['links'] for row in rows], [links, links, [], []])
+
+    def test_invalid_exchange_entry_does_not_hide_a_possible_duplicate(self):
+        flow = {'@id': 'f', 'flowType': 'PRODUCT_FLOW'}
+        exchange = {'internalId': 1, 'flow': flow}
+        system = {'processes': [{'@id': 'p'}], 'processLinks': []}
+        for bad in (None, {'internalId': True, 'flow': flow},
+                    {'internalId': 1, 'flow': 'invalid'},
+                    {'internalId': 1, 'isQuantitativeReference': True, 'flow': flow}):
+            with self.subTest(bad=bad):
+                rows = link_review(system, {'p': {'exchanges': [exchange, bad]}})['technical_exchanges']
+                self.assertEqual(rows[0]['status'], 'link_requires_review')
+
+    def test_equivalent_link_uuids_preserve_evidence_and_expose_competing_links(self):
+        pid = 'aaaaaaaa-0000-4000-8000-000000000001'
+        fid = 'bbbbbbbb-0000-4000-8000-000000000002'
+        flow = {'@id': fid, 'flowType': 'PRODUCT_FLOW'}
+        process = {'exchanges': [{'internalId': 0, 'flow': flow}]}
+        link = {'process': {'@id': pid.upper()}, 'exchange': {'internalId': 0},
+                'flow': {'@id': UUID(fid).hex}}
+        other = {**link, 'process': {'@id': pid}, 'flow': flow}
+        for extra, expected in (([], 'linked'), ([other], 'link_requires_review'),
+                                ([{**other, 'exchange': {}, 'flow': {'@id': fid.upper()}}], 'link_requires_review')):
+            with self.subTest(extra=extra):
+                system = {'processes': [{'@id': pid}], 'processLinks': [link, *extra]}
+                original = deepcopy(system)
+                row, = link_review(system, {pid: process})['technical_exchanges']
+                self.assertEqual(row['status'], expected)
+                self.assertEqual(row['links'][0], original['processLinks'][0])
+                self.assertEqual(system, original)
+
+    @staticmethod
+    def _analyze_links(system, processes):
+        category = {'@id': 'c', 'impactFactors': []}
+        calc = {'target': {'@id': 's'}, 'total_flows': [], 'functional_unit_user_asserted': '1 m³',
+                'impacts': [{'category': category, 'amount': 0, 'contributions': []}]}
+        return analyze(calc, system, processes, category, [])
+
+    def test_duplicate_system_process_refs_cannot_inflate_direct_summary(self):
+        pid = 'aaaaaaaa-0000-4000-8000-000000000001'
+        ref = {'@id': pid}
+        flow = {'@id': 'w', 'flowType': 'WASTE_FLOW'}
+        processes = {UUID(pid).hex: {'exchanges': [{'internalId': 0, 'flow': flow}]}}
+        system = {'@id': 's', 'processes': [ref], 'processLinks': []}
+        original = self._analyze_links(system, processes)
+        self.assertEqual(redacted_summary(original)['unlinked_exchange_candidates'], 1)
+        for alias in (pid, pid.upper(), UUID(pid).hex):
+            with self.subTest(alias=alias):
+                system['processes'].append({'@id': alias})
+                with self.assertRaisesRegex(IPCError, 'duplicate process'):
+                    self._analyze_links(system, processes)
+                system['processes'].pop()
+                self.assertEqual(self._analyze_links(system, processes), original)
+
+    def test_damaged_flow_retains_link_and_review_count_without_affecting_neighbor(self):
+        ref = {'@id': 'p'}
+        flow = {'@id': 'w', 'flowType': 'WASTE_FLOW'}
+        links = [{'process': ref, 'exchange': {'internalId': i}, 'flow': flow} for i in (0, 1)]
+        system = {'@id': 's', 'processes': [ref], 'processLinks': links}
+        damaged = {'internalId': 0, 'flow': flow, 'amount': 2}
+        processes = {'p': {'exchanges': [damaged, {'internalId': 1, 'flow': flow}]}}
+        original = self._analyze_links(system, processes)
+        for bad in ('invalid', None, [], {}, {'@id': 'w'}):
+            with self.subTest(flow=bad):
+                damaged['flow'] = bad
+                result = self._analyze_links(system, processes)
+                row, neighbor = result['link_review']['technical_exchanges']
+                self.assertEqual(row['status'], 'link_requires_review')
+                self.assertEqual(row['links'], [links[0]])
+                self.assertEqual(row['amount'], 2)
+                self.assertEqual(row.get('raw_flow', row['flow']), bad)
+                self.assertIsInstance(row['flow'], dict)
+                self.assertEqual(neighbor, original['link_review']['technical_exchanges'][1])
+                self.assertEqual(redacted_summary(result)['links_requiring_review'], 1)
+                self.assertEqual(redacted_summary(result)['unlinked_exchange_candidates'], 0)
+                self.assertEqual(damaged['flow'], bad)
+        damaged['flow'] = flow
+        self.assertEqual(self._analyze_links(system, processes), original)
 
     def test_ambiguous_multiple_links_marked_for_review(self):
         link={'process':{'@id':'p'},'exchange':{'internalId':2},'flow':{'@id':'w'}}

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Interpret an openLCA calculation and inspect selected system links and LCIA factors (read-only)."""
 import argparse
+from collections import Counter
 from contextlib import ExitStack
 import hashlib
 import json
@@ -38,15 +39,53 @@ def contribution_summary(impact):
 
 
 def _link_key(value):
-    """Compare UUIDs by identity and legacy text IDs exactly. Keep raw report values."""
-    if not isinstance(value, str) or not value:
+    """Compare UUIDs by identity and keep opaque legacy IDs case-sensitive."""
+    if not isinstance(value, str) or not value.strip():
         return None
     return canonical_uuid(value) or value
 
 
+def _process_refs(system):
+    """Keep the original references, but never expand the same process twice."""
+    if not isinstance(system.get('processes'), list):
+        raise IPCError('product system has no process list')
+    seen = set()
+    for ref in system['processes']:
+        pid = _link_key(ident(ref))
+        if pid is None or pid in seen:
+            raise IPCError('missing or duplicate process identifier in product system')
+        seen.add(pid)
+        yield pid, ref
+
+
+def _index_links(links):
+    """Keep competing records and scope incomplete references to a flow, process or system."""
+    indexed = {}
+    incomplete_flows = set()
+    incomplete_processes = set()
+    for link in links:
+        pid = _link_key(ident(link.get('process'))) if isinstance(link, dict) else None
+        if pid is None:
+            # The record could refer to any consuming process.
+            incomplete_processes.add(None)
+            continue
+        exchange = link.get('exchange')
+        eid = exchange.get('internalId') if isinstance(exchange, dict) else None
+        if type(eid) is not int:
+            # A malformed link cannot prove a match or establish a cutoff for this flow.
+            flow_id = _link_key(ident(link.get('flow')))
+            if flow_id is not None:
+                incomplete_flows.add((pid, flow_id))
+            else:
+                incomplete_processes.add(pid)
+            continue
+        indexed.setdefault((pid, eid), []).append(link)
+    return indexed, incomplete_flows, incomplete_processes
+
+
 def link_review(system, processes):
-    if not isinstance(system.get('processLinks'), list) or not isinstance(system.get('processes'), list):
-        raise IPCError('product system has no process list or process links')
+    if not isinstance(system.get('processLinks'), list):
+        raise IPCError('product system has no process links')
     by_process = {}
     for raw_id, process in processes.items():
         key = _link_key(raw_id)
@@ -57,42 +96,56 @@ def link_review(system, processes):
         by_process[key] = process
 
     links = system['processLinks']
-    indexed = {}
-    incomplete = set()
-    for link in links:
-        pid = _link_key(ident(link.get('process')))
-        eid = (link.get('exchange') or {}).get('internalId')
-        if type(eid) is not int:
-            # A malformed link cannot prove a match or establish a cutoff for this flow.
-            flow_id = _link_key(ident(link.get('flow')))
-            if flow_id is not None:
-                incomplete.add((pid, flow_id))
-            continue
-        indexed.setdefault((pid, eid), []).append(link)
-    rows=[]
-    for ref in system['processes']:
-        pid = _link_key(ident(ref))
+    indexed, incomplete_flows, incomplete_processes = _index_links(links)
+    rows = []
+    for pid, ref in _process_refs(system):
         process = by_process.get(pid)
-        if process is None: raise IPCError('process missing from link review: '+str(pid))
-        exchanges=process.get('exchanges')
-        if not isinstance(exchanges,list): raise IPCError('process exchanges unavailable: '+str(pid))
-        for e in exchanges:
-            flow=e.get('flow') or {}; flow_type=flow.get('flowType')
-            if flow_type not in ('PRODUCT_FLOW','WASTE_FLOW') or e.get('isQuantitativeReference') is True: continue
-            eid = e.get('internalId')
-            flow_id = _link_key(ident(flow))
+        if process is None:
+            raise IPCError('process missing from link review: ' + pid)
+        exchanges = process.get('exchanges')
+        if not isinstance(exchanges, list):
+            raise IPCError('process exchanges unavailable: ' + pid)
+        # Count before filtering out reference and elementary exchanges. Numeric
+        # aliases such as True and 1.0 can also collide with an integer ID.
+        id_counts = Counter()
+        for exchange in exchanges:
+            if not isinstance(exchange, dict):
+                incomplete_processes.add(pid)
+                continue
+            exchange_id = exchange.get('internalId')
+            if isinstance(exchange_id, (int, float)):
+                id_counts[exchange_id] += 1
+        for exchange in exchanges:
+            if not isinstance(exchange, dict) or exchange.get('isQuantitativeReference') is True:
+                continue
+            raw_flow = exchange.get('flow')
+            flow = raw_flow if isinstance(raw_flow, dict) else {}
+            flow_type = flow.get('flowType')
+            if flow_type == 'ELEMENTARY_FLOW':
+                continue
+            eid = exchange.get('internalId')
             valid_id = type(eid) is int
             match = indexed.get((pid, eid), []) if valid_id else []
+            # A link identifies a reviewable exchange even if its flow reference is damaged.
+            technical = flow_type in ('PRODUCT_FLOW', 'WASTE_FLOW')
+            if not technical and not match:
+                continue
+            flow_id = _link_key(ident(flow))
             status = 'link_requires_review'
-            if valid_id and flow_id is not None and (pid, flow_id) not in incomplete:
+            if (technical and valid_id and id_counts[eid] == 1 and flow_id is not None
+                    and None not in incomplete_processes and pid not in incomplete_processes
+                    and (pid, flow_id) not in incomplete_flows):
                 if not match:
                     status = 'unlinked_candidate'
                 elif len(match) == 1 and _link_key(ident(match[0].get('flow'))) == flow_id:
                     status = 'linked'
-            rows.append({'process':ref, 'exchange_internal_id':eid, 'flow':flow,
-                         'is_input':e.get('isInput'), 'amount':e.get('amount'), 'unit':e.get('unit'),
-                         'flow_property':e.get('flowProperty'),
-                         'links':match, 'status':status})
+            row = {'process': ref, 'exchange_internal_id': eid, 'flow': flow,
+                   'is_input': exchange.get('isInput'), 'amount': exchange.get('amount'),
+                   'unit': exchange.get('unit'), 'flow_property': exchange.get('flowProperty'),
+                   'links': match, 'status': status}
+            if not isinstance(raw_flow, dict):
+                row['raw_flow'] = raw_flow
+            rows.append(row)
     return {'system_link_count':len(links),'process_count':len(processes),'technical_exchanges':rows,
             'scope':'Non-reference product/waste exchanges in listed system processes; linked means one matching link record only, not provider/reference compatibility. Unlinked candidates include intended co-products or cutoffs; review their role.'}
 
@@ -194,7 +247,7 @@ def main():
             calc=calculate(client,setup)
             system=read_entity(client,'ProductSystem',args.system_id)
             if system is None:raise IPCError('product system not found')
-            procs={ident(r):read_entity(client,'Process',ident(r)) for r in system.get('processes',[])}
+            procs = {pid: read_entity(client, 'Process', pid) for pid, _ in _process_refs(system)}
             cat=read_entity(client,'ImpactCategory',args.category_id)
             if cat is None:raise IPCError('impact category not found')
             result=analyze(calc,system,procs,cat,args.flow_id)

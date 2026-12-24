@@ -1,9 +1,12 @@
 # Changelog
 
-## 2.6.9 — 2026-12-22
+## 2.6.9 — 2026-12-24
 
 - Result coverage now matches equivalent process and flow UUIDs across link records. Duplicate or incomplete links remain visible for review. Reports retain the original identifiers.
 - 结果覆盖报告按 UUID 核对过程和流。大小写或连字符写法不同不再导致漏连，重复连接和同流缺号记录仍提示复核，报告保留原始标识。
+- The CLI and Python API reject duplicate process references. A damaged flow reference with a matching link stays in the review count. Reused exchange numbers in distinct processes remain valid.
+- 命令行和 Python 接口均拒绝重复过程引用。流引用受损时，能按过程和交换编号定位的连接保留在待审清单中。不同过程仍可使用相同交换编号。
+- Updated SVGO selector dependencies for the website build. 网站构建更新了 SVGO 的选择器依赖。
 
 ## 2.6.8 — 2026-12-21
 

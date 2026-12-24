@@ -1,5 +1,9 @@
 # 网站开发验收与交接
 
+## 网站依赖审计 · SVGO 选择器依赖
+
+提交 `3a54d09` 的网站审计在 `svgo → css-select → domutils` 依赖链上失败。为 SVGO 指定 css-select 7.0.0，锁定 domutils 4.1.2。Windows / Node 24 的 npm audit 返回 0 项，npm ci 试算通过。隔离安装 SVGO 4.1.0 后，使用类选择器的合成 SVG 优化后保留红色填充。
+
 ## WEB-201 / WEB-501 · 跨设备电表重复计量核验与主表逐实验选源
 
 2026-12-21 UTC，分支 `codex/web-cross-meter-source` 从已核实的 main `03830ce47b83e79a48e7bb9ae30ebbc6cc54ba3e` 建立。仅本地提交。原表行号绑定主表选择，项目 v1 的可选 `study.mainByRow` 随原表和任务输入摘要复验。未选择时沿用原默认来源。原核心公式、CLI、任务 JSON 字段及目标 CSV 列序不变。
