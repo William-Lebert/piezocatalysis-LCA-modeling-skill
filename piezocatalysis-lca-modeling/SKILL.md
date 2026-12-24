@@ -44,6 +44,8 @@ Choose the relevant stages for the user’s request; do not require a complete L
 - When evidence is incomplete, use the largest defensible scope the available inputs support. A frozen model with valid calculation inputs can be run and checked under its declared assumptions. Where a required input cannot be justified, leave that quantity open and complete the remaining checks and delivery. See `references/task-routing.md` for reporting uncertainty and evidence strength.
 - Collect experimental recipes, yields, washing and separation steps, equipment power, run time, catalyst dose, pollutant concentration and volume, kinetic constants, reuse data, and end-of-life assumptions.
 - Create an assumptions log and dataset-mapping table from `assets/templates/`.
+- For a combined evidence check use [the research review command](references/research-review.md). Preserve per-section gaps, scope and source hashes. Request live checks only on an authorized local IPC endpoint.
+
 - Run `scripts/validate_inventory.py` before software import.
 - Read `references/evidence-and-data-quality.md` whenever data are incomplete, literature-derived, or represented by a proxy.
 - Use `scripts/domain_review.py` for service, experimental boundary, sampling, catalyst and waste evidence declarations; verify scientific suitability using `references/domain-quality-checklist.md`.

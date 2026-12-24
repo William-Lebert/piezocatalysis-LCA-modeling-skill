@@ -145,6 +145,12 @@ For manual IPC, confirm the active database in openLCA and use the explicitly se
 2. 需要关联连接报告时，在 `openlca_readonly.py calculate` 中加入 `--foreground-mapping target-mapping.csv`，沿用同一 CSV 并保留报告原始字节。计算前后的快照校验覆盖所选产品系统和已读取过程。按影响类别分别核对重复表征因子。
 3. 保留失败样本编号及原因，缺失结果不参与数值汇总。首次释放确认后仍可能出现迟到结果。同一客户端和端口后续完成计算时可触发二次释放，关闭客户端后无法继续复查。
 
+### Review existing evidence / 统一核验已有资料
+
+Run `piezolca.py review` to locate missing measurements, mismatched contributions, provider issues and flow–category gaps. Begin with the [offline example](piezocatalysis-lca-modeling/references/research-review.md). Only request live checks against an authorized local database. Results remain subject to human review.
+
+从[离线示例](piezocatalysis-lca-modeling/references/research-review.md)开始。核验报告分开列出实验缺测、贡献差异、连接问题和表征缺口。仅在已授权的本机数据库上启用只读核验。人工审查仍需确认实验和模型是否对应。
+
 ## 7. SimaPro quick start / SimaPro 快速开始
 
 This is a manual connection guide. Record the verification scope for your edition and authorized workflow. / 本节是手动接入指南。请按软件版本和已获授权的流程记录验证范围。

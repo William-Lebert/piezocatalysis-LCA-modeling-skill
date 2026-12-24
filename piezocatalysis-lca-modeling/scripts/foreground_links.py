@@ -90,7 +90,13 @@ def inspect(client, system_id, rows):
     system = read_entity(client, 'ProductSystem', system_id)
     if not system or not isinstance(system.get('processes'), list) or not isinstance(system.get('processLinks'), list):
         raise ValueError('product system or its link records unavailable')
-    members = {link_ref_id(p, 'Process') for p in system['processes']}
+    members = set()
+    for ref in system['processes']:
+        uid = link_ref_id(ref, 'Process')
+        if uid is not None:
+            if uid in members:
+                raise ValueError('duplicate process identifier in product system: ' + uid)
+            members.add(uid)
     indexed_links = process_links_by_exchange(system)
     inspected = {}
 
@@ -176,15 +182,23 @@ def inspect(client, system_id, rows):
     return report
 
 
+def mapping_rows(path, *, raw=None):
+    # Keep the workbench's exchange keys and foreground digest verbatim.
+    return csv_rows(path, {'exchange_key', 'foreground_sha256'}, raw=raw, strip_values=False)
+
+
+def encode_report(report):
+    return json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False).encode('utf-8')
+
+
 def report_bytes(client, system_id, rows):
-    return json.dumps(inspect(client, system_id, rows), ensure_ascii=False,
-                      indent=2, allow_nan=False).encode('utf-8')
+    return encode_report(inspect(client, system_id, rows))
 
 
 def calculate_with_mapping(client, args, calculate):
     """Re-read the same selection before and after calculation, without trusting a supplied report."""
     try:
-        rows = csv_rows(args.foreground_mapping, {'exchange_key', 'foreground_sha256'}, strip_values=False)
+        rows = mapping_rows(args.foreground_mapping)
         before = report_bytes(client, args.system_id, rows)
         result = calculate(client, args)
         if before != report_bytes(client, args.system_id, rows):
@@ -203,8 +217,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True, help='new JSON report')
     args = parser.parse_args()
     try:
-        # The workbench matches exchange keys and the foreground digest verbatim.
-        rows = csv_rows(args.mapping, {'exchange_key', 'foreground_sha256'}, strip_values=False)
+        rows = mapping_rows(args.mapping)
         report = report_bytes(Client(args.port, timeout=120), args.system_id, rows)
         with args.output.open('xb') as f:
             f.write(report)

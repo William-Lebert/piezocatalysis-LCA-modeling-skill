@@ -107,6 +107,26 @@ def numeric(value, label: str) -> float:
     return amount
 
 
+def reconcile_contributions(amount, contributions):
+    """Check saved and live entries with the same zero-total rule."""
+    if not isinstance(contributions, list):
+        raise IPCError('invalid contribution list')
+
+    def amounts():
+        for item in contributions:
+            if not isinstance(item, dict) or not isinstance(item.get('techFlow'), dict):
+                raise IPCError('invalid contribution entry')
+            yield numeric(item.get('amount'), 'contribution')
+
+    result = {'sum': None, 'difference': None, 'within_tolerance': None,
+              'relative_tolerance': 1e-6, 'absolute_tolerance': 0.0}
+    if contributions:
+        total = numeric(math.fsum(amounts()), 'contribution sum')
+        result.update(sum=total, difference=total - amount,
+                      within_tolerance=math.isclose(total, amount, rel_tol=1e-6, abs_tol=0.0))
+    return result
+
+
 def get_impacts(client: Client, result_id: str, *, include_contributions: bool = True) -> tuple[list, list]:
     raw = client.call('result/total-impacts', {'@id': result_id})
     if not isinstance(raw, list) or not raw:
@@ -126,18 +146,8 @@ def get_impacts(client: Client, result_id: str, *, include_contributions: bool =
         impact = {'category': category, 'amount': amount}
         if include_contributions:
             contributions = client.call('result/impact-contributions-of', {'@id': result_id, 'impactCategory': category})
-            if not isinstance(contributions, list):
-                raise IPCError('invalid contribution list')
-            for item in contributions:
-                if not isinstance(item, dict) or not isinstance(item.get('techFlow'), dict):
-                    raise IPCError('invalid contribution entry')
-                numeric(item.get('amount'), 'contribution')
-            reconciliation = {'sum': None, 'difference': None, 'within_tolerance': None,
-                              'relative_tolerance': 1e-6, 'absolute_tolerance': 0.0}
+            reconciliation = reconcile_contributions(amount, contributions)
             if contributions:
-                total = numeric(math.fsum(numeric(item['amount'], 'contribution') for item in contributions), 'contribution sum')
-                reconciliation.update({'sum': total, 'difference': total - amount,
-                                       'within_tolerance': math.isclose(total, amount, rel_tol=1e-6, abs_tol=0.0)})
                 if not reconciliation['within_tolerance']:
                     warnings.append(f'contributions do not reconcile for category {category["@id"]}')
             else:

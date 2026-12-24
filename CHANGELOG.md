@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.7.0 — Local candidate / 本地候选
+
+- `piezolca.py review` checks campaign records and saved absolute impacts offline. With an explicit local IPC port it can also check selected provider links and flow–category factors. Each check reports its own evidence gaps and suggested actions.
+- 统一核验报告按实验、计算、供应方和表征因子列出缺口与处理建议。缺测、删失和显式零分开保留，核验不触发复算。
+- Reject duplicate product-system process UUIDs before reporting selected connections. Saved and live calculations share the same contribution reconciliation rule.
+- 前景连接核验拒绝重复过程 UUID。保存结果与实时计算共用贡献加总规则。
+
 ## 2.6.9 — 2026-12-24
 
 - Result coverage now matches equivalent process and flow UUIDs across link records. Duplicate or incomplete links remain visible for review. Reports retain the original identifiers.

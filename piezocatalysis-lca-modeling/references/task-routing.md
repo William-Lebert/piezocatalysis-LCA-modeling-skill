@@ -27,6 +27,8 @@ Use the stages that the question needs. Reuse a prior artifact only after its re
 
 `PASS` means the stated automatic check passed, `WARNING` means a non-blocking issue, `REVIEW_REQUIRED` requires a human decision, `BLOCKED` means a prerequisite is missing or invalid, and `NOT_EVALUATED` means the check was not performed. These labels do not prove the truth of measurements, suitability of proxies, full method coverage, or comparability. Existing script-specific statuses must retain their documented meanings rather than being automatically promoted to `PASS`.
 
+For a combined diagnosis of available evidence, use [review](research-review.md). Start offline. Only select a port for explicitly requested live checks. Keep missing, censored, absent and explicit zero results separate. Retain independent sections when another section is blocked. Delivery-only requests stay offline.
+
 Finish the analysis through the reporting stage when evidence is incomplete. Use these outcomes for the affected calculation or claim:
 
 | Available evidence | Action and report |

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect the local environment, plan workflows and run or verify foreground batches."""
+"""Inspect the local environment, plan workflows, review evidence and run or verify foreground batches."""
 import argparse
 import json
 from pathlib import Path
@@ -60,11 +60,22 @@ def main():
     verification.add_argument('--evidence', action='store_true', help='include the verified batch summary')
     delivery = commands.add_parser('verify-delivery', help='verify a saved single-case research delivery')
     delivery.add_argument('directory', type=Path, help='existing delivery directory')
+    review = commands.add_parser('review', help='diagnose research evidence without recalculating')
+    review.add_argument('--experiments', type=Path, help='experimental_quality campaign JSON')
+    review.add_argument('--calculation', type=Path, help='saved openlca_readonly calculation JSON')
+    review.add_argument('--port', type=int, help='existing local IPC server for live checks only')
+    review.add_argument('--foreground-mapping', type=Path, help='CSV used for the saved calculation')
+    review.add_argument('--flow-id', action='append', help='flow UUID for factor checks, repeatable')
     args = parser.parse_args()
 
     try:
         if args.command == 'doctor':
             result, code = doctor(args.openlca_app, args.workspace, args.database)
+        elif args.command == 'review':
+            from research_review import review_evidence
+            result, code = review_evidence(experiments=args.experiments, calculation=args.calculation,
+                                           mapping=args.foreground_mapping, flow_ids=args.flow_id,
+                                           port=args.port)
         elif args.command == 'plan':
             result, code = plan_report(args.manifest)
         elif args.command == 'preflight-batch':
@@ -91,7 +102,7 @@ def main():
             except KeyboardInterrupt as exc:
                 print(f'ERROR: {str(exc) or "batch interrupted"}', file=sys.stderr)
                 return 130
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=args.command != 'review'))
         return code
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(f'ERROR: {exc}', file=sys.stderr)
