@@ -1,5 +1,38 @@
 # Migration notes / 迁移说明
 
+## v2.6.0 → v2.7.0
+
+现有 `/1` 和 `/2` 批次及单例交付沿用原格式。新增 `review` 生成独立的 `piezolca.research-review/1` 报告，不改写输入、复算结果或旧交付。保留旧环境和只读原件，在新目录[解压并校验](source-archive.md)。
+
+Keep the previous installation and original evidence. [Verify the new archive](source-archive.md) in a separate directory. Existing `/1` and `/2` batches and single deliveries retain their formats. The new `review` command emits a separate report without rewriting the inputs, saved calculation or delivery.
+
+### 迁移演练 / Migration exercise
+
+在 v2.7.0 源码根目录运行，替换旧安装路径，两个输出目录必须尚未使用。按原清单分别生成一份 PC/PPC 合成批次，再用另一版本只读核验。
+
+Run these shell commands from the v2.7.0 source root. Set the path to the extracted v2.6.0 root and choose two unused output directories. Each version builds the same synthetic batch and verifies the other version’s output.
+
+```sh
+OLD=/path/to/v2.6.0
+CLI=piezocatalysis-lca-modeling/scripts/piezolca.py
+PAIR=piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/paired-batch.json
+python "$OLD/$CLI" batch "$OLD/$PAIR" --output-dir old-pair
+python "$CLI" verify-batch old-pair
+python "$CLI" verify-delivery old-pair/PPC/delivery
+python "$CLI" batch "$OLD/$PAIR" --output-dir new-pair
+python "$OLD/$CLI" verify-batch new-pair
+```
+
+两份 `summary.json` 的预期结果相同。PC 为 1.20 kWh/m³，PPC 为 1.25 kWh/m³，PPC 减 PC 为 +0.05 kWh/m³，绝对容差 1e-12 kWh/m³。仅比较达标交付水的运行用电。`lcia_status` 保持 `NOT_RUN`。
+
+In both summaries expect PC at 1.20 and PPC at 1.25 kWh/m³. PPC minus PC is +0.05 kWh/m³ within 1e-12 kWh/m³ absolute tolerance. This checks operating electricity per cubic metre of qualifying water. It establishes neither measured savings nor an environmental ranking.
+
+### 差异和回退 / Differences and rollback
+
+- **编号 / IDs**　同一 UUID 的大小写和连字符变体按同一身份核对。检查重复过程和同一消费交换的重复绑定。整数 0 与文本 `0` 等价，空白仍为缺测。布尔或浮点编号应回查来源，勿截断。Equivalent UUIDs can reveal duplicates. Resolve them in a working copy. Zero is a valid exchange ID, blanks remain missing and boolean or floating-point IDs must be checked at source.
+- **旧计算 / Saved calculations**　缺少连接摘要或总清单时，保留可核验的分项，勿手填摘要或把缺项补零。需要新证据时，另存一次已授权计算。If the original run omitted evidence for a live check, keep the partial findings. Generate any needed evidence in a separate authorized run. See the [input requirements](../piezocatalysis-lca-modeling/references/research-review.md).
+- **回退 / Rollback**　保留两次运行的输入摘要、警告与异常退出码。切回旧安装和原始文件，按旧版核验。请勿将新增核验报告作为旧版输入。Retain both sets of digests, warnings and failures. Restore the previous installation with its original inputs. Keep the new report separate from legacy inputs.
+
 ## v2.5.0 → v2.6.0
 
 1. 备份原软件、清单、输入原件、报告和交付目录。用原版本核验，保留摘要。Keep the original software and a read-only copy of the inputs, reports and deliveries. Verify them with their original version first.

@@ -6,13 +6,14 @@
 
 An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and piezo-photocatalytic systems. It supports evidence review, foreground inventory, background mapping, scenario recalculation and reproducible reporting.
 
-**v2.6.0** · [版本说明与合成案例验证 / Version notes and synthetic validation](docs/RELEASE_VALIDATION.md) · [从 v2.5.0 迁移 / Upgrade from v2.5.0](docs/migration-notes.md)
+**v2.7.0** · [版本说明与合成案例验证 / Version notes and synthetic validation](docs/RELEASE_VALIDATION.md) · [从 v2.6.0 迁移 / Upgrade from v2.6.0](docs/migration-notes.md)
 
 ## 快速开始 / Quick start
 
 1. 将 `piezocatalysis-lca-modeling/` 加载到支持 Agent Skills 的环境。 / Load the Skill folder in an Agent Skills host.
 2. 运行[最小合成示例 / Minimal synthetic example](piezocatalysis-lca-modeling/references/quick-start.md)，或按[双语手册 / Bilingual manual](USER_MANUAL_BILINGUAL.md)准备自己的研究资料。
-3. 联调前核对[平台与引擎验证范围 / Platform and engine evidence](platforms/README.md)。
+3. 用 [`review` 核验已有资料 / Review existing evidence](piezocatalysis-lca-modeling/references/research-review.md)，定位缺测、贡献差异及映射问题。Check missing observations, contribution totals and mapping issues without recalculating.
+4. 联调前核对[平台与引擎验证范围 / Platform and engine evidence](platforms/README.md)。
 
 ## 文档 / Documentation
 

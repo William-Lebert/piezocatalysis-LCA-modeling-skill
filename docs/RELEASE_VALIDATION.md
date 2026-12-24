@@ -1,5 +1,27 @@
 # 发布验收记录
 
+## v2.7.0 · 统一科研核验 / Research evidence review
+
+**适用范围 / Scope**　科研软件与指定合成案例。`review` 汇总独立证据，用户仍需确认功能单位、系统边界、数据库身份及数据适用性。The checks cover software behavior and specified synthetic cases. Users must establish how their measurements, model, database and functional unit relate.
+
+| 核验项 / Check | 可复核结果 / Evidence | 解释边界 / Limit |
+|---|---|---|
+| [实验资料 / Campaigns](../piezocatalysis-lca-modeling/references/research-review.md) | 76 个精确记录、1 项缺测、1 项低于定量限。76 exact observations, one missing dry yield and one effluent reading below the 12 mg/L quantification limit. | 两项保留 `null`。Neither is a measured zero. |
+| [过程与因子 / Providers and factors](../tests/test_research_review.py) | 33 条连接，1 个基本流，1 个影响类别，因子 1.6。33 links and one verified flow–category pair with factor 1.6. | 地域未独立核实，仅检查指定组合。Geography remains unverified. Only the selected pair was checked. |
+| 绝对结果 / Absolute results | 1 kg 合成服务对应 33 × 1 + 2 = 35 kg 排放，对应 56 个合成影响单位。For 1 kg of synthetic service, 35 kg × 1.6 = 56 synthetic impact units. | 手算对照相对与绝对容差各 1e-12。报告贡献核对另用相对 1e-6、绝对 0。Hand checks use 1e-12 for both tolerances. Contribution checks use relative 1e-6 and absolute 0. |
+| [异常隔离 / Isolation](../platforms/README.md) | 重复过程、流受损、因子重复、缺失、显式零和不可读。All six response-copy controls recovered on each platform. | 未向引擎写入故障。These cases test diagnostics on response copies. |
+| [旧交付 / Legacy deliveries](migration-notes.md) | 核对 3 批 10 例和 18 个 CSV 对照。Checks covered 10 cases in three batches and 18 CSV controls. Delivery warnings were retained. | 完整性校验不能代替签审。Integrity checks do not establish scientific validity. |
+
+**证据归属 / Provenance**　[功能基线 d11b429](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/commit/d11b429c273db70fd2fda35327a827a2747edd60) 的[核心 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/51604752879)、[网站 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/51604752870)和[三平台 IPC](../platforms/README.md)分别验收。The maintenance runs and engine checks belong to that revision. The source manifest identifies the packaged commit. A documentation change does not create another engine result.
+
+**复验 / Reproduce**　按[源码验收步骤](source-archive.md)运行全量测试。仅复验新增 11 项时，在源码根目录执行下列命令。Run the focused checks from the source root without a live server.
+
+```sh
+python -m unittest discover -s tests -p test_research_review.py -v
+```
+
+T-902 同批原件和两项签审、T-905 第三方独立复验待补。软件测试不支持实测环境优势或概率声明。Same-batch source records and both reviews under T-902, and independent reproduction under T-905, remain pending. Synthetic checks do not establish real-world superiority or probability estimates.
+
 ## v2.6.0 · 科研工作流与合成案例 / Research workflows and synthetic cases
 
 **声明范围**　从 v2.5.0 到 v2.6.0，新增核对覆盖从用户表格到前景清单、背景连接与批量复算的工作流。可验证的是指定输入、单位和边界下的软件行为。输入的完整程度、测量质量、背景数据适用性和人工评审仍决定结论能否用于研究。

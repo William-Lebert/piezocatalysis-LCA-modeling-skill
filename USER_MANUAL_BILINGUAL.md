@@ -147,9 +147,46 @@ For manual IPC, confirm the active database in openLCA and use the explicitly se
 
 ### Review existing evidence / 统一核验已有资料
 
-Run `piezolca.py review` to locate missing measurements, mismatched contributions, provider issues and flow–category gaps. Begin with the [offline example](piezocatalysis-lca-modeling/references/research-review.md). Only request live checks against an authorized local database. Results remain subject to human review.
+**1. 离线检查 / Start offline**
 
-从[离线示例](piezocatalysis-lca-modeling/references/research-review.md)开始。核验报告分开列出实验缺测、贡献差异、连接问题和表征缺口。仅在已授权的本机数据库上启用只读核验。人工审查仍需确认实验和模型是否对应。
+在源码根目录执行。只提供实验记录或保存的计算文件即可。两者一起提供时，分别核验，仍须人工确认制备批号、运行号、功能单位和边界对应。核验不会启动引擎或发起复算。
+
+Run from the source root. Supply either file or both. When both are present, match the preparation batch, run ID, functional unit and boundary yourself. The command reviews the two sources independently without starting an engine or calculating a new result.
+
+```sh
+python piezocatalysis-lca-modeling/scripts/piezolca.py review --experiments piezocatalysis-lca-modeling/assets/examples/synthetic-quality/synthetic-campaigns.json
+```
+
+在 `sections.experiments.non_exact` 查找 `fictional-3`。干基产量缺测，第二轮出水浓度低于定量限 12 mg/L，两项均保留 `null`。限值与实测值含义不同。另查 `issues` 中未填的字段。确需估算时，在原件以外建立注明来源和范围的确定性情景。
+
+Find `fictional-3` in `sections.experiments.non_exact`. Dry yield is missing and the second effluent observation is below the quantification limit of 12 mg/L. Both values remain `null`. Keep the limit separate from a measurement. See `issues` for omitted fields. Record estimates in separate deterministic scenarios with their sources and ranges.
+
+**2. 核对保存结果 / Check a saved calculation**
+
+```sh
+python piezocatalysis-lca-modeling/scripts/piezolca.py review --calculation calculation.json
+```
+
+将示例文件名换为 `openlca_readonly.py calculate` 保存的原件。按类别查看绝对值、单位和 `contributions_reconcile`。贡献缺失时无法判断。贡献之和与类别总量按相对容差 1e-6、绝对容差 0 核对，总量为零时必须精确相抵。
+
+Use the original file from `openlca_readonly.py calculate`. Inspect the absolute value, unit and `contributions_reconcile` for each category. Missing contributions leave the check unresolved. The sum uses relative tolerance 1e-6 and absolute tolerance 0. A zero total requires exact cancellation.
+
+**3. 按需联调 / Add live checks when needed**
+
+按[只读联调示例](piezocatalysis-lca-modeling/references/research-review.md)确认当前授权库和端口。核验供应方时使用原计算的映射 CSV。连接摘要不符时，先核对活动模型和原件。核验因子时使用带总清单的计算文件，按流 UUID 检查所选类别。缺失、重复、不可读均不填零。显式零保留，当前定义不能证明历史定义未变。
+
+Follow the [read-only example](piezocatalysis-lca-modeling/references/research-review.md) after checking the active licensed database and port. Reuse the original mapping CSV. If the link digest differs, check the active model and original inputs. Factor checks need a calculation with total flows. Select flows by UUID. Missing, multiple and unreadable factors stay unresolved. Preserve explicit zero and check historical applicability separately.
+
+| `piezolca.research-review/1` | 如何处理 / What to do |
+|---|---|
+| `NOT_EVALUATED` | 未请求该项，按需补充证据。This check was not requested. Supply the relevant evidence if needed. |
+| `PASS` | 仅该项通过，仍须查看其他分项。Only this check passed. Check the remaining sections. |
+| `REVIEW_REQUIRED` | 阅读问题、限定符和建议。Inspect the issues and evidence before interpreting results. |
+| `BLOCKED` | 按原因恢复原件或连接，保留其他分项并重新核验。Restore the input or connection, keep independent findings and repeat the check. |
+
+总报告仅有 `REVIEW_REQUIRED` 或 `BLOCKED` 两种状态。退出 0 表示已生成待审报告。退出 2 且有 JSON 时查看受阻分项，参数错误时查标准错误。保留原始字节、`inputs_sha256` 与报告，不据此直接签审。
+
+The overall status is either `REVIEW_REQUIRED` or `BLOCKED`. Exit 0 produces a report for review. For exit 2 with JSON, inspect the blocked sections. For invalid arguments, read stderr. Keep the raw files, `inputs_sha256` and the report together. Scientific approval remains a separate step.
 
 ## 7. SimaPro quick start / SimaPro 快速开始
 

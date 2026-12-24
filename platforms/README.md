@@ -2,6 +2,35 @@
 
 Use the same Skill source and public synthetic cases across platforms. 各平台共用 Skill 源码与公开合成案例。 [Windows 指南](windows/README.md) · [macOS 指南](macos/README.md)
 
+## v2.7.0 · 核验与实际引擎 / Review and live engine
+
+[功能提交 d11b429](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/commit/d11b429c273db70fd2fda35327a827a2747edd60) · [核心 CI / Core CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/51604752879) · [网站 CI / Website CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/51604752870)
+
+| 维护分支 CI / Maintenance CI | Python | 通过 / Passed | 跳过 / Skipped | 新增核验 / Review |
+|---|---|---:|---:|---:|
+| Windows | 3.11 | 731 | 2 | 11/11 |
+| macOS | 3.11 | 731 | 2 | 11/11 |
+| Linux | 3.11 | 724 | 9 | 11/11 |
+| Linux | 3.12 | 724 | 9 | 11/11 |
+
+各作业缺少 Gitleaks，跳过两项构建检查。Linux 另跳过七项可选绘图检查。网站独立验证根路径 140 项、项目子路径 420 项。Each core job skipped two Gitleaks checks. Both Linux jobs also skipped seven optional plotting checks. The website ran 140 root-path and 420 project-path browser tests separately.
+
+### openLCA 2.7.0 · 实际 IPC / Live IPC
+
+| 环境 / Environment | Python | 实际计算 / Calculations | 就绪轮询 / Readiness polls | 释放确认 / Disposal ACKs |
+|---|---|---:|---:|---:|
+| macOS arm64 | 3.11.15 | 3 | 3 | 3 |
+| Windows 11 ARM64 VM · amd64 JVM | 3.13.17 | 3 | 4 | 3 |
+| Native Linux x86_64 | 3.11.2 | 3 | 3 | 3 |
+
+在同一合成库副本上分别运行初始、映射和恢复计算。9 个独立 ID 均返回 35 kg 清单和绝对影响 56。每次 34 项贡献，合计 306 项，逐项最大绝对差为 0。释放后立即和会话末尾共 18 次回查均查无结果。Windows 首次计算在 221 ms 时仍在调度，425 ms 时就绪，多一次状态查询。
+
+Initial, mapping and recovery runs used copies of the same synthetic database. Nine distinct results each gave 35 kg and 56 synthetic impact units. All 306 process contributions matched exactly. All 18 immediate and end-of-session checks found the disposed IDs absent. Windows needed a second poll for the first result.
+
+每端复用三个结果作 15 份只读报告对照，含 6 组客户端回包变体及 6 次恢复。撤销后报告与原对照相同。实验数据与计算证据须分别核对。Each platform reused three results for 15 report checks, including six client-side response variants and six exact recoveries. This did not add calculations or modify the source database.
+
+Windows 与 Linux 的验收驱动使用本机只读服务，常规用户仍须启动 IPC 并指定端口。macOS 使用已核验的独立运行时。Windows/Linux live checks used test-launched local servers. For ordinary use, start IPC and specify its port. Guarded automatic startup remains limited to verified macOS installations. No GUI equivalence or native Windows ARM64 JVM claim is made.
+
 ## v2.6.0 · 平台范围 / Platform scope
 
 **定稿候选 / Release candidate**　[6c6f49a](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/commit/6c6f49a66660dda5ff23a4c55910d50995390734) 已通过[跨平台](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50320067287)和[网站](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/50320067393)检查。同提交复验下述 openLCA 2.7.0 合成压力条件。macOS ARM64、Windows 11 ARM64 虚拟机及原生 Linux x86_64 的原生未就绪跨度依次为 31.721、31.689、31.687 秒，分别轮询 155、144、158 次。Each platform reproduced one late result and confirmed a second disposal. All nine recovery inventories and eighteen absolute impact scores matched the controls exactly. This independent batch used the same synthetic workload and process-specific JVM settings described below. The release keeps the tested calculation code unchanged.
