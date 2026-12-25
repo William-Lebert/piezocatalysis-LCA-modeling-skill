@@ -4,14 +4,14 @@ Use the same Skill source and public synthetic cases across platforms. 各平台
 
 ## v2.7.0 · 核验与实际引擎 / Review and live engine
 
-[功能提交 d11b429](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/commit/d11b429c273db70fd2fda35327a827a2747edd60) · [核心 CI / Core CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/51604752879) · [网站 CI / Website CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/51604752870)
+[功能提交 3df1211](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/commit/3df121163d13d2c134af573b61fc6e1d34ff7449) · [核心 CI / Core CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/51735302522) · [网站 CI / Website CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/51735302532)
 
 | 维护分支 CI / Maintenance CI | Python | 通过 / Passed | 跳过 / Skipped | 新增核验 / Review |
 |---|---|---:|---:|---:|
-| Windows | 3.11 | 731 | 2 | 11/11 |
-| macOS | 3.11 | 731 | 2 | 11/11 |
-| Linux | 3.11 | 724 | 9 | 11/11 |
-| Linux | 3.12 | 724 | 9 | 11/11 |
+| Windows | 3.11 | 745 | 2 | 15/15 |
+| macOS | 3.11 | 745 | 2 | 15/15 |
+| Linux | 3.11 | 738 | 9 | 15/15 |
+| Linux | 3.12 | 738 | 9 | 15/15 |
 
 各作业缺少 Gitleaks，跳过两项构建检查。Linux 另跳过七项可选绘图检查。网站独立验证根路径 140 项、项目子路径 420 项。Each core job skipped two Gitleaks checks. Both Linux jobs also skipped seven optional plotting checks. The website ran 140 root-path and 420 project-path browser tests separately.
 
@@ -20,14 +20,16 @@ Use the same Skill source and public synthetic cases across platforms. 各平台
 | 环境 / Environment | Python | 实际计算 / Calculations | 就绪轮询 / Readiness polls | 释放确认 / Disposal ACKs |
 |---|---|---:|---:|---:|
 | macOS arm64 | 3.11.15 | 3 | 3 | 3 |
-| Windows 11 ARM64 VM · amd64 JVM | 3.13.17 | 3 | 4 | 3 |
+| Windows 11 ARM64 VM · amd64 JVM | 3.13.17 | 3 | 14 | 3 |
 | Native Linux x86_64 | 3.11.2 | 3 | 3 | 3 |
 
-在同一合成库副本上分别运行初始、映射和恢复计算。9 个独立 ID 均返回 35 kg 清单和绝对影响 56。每次 34 项贡献，合计 306 项，逐项最大绝对差为 0。释放后立即和会话末尾共 18 次回查均查无结果。Windows 首次计算在 221 ms 时仍在调度，425 ms 时就绪，多一次状态查询。
+在同一合成库副本上分别运行初始、映射和恢复计算。9 个独立 ID 均返回 35 kg 清单和绝对影响 56。每次 34 项贡献，合计 306 项，逐项最大绝对差为 0。释放后立即和会话末尾共 18 次回查均查无结果。Windows 首次计算在第 11 次查询时仍在调度，第 12 次查询时就绪（2743 ms）。另外两次计算各查询一次。
 
-Initial, mapping and recovery runs used copies of the same synthetic database. Nine distinct results each gave 35 kg and 56 synthetic impact units. All 306 process contributions matched exactly. All 18 immediate and end-of-session checks found the disposed IDs absent. Windows needed a second poll for the first result.
+Initial, mapping and recovery runs used copies of the same synthetic database. Nine distinct results each gave 35 kg and 56 synthetic impact units. All 306 process contributions matched exactly. All 18 immediate and end-of-session checks found the disposed IDs absent. Windows needed 12 polls for the first result (ready at 2743 ms) and one for each subsequent result.
 
 每端复用三个结果作 15 份只读报告对照，含 6 组客户端回包变体及 6 次恢复。撤销后报告与原对照相同。实验数据与计算证据须分别核对。Each platform reused three results for 15 report checks, including six client-side response variants and six exact recoveries. This did not add calculations or modify the source database.
+
+另在每个平台用保存结果副本验证 3 个贡献反例和 3 种无效单位，再用类别回包副本验证单位冲突。每次还原后都复现原报告。Each platform also checked six modified result copies and one altered category response. Restoring the original inputs reproduced the clean report in all seven cases.
 
 Windows 与 Linux 的验收驱动使用本机只读服务，常规用户仍须启动 IPC 并指定端口。macOS 使用已核验的独立运行时。Windows/Linux live checks used test-launched local servers. For ordinary use, start IPC and specify its port. Guarded automatic startup remains limited to verified macOS installations. No GUI equivalence or native Windows ARM64 JVM claim is made.
 
