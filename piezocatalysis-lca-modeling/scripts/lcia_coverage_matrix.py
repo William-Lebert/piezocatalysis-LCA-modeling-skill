@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import sys
 
+from impact_checks import valid_impact_unit
 from mapping_coverage import (
     canonical_flow_id, category_ref_id, factor_status, factors_by_flow, ident, read_entity,
     require_method_categories, selected_flows,
@@ -54,8 +55,10 @@ def audit(client, calculation, flow_ids, category_ids=None):
 
     categories = []
     for category_id in selected:
-        category = read_entity(client, 'ImpactCategory', category_id)
         ref = results[category_id]
+        if not valid_impact_unit(ref.get('refUnit')):
+            raise IPCError('invalid calculated impact category unit: ' + category_id)
+        category = read_entity(client, 'ImpactCategory', category_id)
         if (category is None or category.get('name') != ref.get('name')
                 or category.get('refUnit') != ref.get('refUnit')
                 or ref.get('version') not in (None, category.get('version'))):

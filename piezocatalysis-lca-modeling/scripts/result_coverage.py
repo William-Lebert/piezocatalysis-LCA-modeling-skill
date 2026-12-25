@@ -13,29 +13,30 @@ from types import SimpleNamespace
 from mapping_coverage import (
     canonical_flow_id, canonical_uuid, factors_by_flow, ident, read_entity, selected_flows,
 )
-from openlca_readonly import Client, IPCError, calculate, numeric, positive, valid_uuid
+from openlca_readonly import Client, IPCError, calculate, numeric, positive, reconcile_contributions, valid_uuid
 
 
 def contribution_summary(impact):
     total = numeric(impact['amount'], 'impact total')
     contributions = impact['contributions']
-    values = [numeric(c['amount'], 'contribution') for c in contributions]
-    magnitude = math.fsum(abs(v) for v in values)
-    has_positive = any(v > 0 for v in values)
-    has_negative = any(v < 0 for v in values)
-    cancelled = has_positive and has_negative
-    reconciles = bool(contributions) and math.isclose(math.fsum(values), total, rel_tol=1e-6, abs_tol=1e-15)
+    # Recheck the entries even if an older report already contains a verdict.
+    balance = reconcile_contributions(total, contributions)
+    # The entries are already validated. Build the output rows once, in input order.
+    rows = [{'tech_flow': c['techFlow'], 'amount': float(c['amount']), 'share_percent': None}
+            for c in contributions]
+    magnitude = math.fsum(abs(row['amount']) for row in rows)
+    cancelled = any(row['amount'] > 0 for row in rows) and any(row['amount'] < 0 for row in rows)
+    reconciles = balance['within_tolerance'] is True
     usable = reconciles and not cancelled and abs(total) > max(1e-15, magnitude * 1e-9)
-    rows = []
-    for c, value in zip(contributions, values):
-        rows.append({'tech_flow':c['techFlow'], 'amount':value,
-                     'share_percent':100.0 * value / total if usable else None})
+    if usable:
+        for row in rows:
+            row['share_percent'] = 100.0 * row['amount'] / total
     rows.sort(key=lambda x: abs(x['amount']), reverse=True)
     return {'total':total, 'absolute_contribution_sum':magnitude,
             'has_positive_and_negative':cancelled, 'contribution_sum_matches_total':reconciles, 'shares_available':usable,
             'shares_reason': 'same_sign_nonzero_total' if usable else 'empty_near_zero_offsetting_or_unreconciled_contributions',
             'contributions_by_absolute_amount':rows,
-            'reconciliation':impact.get('reconciliation')}
+            'reconciliation': balance if impact.get('reconciliation') is not None else None}
 
 
 def _link_key(value):

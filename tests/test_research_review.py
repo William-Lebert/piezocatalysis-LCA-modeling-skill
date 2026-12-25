@@ -130,6 +130,36 @@ class ResearchReviewTests(unittest.TestCase):
             self.assertEqual(report['sections']['experiments']['campaigns'][0]['id'], 'a')
             self.assertFalse(self.client.reads)
 
+    def assert_invalid_impact_unit(self, unit):
+        self.data['impacts'][0]['category']['refUnit'] = unit
+        self.calc.write_text(json.dumps(self.data))
+        report, code = review_evidence(calculation=self.calc)
+        self.assertEqual(code, 0)
+        section = report['sections']['calculation']
+        self.assertEqual(section['status'], 'REVIEW_REQUIRED')
+        self.assertEqual(section['issues'], [{'category_uuid': self.f.climate_id, 'status': 'unit_missing'}])
+        self.assertEqual(section['categories'][self.f.climate_id]['unit'], unit)
+        self.assertTrue(section['categories'][self.f.toxicity_id]['contributions_reconcile'])
+
+    def test_invalid_impact_unit_blank(self):
+        self.assert_invalid_impact_unit('   ')
+
+    def test_invalid_impact_unit_boolean(self):
+        self.assert_invalid_impact_unit(True)
+
+    def test_invalid_impact_unit_array(self):
+        self.assert_invalid_impact_unit(['kg'])
+
+    def test_category_unit_invalid_on_both_sides_blocks_factor_comparison(self):
+        self.data['impacts'][0]['category']['refUnit'] = ' '
+        self.client.entities[self.f.climate_id]['refUnit'] = ' '
+        self.calc.write_text(json.dumps(self.data))
+        report, code = self.run_review(flow_ids=self.f.flow_ids[:1])
+        self.assertEqual(code, 2)
+        self.assertEqual(report['sections']['factors']['status'], 'BLOCKED')
+        self.assertIn('unit', report['sections']['factors']['reason'])
+        self.assertEqual(report['sections']['calculation']['status'], 'REVIEW_REQUIRED')
+
     def test_contribution_mismatch_and_missing_unit_are_diagnosed(self):
         self.data['impacts'][0]['amount'] = 0
         self.data['impacts'][1]['category'].pop('refUnit')

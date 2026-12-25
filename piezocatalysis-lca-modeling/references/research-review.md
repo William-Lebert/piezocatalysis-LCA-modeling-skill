@@ -22,6 +22,10 @@ Replace filenames, port and flow UUID with your authorized inputs. Use the origi
 
 将示例文件、端口和流 UUID 换为实际输入。计算文件来自 `openlca_readonly.py calculate`。供应方核验要求原计算带 `--foreground-mapping`，因子核验要求原计算带 `--include-total-flows`。两项可以单独选用，多个流重复提供 `--flow-id`。确认本机 IPC 已打开对应数据库，仅查询已有实体。报告可能包含受限元数据，请按许可保存。
 
+Hotspots recheck signed process amounts even when a saved flag says they match. A mismatch, near-zero total or mixed signs hides percentages. Each category needs a nonblank text unit. An invalid label stays in the evidence with `unit_missing`. A factor comparison requiring that label is blocked.
+
+热点分析按原始贡献重新求和。合计不符、总量接近零或正负贡献并存时不显示占比。类别单位须为非空白文本。无效值原样保留，计算分项标记 `unit_missing`，依赖该单位的因子比较会被阻断。单位文本有效仍需另核物理含义。
+
 | Section / 分项 | Interpretation / 解释 |
 |---|---|
 | `experiments` | Independent campaign audit. No inferred link to the calculation. 实验与计算并列展示，须另核同批原件、功能单位和系统边界。 |

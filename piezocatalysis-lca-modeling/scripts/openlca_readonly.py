@@ -21,6 +21,8 @@ from pathlib import Path
 if __name__ == '__main__' and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from impact_checks import contribution_balance, valid_impact_unit
+
 # Keep the original import surface for callers of openlca_readonly.
 from openlca_ipc import (
     ALLOWED_METHODS, MAX_RESPONSE, RESULT_WAIT_TIMEOUT, Client, DisposalState, EntityNotFound,
@@ -118,13 +120,8 @@ def reconcile_contributions(amount, contributions):
                 raise IPCError('invalid contribution entry')
             yield numeric(item.get('amount'), 'contribution')
 
-    result = {'sum': None, 'difference': None, 'within_tolerance': None,
-              'relative_tolerance': 1e-6, 'absolute_tolerance': 0.0}
-    if contributions:
-        total = numeric(math.fsum(amounts()), 'contribution sum')
-        result.update(sum=total, difference=total - amount,
-                      within_tolerance=math.isclose(total, amount, rel_tol=1e-6, abs_tol=0.0))
-    return result
+    total = numeric(math.fsum(amounts()), 'contribution sum') if contributions else None
+    return contribution_balance(amount, total)
 
 
 def get_impacts(client: Client, result_id: str, *, include_contributions: bool = True) -> tuple[list, list]:
@@ -153,8 +150,8 @@ def get_impacts(client: Client, result_id: str, *, include_contributions: bool =
             else:
                 warnings.append(f'no contributions returned for category {category["@id"]}; reconciliation unavailable')
             impact.update(contributions=contributions, reconciliation=reconciliation)
-        if not category.get('refUnit'):
-            warnings.append(f'category {category["@id"]} has no refUnit in response; verify unit')
+        if not valid_impact_unit(category.get('refUnit')):
+            warnings.append(f'category {category["@id"]} has no valid refUnit in response; verify unit')
         impacts.append(impact)
     return impacts, warnings
 

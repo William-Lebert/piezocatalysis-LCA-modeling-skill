@@ -4,6 +4,7 @@ import argparse,hashlib,json,math,sys
 from pathlib import Path
 from cyclic_foreground import build
 from audit_and_scale_inventory import unit_factor
+from impact_checks import contribution_balance, valid_impact_unit
 from validate_model_spec import parse_json
 
 SCHEMA='piezolca.plot-data/1'
@@ -92,8 +93,15 @@ def stage_contributions(report,plan,binding):
     for x in ref_rows:
         if (x.get('process') or {}).get('@id') in stage_ids and ((x.get('process') or {}).get('@id'),x.get('exchange_internal_id')) not in used:
             raise ValueError('unaccounted technical exchange in a foreground stage')
-    contribs=report['hotspots']['contributions_by_absolute_amount'];total=num(report['hotspots']['total'],'impact total');actual=math.fsum(num(x['amount'],'contribution') for x in contribs)
-    if abs(total-actual)>1e-9*max(abs(total),math.fsum(abs(num(x['amount'],'contribution')) for x in contribs),1e-300):raise ValueError('process contributions do not reconcile with impact total')
+    contribs = report['hotspots']['contributions_by_absolute_amount']
+    total = num(report['hotspots']['total'], 'impact total')
+    values = [num(x['amount'], 'contribution') for x in contribs]
+    actual = math.fsum(values)
+    # Keep the additional stage allocation precision check after signed reconciliation.
+    scale = max(abs(total), math.fsum(map(abs, values)), 1e-300)
+    balance = contribution_balance(total, actual if values else None)
+    if not balance['within_tolerance'] or abs(balance['difference']) > 1e-9 * scale:
+        raise ValueError('process contributions do not reconcile with impact total')
     provider_ids=[(x['tech_flow'].get('provider') or {}).get('@id') for x in contribs]
     if len(provider_ids)!=len(set(provider_ids)) or not set(demands).issubset(provider_ids):raise ValueError('provider contribution list is missing or ambiguous')
     for stage_id in stage_ids:
@@ -102,8 +110,8 @@ def stage_contributions(report,plan,binding):
             raise ValueError('root link flow does not match stage reference flow')
     proxies=[r['activity_id'] for r in plan['rows'] if r.get('status')=='preflight_matches_review_still_required' and r.get('mapping_type') in ('proxy','constructed')]
     stages={'preparation':0.0,'treatment':0.0};provider_seen=set()
-    for x in contribs:
-        val=num(x['amount'],'contribution');ref=(x['tech_flow'].get('provider') or {});pid=ref.get('@id')
+    for x, val in zip(contribs, values):
+        ref=(x['tech_flow'].get('provider') or {});pid=ref.get('@id')
         if val==0:continue
         if pid in provider_seen:raise ValueError('multiple technical flows per provider are not supported')
         provider_seen.add(pid)
@@ -112,7 +120,7 @@ def stage_contributions(report,plan,binding):
         if denom<=0:raise ValueError('invalid total provider demand')
         for stage,amount in demands[pid].items():stages[stage]+=val*amount/denom
     cat=report['selected_category']
-    if not cat.get('@id') or not cat.get('name') or not cat.get('refUnit'):raise ValueError('impact category identity or unit missing')
+    if not cat.get('@id') or not cat.get('name') or not valid_impact_unit(cat.get('refUnit')):raise ValueError('impact category identity or unit missing')
     return {'kind':'stages','title_zh':'单一影响类别的阶段贡献','title_en':'Stage contributions to one impact category',
             'category':{'id':cat['@id'],'name':cat['name'],'unit':cat['refUnit']},'functional_unit':calc['functional_unit_user_asserted'],
             'database':calc['database'],'method':calc['impact_method'],'total':total,
@@ -130,7 +138,7 @@ def scenarios(report,base_source,alt_source,category_id):
     matches=[x for x in report['impacts'] if x['category']['@id']==category_id]
     if len(matches)!=1:raise ValueError('category not uniquely present')
     x=matches[0];c=x['category'];unit=x['unit']
-    if not c.get('name') or not unit or unit!=c.get('refUnit'):raise ValueError('category units differ or are missing')
+    if not c.get('name') or not valid_impact_unit(unit) or unit!=c.get('refUnit'):raise ValueError('category units differ or are missing')
     base=num(x['baseline'],'baseline');alt=num(x['amount'],'scenario')
     if not same(alt-base,num(x['delta'],'delta')):raise ValueError('scenario delta does not reconcile')
     warning=['Automatic checks do not establish scientific comparability: do not rank or claim a preferred alternative without independent review.']
@@ -155,6 +163,8 @@ def sensitivity(report,route,category):
     cases=report['cases'];baseline=[c for c in cases if c.get('id')=='baseline']
     if len(baseline)!=1:raise ValueError('baseline is missing or duplicated')
     base=baseline[0]['results'][route][category];unit=base['unit'];base_amount=num(base['absolute'],'baseline')
+    if not valid_impact_unit(unit):
+        raise ValueError('sensitivity impact category unit missing')
     rows=[]
     for c in cases:
         if c.get('id')=='baseline':continue
@@ -204,7 +214,7 @@ def main():
         out['schema_version']=SCHEMA;out['license_note']=a.license_note
         out['provenance']={'inputs':{k:{'name':v.name,'sha256':hashlib.sha256(v.read_bytes()).hexdigest()} for k,v in paths.items()},
                            'generator_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-                           'dependency_code_sha256':{n:hashlib.sha256(Path(__file__).with_name(n).read_bytes()).hexdigest() for n in ('cyclic_foreground.py','experimental_foreground.py','audit_and_scale_inventory.py')}}
+                           'dependency_code_sha256':{n:hashlib.sha256(Path(__file__).with_name(n).read_bytes()).hexdigest() for n in ('cyclic_foreground.py','experimental_foreground.py','audit_and_scale_inventory.py','impact_checks.py')}}
         with a.output.open('x',encoding='utf-8') as f:json.dump(out,f,ensure_ascii=False,indent=2,allow_nan=False);f.write('\n')
         print('Prepared',a.output);return 0
     except (OSError,ValueError,KeyError,TypeError,OverflowError) as e:print('ERROR:',e,file=sys.stderr);return 1

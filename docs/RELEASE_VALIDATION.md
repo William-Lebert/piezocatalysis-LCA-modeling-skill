@@ -14,10 +14,11 @@
 
 **证据归属 / Provenance**　[功能基线 d11b429](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/commit/d11b429c273db70fd2fda35327a827a2747edd60) 的[核心 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/51604752879)、[网站 CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/51604752870)和[三平台 IPC](../platforms/README.md)分别验收。The maintenance runs and engine checks belong to that revision. The source manifest identifies the packaged commit. A documentation change does not create another engine result.
 
-**复验 / Reproduce**　按[源码验收步骤](source-archive.md)运行全量测试。仅复验新增 11 项时，在源码根目录执行下列命令。Run the focused checks from the source root without a live server.
+**复验 / Reproduce**　按[源码验收步骤](source-archive.md)运行全量测试。在源码根目录分别运行统一核验和贡献、单位专项。两组有重叠。Run the overlapping review and validation checks from the source root without a live server.
 
 ```sh
 python -m unittest discover -s tests -p test_research_review.py -v
+python -m unittest discover -s tests -k hotspot -k category_unit -k invalid_impact_unit -k unbalanced_stage -v
 ```
 
 T-902 同批原件和两项签审、T-905 第三方独立复验待补。软件测试不支持实测环境优势或概率声明。Same-batch source records and both reviews under T-902, and independent reproduction under T-905, remain pending. Synthetic checks do not establish real-world superiority or probability estimates.

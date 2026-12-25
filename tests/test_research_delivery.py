@@ -540,22 +540,49 @@ class DeliveryTests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,role):verify(out)
   (fig/'chart.svg').write_text('changed')
   with self.assertRaisesRegex(ValueError,'plot output hash mismatch'):assemble(self.spec,self.dir,self.dir/'broken')
+ def attach_calculation(self, *, name='fictional', unit='kg', selected_name=None):
+  category = {'@id':'c', 'name':name, 'refUnit':unit}
+  impact = {'category':category, 'amount':2, 'contributions':[]}
+  target, method = {'@id':'sys'}, {'@id':'method'}
+  calc = {'setup':{'amount':1, 'target':target, 'impactMethod':method},
+          'target':target, 'impact_method':method, 'functional_unit_user_asserted':'synthetic service',
+          'impacts':[impact], 'warnings':[]}
+  coverage = {'schema_version':'piezolca.result-coverage/1', 'calculation':calc,
+              'selected_category':dict(category, name=selected_name or name), 'hotspots':contribution_summary(impact)}
+  for key, data in [('calculation',calc), ('coverage',coverage)]:
+   path = self.dir/(key+'.json')
+   path.write_text(json.dumps(data))
+   self.spec['artifacts'][key] = str(path)
+  return calc
+
+ def test_invalid_impact_unit_cannot_enter_a_delivery(self):
+  self.attach_calculation(unit='   ')
+  with self.assertRaisesRegex(ValueError,'category'):assemble(self.spec,self.dir,self.dir/'bundle')
+  self.assertFalse((self.dir/'bundle').exists())
+
+ def test_hotspot_invalid_entry_reports_a_delivery_input_error(self):
+  self.attach_calculation()
+  for key in ('calculation', 'coverage'):
+   path = Path(self.spec['artifacts'][key])
+   data = json.loads(path.read_bytes())
+   calc = data.get('calculation', data)
+   calc['impacts'][0]['contributions'] = [{'techFlow':None, 'amount':2}]
+   path.write_text(json.dumps(data))
+  with self.assertRaisesRegex(ValueError,'invalid contribution entry'):
+   assemble(self.spec,self.dir,self.dir/'bundle')
+  self.assertFalse((self.dir/'bundle').exists())
+
  def test_coverage_category_cannot_be_relabelled(self):
-  category={'@id':'c','name':'fictional','refUnit':'kg'};impact={'category':category,'amount':2,'contributions':[]}
-  calc={'setup':{'amount':1,'target':{'@id':'sys'},'impactMethod':{'@id':'method'}},'target':{'@id':'sys'},'impact_method':{'@id':'method'},'functional_unit_user_asserted':'synthetic','impacts':[impact]}
-  coverage={'schema_version':'piezolca.result-coverage/1','calculation':calc,'selected_category':dict(category,name='different'),'hotspots':contribution_summary(impact)}
-  (self.dir/'calc.json').write_text(json.dumps(calc));(self.dir/'coverage.json').write_text(json.dumps(coverage));self.spec['artifacts'].update(calculation=str(self.dir/'calc.json'),coverage=str(self.dir/'coverage.json'))
+  self.attach_calculation(selected_name='different')
   with self.assertRaisesRegex(ValueError,'category or contributions differ'):assemble(self.spec,self.dir,self.dir/'bundle')
  def test_lcia_csv_formula_escaping_and_unbound_warning(self):
-  category={'@id':'c','name':'=fictional','refUnit':'kg'};impact={'category':category,'amount':2,'contributions':[]}
-  calc={'setup':{'amount':1,'target':{'@id':'sys'},'impactMethod':{'@id':'method'}},'target':{'@id':'sys'},'impact_method':{'@id':'method'},'functional_unit_user_asserted':'synthetic service','impacts':[impact],'warnings':[]}
-  coverage={'schema_version':'piezolca.result-coverage/1','calculation':calc,'selected_category':category,'hotspots':contribution_summary(impact)};(self.dir/'calc.json').write_text(json.dumps(calc));(self.dir/'coverage.json').write_text(json.dumps(coverage))
-  self.spec['artifacts'].update(calculation=str(self.dir/'calc.json'),coverage=str(self.dir/'coverage.json'))
+  calc = self.attach_calculation(name='=fictional')
   out = self.dir / 'bundle'
   with patch('socket.socket.connect', side_effect=AssertionError('delivery must run offline')) as connect, \
        patch('subprocess.Popen', side_effect=AssertionError('delivery must not launch a calculation')) as spawn:
    r = assemble(self.spec, self.dir, out)
    self.assertEqual(verify(out)['status'], 'hashes_match')
+   self.assertEqual(r['generator_sha256']['impact_checks.py'], hashlib.sha256((SCRIPTS/'impact_checks.py').read_bytes()).hexdigest())
    connect.assert_not_called()
    spawn.assert_not_called()
   with (out/'lcia-results.csv').open(encoding='utf-8-sig',newline='') as f:row=next(csv.DictReader(f))

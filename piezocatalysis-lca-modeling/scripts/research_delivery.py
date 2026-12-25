@@ -5,8 +5,10 @@ import os
 from pathlib import Path, PurePosixPath
 from shutil import copyfile
 from tempfile import TemporaryDirectory
+from impact_checks import valid_impact_unit
 from inventory_handoff import load_handoff
 from mapping_review import finalize, parse_decisions
+from openlca_ipc import IPCError
 from plot_data import stage_contributions,cycles,scenarios,sensitivity
 from result_coverage import contribution_summary
 from validate_model_spec import parse_json
@@ -329,10 +331,18 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
   ids=set()
   for row in calc['impacts']:
    cat=row.get('category') or {};cid=cat.get('@id');value=row.get('amount')
-   if not cid or cid in ids or not cat.get('name') or not cat.get('refUnit') or isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value):raise ValueError('invalid calculation category or amount')
+   if (not cid or cid in ids or not cat.get('name') or not valid_impact_unit(cat.get('refUnit'))
+       or isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value)):
+    raise ValueError('invalid calculation category or amount')
    ids.add(cid)
   selected=coverage.get('selected_category') or {};matches=[x for x in calc['impacts'] if x['category']['@id']==selected.get('@id')]
-  if len(matches)!=1 or any(selected.get(k)!=matches[0]['category'].get(k) for k in ('name','refUnit')) or coverage.get('hotspots')!=contribution_summary(matches[0]):
+  if len(matches)!=1 or any(selected.get(k)!=matches[0]['category'].get(k) for k in ('name','refUnit')):
+   raise ValueError('coverage category or contributions differ from calculation')
+  try:
+   hotspots = contribution_summary(matches[0])
+  except IPCError as exc:
+   raise ValueError(f'invalid saved calculation: {exc}') from exc
+  if coverage.get('hotspots') != hotspots:
    raise ValueError('coverage category or contributions differ from calculation')
   valid_text(calc.get('functional_unit_user_asserted'),'calculation functional unit declaration')
   if not all((calc.get('database') or {}).get(k) for k in ('name','version','system_model')):warnings.append('Database identity, version or system model declaration is incomplete.')
@@ -487,7 +497,7 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
  manifest={'schema_version':SCHEMA,'title':title,'status':'review_required' if warnings else 'checks_passed_review_still_required','license_note':license_note,
            'functional_unit':model['functional_unit'],'functional_unit_type':service,'product_basis':model.get('product_basis'),'product_definition':model.get('product_definition'),'calculation_functional_unit_user_asserted':calc.get('functional_unit_user_asserted') if calc else None,
            'boundary':model['boundary'],'checks':checks,'warnings':warnings,'files':items,'python_version':sys.version.split()[0],
-           'generator_sha256':{n:sha(Path(__file__).with_name(n).read_bytes()) for n in ('research_delivery.py','cyclic_foreground.py','h2o2_foreground.py','experimental_foreground.py','audit_and_scale_inventory.py','inventory_handoff.py','mapping_review.py','mapping_coverage.py','openlca_readonly.py','openlca_ipc.py','result_coverage.py','plot_data.py','evidence_chain.py','piezocatalysis_checks.py','cycle_service_review.py','scenario_binding.py','sensitivity_report.py','scenario_suite.py')}}
+           'generator_sha256':{n:sha(Path(__file__).with_name(n).read_bytes()) for n in ('research_delivery.py','cyclic_foreground.py','h2o2_foreground.py','experimental_foreground.py','audit_and_scale_inventory.py','inventory_handoff.py','mapping_review.py','mapping_coverage.py','openlca_readonly.py','openlca_ipc.py','impact_checks.py','result_coverage.py','plot_data.py','evidence_chain.py','piezocatalysis_checks.py','cycle_service_review.py','scenario_binding.py','sensitivity_report.py','scenario_suite.py')}}
  (outdir/'delivery-manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2,allow_nan=False)+'\n',encoding='utf-8')
  return manifest
 

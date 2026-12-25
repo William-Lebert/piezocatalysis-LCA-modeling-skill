@@ -7,6 +7,7 @@ from collections import Counter
 import experimental_quality
 import foreground_links
 import lcia_coverage_matrix
+from impact_checks import valid_impact_unit
 from mapping_coverage import category_ref_id, link_ref_id
 from openlca_ipc import Client, IPCError
 from openlca_readonly import numeric, reconcile_contributions
@@ -53,7 +54,7 @@ def _calculation(data):
         match = reconcile_contributions(amount, impact.get('contributions', []))['within_tolerance']
         categories[cid] = {'amount': amount, 'unit': ref.get('refUnit'),
                            'contributions_reconcile': match}
-        if not ref.get('refUnit'):
+        if not valid_impact_unit(ref.get('refUnit')):
             issues.append({'category_uuid': cid, 'status': 'unit_missing'})
         if not match:
             issues.append({'category_uuid': cid, 'status': 'contributions_unavailable' if match is None else 'sum_mismatch'})

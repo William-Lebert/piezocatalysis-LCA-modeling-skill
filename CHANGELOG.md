@@ -7,14 +7,14 @@
 用 `piezolca.py review` 一次查看实验缺测、已保存的绝对 LCIA 和逐过程贡献。按需接入本机 openLCA，只读核对供应方和指定流的表征因子。报告保留输入摘要、问题位置和处理建议。某项证据无法核验时，仍可查看独立分项。
 
 - 过程、流和影响类别按 UUID 身份匹配。重复过程、冲突连接及重复绑定会触发拒绝或复核。交换编号 0 仍可查询，缺号保留为未核验。
-- 分开报告类别清单不可用、类别不属于方法、缺少因子、多重匹配和显式零。已保存结果与实时计算共用贡献核对规则。
+- 分开报告类别清单不可用、类别不属于方法、缺少因子、多重匹配和显式零。已保存结果、实时计算与热点分析按原始贡献统一核对，合计不符时隐藏占比。空白或非文本的影响类别单位须复核。
 - 释放回包丢失后，原客户端可在后续计算时复查。已结束的结果连续两次明确查无后停止追问，仍可能迟到的结果继续跟踪。原失败原因保留。
 - 仓库中的工作台增加设备计量覆盖、跨设备读数重叠、逐次选源和催化剂复用检查。网站独立交付。感谢 jia1ovo 对映射、连接审查和网站依赖维护的贡献。
 
 Use `piezolca.py review` to inspect experimental gaps, saved absolute impacts and process contributions together. Optional read-only openLCA queries check providers and selected characterization factors. The report records input digests, locates issues and suggests next steps. Independent findings remain available when another check is blocked.
 
 - Match process, flow and category UUIDs consistently. Reject or flag duplicate processes, competing links and repeated bindings. Exchange ID zero is valid. A missing ID remains unchecked.
-- Distinguish an unavailable category list from an excluded category, and missing factors from multiple matches or explicit zero. Saved and live results use the same contribution check.
+- Distinguish an unavailable category list from an excluded category, and missing factors from multiple matches or explicit zero. Saved results, live calculations and hotspots use the same signed contribution check. Mismatches suppress percentages. Blank or non-text impact units require review.
 - After a lost disposal response, the same client can recheck the ID on a later calculation. Two explicit absence replies retire a settled result. Unsettled IDs remain under observation and the original failure stays recorded.
 - The repository workbench adds meter coverage, overlapping readings across devices, per-run source selection and catalyst reuse checks. The website ships separately. Thanks to jia1ovo for mapping, link review and website dependency updates.
 

@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 from evidence_chain import read_json
 from foreground_uncertainty import RANDOM_ALGORITHM, REPORT_SCHEMA
+from impact_checks import valid_impact_unit
 from mapping_coverage import (
     category_ref_id, factor_status, factors_by_flow, ident, read_entity, require_method_categories,
 )
@@ -231,7 +232,7 @@ def _validate_request(samples, binding):
         raise ValueError('categories and activity bindings must be nonempty')
     category_keys = _category_keys(binding['categories'])
     for unit in binding['categories'].values():
-        if not isinstance(unit, str) or not unit.strip():
+        if not valid_impact_unit(unit):
             raise ValueError('impact unit is required')
     flows, names = set(), set()
     for row in binding['activities'].values():

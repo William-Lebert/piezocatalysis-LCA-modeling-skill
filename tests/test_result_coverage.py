@@ -52,6 +52,31 @@ class CoverageTests(unittest.TestCase):
             with self.subTest(alias=alias), self.assertRaisesRegex(IPCError, 'distinct flow UUID'):
                 factors_for_selected({'impactFactors': []}, [fid, alias])
 
+    def assert_hotspot_mismatch(self, total, value, **saved):
+        impact = dict(amount=total, contributions=[{'amount': value, 'techFlow': {}}], **saved)
+        original = deepcopy(impact)
+        summary = contribution_summary(impact)
+        self.assertEqual(impact, original)
+        self.assertIs(summary['contribution_sum_matches_total'], False)
+        self.assertFalse(summary['shares_available'])
+        self.assertIsNone(summary['contributions_by_absolute_amount'][0]['share_percent'])
+        return summary
+
+    def test_hotspot_zero_total_requires_exact_cancellation(self):
+        self.assert_hotspot_mismatch(0, 1e-16)
+
+    def test_hotspot_tiny_mismatch_cannot_display_140_percent(self):
+        self.assert_hotspot_mismatch(2e-15, 2.8e-15)
+
+    def test_hotspot_rechecks_stale_positive_flag(self):
+        summary = self.assert_hotspot_mismatch(2e-15, 2.8e-15, reconciliation={'within_tolerance': True})
+        self.assertIs(summary['reconciliation']['within_tolerance'], False)
+
+    def test_hotspot_reconciled_tiny_total_still_withholds_shares(self):
+        summary = contribution_summary({'amount': 1e-16, 'contributions': [{'amount': 1e-16, 'techFlow': {}}]})
+        self.assertTrue(summary['contribution_sum_matches_total'])
+        self.assertFalse(summary['shares_available'])
+
     def test_cancellation_does_not_produce_misleading_percentages(self):
         impact={'amount':0.0,'contributions':[{'amount':2,'techFlow':{'provider':{'@id':'p'}}},{'amount':-2,'techFlow':{'provider':{'@id':'q'}}}]}
         s=contribution_summary(impact);self.assertTrue(s['has_positive_and_negative']);self.assertFalse(s['shares_available'])

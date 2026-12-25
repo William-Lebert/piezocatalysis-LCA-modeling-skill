@@ -224,6 +224,16 @@ class ReadOnlyTests(unittest.TestCase):
                     self.assertEqual([c['params'] for c in self.server.calls
                                       if c['method'] == 'result/dispose'], [{'@id': 'result-synthetic'}])
 
+    def test_invalid_impact_unit_warns_without_losing_result_or_cleanup(self):
+        for unit in ('   ', True, ['kg']):
+            with self.subTest(unit=unit), patch.dict(CAT, refUnit=unit):
+                run = self.calc()
+                self.assertEqual(run.returncode, 0, run.stderr)
+                report = json.loads(run.stdout)
+                self.assertEqual(report['impacts'][0]['category']['refUnit'], unit)
+                self.assertTrue(any('refUnit' in warning for warning in report['warnings']))
+                self.assertEqual(self.server.calls[-1]['method'], 'result/dispose')
+
     def test_synthetic_calculation_and_cleanup(self):
         r=self.calc();self.assertEqual(r.returncode,0,r.stderr); x=json.loads(r.stdout)
         self.assertEqual(x['impacts'][0]['amount'],3.2);self.assertTrue(x['impacts'][0]['reconciliation']['within_tolerance'])

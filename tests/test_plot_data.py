@@ -26,6 +26,20 @@ class PlotDataTests(unittest.TestCase):
   a=cycles(self.example('synthetic-cycles/constant.json'));self.assertEqual(a['rows'][0]['apparent_removal_mg'],10);self.assertAlmostEqual(a['rows'][0]['treatment_energy_kwh'],.1)
   b=cycles(self.example('synthetic-cycles/variable-censored.json'));c=[r for r in b['rows'] if r['effluent_qualifier']=='below_loq'][0]
   self.assertIsNone(c['apparent_removal_mg']);self.assertIsNotNone(c['removal_upper_mg'])
+ def test_unbalanced_stage_rejects_residual_at_zero_and_preserves_stricter_precision(self):
+  r,p,b=fixture()
+  for total, second in [(0, -3 + 1e-12), (4, 1 + 1e-7)]:
+   with self.subTest(total=total):
+    r['hotspots']['total']=total
+    r['hotspots']['contributions_by_absolute_amount'][1]['amount']=second
+    with self.assertRaisesRegex(ValueError,'do not reconcile'):stage_contributions(r,p,b)
+ def test_category_unit_required_for_stage_and_sensitivity_plots(self):
+  r,p,b=fixture()
+  r['selected_category']['refUnit']=True
+  with self.subTest(kind='stages'),self.assertRaisesRegex(ValueError,'unit'):stage_contributions(r,p,b)
+  report=self.example('synthetic-sensitivity/expected-report.json')
+  for case in report['cases']:case['results']['A']['climate']['unit']='  '
+  with self.subTest(kind='sensitivity'),self.assertRaisesRegex(ValueError,'unit'):sensitivity(report,'A','climate')
  def test_signed_offset_preserved_without_percent(self):
   r,p,b=fixture();d=stage_contributions(r,p,b);self.assertEqual(d['total'],0);self.assertEqual([x['contribution'] for x in d['rows']],[3,-3])
  def test_stage_plot_rejects_duplicate_model_plan_keys(self):
@@ -72,6 +86,12 @@ class PlotDataTests(unittest.TestCase):
  def test_calculation_amount_must_be_one(self):
   r,p,b=fixture();r['calculation']['setup']['amount']=2
   with self.assertRaisesRegex(ValueError,'exactly one'):stage_contributions(r,p,b)
+ def test_category_unit_cannot_be_two_matching_invalid_labels(self):
+  source=self.example('synthetic-cycles/constant.json')
+  category={'@id':'c','name':'test','refUnit':['kg']}
+  report={'schema_version':'piezolca.cycle-scenario-comparison/1','context_check':{'status':'declared_contexts_match'},
+          'ranking_permitted':False,'impacts':[{'category':category,'unit':['kg'],'baseline':2,'amount':3,'delta':1}]}
+  with self.assertRaisesRegex(ValueError,'unit'):scenarios(report,source,source,'c')
  def test_scenario_mismatch_blocks_plot_and_partial_is_labeled(self):
   source=self.example('synthetic-cycles/constant.json');cat={'@id':'c','name':'test','refUnit':'kg'}
   r={'schema_version':'piezolca.cycle-scenario-comparison/1','context_check':{'status':'declared_contexts_match'},'ranking_permitted':False,'impacts':[{'category':cat,'unit':'kg','baseline':2,'amount':3,'delta':1}],'baseline_warnings':[],'scenario_warnings':[]}
