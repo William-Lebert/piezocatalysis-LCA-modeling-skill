@@ -102,6 +102,14 @@ class CycleServiceTests(unittest.TestCase):
    sr=d/'service.json';p=subprocess.run([sys.executable,str(S/'cycle_service_review.py'),str(EX/'service.json'),'--foreground',str(FG),'--evidence',str(ev)],capture_output=True,text=True);self.assertEqual(p.returncode,0,p.stderr);sr.write_text(p.stdout)
    spec={'schema_version':'piezolca.research-delivery/1','title':'fictional','license_note':'fictional','artifacts':{'foreground':str(FG),'inventory':str(inv),'inventory_manifest':str(inv)+'.manifest.json','evidence_spec':str(EX/'evidence.json'),'evidence_report':str(ev),'cycle_service_spec':str(EX/'service.json'),'cycle_service_report':str(sr)},'evidence_sources':{'synthetic-lab':str(EX/'observations.csv')}}
    out=d/'delivery';r=assemble(spec,d,out);self.assertEqual(r['status'],'review_required');self.assertEqual(verify(out)['status'],'hashes_match');self.assertIn('不自动转换为处理水量功能单位',(out/'methods.md').read_text());replay=json.loads((out/'replay-spec.json').read_text());assemble(replay,out,d/'replay')
+   original = sr.read_bytes()
+   changed = json.loads(original)
+   self.assertIs(changed['ranking_permitted'], False)
+   changed['ranking_permitted'] = 0
+   sr.write_text(json.dumps(changed), encoding='utf-8')
+   with self.subTest(field='ranking_permitted'), self.assertRaisesRegex(ValueError, 'cycle service report differs'):
+    assemble(spec, d, d/'numeric-flag')
+   sr.write_bytes(original)
    bad=json.loads(sr.read_text());bad['cycles'][0]['criterion_status']='does_not_meet_declared_criterion';sr.write_text(json.dumps(bad))
    with self.assertRaisesRegex(ValueError,'differs from rebuilt'):assemble(spec,d,d/'bad')
 if __name__=='__main__':unittest.main()

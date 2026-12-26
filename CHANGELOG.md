@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.2 — 2026-12-26
+
+- 科研交付组包时，功能单位、映射、审查报告、情景及图表中的布尔标记不能再与 0 或 1 互换。核验原始规格与重放规格时也区分布尔值和数字。`/1` 仍接受数值相等的整数和浮点数，`/2` 的严格比较规则不变。
+- Research delivery now rejects boolean–number substitutions in functional units, mapping records, reviews, scenarios and plot data during assembly, and when comparing original and replay specifications. Equivalent integers and floats remain compatible in `/1`. Strict `/2` checks are unchanged.
+
 ## 2.7.1 — 2026-12-26
 
 - 科研交付组包时，覆盖报告里的嵌入计算和热点摘要必须区分布尔标记与数值。历史计算仍接受数值相等的 `1` 和 `1.0`，处理水批次摘要仍严格区分数字类型和正负零。

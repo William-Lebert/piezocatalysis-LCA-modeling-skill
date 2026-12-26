@@ -2,6 +2,8 @@ import copy,csv,hashlib,json,subprocess,sys,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];S=ROOT/'piezocatalysis-lca-modeling/scripts';sys.path.insert(0,str(S))
 from evidence_chain import audit,read_json
+from inventory_handoff import load_handoff
+from cycle_model_plan import preflight
 from research_delivery import assemble,verify
 from scenario_comparability import assess
 EX=ROOT/'piezocatalysis-lca-modeling/assets/examples/synthetic-h2o2'
@@ -18,6 +20,32 @@ class H2O2DeliveryTests(unittest.TestCase):
   ev=json.loads(self.ev.read_text());self.assertEqual(ev['coverage']['linked_count'],10);self.assertEqual(ev['product_basis'],'net_accumulated');t={x['activity_id']:x for x in ev['inventory_traces']};self.assertEqual(t['ultrasound']['functional_unit_allocation_factor'],10000);self.assertEqual(t['precursor']['functional_unit_allocation_factor'],20);self.assertIn('/net_product_per_campaign',t['ultrasound']['allocation_input_pointers'])
   out=self.dir/'delivery';r=assemble(self.spec,self.dir,out);self.assertEqual(r['functional_unit_type'],'h2o2_product');self.assertEqual(r['product_basis'],'net_accumulated');self.assertEqual(r['status'],'review_required');self.assertEqual(verify(out)['status'],'hashes_match');methods=(out/'methods.md').read_text();self.assertIn('H₂O₂ 净积累',methods);self.assertNotIn('水相表观污染物去除',methods)
   replay=json.loads((out/'replay-spec.json').read_text());assemble(replay,out,self.dir/'replay');self.assertEqual((out/'methods.md').read_bytes(),(self.dir/'replay/methods.md').read_bytes())
+ def test_functional_unit_rejects_boolean_substitution(self):
+  self.spec.pop('evidence_sources')
+  paths = self.spec['artifacts']
+  for role in ('evidence_spec', 'evidence_report'):
+   paths.pop(role)
+  plan = preflight(load_handoff(self.inv, self.man), None, 'fictional')
+  path = self.dir/'plan.json'
+  paths['model_plan'] = str(path)
+  plan['functional_unit']['value'] = True
+  path.write_text(json.dumps(plan), encoding='utf-8')
+  with self.subTest(role='plan'), self.assertRaisesRegex(ValueError, 'product function differs'):
+   assemble(self.spec, self.dir, self.dir/'bad-plan')
+  plan['functional_unit']['value'] = 1.0
+  path.write_text(json.dumps(plan), encoding='utf-8')
+  assemble(self.spec, self.dir, self.dir/'valid-plan')
+  paths.pop('model_plan')
+  manifest = json.loads(self.man.read_bytes())
+  manifest['functional_unit']['value'] = True
+  self.man.write_text(json.dumps(manifest), encoding='utf-8')
+  with self.subTest(role='manifest'), self.assertRaisesRegex(ValueError, 'service or boundary differs'):
+   assemble(self.spec, self.dir, self.dir/'bad-manifest')
+  manifest['functional_unit']['value'] = 1.0
+  self.man.write_text(json.dumps(manifest), encoding='utf-8')
+  assemble(self.spec, self.dir, self.dir/'restored')
+  self.assertEqual(verify(self.dir/'restored')['status'], 'hashes_match')
+
  def test_product_definition_cannot_be_relabelled(self):
   m=json.loads(self.man.read_text());m['product_basis']='recovered_product';self.man.write_text(json.dumps(m))
   with self.assertRaisesRegex(ValueError,'product basis or definition'):audit(self.es,EX,self.fg,self.fh,self.inv,self.man)

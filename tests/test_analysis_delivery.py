@@ -32,6 +32,48 @@ class AnalysisDeliveryTests(unittest.TestCase):
  def test_complete_replay_checks_and_method_discloses_approximation(self):
   out=self.d/'delivery';m=assemble(self.spec,self.d,out);self.assertEqual(m['status'],'review_required');self.assertEqual(verify(out)['status'],'hashes_match');text=(out/'methods.md').read_text();self.assertIn('不是 openLCA 重新计算',text);self.assertIn('不自动排名',text)
   replay=json.loads((out/'replay-spec.json').read_text());assemble(replay,out,self.d/'replay');self.assertEqual((out/'methods.md').read_bytes(),(self.d/'replay/methods.md').read_bytes());self.assertEqual((out/'artifacts/figure-scenarios/chart.svg').read_bytes(),(self.d/'replay/artifacts/figure-scenarios/chart.svg').read_bytes())
+ def test_report_and_plot_types_checked_even_with_matching_hashes(self):
+  # Keep hashes consistent so each rejection must come from the content comparison.
+  for case, kind, error in (
+      ('comparison', 'scenario', 'comparison differs'),
+      ('sensitivity', 'sensitivity', 'sensitivity report differs'),
+      ('plot', 'scenario', 'scenario plot differs'),
+      ('copy', 'scenario', 'rendered plot data differs')):
+   with self.subTest(case=case):
+    spec = copy.deepcopy(self.spec)
+    paths = spec['artifacts']
+    plot = json.loads(Path(paths[kind+'_plot_data']).read_bytes())
+    if case in ('comparison', 'sensitivity'):
+     role = 'scenario_comparison' if case=='comparison' else 'sensitivity_report'
+     report = json.loads(Path(paths[role]).read_bytes())
+     if case=='comparison':
+      report['baseline_campaign']['initial_catalyst_g'] = True
+     else:
+      report['components_non_overlapping_user_asserted'] = 1
+     raw = json.dumps(report).encode()
+     (self.d/case).write_bytes(raw)
+     paths[role] = str(self.d/case)
+     plot['provenance']['inputs']['report']['sha256'] = hashlib.sha256(raw).hexdigest()
+    elif case=='plot':
+     plot['ranking_permitted'] = 0
+    source, fig = self.d/(case+'.plot.json'), self.d/(case+'-figure')
+    source.write_text(json.dumps(plot), encoding='utf-8')
+    self.run_cli(S/'plot_report.py', source, '--output-dir', fig, '--locale', 'en', '--dpi', '72')
+    paths[kind+'_plot_data'], paths[kind+'_plot_dir'] = str(source), str(fig)
+    if case=='copy':
+     plot['ranking_permitted'] = 0
+     raw = json.dumps(plot).encode()
+     (fig/'plot-data.json').write_bytes(raw)
+     manifest = json.loads((fig/'manifest.json').read_bytes())
+     manifest['outputs']['plot-data.json'] = hashlib.sha256(raw).hexdigest()
+     (fig/'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+    out = self.d/(case+'-out')
+    with self.assertRaisesRegex(ValueError, error):
+     assemble(spec, self.d, out)
+    self.assertFalse(out.exists())
+  assemble(self.spec, self.d, self.d/'restored')
+  self.assertEqual(verify(self.d/'restored')['status'], 'hashes_match')
+
  def test_missing_or_changed_analysis_input_is_rejected(self):
   bad=copy.deepcopy(self.spec);bad['artifacts'].pop('scenario_bound')
   with self.assertRaisesRegex(ValueError,'incomplete'):assemble(bad,self.d,self.d/'missing')

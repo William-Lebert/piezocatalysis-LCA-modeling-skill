@@ -122,6 +122,25 @@ class DeliveryTests(unittest.TestCase):
   (out/'delivery-manifest.json').write_text(json.dumps(manifest),encoding='utf-8')
   with self.assertRaisesRegex(ValueError,'source and replay'):verify(out)
 
+ def test_source_and_replay_keep_boolean_metadata_distinct_from_numbers(self):
+  self.spec['study'] = {'reviewed': False, 'replicates': 1}
+  source = dict(self.spec, study={'reviewed': 0, 'replicates': 1})
+  raw = json.dumps(source).encode()
+  out = self.dir/'delivery'
+  with self.subTest(entry='assemble'):
+   with self.assertRaisesRegex(ValueError, 'original source specification'):
+    assemble(self.spec, self.dir, self.dir/'mismatch', spec_raw=raw)
+   self.assertFalse((self.dir/'mismatch').exists())
+  equivalent = dict(self.spec, study={'replicates': 1.0, 'reviewed': False})
+  manifest = assemble(self.spec, self.dir, out, spec_raw=json.dumps(equivalent).encode())
+  self.assertEqual(verify(out)['status'], 'hashes_match')
+  (out/'source-spec.json').write_bytes(raw)
+  item = next(x for x in manifest['files'] if x['role']=='generated_source-spec.json')
+  item['sha256'] = hashlib.sha256(raw).hexdigest()
+  (out/'delivery-manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+  with self.subTest(entry='verify'), self.assertRaisesRegex(ValueError, 'source and replay'):
+   verify(out)
+
  def test_assembly_spec_rejects_duplicate_artifact_paths(self):
   raw = json.dumps(self.spec).encode().replace(
       b'"inventory":', b'"inventory": "different.csv", "inventory":', 1)
@@ -218,7 +237,18 @@ class DeliveryTests(unittest.TestCase):
  def test_evidence_source_hash_mismatch_fails(self):
   ex=ROOT/'piezocatalysis-lca-modeling/assets/examples/synthetic-evidence';ev=self.dir/'evidence.json'
   run=subprocess.run([sys.executable,str(SCRIPTS/'evidence_chain.py'),str(ex/'evidence.json'),'--foreground',str(self.fg),'--inventory',str(self.inv),'--manifest',str(self.man)],capture_output=True,text=True);self.assertEqual(run.returncode,0,run.stderr);ev.write_text(run.stdout)
-  bad=self.dir/'raw.csv';bad.write_text('different');self.spec['artifacts'].update(evidence_spec=str(ex/'evidence.json'),evidence_report=str(ev));self.spec['evidence_sources']={'synthetic-lab':str(bad)}
+  original = ev.read_bytes()
+  changed = json.loads(original)
+  self.assertEqual(changed['coverage']['unlinked_count'], 0)
+  changed['coverage']['unlinked_count'] = False
+  ev.write_text(json.dumps(changed), encoding='utf-8')
+  self.spec['artifacts'].update(evidence_spec=str(ex/'evidence.json'), evidence_report=str(ev))
+  self.spec['evidence_sources'] = {'synthetic-lab':str(ex/'synthetic-observations.csv')}
+  with self.subTest(field='unlinked_count'), self.assertRaisesRegex(ValueError, 'evidence audit differs'):
+   assemble(self.spec, self.dir, self.dir/'boolean-count')
+  ev.write_bytes(original)
+  assemble(self.spec, self.dir, self.dir/'restored-evidence')
+  bad=self.dir/'raw.csv';bad.write_text('different');self.spec['evidence_sources']={'synthetic-lab':str(bad)}
   with self.assertRaisesRegex(ValueError,'source hash mismatch'):assemble(self.spec,self.dir,self.dir/'bad')
  def test_calculation_cannot_silently_use_two_functional_units(self):
   calc={'setup':{'amount':2},'impacts':[{'category':{'@id':'c','name':'fictional','refUnit':'kg'},'amount':2}]}
@@ -294,6 +324,30 @@ class DeliveryTests(unittest.TestCase):
   selected, = (row for row in plan['rows'] if row['activity_id'] == 'clean-water-1')
   self.assertEqual(selected['status'], 'preflight_matches_review_still_required')
   return selected
+
+ def test_mapping_decisions_and_plan_distinguish_flags_counts_and_amounts(self):
+  client, mapping, assignments = self._reviewed_delivery_mapping('L')
+  self._delivery_plan('water', client, mapping, assignments)
+  plan_path = Path(self.spec['artifacts']['model_plan'])
+  record_path = Path(self.spec['artifacts']['candidate_record'])
+  plan = json.loads(plan_path.read_bytes())
+  record = json.loads(record_path.read_bytes())
+  row = next(r for r in plan['rows'] if r['activity_id']=='clean-water-1')
+  for path, doc, target, key, value, error in (
+      (record_path, record, record, 'selected_count', True, 'candidate record differs'),
+      (plan_path, plan, row, 'amount_per_functional_unit', True, 'row differs from inventory'),
+      (plan_path, plan, row, 'dataset_amount_per_functional_unit', True, 'incorrectly marks mapping'),
+      (plan_path, plan, row['actual_reference'], 'reference_is_input', 0, 'reference details differ')):
+   with self.subTest(field=key), patch.dict(target, {key:value}):
+    path.write_text(json.dumps(doc), encoding='utf-8')
+    with self.assertRaisesRegex(ValueError, error):
+     assemble(self.spec, self.dir, self.dir/key)
+    self.assertFalse((self.dir/key).exists())
+   path.write_text(json.dumps(doc), encoding='utf-8')
+  row.update(amount_per_functional_unit=1, dataset_amount_per_functional_unit=1)
+  plan_path.write_text(json.dumps(plan), encoding='utf-8')
+  assemble(self.spec, self.dir, self.dir/'restored')
+  self.assertEqual(verify(self.dir/'restored')['status'], 'hashes_match')
 
  def test_delivered_model_plan_rejects_duplicate_database(self):
   client, mapping, assignments_path = self._reviewed_delivery_mapping('L')

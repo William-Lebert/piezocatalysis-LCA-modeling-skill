@@ -62,6 +62,17 @@ def same_json_value(actual, expected, *, strict_numbers=True):
     return True
 
 
+def _same_evidence(actual, expected):
+    """The /1 delivery contract accepts equivalent numbers, never boolean substitutes."""
+    return same_json_value(actual, expected, strict_numbers=False)
+
+
+def _matches_rebuilt(report, rebuilt, fields=None):
+    """Check recomputed fields only. Provenance and file hashes are checked separately."""
+    keys = rebuilt if fields is None else fields
+    return all(_same_evidence(report.get(key), rebuilt.get(key)) for key in keys)
+
+
 def json_read(path):
     return decode_json(path.read_bytes())
 
@@ -143,11 +154,11 @@ def verify_plot_files(directory,plot):
  if set(manifest.get('outputs',{}))!=set(PLOT_OUTPUTS):raise ValueError('plot manifest output list mismatch')
  for name,h in manifest['outputs'].items():
   if file_sha256(directory/name)!=h:raise ValueError('plot output hash mismatch: '+name)
- if json_read(directory/'plot-data.json')!=plot:raise ValueError('rendered plot data differs')
+ if not _same_evidence(json_read(directory/'plot-data.json'), plot):raise ValueError('rendered plot data differs')
 
 def candidate_matches_plan(candidate,actual):
  fields=('process_uuid','name','process_version','process_type','geography','reference_flow_uuid','reference_product','flow_property_uuid','unit_uuid','reference_is_input')
- return all(candidate.get(k)==actual.get(k) for k in fields) and candidate.get('dataset_unit')==actual.get('unit_name')
+ return _matches_rebuilt(candidate, actual, fields) and candidate.get('dataset_unit')==actual.get('unit_name')
 
 def candidate_conversion_matches_plan(reviewed, planned):
     conversion = reviewed['conversion_type']
@@ -164,7 +175,7 @@ def candidate_conversion_matches_plan(reviewed, planned):
 def assemble(spec, root, outdir, spec_raw=None):
     if not isinstance(spec, dict) or spec.get('schema_version') != SCHEMA:
         raise ValueError('unsupported delivery schema')
-    if spec_raw is not None and parse_json(spec_raw) != spec:
+    if spec_raw is not None and not _same_evidence(parse_json(spec_raw), spec):
         raise ValueError('original source specification differs from the assembly input')
     title = valid_text(spec.get('title'), 'title')
     license_note = valid_text(spec.get('license_note'), 'license_note')
@@ -231,7 +242,9 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
  if handoff.get('input_sha256')!=fg_hash:raise ValueError('foreground differs from inventory manifest')
  from evidence_chain import build_foreground
  fg=decode_json(fg_raw);model,service=build_foreground(fg)
- if handoff.get('functional_unit')!=model['functional_unit'] or handoff.get('boundary')!=model['boundary'] or handoff.get('functional_unit_type')!=service:raise ValueError('manifest service or boundary differs from foreground')
+ if (not _same_evidence(handoff.get('functional_unit'), model['functional_unit'])
+     or handoff.get('boundary')!=model['boundary'] or handoff.get('functional_unit_type')!=service):
+  raise ValueError('manifest service or boundary differs from foreground')
  if service=='h2o2_product' and any(handoff.get(k)!=model[k] for k in ('product_basis','product_definition')):raise ValueError('manifest product basis or definition differs from foreground')
  if service=='apparent_pollutant_removal':
   from cyclic_foreground import check_disposal_evidence
@@ -274,7 +287,7 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
    for entry in evidence_replay['sources']:entry['path']=str(source_paths[entry['id']])
    rebuilt=evidence_audit(evidence_replay,outdir,fg,fg_hash,paths['inventory'],paths['inventory_manifest'])
    for key in ('coverage','links','inventory_rebuilt_and_verified','campaign','functional_unit_flows','inventory_traces','issues','status'):
-    if rebuilt[key]!=ev.get(key):raise ValueError('evidence audit differs from rebuilt sources: '+key)
+    if not _same_evidence(ev.get(key), rebuilt[key]):raise ValueError('evidence audit differs from rebuilt sources: '+key)
    if service=='h2o2_product' and any(rebuilt.get(k)!=ev.get(k) for k in ('functional_unit_type','product_basis','product_definition_user_asserted')):raise ValueError('evidence product function differs from rebuilt sources')
    checks.append('Evidence links and per-functional-unit provenance rebuilt from supplied CSV sources.')
   for issue in ev.get('issues',[]):warnings.append('Evidence '+str(issue.get('target','unknown'))+': '+str(issue.get('status','unknown')))
@@ -286,7 +299,7 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
   if sr.get('spec_sha256')!=hashes['cycle_service_spec'] or sr.get('evidence_report_sha256')!=hashes['evidence_report']:raise ValueError('cycle service report input hash mismatch')
   from cycle_service_review import review as cycle_service_review
   rebuilt=cycle_service_review(data['cycle_service_spec'],fg,fg_hash,data['evidence_report'])
-  if any(sr.get(k)!=v for k,v in rebuilt.items()):raise ValueError('cycle service report differs from rebuilt declarations')
+  if not _matches_rebuilt(sr, rebuilt):raise ValueError('cycle service report differs from rebuilt declarations')
   warnings.append('Cycle service thresholds and sample identities are user assertions; independently review service comparability, samples and catalyst fate.')
   for issue in sr['issues']:warnings.append('Cycle service '+str(issue.get('field'))+': '+str(issue.get('status')))
   checks.append('Cycle service declarations and sample links rebuilt; this does not convert the LCI to treated-water service.')
@@ -299,21 +312,30 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
   if dr.get('protocol_sha256')!=hashes['domain_protocol'] or dr.get('domain_sha256')!=hashes['domain_input']:raise ValueError('domain inputs do not match report')
   from piezocatalysis_checks import audit as domain_audit
   rebuilt=domain_audit(data['domain_protocol'],fg,fg_hash,data['evidence_report'],data['domain_input'])
-  if any(dr.get(k)!=v for k,v in rebuilt.items()):raise ValueError('domain report differs from rebuilt declarations')
+  if not _matches_rebuilt(dr, rebuilt):raise ValueError('domain report differs from rebuilt declarations')
   for issue in dr.get('issues',[]):warnings.append('Domain '+str(issue.get('field','unknown'))+': '+str(issue.get('status','unknown')))
   warnings.extend(dr.get('warnings',[]))
  else:warnings.append('Piezocatalysis boundary review not supplied.' if service!='h2o2_product' else 'H2O2 product definition and experimental boundary require independent review; cyclic domain review is not applicable.')
  plan=data.get('model_plan')
  if plan:
   if plan.get('schema_version')!='piezolca.cycle-model-plan/1' or plan.get('inventory_sha256')!=handoff['inventory_sha256'] or plan.get('manifest_sha256')!=handoff['manifest_sha256'] or plan.get('mapping_sha256')!=handoff['mapping_sha256'] or plan.get('assignments_sha256')!=handoff['assignments_sha256']:raise ValueError('model plan differs from inventory or mapping handoff')
-  if service=='h2o2_product' and any(plan.get(k)!=handoff.get(k) for k in ('functional_unit_type','product_basis','product_definition','functional_unit','boundary')):raise ValueError('model plan product function differs from handoff')
+  if service=='h2o2_product' and not _matches_rebuilt(plan, handoff, (
+      'functional_unit_type','product_basis','product_definition','functional_unit','boundary')):
+   raise ValueError('model plan product function differs from handoff')
   planrows={r['activity_id']:r for r in plan['rows']}
   if len(planrows)!=len(plan['rows']) or planrows.keys()!=invrows.keys():raise ValueError('model plan activities differ from inventory')
   for aid,x in invrows.items():
    r=planrows[aid]
-   if x['included'] and (r.get('flow_name')!=x['flow_name'] or r.get('unit')!=x['unit'] or r.get('direction')!=x['direction'] or r.get('amount_per_functional_unit')!=x['amount_per_functional_unit']):raise ValueError('model plan row differs from inventory: '+aid)
-   if x['included'] and (r.get('mapping_id')!=x['mapping_id'] or r.get('mapping_type')!=x['mapping_type'] or r.get('mapping_user_asserted')!=x['mapping_user_asserted']):raise ValueError('model plan mapping differs from handoff: '+aid)
-   if x['included'] and r.get('status')=='preflight_matches_review_still_required' and (x['issues'] or r.get('issues') or r.get('dataset_amount_per_functional_unit')!=x['dataset_amount_per_functional_unit']):raise ValueError('model plan incorrectly marks mapping as matched: '+aid)
+   if not x['included']:
+    continue
+   if not _matches_rebuilt(r, x, ('flow_name','unit','direction','amount_per_functional_unit')):
+    raise ValueError('model plan row differs from inventory: '+aid)
+   if r.get('mapping_id')!=x['mapping_id'] or r.get('mapping_type')!=x['mapping_type'] or r.get('mapping_user_asserted')!=x['mapping_user_asserted']:
+    raise ValueError('model plan mapping differs from handoff: '+aid)
+   if r.get('status')=='preflight_matches_review_still_required' and (
+       x['issues'] or r.get('issues') or not _same_evidence(
+           r.get('dataset_amount_per_functional_unit'), x['dataset_amount_per_functional_unit'])):
+    raise ValueError('model plan incorrectly marks mapping as matched: '+aid)
   if plan.get('summary',{}).get('unresolved_rows',0):warnings.append('Model plan contains unresolved exchanges.')
   checks.append('Model plan tied to the supplied inventory, manifest and mapping hashes.')
  else:warnings.append('Read-only mapping preflight not supplied.')
@@ -323,7 +345,7 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
   rebuilt,mappings,assignments=finalize(rev,decisions,bare,sha(raw),hashes['candidate_review'])
   for key in ('schema_version','review_sha256','decisions_sha256','inventory_sha256','manifest_sha256',
               'database_user_asserted','records','selected_count','activities_without_selection'):
-   if rebuilt[key]!=record.get(key):raise ValueError('candidate record differs from reviewed inputs: '+key)
+   if not _same_evidence(record.get(key), rebuilt[key]):raise ValueError('candidate record differs from reviewed inputs: '+key)
   if plan:
    reviewed_by_id = {mapping['mapping_id']: mapping for mapping in mappings}
    for assignment in assignments:
@@ -353,7 +375,7 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
  if calc:
   if service=='h2o2_product' and model['campaign']['campaigns_per_functional_unit'] is None:raise ValueError('H2O2 product amount is unavailable; cannot attach a per-functional-unit calculation')
   if (coverage.get('schema_version') != 'piezolca.result-coverage/1'
-      or not same_json_value(coverage.get('calculation'), calc, strict_numbers=False)):
+      or not _same_evidence(coverage.get('calculation'), calc)):
    raise ValueError('coverage does not contain the supplied calculation')
   setup=calc.get('setup') or {};amount=setup.get('amount')
   if isinstance(amount,bool) or amount!=1:raise ValueError('calculation must use exactly one declared functional unit')
@@ -375,7 +397,7 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
    hotspots = contribution_summary(matches[0])
   except IPCError as exc:
    raise ValueError(f'invalid saved calculation: {exc}') from exc
-  if not same_json_value(coverage.get('hotspots'), hotspots, strict_numbers=False):
+  if not _same_evidence(coverage.get('hotspots'), hotspots):
    raise ValueError('coverage category or contributions differ from calculation')
   valid_text(calc.get('functional_unit_user_asserted'),'calculation functional unit declaration')
   if not all((calc.get('database') or {}).get(k) for k in ('name','version','system_model')):warnings.append('Database identity, version or system model declaration is incomplete.')
@@ -385,7 +407,7 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
  if plot:
   if plot.get('schema_version')!='piezolca.plot-data/1' or plot.get('kind')!='stages':raise ValueError('only versioned stage plot data supported')
   expected=stage_contributions(coverage,plan,data['binding'])
-  if any(plot.get(k)!=v for k,v in expected.items()):raise ValueError('stage plot data differs from recomputed coverage and model plan')
+  if not _matches_rebuilt(plot, expected):raise ValueError('stage plot data differs from recomputed coverage and model plan')
   provenance=(plot.get('provenance') or {}).get('inputs') or {}
   for role,key in (('coverage','report'),('model_plan','plan'),('binding','binding')):
    if (provenance.get(key) or {}).get('sha256')!=hashes[role]:raise ValueError('stage plot source hash mismatch: '+role)
@@ -396,7 +418,7 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
   cp=data['cycle_plot_data']
   if cp.get('schema_version')!='piezolca.plot-data/1' or cp.get('kind')!='cycles':raise ValueError('invalid cyclic plot data')
   expected=cycles(fg)
-  if any(cp.get(k)!=v for k,v in expected.items()):raise ValueError('cyclic plot data differs from foreground')
+  if not _matches_rebuilt(cp, expected):raise ValueError('cyclic plot data differs from foreground')
   if ((cp.get('provenance') or {}).get('inputs',{}).get('report') or {}).get('sha256')!=fg_hash:raise ValueError('cyclic plot source hash mismatch')
   verify_plot_files(paths['cycle_plot_dir'],cp);warnings.extend(cp.get('warnings',[]))
   checks.append('Cyclic plot data recomputed from supplied foreground; rendering files checked by hash.')
@@ -407,14 +429,14 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
   base=data['scenario_baseline_bound'];alt=data['scenario_bound'];comparison=data['scenario_comparison'];sp=data['scenario_plot_data']
   if base.get('foreground_sha256')!=fg_hash or base.get('inventory_sha256')!=handoff['inventory_sha256'] or base.get('manifest_sha256')!=handoff['manifest_sha256']:raise ValueError('bound scenario baseline differs from delivery foreground or inventory')
   if handoff['mapping_sha256'] is not None and (base.get('mapping_sha256')!=handoff['mapping_sha256'] or base.get('assignments_sha256')!=handoff['assignments_sha256']):raise ValueError('bound scenario mapping differs from delivery')
-  if calc and base['coverage']['calculation']!=calc:raise ValueError('bound baseline calculation differs from delivery calculation')
+  if calc and not _same_evidence(base['coverage']['calculation'], calc):raise ValueError('bound baseline calculation differs from delivery calculation')
   rebuilt=compare_bound(base,alt,fg,data['scenario_source'],data['scenario_contexts'])
-  if any(comparison.get(k)!=v for k,v in rebuilt.items()):raise ValueError('bound scenario comparison differs from rebuilt records')
+  if not _matches_rebuilt(comparison, rebuilt):raise ValueError('bound scenario comparison differs from rebuilt records')
   refs={'baseline':'scenario_baseline_bound','scenario':'scenario_bound','baseline-input':'foreground','scenario-input':'scenario_source','contexts':'scenario_contexts'}
   if any((comparison.get('input_sha256') or {}).get(k)!=hashes[v] for k,v in refs.items()):raise ValueError('bound scenario comparison input hash mismatch')
   if sp.get('schema_version')!='piezolca.plot-data/1' or sp.get('kind')!='scenarios':raise ValueError('invalid scenario plot data')
   expected=scenarios(comparison,fg,data['scenario_source'],(sp.get('category') or {}).get('id'))
-  if any(sp.get(k)!=v for k,v in expected.items()):raise ValueError('scenario plot differs from bound comparison')
+  if not _matches_rebuilt(sp, expected):raise ValueError('scenario plot differs from bound comparison')
   refs={'report':'scenario_comparison','baseline_input':'foreground','scenario_input':'scenario_source'}
   if any(((sp.get('provenance') or {}).get('inputs',{}).get(k) or {}).get('sha256')!=hashes[v] for k,v in refs.items()):raise ValueError('scenario plot input hash mismatch')
   verify_plot_files(paths['scenario_plot_dir'],sp);warnings.extend(sp.get('warnings',[]));warnings.append('Scenario comparisons use captured models; scientific comparability and omitted background remain subject to review.')
@@ -422,13 +444,13 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
  if 'sensitivity_report' in data:
   from sensitivity_report import build as sensitivity_build
   report=data['sensitivity_report'];rebuilt=sensitivity_build(data['sensitivity_spec'])
-  if any(report.get(k)!=v for k,v in rebuilt.items()):raise ValueError('sensitivity report differs from source specification')
+  if not _matches_rebuilt(report, rebuilt):raise ValueError('sensitivity report differs from source specification')
   scope=report['scope_user_asserted'];fu=scope['functional_unit']
   if scope['system_boundary']!=model['boundary'] or fu['amount']!=model['functional_unit']['value'] or fu['unit']!=model['functional_unit']['unit']:raise ValueError('sensitivity scope or functional unit differs from delivery')
   sp=data['sensitivity_plot_data']
   if sp.get('schema_version')!='piezolca.plot-data/1' or sp.get('kind')!='sensitivity':raise ValueError('invalid sensitivity plot data')
   expected=sensitivity(report,sp.get('route'),(sp.get('category') or {}).get('id'))
-  if any(sp.get(k)!=v for k,v in expected.items()):raise ValueError('sensitivity plot differs from rebuilt report')
+  if not _matches_rebuilt(sp, expected):raise ValueError('sensitivity plot differs from rebuilt report')
   if (((sp.get('provenance') or {}).get('inputs') or {}).get('report') or {}).get('sha256')!=hashes['sensitivity_report']:raise ValueError('sensitivity plot input hash mismatch')
   verify_plot_files(paths['sensitivity_plot_dir'],sp);warnings.extend(sp.get('warnings',[]));warnings.append('Sensitivity is a user-supplied additive approximation, not an openLCA recalculation or verified link to this calculation.')
   checks.append('Sensitivity report and plot data rebuilt from supplied additive inputs; rendered files checked by hash, not rerendered. Scientific assumptions remain user asserted.')
@@ -442,12 +464,12 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
                    ('inventory_sha256','manifest_sha256','mapping_sha256','assignments_sha256')}}
   if any(base[key]!=value for key,value in expected_hashes.items()):
    raise ValueError('scenario suite baseline differs from delivery inputs')
-  if calc and base['coverage']['calculation']!=calc:
+  if calc and not _same_evidence(base['coverage']['calculation'], calc):
    raise ValueError('provided main calculation differs from scenario suite baseline')
   if 'suite_plot_data' in data:
    sp=data['suite_plot_data']
    expected=suite_plot(suite_summary,(sp.get('category') or {}).get('id'))
-   if sp.get('schema_version')!='piezolca.plot-data/1' or any(sp.get(k)!=v for k,v in expected.items()):
+   if sp.get('schema_version')!='piezolca.plot-data/1' or not _matches_rebuilt(sp, expected):
     raise ValueError('suite plot differs from recalculated comparison')
    if (((sp.get('provenance') or {}).get('inputs') or {}).get('report') or {}).get('sha256')!=hashes['scenario_suite']:
     raise ValueError('suite plot input hash mismatch')
@@ -635,7 +657,7 @@ def verify_delivery_files(directory, *, recorded=None):
     if paths != expected:
         roles = sorted(role for role in paths.keys() | expected.keys() if paths.get(role) != expected.get(role))
         raise ValueError('delivery manifest differs from replay specification: ' + ', '.join(roles))
-    if study_declaration(source) != study_declaration(replay):
+    if not _same_evidence(study_declaration(source), study_declaration(replay)):
         raise ValueError('delivery source and replay specifications describe different inputs or study metadata')
     for role, rel in paths.items():
         if role in ('generated_source-spec.json', 'generated_replay-spec.json'):
