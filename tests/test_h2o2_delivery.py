@@ -20,6 +20,26 @@ class H2O2DeliveryTests(unittest.TestCase):
   ev=json.loads(self.ev.read_text());self.assertEqual(ev['coverage']['linked_count'],10);self.assertEqual(ev['product_basis'],'net_accumulated');t={x['activity_id']:x for x in ev['inventory_traces']};self.assertEqual(t['ultrasound']['functional_unit_allocation_factor'],10000);self.assertEqual(t['precursor']['functional_unit_allocation_factor'],20);self.assertIn('/net_product_per_campaign',t['ultrasound']['allocation_input_pointers'])
   out=self.dir/'delivery';r=assemble(self.spec,self.dir,out);self.assertEqual(r['functional_unit_type'],'h2o2_product');self.assertEqual(r['product_basis'],'net_accumulated');self.assertEqual(r['status'],'review_required');self.assertEqual(verify(out)['status'],'hashes_match');methods=(out/'methods.md').read_text();self.assertIn('H₂O₂ 净积累',methods);self.assertNotIn('水相表观污染物去除',methods)
   replay=json.loads((out/'replay-spec.json').read_text());assemble(replay,out,self.dir/'replay');self.assertEqual((out/'methods.md').read_bytes(),(self.dir/'replay/methods.md').read_bytes())
+ def test_scenario_manifest_rejects_boolean_amount_before_reading_system(self):
+  from types import SimpleNamespace
+  from unittest.mock import patch
+  from scenario_binding import capture
+
+  manifest = json.loads(self.man.read_bytes())
+  args = SimpleNamespace(amount=1, system_id='synthetic')
+  def attempt(value):
+   manifest['functional_unit']['value'] = value
+   self.man.write_text(json.dumps(manifest), encoding='utf-8')
+   capture(None, EX/'case.json', self.inv, self.man, None, None, {}, args, None, [])
+
+  with patch('scenario_binding.read_entity', return_value=None) as read:
+   with self.assertRaisesRegex(ValueError, 'manifest differs'):
+    attempt(True)
+   read.assert_not_called()
+   with self.assertRaisesRegex(ValueError, 'product system or process list unavailable'):
+    attempt(1.0)
+   read.assert_called_once_with(None, 'ProductSystem', 'synthetic')
+
  def test_functional_unit_rejects_boolean_substitution(self):
   self.spec.pop('evidence_sources')
   paths = self.spec['artifacts']

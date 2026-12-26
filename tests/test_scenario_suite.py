@@ -96,7 +96,7 @@ class ScenarioSuiteTests(unittest.TestCase):
                     self.assertFalse(output.exists())
                     self.assertEqual(stdout.getvalue(), '')
 
-    def test_archived_bom_is_parsed_and_included_in_the_raw_digest(self):
+    def archived_case(self):
         source = {'boundary': 'synthetic'}
         inputs = dict.fromkeys(FILES, '')
         inputs['foreground'] = '\ufeff' + json.dumps(source)
@@ -107,8 +107,8 @@ class ScenarioSuiteTests(unittest.TestCase):
         basis = {'ref_process': 'root', 'target_unit': 'unit', 'target_flow_property': 'property',
                  'reference_flow': 'flow', 'reference_exchange_id': 1}
         scope = {'functional_unit': {'value': 1, 'unit': 'kg'}, 'boundary': source['boundary'],
-                 'product_basis': None, 'product_definition': None, 'functional_unit_type': 'synthetic'}
-        plan = {**hashes, **scope, 'database_name_user_asserted': 'synthetic'}
+                 'product_basis': None, 'product_definition': None, 'functional_unit_type': 'apparent_pollutant_removal'}
+        plan = {**hashes, **scope, 'rows': [], 'database_name_user_asserted': 'synthetic'}
         calculation = {'setup': {}}
         coverage = {'calculation': calculation}
         record = {**hashes, 'schema_version': 'piezolca.bound-scenario/2', 'strict_exchange_basis': True,
@@ -118,9 +118,45 @@ class ScenarioSuiteTests(unittest.TestCase):
                            ('calculation', calculation), ('binding', binding), ('parameters', [])):
             record[key + '_sha256'] = digest(value)
         archived = {'id': 'baseline', 'capture': record, 'inputs': inputs, 'binding': binding}
-        with patch('scenario_suite.check_links', return_value={}), patch('scenario_suite.check_plan_source'), \
-             patch('scenario_suite.build_foreground', return_value=(scope, 'synthetic')):
+        return archived, source, calculation, scope
+
+    def test_archive_checks_binding_types_and_reuses_verified_foreground(self):
+        archived, source, calculation, scope = self.archived_case()
+        record = archived['capture']
+        record['binding']['activities'] = [{'is_input': True, 'amount': 1.0}]
+        record['binding_sha256'] = digest(record['binding'])
+        archived['binding'] = deepcopy(record['binding'])
+        archived['binding']['activities'][0]['amount'] = 1
+        model = {**scope, 'campaign': {}, 'functional_unit_flows': []}
+        with patch('scenario_suite.check_links', return_value={}), patch('evidence_chain.build', return_value=model) as build:
+            for field, value in [('is_input', 1), ('amount', True)]:
+                with self.subTest(field=field):
+                    altered = deepcopy(archived)
+                    altered['binding']['activities'][0][field] = value
+                    with self.assertRaisesRegex(ValueError, 'binding differs'):
+                        captured_case(altered)
+            with self.subTest(field='reference_exchange_id'):
+                altered = deepcopy(archived)
+                altered['capture']['system_reference']['reference_exchange_id'] = True
+                with self.assertRaisesRegex(ValueError, 'reference differs'):
+                    captured_case(altered)
+            with self.subTest(field='functional_unit'):
+                altered = deepcopy(archived)
+                capture = altered['capture']
+                capture['plan']['functional_unit']['value'] = True
+                capture['plan_sha256'] = digest(capture['plan'])
+                with self.assertRaisesRegex(ValueError, 'functional unit'):
+                    captured_case(altered)
+            build.reset_mock()
             self.assertEqual(captured_case(archived), (source, calculation, scope))
+            build.assert_called_once_with(source)
+
+    def test_archived_bom_is_parsed_and_included_in_the_raw_digest(self):
+        archived, source, calculation, scope = self.archived_case()
+        model = {**scope, 'campaign': {}, 'functional_unit_flows': []}
+        with patch('scenario_suite.check_links', return_value={}), patch('evidence_chain.build', return_value=model):
+            self.assertEqual(captured_case(archived), (source, calculation, scope))
+        inputs = archived['inputs']
         inputs['foreground'] = inputs['foreground'].removeprefix('\ufeff')
         with self.assertRaisesRegex(ValueError, 'input hash changed: foreground'):
             captured_case(archived)

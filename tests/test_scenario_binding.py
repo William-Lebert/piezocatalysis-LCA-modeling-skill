@@ -20,6 +20,76 @@ class BindingTests(unittest.TestCase):
    with self.subTest(key=key),self.assertRaises(ValueError):check_system_reference(wrong,root,b)
   root['exchanges'][0]['isQuantitativeReference']=False
   with self.assertRaises(ValueError):check_system_reference(system,root,b)
+ def test_boolean_reference_id_does_not_match_integer_one(self):
+  binding = {'root_uuid':'root', 'unit_uuid':'unit', 'property_uuid':'property'}
+  exchange = {'internalId':1, 'flow':{'@id':'flow'}, 'isQuantitativeReference':True}
+  system = {'refProcess':{'@id':'root'}, 'targetUnit':{'@id':'unit'},
+            'targetFlowProperty':{'@id':'property'}, 'refExchange':dict(exchange)}
+  root = {'@id':'root', 'exchanges':[exchange]}
+  for side, ref in [('system', system['refExchange']), ('process', exchange)]:
+   with self.subTest(side=side):
+    ref['internalId'] = True
+    with self.assertRaisesRegex(ValueError, 'reference exchange'):
+     check_system_reference(system, root, binding)
+    ref['internalId'] = 1
+  self.assertEqual(check_system_reference(system, root, binding)['reference_exchange_id'], 1)
+
+ def link_fixture(self):
+  report, plan, binding = fixture()
+  report['calculation']['setup'].update(target={'@id':'system'}, unit={'@id':'unit'}, flowProperty={'@id':'property'})
+  binding.update(unit_uuid='unit', property_uuid='property')
+  return report, plan, binding
+
+ def test_link_amounts_and_exchange_ids_reject_booleans(self):
+  report, plan, binding = self.link_fixture()
+  bound = binding['activities'][1]
+  bound.update(exchange_internal_id=1, amount=1.0)
+  rows = report['link_review']['technical_exchanges']
+  for role, item, field in [('dataset', plan['rows'][1], 'dataset_amount_per_functional_unit'),
+                            ('binding', bound, 'amount'), ('exchange', rows[1], 'amount'),
+                            ('root', rows[2], 'amount'), ('id', rows[1], 'exchange_internal_id')]:
+   with self.subTest(role=role):
+    original = item[field]
+    item[field] = True
+    try:
+     with self.assertRaises(ValueError):
+      check_links(plan, report, binding)
+    finally:
+     item[field] = original
+  self.assertEqual(check_links(plan, report, binding)['checked_activities'], 2)
+
+ def test_unresolved_boolean_amount_is_rejected_before_unit_conversion(self):
+  report, plan, binding = self.link_fixture()
+  binding['activities'][1]['provider_uuid'] = None
+  report['link_review']['technical_exchanges'][1].update(status='unlinked_candidate', links=[])
+  row = plan['rows'][1]
+  row.update(status='unresolved', unit='kg', amount_per_functional_unit=True)
+  with self.assertRaisesRegex(ValueError, 'amount'):
+   check_links(plan, report, binding)
+  row['amount_per_functional_unit'] = 1.0
+  self.assertEqual(check_links(plan, report, binding)['unresolved_activity_ids'], ['b'])
+
+ def test_rehashed_bound_direction_must_be_boolean(self):
+  t, left, right = self.bound_pair()
+  for role in ('binding', 'exchange', 'provider', 'reference_id'):
+   with self.subTest(role=role):
+    altered = copy.deepcopy(right)
+    if role == 'reference_id':
+     altered['system_reference']['reference_exchange_id'] = True
+    else:
+     idx = next(i for i, row in enumerate(altered['plan']['rows']) if row.get('actual_reference'))
+     item, field = {
+      'binding': (altered['binding']['activities'][idx], 'is_input'),
+      'exchange': (altered['coverage']['link_review']['technical_exchanges'][idx], 'is_input'),
+      'provider': (altered['plan']['rows'][idx]['actual_reference'], 'reference_is_input'),
+     }[role]
+     item[field] = int(item[field])
+     for key in ('binding', 'coverage', 'plan'):
+      altered[key+'_sha256'] = digest(altered[key])
+    with self.assertRaisesRegex(ValueError, 'direction|reference|exchange'):
+     compare_bound(left, altered, t.source, t.source, t.contexts)
+  self.assertTrue(compare_bound(left, right, t.source, t.source, t.contexts)['impacts'])
+
  def test_parameter_override_must_match_real_unprotected_snapshot(self):
   available=[{'name':'power','value':1,'context':{'@id':'process','@type':'Process'}}];good={'name':'power','value':2,'context':{'@id':'process','@type':'Process'}}
   check_parameter_overrides([good],available)
@@ -35,9 +105,7 @@ class BindingTests(unittest.TestCase):
   q=copy.deepcopy(report);q['link_review']['technical_exchanges'][0]['links']=[]
   with self.assertRaises(ValueError):check_links(plan,q,b)
  def test_internal_ids_distinguish_identical_exchanges_in_one_process(self):
-  report, plan, binding = fixture()
-  report['calculation']['setup'].update(target={'@id':'system'}, unit={'@id':'unit'}, flowProperty={'@id':'property'})
-  binding.update(unit_uuid='unit', property_uuid='property')
+  report, plan, binding = self.link_fixture()
   duplicate = dict(binding['activities'][0], activity_id='another-cycle')
   binding['activities'].append(duplicate)
   plan['rows'].append(dict(plan['rows'][0], activity_id='another-cycle'))
@@ -54,9 +122,7 @@ class BindingTests(unittest.TestCase):
    check_links(plan, report, binding)
 
  def test_duplicate_stage_exchange_id_is_ambiguous_even_with_different_flows(self):
-  report, plan, binding = fixture()
-  report['calculation']['setup'].update(target={'@id':'system'}, unit={'@id':'unit'}, flowProperty={'@id':'property'})
-  binding.update(unit_uuid='unit', property_uuid='property')
+  report, plan, binding = self.link_fixture()
   rows = report['link_review']['technical_exchanges']
   self.assertEqual(check_links(plan, report, binding)['checked_activities'], 2)
   rows.append(dict(rows[0], flow={'@id':'another-flow'}))

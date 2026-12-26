@@ -106,6 +106,37 @@ def placeholders(data: object, path: str = "$") -> list[str]:
     return []
 
 
+def same_json_value(actual, expected, *, strict_numbers=True):
+    """Compare decoded evidence without treating JSON booleans as numbers.
+
+    Strict summaries preserve number types and signed zero. Legacy calculations
+    allow equal integer and float values without rounding or coercing strings.
+    """
+    pending = [(actual, expected)]
+    while pending:
+        left, right = pending.pop()
+        kind = type(right)
+        if type(left) is not kind:
+            if strict_numbers or kind not in (int, float) or type(left) not in (int, float):
+                return False
+        if kind is dict:
+            if left.keys() != right.keys():
+                return False
+            pending.extend((left[key], value) for key, value in right.items())
+        elif kind is list:
+            if len(left) != len(right):
+                return False
+            pending.extend(zip(left, right))
+        elif left != right:
+            return False
+        elif kind is float:
+            if not math.isfinite(right):
+                return False
+            if strict_numbers and right == 0.0 and math.copysign(1.0, left) != math.copysign(1.0, right):
+                return False
+    return True
+
+
 def parse_json(raw: str | bytes) -> object:
     def reject_constant(value: str) -> None:
         raise ValueError(f"non-standard JSON numeric constant {value}")

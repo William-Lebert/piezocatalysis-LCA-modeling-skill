@@ -674,7 +674,8 @@ class DeliveryTests(unittest.TestCase):
        patch('subprocess.Popen', side_effect=AssertionError('delivery must not launch a calculation')) as spawn:
    r = assemble(self.spec, self.dir, out)
    self.assertEqual(verify(out)['status'], 'hashes_match')
-   self.assertEqual(r['generator_sha256']['impact_checks.py'], hashlib.sha256((SCRIPTS/'impact_checks.py').read_bytes()).hexdigest())
+   for script in ('impact_checks.py', 'validate_model_spec.py'):
+    self.assertEqual(r['generator_sha256'].get(script), hashlib.sha256((SCRIPTS/script).read_bytes()).hexdigest())
    connect.assert_not_called()
    spawn.assert_not_called()
   with (out/'lcia-results.csv').open(encoding='utf-8-sig',newline='') as f:row=next(csv.DictReader(f))

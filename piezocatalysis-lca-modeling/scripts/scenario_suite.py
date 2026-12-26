@@ -14,13 +14,12 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
-from evidence_chain import build_foreground
 from inventory_handoff import parse_inventory_manifest
 from mapping_coverage import ident
 from openlca_readonly import Client, IPCError, valid_uuid
 from parameter_sensitivity import compare_impacts, require_text
-from scenario_binding import capture, check_links, check_plan_source, digest
-from validate_model_spec import parse_json
+from scenario_binding import capture, check_captured_reference, check_links, check_plan_source, digest
+from validate_model_spec import parse_json, same_json_value
 
 SCHEMA = 'piezolca.scenario-suite/1'
 FILES = {'foreground': 'foreground.json', 'inventory': 'inventory.csv',
@@ -82,25 +81,19 @@ def captured_case(case):
                        ('binding', record['binding']), ('parameters', record['parameters_at_calculation'])):
         if digest(value) != record[key + '_sha256']:
             raise ValueError(case['id'] + ': capture digest changed: ' + key)
-    if record['binding'] != case['binding']:
+    if not same_json_value(record['binding'], case['binding'], strict_numbers=False):
         raise ValueError('case binding differs from capture')
-    basis = record['system_reference']
-    if (basis['ref_process'] != case['binding']['root_uuid']
-            or basis['target_unit'] != case['binding']['unit_uuid']
-            or basis['target_flow_property'] != case['binding']['property_uuid']
-            or not basis.get('reference_flow') or basis.get('reference_exchange_id') is None):
-        raise ValueError('scenario reference differs from capture')
+    check_captured_reference(record['system_reference'], case['binding'])
     if (check_links(record['plan'], record['coverage'], case['binding'], strict_basis=True,
                     stage_references=record.get('stage_references')) != record['link_check']
             or record['parameter_overrides']
             or calc['setup'].get('parameters')):
         raise ValueError('captured exchange or fixed-parameter check differs')
-    check_plan_source(record['plan'], source)
-    model, service = build_foreground(source)
+    model, service = check_plan_source(record['plan'], source)
     scope = {key: model.get(key) for key in ('functional_unit', 'boundary', 'product_basis', 'product_definition')}
     scope['functional_unit_type'] = service
     if record['plan'].get('database_name_user_asserted') is None or any(
-            record['plan'].get(k) != v for k, v in scope.items()):
+            record['plan'].get(k) != scope[k] for k in ('product_basis', 'product_definition', 'functional_unit_type')):
         raise ValueError('captured plan scope differs from foreground')
     return source, calc, scope
 

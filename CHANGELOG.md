@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.3 — 2026-12-26
+
+- 情景绑定、套件重放与阶段贡献图拒绝用 0 或 1 代替方向标记。情景核验拒绝布尔型用量和交换编号。复用已核对的前景，保留历史等值数字写法。新交付记录共享校验模块的 SHA-256。
+- Scenario bindings, suite replay and stage contribution charts reject numeric substitutes for direction flags. Scenario checks reject booleans in amounts and exchange IDs. Suite verification reuses the validated foreground and preserves equivalent legacy numbers. New delivery manifests include the shared validation module’s SHA-256.
+
 ## 2.7.2 — 2026-12-26
 
 - 科研交付组包时，功能单位、映射、审查报告、情景及图表中的布尔标记不能再与 0 或 1 互换。核验原始规格与重放规格时也区分布尔值和数字。`/1` 仍接受数值相等的整数和浮点数，`/2` 的严格比较规则不变。

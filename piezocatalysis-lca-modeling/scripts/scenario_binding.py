@@ -17,22 +17,33 @@ from openlca_readonly import Client,IPCError,calculate,numeric
 from mapping_coverage import ident,read_entity
 from result_coverage import analyze
 from cycle_scenario_compare import compare
-from validate_model_spec import parse_json
+from validate_model_spec import parse_json, same_json_value
 
 
 def digest(obj):
     return hashlib.sha256(json.dumps(obj,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()).hexdigest()
 
 
-def same(a,b):return math.isclose(float(a),float(b),rel_tol=1e-10,abs_tol=1e-14)
+def same(a, b):
+    if isinstance(a, bool) or isinstance(b, bool):
+        return False
+    return math.isclose(float(a), float(b), rel_tol=1e-10, abs_tol=1e-14)
 
 
-def check_plan_source(plan,source):
-    model, service=build_foreground(source)
+def check_plan_source(plan, source):
+    """Validate once and return the exact foreground used for the scope check."""
+    model, service = build_foreground(source)
+    _check_plan_model(plan, model, service)
+    return model, service
+
+
+def _check_plan_model(plan, model, service):
     if service == 'apparent_pollutant_removal':
         check_disposal_evidence(model['campaign'], plan.get('campaign'))
     expected={x['activity_id']:x for x in model['functional_unit_flows']};rows=plan.get('rows')
-    if not isinstance(rows,list) or plan.get('functional_unit')!=model['functional_unit'] or plan.get('boundary')!=model['boundary']:raise ValueError('plan functional unit or boundary differs from foreground')
+    if (not isinstance(rows, list) or plan.get('boundary') != model['boundary']
+            or not same_json_value(plan.get('functional_unit'), model['functional_unit'], strict_numbers=False)):
+        raise ValueError('plan functional unit or boundary differs from foreground')
     actual={x['activity_id']:x for x in rows}
     if len(actual)!=len(rows) or actual.keys()!=expected.keys():raise ValueError('plan activities differ from foreground')
     for aid,x in expected.items():
@@ -63,10 +74,23 @@ def check_system_reference(system,root_process,binding):
     if ident(system.get('refProcess'))!=binding.get('root_uuid'):raise ValueError('binding root is not the product-system reference process')
     if ident(system.get('targetUnit'))!=binding.get('unit_uuid') or ident(system.get('targetFlowProperty'))!=binding.get('property_uuid'):raise ValueError('binding unit or flow property differs from product system')
     ref=system.get('refExchange') or {};rid=ref.get('internalId');flow=ident(ref.get('flow'))
-    if not isinstance(root_process,dict) or ident(root_process)!=binding.get('root_uuid') or rid is None or not flow:raise ValueError('product-system reference exchange is unavailable')
-    matches=[x for x in root_process.get('exchanges',[]) if x.get('internalId')==rid and x.get('isQuantitativeReference') is True and ident(x.get('flow'))==flow]
+    if (not isinstance(root_process, dict) or ident(root_process) != binding.get('root_uuid')
+            or rid is None or isinstance(rid, bool) or not flow):
+        raise ValueError('product-system reference exchange is unavailable')
+    matches = [x for x in root_process.get('exchanges', [])
+               if not isinstance(x.get('internalId'), bool) and x.get('internalId') == rid
+               and x.get('isQuantitativeReference') is True and ident(x.get('flow')) == flow]
     if len(matches)!=1:raise ValueError('product-system reference exchange differs from root process')
     return {'ref_process':binding['root_uuid'],'reference_exchange_id':rid,'reference_flow':flow,'target_unit':binding['unit_uuid'],'target_flow_property':binding['property_uuid']}
+
+
+def check_captured_reference(basis, binding):
+    reference_id = basis.get('reference_exchange_id')
+    if (basis.get('ref_process') != binding.get('root_uuid')
+            or basis.get('target_unit') != binding.get('unit_uuid')
+            or basis.get('target_flow_property') != binding.get('property_uuid')
+            or not basis.get('reference_flow') or reference_id is None or isinstance(reference_id, bool)):
+        raise ValueError('captured product-system reference differs from binding')
 
 
 def check_links(plan, coverage, binding, *, strict_basis=False, stage_references=None):
@@ -96,7 +120,10 @@ def check_links(plan, coverage, binding, *, strict_basis=False, stage_references
         if process_id == root:
             root_rows.append(exchange)
         if process_id in stage_ids:
-            key = (process_id, exchange.get('exchange_internal_id'))
+            internal_id = exchange.get('exchange_internal_id')
+            if isinstance(internal_id, bool):
+                raise ValueError('invalid foreground exchange ID')
+            key = (process_id, internal_id)
             if key in exchanges:
                 raise ValueError('actual foreground exchange ID is ambiguous: ' + str(key))
             exchanges[key] = exchange
@@ -138,7 +165,7 @@ def check_links(plan, coverage, binding, *, strict_basis=False, stage_references
         exchange_id = rec.get('exchange_internal_id')
         if (strict_basis or 'exchange_internal_id' in rec) and (type(exchange_id) is not int or exchange_id <= 0):
             raise ValueError(activity_id + ': invalid openLCA internal exchange ID')
-        if process_id not in stage_ids or rec.get('is_input') != (row['direction'] == 'input'):
+        if process_id not in stage_ids or rec.get('is_input') is not (row['direction'] == 'input'):
             raise ValueError(activity_id + ': stage or direction differs')
         if stage_map.setdefault(process_id, row['stage']) != row['stage']:
             raise ValueError('foreground process mixes declared stages')
@@ -147,13 +174,17 @@ def check_links(plan, coverage, binding, *, strict_basis=False, stage_references
             if rec.get('provider_uuid') is not None:
                 raise ValueError(activity_id + ': unresolved activity must not have provider')
             from audit_and_scale_inventory import unit_factor
-            expected = row['amount_per_functional_unit'] * unit_factor(row['unit'], rec['unit'])
+            amount = row['amount_per_functional_unit']
+            if isinstance(amount, bool):
+                raise ValueError(activity_id + ': invalid unresolved amount')
+            expected = amount * unit_factor(row['unit'], rec['unit'])
             state = 'unlinked_candidate'
         elif row['status'] == 'preflight_matches_review_still_required' and not row['issues']:
             expected = row['dataset_amount_per_functional_unit']
             actual = row['actual_reference']
+            provider_input = not rec['is_input']
             if (rec.get('provider_uuid') != actual['process_uuid'] or rec.get('flow_uuid') != actual['reference_flow_uuid']
-                    or rec.get('unit') != actual['unit_name'] or actual['reference_is_input'] == rec['is_input']):
+                    or rec.get('unit') != actual['unit_name'] or actual.get('reference_is_input') is not provider_input):
                 raise ValueError(activity_id + ': provider reference differs')
             state = 'linked'
         else:
@@ -169,7 +200,7 @@ def check_links(plan, coverage, binding, *, strict_basis=False, stage_references
             exchange = exchanges.get(key)
             if key in used or exchange is None:
                 continue
-            if (ident(exchange.get('flow')) != rec['flow_uuid'] or exchange.get('is_input') != rec['is_input']
+            if (ident(exchange.get('flow')) != rec['flow_uuid'] or exchange.get('is_input') is not rec['is_input']
                     or (exchange.get('unit') or {}).get('name') != rec['unit']
                     or not same(exchange.get('amount'), expected) or exchange.get('status') != state):
                 continue
@@ -227,7 +258,10 @@ def capture(client,source_path,inventory,manifest,mapping,assignments,binding,ar
     raw=source_path.read_bytes();source=parse_json(raw);model,service=build_foreground(source)
     h=load_handoff(inventory,manifest,mapping,assignments)
     foreground_sha256 = hashlib.sha256(raw).hexdigest()
-    if h['input_sha256']!=foreground_sha256 or h['functional_unit']!=model['functional_unit'] or h['boundary']!=model['boundary'] or h['functional_unit_type']!=service:raise ValueError('inventory manifest differs from foreground')
+    if (h['input_sha256'] != foreground_sha256 or h['boundary'] != model['boundary']
+            or h['functional_unit_type'] != service
+            or not same_json_value(h['functional_unit'], model['functional_unit'], strict_numbers=False)):
+        raise ValueError('inventory manifest differs from foreground')
     if service == 'h2o2_product' and any(h.get(key) != model[key] for key in ('product_basis', 'product_definition')):
         raise ValueError('inventory product definition differs from foreground')
     expected={x['activity_id']:x for x in model['functional_unit_flows']};actual={x['activity_id']:x for x in h['rows']}
@@ -247,7 +281,7 @@ def capture(client,source_path,inventory,manifest,mapping,assignments,binding,ar
         return {'system':system,'processes':processes,'method':method,'category':category,'parameters':params}
     before=snapshot()
     plan=preflight(h,client,args.mapping_database,system_processes=before['processes'])
-    check_plan_source(plan,source)
+    _check_plan_model(plan, model, service)
     reference=check_system_reference(before['system'],before['processes'].get(binding.get('root_uuid')),binding)
     check_parameter_overrides(getattr(args,'parameters',[]),before['parameters'])
     stage_references = None
@@ -277,8 +311,7 @@ def compare_bound(left,right,left_source,right_source,contexts):
     if not isinstance(contexts.get('cases'),list) or len(contexts['cases'])!=2:raise ValueError('exactly two ordered scenario contexts are required')
     for record,source in ((left,left_source),(right,right_source)):
         if digest(record['binding'])!=record['binding_sha256'] or any(record['plan'].get(k)!=record.get(k) for k in ('inventory_sha256','manifest_sha256','mapping_sha256','assignments_sha256')):raise ValueError('captured binding or plan hashes differ')
-        ref=record.get('system_reference') or {};binding=record['binding']
-        if ref.get('ref_process')!=binding.get('root_uuid') or ref.get('target_unit')!=binding.get('unit_uuid') or ref.get('target_flow_property')!=binding.get('property_uuid') or ref.get('reference_exchange_id') is None or not ref.get('reference_flow'):raise ValueError('captured product-system reference differs from binding')
+        check_captured_reference(record.get('system_reference') or {}, record['binding'])
         if digest(record['plan'])!=record.get('plan_sha256') or digest(record['coverage'])!=record.get('coverage_sha256') or digest(record['coverage']['calculation'])!=record.get('calculation_sha256') or digest(record['parameters_at_calculation'])!=record.get('parameters_sha256'):raise ValueError('captured plan, result, coverage or parameters have changed')
         check_plan_source(record['plan'],source)
         if check_links(record['plan'],record['coverage'],record['binding'])!=record['link_check']:raise ValueError('captured exchange checks differ')

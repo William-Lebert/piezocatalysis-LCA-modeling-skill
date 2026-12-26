@@ -55,33 +55,33 @@ def stage_contributions(report,plan,binding):
     if len(root_providers)!=len(set(root_providers)) or set(root_providers)!=set(stage_ids):raise ValueError('root stage providers differ from binding')
     for row in plan['rows']:
         if row['status']=='excluded':continue
+        matches = [item for item in binding['activities'] if item['activity_id'] == row['activity_id']]
+        if len(matches) != 1:
+            raise ValueError('binding activity is missing or duplicated')
+        rec = matches[0]
+        if rec['process_uuid'] not in stage_ids or rec.get('is_input') is not (row['direction'] == 'input'):
+            raise ValueError('bound stage or direction mismatch')
+        if stage_processes.setdefault(rec['process_uuid'], row['stage']) != row['stage']:
+            raise ValueError('a foreground process mixes declared stages')
         if row['status']=='unresolved':
             unresolved.append(row['activity_id'])
-            bound=[x for x in binding['activities'] if x['activity_id']==row['activity_id']]
-            if len(bound)!=1 or bound[0].get('provider_uuid') is not None:raise ValueError('unresolved activity binding missing or linked')
-            rec=bound[0]
-            if rec['process_uuid'] not in stage_ids or rec['is_input']!=(row['direction']=='input'):raise ValueError('unresolved stage or direction mismatch')
-            prior_stage=stage_processes.setdefault(rec['process_uuid'],row['stage'])
-            if prior_stage!=row['stage']:raise ValueError('a foreground process mixes declared stages')
+            if rec.get('provider_uuid') is not None:
+                raise ValueError('unresolved activity binding missing or linked')
             expected=num(row['amount_per_functional_unit'],'unresolved amount')*unit_factor(row['unit'],rec['unit'])
             if not same(num(rec['amount'],'unresolved bound amount'),expected):raise ValueError('unresolved activity quantity mismatch')
-            found=[x for x in ref_rows if (x.get('process') or {}).get('@id')==rec['process_uuid'] and (x.get('flow') or {}).get('@id')==rec['flow_uuid'] and x.get('is_input')==rec['is_input'] and (x.get('unit') or {}).get('name')==rec['unit'] and same(num(x.get('amount'),'unresolved exchange amount'),expected) and x.get('status')=='unlinked_candidate' and (rec['process_uuid'],x['exchange_internal_id']) not in used]
+            found=[x for x in ref_rows if (x.get('process') or {}).get('@id')==rec['process_uuid'] and (x.get('flow') or {}).get('@id')==rec['flow_uuid'] and x.get('is_input') is rec['is_input'] and (x.get('unit') or {}).get('name')==rec['unit'] and same(num(x.get('amount'),'unresolved exchange amount'),expected) and x.get('status')=='unlinked_candidate' and (rec['process_uuid'],x['exchange_internal_id']) not in used]
             if len(found)!=1:raise ValueError('unresolved exchange not uniquely verified')
             used.add((rec['process_uuid'],found[0]['exchange_internal_id']));continue
         if row['status']!='preflight_matches_review_still_required' or row['issues']:raise ValueError('unreviewed mapping')
-        matches=[x for x in binding['activities'] if x['activity_id']==row['activity_id']]
-        if len(matches)!=1:raise ValueError('binding activity is missing or duplicated')
-        rec=matches[0]
-        if rec['process_uuid'] not in stage_ids or rec['is_input']!=(row['direction']=='input'):raise ValueError('bound stage or direction mismatch')
-        if row['actual_reference']['reference_is_input']==rec['is_input']:raise ValueError('provider reference direction mismatch')
-        prior_stage=stage_processes.setdefault(rec['process_uuid'],row['stage'])
-        if prior_stage!=row['stage']:raise ValueError('a foreground process mixes declared stages')
+        provider_input = not rec['is_input']
+        if row['actual_reference'].get('reference_is_input') is not provider_input:
+            raise ValueError('provider reference direction mismatch')
         amount=num(row['dataset_amount_per_functional_unit'],'dataset demand');provider=row['actual_reference']['process_uuid']
         if rec['provider_uuid']!=provider or rec['flow_uuid']!=row['actual_reference']['reference_flow_uuid'] or rec['unit']!=row['actual_reference']['unit_name'] or not same(num(rec['amount'],'bound demand'),amount):
             raise ValueError('binding does not match selected mapping and amount')
         found=[]
         for x in ref_rows:
-            if (x.get('process') or {}).get('@id')!=rec['process_uuid'] or (x.get('flow') or {}).get('@id')!=rec['flow_uuid'] or x.get('is_input')!=rec['is_input'] or (x.get('unit') or {}).get('name')!=rec['unit'] or not same(num(x.get('amount'),'exchange amount'),amount):continue
+            if (x.get('process') or {}).get('@id')!=rec['process_uuid'] or (x.get('flow') or {}).get('@id')!=rec['flow_uuid'] or x.get('is_input') is not rec['is_input'] or (x.get('unit') or {}).get('name')!=rec['unit'] or not same(num(x.get('amount'),'exchange amount'),amount):continue
             ls=x.get('links') or []
             if x.get('status')=='linked' and len(ls)==1 and (ls[0].get('provider') or {}).get('@id')==provider and (rec['process_uuid'],x['exchange_internal_id']) not in used:found.append(x)
         if len(found)!=1:raise ValueError('exchange/link not uniquely verified for '+row['activity_id'])

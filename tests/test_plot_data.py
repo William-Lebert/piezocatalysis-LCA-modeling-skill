@@ -40,6 +40,33 @@ class PlotDataTests(unittest.TestCase):
   report=self.example('synthetic-sensitivity/expected-report.json')
   for case in report['cases']:case['results']['A']['climate']['unit']='  '
   with self.subTest(kind='sensitivity'),self.assertRaisesRegex(ValueError,'unit'):sensitivity(report,'A','climate')
+ def test_stage_directions_reject_numeric_flags(self):
+  for unresolved in (False, True):
+   report, plan, binding = fixture()
+   row = plan['rows'][1]
+   bound = binding['activities'][1]
+   exchange = report['link_review']['technical_exchanges'][1]
+   fields = [('bound', bound, 'is_input'), ('exchange', exchange, 'is_input')]
+   if unresolved:
+    row.update(status='unresolved', amount_per_functional_unit=1, unit='kg')
+    bound['provider_uuid'] = None
+    exchange.update(status='unlinked_candidate', links=[])
+    report['hotspots']['contributions_by_absolute_amount'][1]['amount'] = 0
+    report['hotspots']['total'] = 3
+   else:
+    fields.append(('provider', row['actual_reference'], 'reference_is_input'))
+   original = stage_contributions(report, plan, binding)
+   for role, item, key in fields:
+    with self.subTest(unresolved=unresolved, role=role):
+     flag = item[key]
+     item[key] = int(flag)
+     try:
+      with self.assertRaisesRegex(ValueError, 'direction|exchange'):
+       stage_contributions(report, plan, binding)
+     finally:
+      item[key] = flag
+     self.assertEqual(stage_contributions(report, plan, binding), original)
+
  def test_signed_offset_preserved_without_percent(self):
   r,p,b=fixture();d=stage_contributions(r,p,b);self.assertEqual(d['total'],0);self.assertEqual([x['contribution'] for x in d['rows']],[3,-3])
  def test_stage_plot_rejects_duplicate_model_plan_keys(self):
