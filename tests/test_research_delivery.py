@@ -540,9 +540,9 @@ class DeliveryTests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,role):verify(out)
   (fig/'chart.svg').write_text('changed')
   with self.assertRaisesRegex(ValueError,'plot output hash mismatch'):assemble(self.spec,self.dir,self.dir/'broken')
- def attach_calculation(self, *, name='fictional', unit='kg', selected_name=None):
+ def attach_calculation(self, *, name='fictional', unit='kg', selected_name=None, contributions=None):
   category = {'@id':'c', 'name':name, 'refUnit':unit}
-  impact = {'category':category, 'amount':2, 'contributions':[]}
+  impact = {'category':category, 'amount':2, 'contributions':[] if contributions is None else contributions}
   target, method = {'@id':'sys'}, {'@id':'method'}
   calc = {'setup':{'amount':1, 'target':target, 'impactMethod':method},
           'target':target, 'impact_method':method, 'functional_unit_user_asserted':'synthetic service',
@@ -554,6 +554,44 @@ class DeliveryTests(unittest.TestCase):
    path.write_text(json.dumps(data))
    self.spec['artifacts'][key] = str(path)
   return calc
+
+ def test_coverage_rejects_boolean_number_substitutions(self):
+  self.attach_calculation(contributions=[{'techFlow':{}, 'amount':1.0}, {'techFlow':{}, 'amount':1.0},
+                                         {'techFlow':{}, 'amount':0}])
+  path = Path(self.spec['artifacts']['coverage'])
+  original = path.read_bytes()
+  coverage = json.loads(original)
+  calc = coverage['calculation']
+  entries = calc['impacts'][0]['contributions']
+  hotspots = coverage['hotspots']
+  calc_error = 'does not contain the supplied calculation'
+  hotspot_error = 'category or contributions differ'
+  for name, row, key, replacement, error in (
+      ('setup', calc['setup'], 'amount', True, calc_error),
+      ('contribution', entries[0], 'amount', True, calc_error),
+      ('zero', entries[2], 'amount', False, calc_error),
+      ('hotspot', hotspots['contributions_by_absolute_amount'][0], 'amount', True, hotspot_error),
+      ('matches', hotspots, 'contribution_sum_matches_total', 1, hotspot_error),
+      ('offsets', hotspots, 'has_positive_and_negative', 0, hotspot_error)):
+   with self.subTest(case=name), patch.dict(row, {key: replacement}):
+    path.write_text(json.dumps(coverage))
+    with self.assertRaisesRegex(ValueError, error):
+     assemble(self.spec, self.dir, self.dir/name)
+    self.assertFalse((self.dir/name).exists())
+  path.write_bytes(original)
+  assemble(self.spec, self.dir, self.dir/'bundle')
+  self.assertEqual(verify(self.dir/'bundle')['status'], 'hashes_match')
+
+ def test_coverage_accepts_equivalent_legacy_json_numbers(self):
+  self.attach_calculation(contributions=[{'techFlow':{}, 'amount':2}, {'techFlow':{}, 'amount':0}])
+  path = Path(self.spec['artifacts']['coverage'])
+  coverage = json.loads(path.read_bytes())
+  coverage['calculation']['setup']['amount'] = 1.0
+  coverage['calculation']['impacts'][0]['contributions'][1]['amount'] = -0.0
+  coverage['hotspots']['total'] = 2
+  path.write_text(json.dumps(coverage, sort_keys=True))
+  assemble(self.spec, self.dir, self.dir/'bundle')
+  self.assertEqual(verify(self.dir/'bundle')['status'], 'hashes_match')
 
  def test_invalid_impact_unit_cannot_enter_a_delivery(self):
   self.attach_calculation(unit='   ')

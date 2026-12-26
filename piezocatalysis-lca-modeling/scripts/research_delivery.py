@@ -31,6 +31,37 @@ def decode_json(raw):
     return json.loads(raw, parse_constant=invalid_number)
 
 
+def same_json_value(actual, expected, *, strict_numbers=True):
+    """Compare decoded evidence without treating JSON booleans as numbers.
+
+    Strict summaries preserve number types and signed zero. Legacy calculations
+    allow equal integer and float values without rounding or coercing strings.
+    """
+    pending = [(actual, expected)]
+    while pending:
+        left, right = pending.pop()
+        kind = type(right)
+        if type(left) is not kind:
+            if strict_numbers or kind not in (int, float) or type(left) not in (int, float):
+                return False
+        if kind is dict:
+            if left.keys() != right.keys():
+                return False
+            pending.extend((left[key], value) for key, value in right.items())
+        elif kind is list:
+            if len(left) != len(right):
+                return False
+            pending.extend(zip(left, right))
+        elif left != right:
+            return False
+        elif kind is float:
+            if not math.isfinite(right):
+                return False
+            if strict_numbers and right == 0.0 and math.copysign(1.0, left) != math.copysign(1.0, right):
+                return False
+    return True
+
+
 def json_read(path):
     return decode_json(path.read_bytes())
 
@@ -321,7 +352,9 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
  calc=data.get('calculation');coverage=data.get('coverage');plot=data.get('plot_data')
  if calc:
   if service=='h2o2_product' and model['campaign']['campaigns_per_functional_unit'] is None:raise ValueError('H2O2 product amount is unavailable; cannot attach a per-functional-unit calculation')
-  if coverage.get('schema_version')!='piezolca.result-coverage/1' or coverage.get('calculation')!=calc:raise ValueError('coverage does not contain the supplied calculation')
+  if (coverage.get('schema_version') != 'piezolca.result-coverage/1'
+      or not same_json_value(coverage.get('calculation'), calc, strict_numbers=False)):
+   raise ValueError('coverage does not contain the supplied calculation')
   setup=calc.get('setup') or {};amount=setup.get('amount')
   if isinstance(amount,bool) or amount!=1:raise ValueError('calculation must use exactly one declared functional unit')
   target=(calc.get('target') or {}).get('@id');method=(calc.get('impact_method') or {}).get('@id')
@@ -342,7 +375,7 @@ def _assemble_snapshot(spec, replay, outdir, items, title, license_note, spec_ra
    hotspots = contribution_summary(matches[0])
   except IPCError as exc:
    raise ValueError(f'invalid saved calculation: {exc}') from exc
-  if coverage.get('hotspots') != hotspots:
+  if not same_json_value(coverage.get('hotspots'), hotspots, strict_numbers=False):
    raise ValueError('coverage category or contributions differ from calculation')
   valid_text(calc.get('functional_unit_user_asserted'),'calculation functional unit declaration')
   if not all((calc.get('database') or {}).get(k) for k in ('name','version','system_model')):warnings.append('Database identity, version or system model declaration is incomplete.')

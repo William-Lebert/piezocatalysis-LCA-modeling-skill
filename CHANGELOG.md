@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.1 — 2026-12-26
+
+- 科研交付组包时，覆盖报告里的嵌入计算和热点摘要必须区分布尔标记与数值。历史计算仍接受数值相等的 `1` 和 `1.0`，处理水批次摘要仍严格区分数字类型和正负零。
+- Research delivery assembly now distinguishes booleans from numbers in the embedded calculation and hotspot summary. Legacy calculations still accept equal numeric values such as `1` and `1.0`. Treated-water batch summaries retain strict number types and signed zero.
+
 ## 2.7.0 — 2026-12-25
 
 ### 自 v2.6.0 以来 / Since v2.6.0

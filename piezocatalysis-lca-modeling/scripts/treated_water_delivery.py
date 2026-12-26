@@ -5,13 +5,15 @@ from hashlib import sha256
 import io
 from itertools import islice
 import json
-import math
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from experimental_foreground import CSV_FIELDS
-from research_delivery import decode_json, file_sha256, json_bytes, packaged_file, valid_text, verification_summary
+from research_delivery import (
+    decode_json, file_sha256, json_bytes, packaged_file, same_json_value as same_summary_value,
+    valid_text, verification_summary,
+)
 from treated_water_comparison import summarize_route
 from treated_water_foreground import build
 
@@ -135,32 +137,6 @@ def case_summary(case, manifest, route, verification):
         'id': case['id'], 'status': 'pass', 'input_sha256': manifest['input_sha256'], 'route': route,
         'delivery': f"{case['id']}/delivery", 'delivery_status': manifest['status'], 'verification': verification,
     }
-
-
-def same_summary_value(actual, expected):
-    """Compare decoded JSON with a rebuilt summary, preserving number types and signed zero."""
-    pending = [(actual, expected)]
-    while pending:
-        left, right = pending.pop()
-        kind = type(right)
-        if type(left) is not kind:
-            return False
-        if kind is dict:
-            if left.keys() != right.keys():
-                return False
-            pending.extend((left[key], value) for key, value in right.items())
-        elif kind is list:
-            if len(left) != len(right):
-                return False
-            pending.extend(zip(left, right))
-        elif left != right:
-            return False
-        elif kind is float:
-            if not math.isfinite(right):
-                return False
-            if right == 0.0 and math.copysign(1.0, left) != math.copysign(1.0, right):
-                return False
-    return True
 
 
 def run_case(case, input_name, raw, output):
