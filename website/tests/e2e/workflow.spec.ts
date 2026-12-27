@@ -3624,3 +3624,259 @@ for (const zh of [true, false]) {
     },
   );
 }
+
+for (const zh of [true, false]) {
+  test(
+    (zh ? 'zh' : 'en') +
+      ' AL01–AL06 · channel identity and meter conflict through verified figure export',
+    async ({ page }, info) => {
+      const dir = info.outputPath('AL');
+      await mkdir(dir, { recursive: true });
+      const original = 'tests/fixtures/AL.csv';
+      const prefix = zh ? 'zh/' : '';
+      const label = zh ? '下载' : 'Download';
+      const form = page.locator('.table-workflow');
+      const field = (name: string) => form.locator('[name=' + name + ']');
+      const preview = form.locator('.run-preview');
+      const conflict = zh ? '用电差异' : 'Electricity conflict';
+      const values = '40 Wh ≠ 4 Wh → 40 Wh';
+      const warning = page.locator('.meter-notes').first();
+      const evidence = page.locator('#workflow-evidence');
+      async function open(file: string) {
+        await page.goto(prefix + 'data/');
+        const input = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+        await expect(input).toBeEnabled();
+        await input.setInputFiles(file);
+        await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+        await page.getByRole('button', { name: /Quick Audit/ }).click();
+        await field('energyMode').selectOption('meter');
+        for (const name of ['stirrer', 'pump']) {
+          await field('deviceColumn').selectOption(name + '_Wh');
+          await expect(field('deviceChannel').last()).toHaveValue(name + '_channel');
+          await field('deviceScope').last().selectOption('add');
+        }
+      }
+      const rows = Papa.parse<Record<string, string>>(await readFile(original, 'utf8'), {
+        header: true,
+        skipEmptyLines: true,
+      }).data;
+      for (const channel of ['A', 'B']) {
+        Object.assign(rows[1], {
+          pump_channel: channel,
+          pump_start_kWh: '8.800',
+          pump_end_kWh: '8.809',
+          pump_Wh: '9',
+        });
+        const file = join(dir, 'channel-' + channel + '.csv');
+        await writeFile(file, Papa.unparse(rows));
+        await open(file);
+        const shared = form.locator('.cross-meter');
+        if (channel === 'A') {
+          await expect(shared).toContainText(/L-22.*A.*9 Wh.*AL01.*AL02/s);
+          await shared.screenshot({ path: join(dir, 'repeat.png') });
+        } else {
+          await expect(shared).toHaveCount(0);
+          await field('deviceChannel').last().selectOption('');
+          await expect(shared).toContainText('9 Wh');
+          await field('deviceChannel').last().selectOption('pump_channel');
+          await expect(shared).toHaveCount(0);
+        }
+      }
+      // One physical instrument, a single ID column and independent main/pump registers.
+      for (const row of rows) row.meter_channel = 'C';
+      Object.assign(rows[1], {
+        meter_id: 'L-22',
+        meter_start_kWh: '8.800',
+        meter_end_kWh: '8.809',
+        meter_Wh: '9',
+      });
+      const combined = join(dir, 'shared-id.csv');
+      await writeFile(combined, Papa.unparse(rows));
+      await open(combined);
+      await expect(form.locator('#source-meter_channel')).toHaveValue('meter_channel');
+      await field('deviceMeter').last().selectOption('meter_id');
+      await field('deviceChannel').last().selectOption('pump_channel');
+      await expect(form.locator('.cross-meter')).toHaveCount(0);
+      await field('deviceChannel').last().selectOption('');
+      await expect(form).toContainText(zh ? '共用主表编号列时' : 'Map both channel columns');
+      await open(original);
+      await field('limit-3').selectOption('below_loq');
+      await field('source').fill('AL series synthetic');
+      await field('boundary').fill('Lab preparation and treatment');
+      await field('target').fill('120');
+      await field('evidence').selectOption('scenario');
+      await field('deviceRun').selectOption('4');
+      await field('mainRunSource').selectOption('difference');
+      await field('deviceRun').selectOption('1');
+      await expect(preview).toContainText(/40 Wh.*4 Wh.*36 Wh/s);
+      await expect(preview.locator('.meter-alternatives')).toContainText('0.405 kWh / 0.225 kWh');
+      await page.setViewportSize({ width: 360, height: 800 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        360,
+      );
+      await page.setViewportSize({ width: 1440, height: 900 });
+      async function apply() {
+        for (const box of await form.getByRole('checkbox').all()) await box.check();
+        await form.locator('[type=submit]').click();
+        await expect(form).toHaveCount(0);
+      }
+      await apply();
+      await expect(warning).toContainText(values);
+      await save(page, dir, 'campaigns.json', label);
+      const campaigns = join(dir, 'campaigns.json');
+      const quick = JSON.parse(await readFile(campaigns, 'utf8')).campaigns;
+      expect(
+        quick.map(
+          (c: { record: { cycles: { activities: { quantity: { value: number } }[] }[] } }) =>
+            c.record.cycles[0].activities[0].quantity.value,
+        ),
+      ).toEqual([0.049, 0.081, 0.048, 0.042, 0.044, 0.035]);
+      const report = cli('experimental_quality.py', [campaigns]);
+      await writeFile(join(dir, 'quality.json'), report);
+      await evidence.setInputFiles(join(dir, 'quality.json'));
+      await expect(warning).toContainText(conflict);
+      const run = page.locator('[data-audit-row="1"]');
+      await run.locator('summary').click();
+      await expect(run.locator('.meter-notes')).toContainText(values);
+      await run.getByRole('button', { name: /Guided LCA/ }).click();
+      await expect(preview).toContainText('0.405 kWh');
+      await field('runSource').last().selectOption('difference');
+      await expect(preview).toContainText(
+        /(?:目标处理用电量|Treatment electricity for target) · 0.225 kWh/,
+      );
+      await preview.screenshot({ path: join(dir, 'corrected.png') });
+      await field('runSource').last().selectOption('net');
+      await apply();
+      await expect(warning).toContainText(values);
+      for (const file of ['case.json', 'workflow.json']) await save(page, dir, file, label);
+      cli('workflow_state.py', ['resume', join(dir, 'workflow.json'), 'foreground']);
+      const fg = join(dir, 'runs/foreground-1');
+      await evidence.setInputFiles(join(fg, 'workflow-state.json'));
+      await expect(page.locator('details[open] pre')).toContainText('PASS');
+      const project = page.locator('.research-project');
+      await project.locator('summary').click();
+      const saveProject = page.waitForEvent('download');
+      await project.getByRole('button', { name: /Save project|保存项目/ }).click();
+      const projectFile = join(dir, 'both.json');
+      await (await saveProject).saveAs(projectFile);
+      await page.reload();
+      await expect(page.locator('.workflow-task select')).toBeEnabled();
+      await project.locator('summary').click();
+      await project.locator('[name=project]').setInputFiles(projectFile);
+      await project.locator('[name=original]').setInputFiles(original);
+      await project.locator('[type=submit]').click();
+      await expect(warning).toContainText(values);
+      const foreground = join(fg, 'foreground.json');
+      await page.getByLabel(/从 foreground.json|View amounts from/).setInputFiles(foreground);
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
+      const file = join(dir, 'mapping.csv');
+      await (await download).saveAs(file);
+      const mapping = Papa.parse<Record<string, string>>(await readFile(file, 'utf8'), {
+        header: true,
+        skipEmptyLines: true,
+      }).data;
+      const power = mapping.find((r) => r.exchange_key === 'activity:treatment-energy');
+      expect(power?.target_amount).toBe('0.405');
+      expect(power?.source).toContain(values);
+      // Synthetic replay only. Bind the bilingual source bytes in memory after checking all seven amounts.
+      const fixture = async (name: string) =>
+        JSON.parse(await readFile('tests/fixtures/al/' + name + '.json', 'utf8'));
+      const links = await fixture('system');
+      expect(mapping).toHaveLength(7);
+      for (const r of mapping) {
+        const e = links.exchanges.find(
+          (x: { exchange_key: string }) => x.exchange_key === r.exchange_key,
+        );
+        expect(e.model_amount).toBeCloseTo(Number(r.target_amount), 12);
+        expect(e.model_unit).toBe(r.target_unit);
+      }
+      links.foreground_sha256 = createHash('sha256')
+        .update(await readFile(foreground))
+        .digest('hex');
+      const json = (name: string, data: unknown) => ({
+        name,
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(data)),
+      });
+      const linkFile = json('system.json', links);
+      const impact = await fixture('impact');
+      impact.foreground_links_sha256 = createHash('sha256').update(linkFile.buffer).digest('hex');
+      await page
+        .getByLabel(/导入本地连接报告|Open the local connection report/)
+        .setInputFiles(linkFile);
+      await expect(page.locator('main')).toContainText(
+        zh ? '用量一致 · 7/7' : 'Quantities matched · 7/7',
+      );
+      await expect(page.locator('main')).toContainText(
+        zh ? '已连接到预期过程 · 7/7' : 'Connected to intended provider · 7/7',
+      );
+      await expect(page.locator('.device-warning.meter-notes')).toContainText(values);
+      await page.goto(prefix + 'data/contributions/');
+      const workbook = page.locator('input[accept=".xlsx"]');
+      await expect(workbook).toBeEnabled();
+      await workbook.setInputFiles('tests/fixtures/al/AL02-openLCA.xlsx');
+      const chart = page.locator('svg:has(metadata)');
+      await expect(chart).toContainText('0.27225');
+      await expect(chart).not.toContainText(conflict);
+      const panel = page.locator('.plot-evidence');
+      await panel.locator('summary').click();
+      const inputs = panel.locator('input');
+      await inputs.nth(0).setInputFiles(foreground);
+      await inputs.nth(1).setInputFiles(linkFile);
+      await inputs.nth(2).setInputFiles(json('impact.json', impact));
+      await expect(panel).toHaveAttribute('data-state', 'matched');
+      await expect(chart).toContainText(conflict);
+      const attached = page.locator('.plot-audit');
+      await attached.locator('summary').click();
+      await attached.locator('[name=project]').setInputFiles(projectFile);
+      await attached.locator('[name=original]').setInputFiles(original);
+      await attached.locator('[type=submit]').click();
+      await expect(chart).toContainText('50 mg');
+      await expect(chart).toContainText('7/7');
+      for (const format of ['SVG', 'PNG']) {
+        const event = page.waitForEvent('download');
+        await page.getByRole('button', { name: label + ' ' + format, exact: true }).click();
+        await (await event).saveAs(join(dir, 'AL02.' + format.toLowerCase()));
+      }
+      const svg = await readFile(join(dir, 'AL02.svg'), 'utf8');
+      const png = await readFile(join(dir, 'AL02.png'));
+      const result = await page.evaluate(
+        async ({ svg, png }) => {
+          const xml = new DOMParser().parseFromString(svg, 'image/svg+xml');
+          const header = Array.from(xml.querySelectorAll('text'))
+            .map((t) => t.textContent)
+            .join('');
+          // Compare the exported PNG header with a fresh raster of the downloaded SVG.
+          const images = await Promise.all(
+            [
+              'data:image/png;base64,' + png,
+              'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg),
+            ].map(async (url) => {
+              const image = new Image();
+              image.src = url;
+              await image.decode();
+              return image;
+            }),
+          );
+          const canvas = document.createElement('canvas');
+          canvas.width = images[0].width;
+          canvas.height = 300;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw Error('Missing 2D canvas');
+          const strips = images.map((image) => {
+            ctx.drawImage(image, 0, 0, images[0].width, images[0].height);
+            return canvas.toDataURL();
+          });
+          return { header, match: strips[0] === strips[1] };
+        },
+        { svg, png: png.toString('base64') },
+      );
+      expect(result.header).toContain(values);
+      expect(result.header).toContain(conflict);
+      expect(result.match).toBe(true);
+      await panel.locator('button[type=reset]').click();
+      await expect(chart).not.toContainText(conflict);
+    },
+  );
+}

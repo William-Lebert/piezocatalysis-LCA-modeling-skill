@@ -48,9 +48,16 @@ export default function MeterContinuity({ devices, ...props }: Props & { devices
             {tr('Check shared meters across devices', '核对跨设备电表读数')} · {issues.length}
           </strong>
           <ul>
-            {issues.map(({ meter, kind, wh, left, right, first, second }) => (
+            {issues.map(({ meter, channel, kind, wh, left, right, first, second }) => (
               <li key={JSON.stringify([left, right, first, second])}>
-                <bdi>{meter}</bdi> · {t(lang, labels[kind])} {wh} Wh
+                <bdi>{meter}</bdi>
+                {channel && (
+                  <>
+                    {' '}
+                    / <bdi>{channel}</bdi>
+                  </>
+                )}{' '}
+                · {t(lang, labels[kind])} {wh} Wh
                 <p>
                   <bdi>{run(first, left)}</bdi> / <bdi>{run(second, right)}</bdi>
                 </p>
@@ -101,15 +108,17 @@ function Intervals({
     (issue) => row === -1 || issue.first === row || issue.second === row,
   );
   const id = device ? device.meterColumn : mapping.meter_id.column;
+  const channelColumn = device ? device.channelColumn : mapping.meter_channel.column;
   const ambiguous = review.ambiguous;
   const skipped = review.skipped;
   const firstSkip = skipped[0];
   const column = table.headers.indexOf(mapping.run.column);
   const run = (index: number) =>
     tr('Row ', '行 ') + (index + 1) + ' · ' + String(table.rows[index][column] ?? '');
-  function detail({ first, second, meter, kind, wh }: (typeof issues)[number]) {
+  function detail({ first, second, meter, channel, kind, wh }: (typeof issues)[number]) {
     return (
       (meter ? meter + ' · ' : '') +
+      (channel ? tr('Channel ', '通道 ') + channel + ' · ' : '') +
       run(first) +
       ' / ' +
       run(second) +
@@ -141,6 +150,12 @@ function Intervals({
                 'Single meter assumed. For multiple meters, select the Meter ID column.',
                 '按单表核查。多块电表请指定电表编号列。',
               )}
+        {channelColumn && (
+          <>
+            {' '}
+            · {tr('Channel', '通道')} <bdi>{channelColumn}</bdi>
+          </>
+        )}
       </p>
       {ambiguous && (
         <p role="alert">
@@ -165,7 +180,12 @@ function Intervals({
               <bdi>{run(index)}</bdi> ·{' '}
               {reason === 'id'
                 ? tr('Missing meter ID. Check the source table.', '缺少电表编号，请核对原表。')
-                : tr('Check both readings and their order.', '请核对起止读数和顺序。')}
+                : reason === 'channel'
+                  ? tr(
+                      'Missing channel. Check the original meter log.',
+                      '通道编号缺失，请核对电表原始记录。',
+                    )
+                  : tr('Check both readings and their order.', '请核对起止读数和顺序。')}
               {inspect && row === -1 && (
                 <button type="button" onClick={() => inspect(index)}>
                   {tr('Inspect', '查看')} · {run(index)}

@@ -69,6 +69,7 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
           (c) => c && [entry.input.table.headers.indexOf(c.column), c.unit],
         ),
         entry.input.table.headers.indexOf(d.meterColumn ?? ''),
+        entry.input.table.headers.indexOf(d.channelColumn ?? ''),
       ])
       .sort();
   const boundary =

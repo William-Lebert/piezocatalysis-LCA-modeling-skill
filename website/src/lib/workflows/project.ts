@@ -15,6 +15,7 @@ import { inspectResult } from './handoff';
 import {
   fields,
   meterColumns,
+  meterNotes,
   reuseBases,
   scopes,
   rowScopes,
@@ -145,6 +146,7 @@ function prepareRecord(
     const ids = meterColumns(table);
     mapping.meter_id = { column: ids.length === 1 ? ids[0] : '', unit: '' };
   }
+  if (!Object.hasOwn(mapping, 'meter_channel')) mapping.meter_channel = { column: '', unit: '' };
   for (const [key, , units] of fields) {
     const field = mapping[key];
     check(
@@ -167,6 +169,7 @@ function prepareRecord(
       typeof study.uses === 'number',
   );
   const { devices, reuseBasis } = study;
+  check(study.trackMeterReview === undefined || study.trackMeterReview === true);
   check(study.trackCoverage === undefined || study.trackCoverage === true);
   const endpoint = (v: unknown) =>
     object(v) &&
@@ -196,6 +199,8 @@ function prepareRecord(
             Object.hasOwn(scopes, item.scope) &&
             (item.meterColumn === undefined ||
               (typeof item.meterColumn === 'string' && headers.includes(item.meterColumn))) &&
+            (item.channelColumn === undefined ||
+              (typeof item.channelColumn === 'string' && headers.includes(item.channelColumn))) &&
             (item.register === undefined ||
               (object(item.register) &&
                 endpoint(item.register.start) &&
@@ -241,6 +246,7 @@ function prepareRecord(
       mainByRow: mainByRow as MainSources | undefined,
       devices: devices as Device[] | undefined,
       trackCoverage: study.trackCoverage,
+      trackMeterReview: study.trackMeterReview,
       reuseBasis: reuseBasis as ReuseBasis | undefined,
       limits,
       source: study.source,
@@ -333,6 +339,7 @@ export async function projectAudit(
   check(run?.balance);
   return {
     ...run,
+    readings: meterNotes(guided, lang).get(guided.row)?.join('\n'),
     pending: pendingDevices(guided.input.table, guided.mapping, guided.study.devices),
   };
 }

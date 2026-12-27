@@ -6,7 +6,13 @@ import {
 } from '../lib/workflows/device-coverage';
 import { t, type Lang } from '../lib/site';
 import type { Table } from '../lib/io/table';
-import { deviceUnit, scopes, type Device, type Mapping } from '../lib/workflows/table-input';
+import {
+  channelColumn as detectChannel,
+  deviceUnit,
+  scopes,
+  type Device,
+  type Mapping,
+} from '../lib/workflows/table-input';
 
 export default function DeviceCoverage({
   table,
@@ -63,7 +69,7 @@ export default function DeviceCoverage({
           )}
         </p>
       )}
-      {devices.map(({ column, unit, scope, meterColumn, register }) => (
+      {devices.map(({ column, unit, scope, meterColumn, channelColumn, register }) => (
         <div key={column} className="device-row">
           <bdi>{pairs.get(column)?.name ?? column}</bdi>
           {register?.start.column === column ? (
@@ -87,14 +93,44 @@ export default function DeviceCoverage({
               name="deviceMeter"
               aria-label={column + tr(' meter ID column', ' 分表编号列')}
               value={meterColumn ?? ''}
-              onChange={(e) => update(column, { meterColumn: e.target.value || undefined })}
+              onChange={(e) =>
+                update(column, {
+                  meterColumn: e.target.value || undefined,
+                  channelColumn: undefined,
+                  byRow: undefined,
+                })
+              }
             >
               <option value="">{tr('Not mapped', '未映射')}</option>
+              {mapping.meter_id.column && (mapping.meter_channel.column || meterColumn === mapping.meter_id.column) && (
+                <option value={mapping.meter_id.column}>
+                  {mapping.meter_id.column} · {tr('Shared meter ID', '共用主表编号')}
+                </option>
+              )}
               {ids.map((name) => (
                 <option key={name} value={name}>
                   {name}
                 </option>
               ))}
+            </select>
+          </label>
+          <label>
+            {tr('Channel column', '通道编号列')}
+            <select
+              name="deviceChannel"
+              aria-label={column + tr(' channel column', ' 通道编号列')}
+              disabled={!meterColumn}
+              value={channelColumn ?? ''}
+              onChange={(e) =>
+                update(column, { channelColumn: e.target.value || undefined, byRow: undefined })
+              }
+            >
+              <option value="">{tr('Not mapped', '未映射')}</option>
+              {ids
+                .filter((name) => name !== meterColumn)
+                .map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
             </select>
           </label>
           <label>
@@ -161,8 +197,8 @@ export default function DeviceCoverage({
       {devices.length > 0 && (
         <small>
           {tr(
-            'Change exceptions in the run preview. Unmapped meters cannot be checked for duplicates.',
-            '在计算预览中可单独修改某次实验。未映射表号的设备无法按表号查重。',
+            'Map independent registers by meter ID and channel (e.g. pump_channel). Check channel names against the instrument. Without a channel, only meter IDs are compared.',
+            '多通道电表请映射表号和独立通道列（如 pump_channel），并按仪器记录核实通道。未指定通道时仅按表号查重。',
           )}
         </small>
       )}
@@ -184,12 +220,15 @@ export default function DeviceCoverage({
                     (alias) => alias.toLowerCase() === id.toLowerCase(),
                   ),
               );
+              const channel = detectChannel(table, stem);
               change([
                 ...devices,
                 {
                   column,
                   register: pair?.register,
                   meterColumn: matches.length === 1 ? matches[0] : undefined,
+                  channelColumn:
+                    matches.length === 1 && ids.includes(channel) ? channel : undefined,
                   unit: deviceUnit(table, column) === 'kWh' ? 'kWh' : 'Wh',
                   scope: '',
                 },

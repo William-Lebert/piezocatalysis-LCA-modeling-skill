@@ -1207,7 +1207,7 @@ summary {
 }
 .device-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 5rem minmax(0, 1.3fr) minmax(0, 1.6fr) auto;
+  grid-template-columns: minmax(0, 1fr) 5rem repeat(2, minmax(0, 1.3fr)) minmax(0, 1.6fr) auto;
   gap: .6rem;
   align-items: end;
   border-block-start: 1px solid var(--line);
@@ -1223,6 +1223,7 @@ summary {
 }
 .device-exception label { min-width: 0; }
 .device-exception select { width: 100%; }
+.meter-notes { white-space: pre-line; overflow-wrap: anywhere; }
 .device-warning { color: var(--alert); font-weight: 600; }
 .device-row bdi { align-self: center; }
 .device-row label { min-width: 0; }

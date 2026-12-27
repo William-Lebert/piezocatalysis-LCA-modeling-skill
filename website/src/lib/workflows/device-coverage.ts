@@ -55,7 +55,13 @@ export function registerFor(group: Group): Register | undefined {
 }
 
 export function deviceColumns(d: Device) {
-  return [d.column, d.register?.start.column, d.register?.end.column, d.meterColumn];
+  return [
+    d.column,
+    d.register?.start.column,
+    d.register?.end.column,
+    d.meterColumn,
+    d.channelColumn,
+  ];
 }
 
 export function pendingDevices(table: Table, mapping: Mapping, devices: Device[] = []) {
@@ -90,4 +96,37 @@ export function mappingWarning(
       return coverageNote([source.slice(at + marker.length).split('; duration:')[0]], lang);
   }
   return '';
+}
+
+// Use the existing source field. A warning is advisory; its absence proves nothing.
+export const reviewLabels = {
+  conflict: {
+    zh: '用电差异（净值 ≠ 起止差 → 采用值）',
+    en: 'Electricity conflict (net ≠ difference → used)',
+  },
+  repeat: { zh: '重复读数区间', en: 'Repeated interval' },
+  overlap: { zh: '读数重叠', en: 'Overlapping readings' },
+  backward: { zh: '读数回退', en: 'Reading moved backward' },
+  gap: { zh: '读数间断', en: 'Gap between readings' },
+  id: { zh: '表号缺失，未核查', en: 'Missing meter ID, not screened' },
+  channel: { zh: '通道缺失，未核查', en: 'Missing channel, not screened' },
+  reading: { zh: '起止读数待核对', en: 'Check meter endpoints' },
+};
+export type ReviewKind = keyof typeof reviewLabels;
+export function meterNote(kind: ReviewKind, detail: string, lang: Lang) {
+  return reviewLabels[kind][lang] + ' · ' + detail;
+}
+
+export function mappingMeterNote(mapping: Parameters<typeof mappingWarning>[0], lang: Lang) {
+  const source = mapping?.rows.find((r) => r.key === 'activity:treatment-energy')?.source;
+  if (!source) return '';
+  const notes: string[] = [];
+  const fields = source.split(' · ');
+  for (const [i, field] of fields.entries()) {
+    const kind = (Object.keys(reviewLabels) as ReviewKind[]).find((k) =>
+      Object.values(reviewLabels[k]).includes(field),
+    );
+    if (kind && fields[i + 1]) notes.push(meterNote(kind, fields[i + 1], lang));
+  }
+  return notes.join('\n');
 }

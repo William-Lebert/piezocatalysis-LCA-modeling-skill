@@ -211,21 +211,29 @@ export default function TableWorkflow({
       p.kWh &&
       Math.abs(gap - p.kWh) <= Number.EPSILON * 8 * Math.max(meter?.kWh ?? 0, p.kWh),
   );
-  function chooseSource(column: string, choice: ReadingSource | '') {
-    setDevices(
-      devices.map((device) => {
-        const register = device.register;
-        if (device.column !== column || !register) return device;
-        const byRow = { ...register.byRow };
-        if (choice) byRow[selected] = choice;
-        else delete byRow[selected];
-        return {
-          ...device,
-          register: { ...register, byRow: Object.keys(byRow).length ? byRow : undefined },
-        };
-      }),
+  function withSource(column: string, choice: ReadingSource | '') {
+    return devices.map((device) => {
+      const register = device.register;
+      if (device.column !== column || !register) return device;
+      const byRow = { ...register.byRow };
+      if (choice) byRow[selected] = choice;
+      else delete byRow[selected];
+      return {
+        ...device,
+        register: { ...register, byRow: Object.keys(byRow).length ? byRow : undefined },
+      };
+    });
+  }
+  function alternateTarget(column: string, source: ReadingSource) {
+    const run = previewRun(
+      table,
+      mapping,
+      selected,
+      additions.get(selected),
+      selectedMode,
+      withSource(column, source),
     );
-    setError('');
+    return targetElectricity(run, selectedMode, Number(target));
   }
   function withScope(column: string, choice: keyof typeof rowScopes | '') {
     return devices.map((device) => {
@@ -290,7 +298,7 @@ export default function TableWorkflow({
   }
   function registerMessage(part: (typeof registerIssues)[number]['part']) {
     const pair = part.comparison;
-    const prefix = [part.column, part.meter].filter(Boolean).join(' · ') + ' · ';
+    const prefix = [part.column, part.meter, part.channel].filter(Boolean).join(' · ') + ' · ';
     if (part.pairError) return prefix + t(lang, part.pairError);
     if (!pair) return '';
     return (
@@ -404,7 +412,7 @@ export default function TableWorkflow({
       setMainByRow({});
       resetScopes();
     }
-    if (key === 'meter_id') resetScopes();
+    if (key === 'meter_id' || key === 'meter_channel') resetScopes();
     if (key === 'run' || key === 'meter_id') setMainByRow({});
     if (['run', 'catalyst_g', 'effective_uses'].includes(key)) setBasis('');
     if (key === 'effective_uses') setEditedUses(undefined);
@@ -431,6 +439,7 @@ export default function TableWorkflow({
             energyMode: mode,
             ...(sources ? { mainByRow: sources } : {}),
             trackCoverage: true as const,
+            trackMeterReview: true as const,
             ...(devices.length ? { devices } : {}),
             ...(checkReuse && basis ? { reuseBasis: basis } : {}),
             limits,
@@ -1162,6 +1171,13 @@ export default function TableWorkflow({
                 {devices.map((device, i) => {
                   const part = preview.combined?.parts?.[i];
                   const local = device.byRow?.[selected];
+                  const alternate =
+                    part?.comparison && part.added && targetEnergy !== undefined
+                      ? alternateTarget(
+                          device.column,
+                          part.readingSource === 'net' ? 'difference' : 'net',
+                        )
+                      : undefined;
                   const register = device.register;
                   return (
                     <div className="device-exception" key={device.column}>
@@ -1170,6 +1186,12 @@ export default function TableWorkflow({
                         {part?.meter && (
                           <>
                             · <bdi>{part.meter}</bdi>{' '}
+                          </>
+                        )}
+                        {part?.channel && (
+                          <>
+                            · {tr('Channel ', '通道 ')}
+                            <bdi>{part.channel}</bdi>{' '}
                           </>
                         )}
                         {part?.scope && <>· {t(lang, rowScopes[part.scope])}</>}
@@ -1187,7 +1209,27 @@ export default function TableWorkflow({
                           </p>
                         )}
                         {part && (part.comparison || part.pairError) && (
-                          <p className="device-warning">{registerMessage(part)}</p>
+                          <p className="device-warning">
+                            {registerMessage(part)}
+                            {alternate !== undefined && targetEnergy !== undefined && (
+                              <span className="meter-alternatives">
+                                <br />
+                                {tr(
+                                  'Target using net / difference',
+                                  '目标处理用电量（净值 / 起止差值）',
+                                )}{' '}
+                                ·{' '}
+                                {formatEnergy(
+                                  part.readingSource === 'net' ? targetEnergy : alternate,
+                                )}{' '}
+                                kWh /{' '}
+                                {formatEnergy(
+                                  part.readingSource === 'net' ? alternate : targetEnergy,
+                                )}{' '}
+                                kWh
+                              </span>
+                            )}
+                          </p>
                         )}
                       </div>
                       {register && register.start.column !== device.column && (
@@ -1200,9 +1242,12 @@ export default function TableWorkflow({
                               device.column + tr(' reading for this run', ' 本次读数来源')
                             }
                             value={register.byRow?.[selected] ?? ''}
-                            onChange={(e) =>
-                              chooseSource(device.column, e.target.value as ReadingSource | '')
-                            }
+                            onChange={(e) => {
+                              setDevices(
+                                withSource(device.column, e.target.value as ReadingSource | ''),
+                              );
+                              setError('');
+                            }}
                           >
                             <option value="">
                               {tr('Default', '默认')} ·{' '}
@@ -1553,6 +1598,7 @@ export default function TableWorkflow({
             conflicts.map(({ index, meterConflict }) => [index, meterConflict]),
             hasMeter && [
               mapping.meter_id,
+              mapping.meter_channel,
               mapping.meter_start_kWh,
               mapping.meter_end_kWh,
               mapping.meter_Wh,
@@ -1569,6 +1615,8 @@ export default function TableWorkflow({
           type="checkbox"
           required
         />{' '}
+        {(mapping.meter_channel.column || devices.some((d) => d.channelColumn)) &&
+          tr('I checked the meter IDs and independent channels. ', '已核实电表编号和各独立通道。 ')}
         {registerIssues.length > 0 &&
           tr(
             'I checked the conflicting device readings and selected the source. ',

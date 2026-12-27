@@ -21,12 +21,14 @@ export default function AuditSummary({
   report,
   lang,
   prepared,
+  readings,
   onContinue,
   onEdit,
 }: {
   report: string;
   lang: Lang;
   prepared?: Preparation;
+  readings?: ReadonlyMap<number, string[]>;
   onEdit: (input: TableInput, row: number, trigger: HTMLButtonElement) => void;
   onContinue: (input: TableInput, row: number, trigger: HTMLButtonElement) => void;
 }) {
@@ -198,6 +200,11 @@ export default function AuditSummary({
             </strong>
             {count(run.gaps.length)}
           </summary>
+          {traceable && readings?.has(rows.get(run.id) ?? -1) && (
+            <p className="device-warning meter-notes">
+              {readings.get(rows.get(run.id) ?? -1)?.join('\n')}
+            </p>
+          )}
           <CatalystReview lang={lang} run={run} />
           {meterSources.has(run.id) && (
             <p>
