@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Capture a cyclic scenario's preflight, actual exchanges and calculation from one read-only session."""
 import argparse
-from collections import defaultdict
 from contextlib import ExitStack
 import hashlib
 import json
@@ -16,6 +15,7 @@ from cycle_model_plan import preflight
 from openlca_readonly import Client,IPCError,calculate,numeric
 from mapping_coverage import ident,read_entity
 from result_coverage import analyze
+from stage_exchanges import StageExchangeIndex
 from cycle_scenario_compare import compare
 from validate_model_spec import parse_json, same_json_value
 
@@ -104,31 +104,12 @@ def check_links(plan, coverage, binding, *, strict_basis=False, stage_references
     for field, key in (('unit', 'unit_uuid'), ('flowProperty', 'property_uuid')):
         if not binding.get(key) or binding[key] != ident(setup.get(field)):
             raise ValueError('calculation unit or flow property differs from binding')
-    ids = binding.get('stages')
-    if not isinstance(ids, list) or not ids or len(ids) != len(set(ids)):
-        raise ValueError('invalid foreground stage list')
-    stage_ids = set(ids)
+    index = StageExchangeIndex(coverage['link_review']['technical_exchanges'], binding)
+    stage_ids = index.stages
     if strict_basis and (not isinstance(stage_references, dict) or set(stage_references) != stage_ids):
         raise ValueError('stage reference checks are unavailable; recapture the scenario')
 
-    root = binding.get('root_uuid')
-    root_rows = []
-    exchanges = {}
-    by_flow = defaultdict(list)
-    for exchange in coverage['link_review']['technical_exchanges']:
-        process_id = ident(exchange.get('process'))
-        if process_id == root:
-            root_rows.append(exchange)
-        if process_id in stage_ids:
-            internal_id = exchange.get('exchange_internal_id')
-            if isinstance(internal_id, bool):
-                raise ValueError('invalid foreground exchange ID')
-            key = (process_id, internal_id)
-            if key in exchanges:
-                raise ValueError('actual foreground exchange ID is ambiguous: ' + str(key))
-            exchanges[key] = exchange
-            by_flow[process_id, ident(exchange.get('flow'))].append(key)
-
+    root_rows = index.root_rows
     if len(root_rows) != len(stage_ids):
         raise ValueError('root stage exchanges do not match declared stages')
     providers = []
@@ -147,10 +128,6 @@ def check_links(plan, coverage, binding, *, strict_basis=False, stage_references
     if len(set(providers)) != len(providers) or set(providers) != stage_ids:
         raise ValueError('root stage providers differ')
 
-    activities = binding.get('activities', [])
-    activity_index = {item.get('activity_id'): item for item in activities}
-    if len(activity_index) != len(activities):
-        raise ValueError('binding contains unused or duplicate activities')
     used = set()
     stage_map = {}
     unresolved = []
@@ -158,13 +135,10 @@ def check_links(plan, coverage, binding, *, strict_basis=False, stage_references
         if row['status'] == 'excluded':
             continue
         activity_id = row['activity_id']
-        rec = activity_index.get(activity_id)
+        rec = index.activities.get(activity_id)
         if rec is None:
             raise ValueError(activity_id + ': missing or duplicate binding')
         process_id = rec.get('process_uuid')
-        exchange_id = rec.get('exchange_internal_id')
-        if (strict_basis or 'exchange_internal_id' in rec) and (type(exchange_id) is not int or exchange_id <= 0):
-            raise ValueError(activity_id + ': invalid openLCA internal exchange ID')
         if process_id not in stage_ids or rec.get('is_input') is not (row['direction'] == 'input'):
             raise ValueError(activity_id + ': stage or direction differs')
         if stage_map.setdefault(process_id, row['stage']) != row['stage']:
@@ -192,17 +166,9 @@ def check_links(plan, coverage, binding, *, strict_basis=False, stage_references
         if expected is None or not same(rec['amount'], expected):
             raise ValueError(activity_id + ': amount differs from plan')
 
-        # Older bindings omit the exchange ID. Preserve the unique-match rule for those captures.
-        keys = ([(process_id, exchange_id)] if exchange_id is not None
-                else by_flow.get((process_id, rec['flow_uuid']), []))
         matches = []
-        for key in keys:
-            exchange = exchanges.get(key)
-            if key in used or exchange is None:
-                continue
-            if (ident(exchange.get('flow')) != rec['flow_uuid'] or exchange.get('is_input') is not rec['is_input']
-                    or (exchange.get('unit') or {}).get('name') != rec['unit']
-                    or not same(exchange.get('amount'), expected) or exchange.get('status') != state):
+        for key, exchange in index.candidates(rec, used, require_id=strict_basis):
+            if not same(exchange.get('amount'), expected) or exchange.get('status') != state:
                 continue
             if state == 'linked' and (strict_basis or activity_id == TERMINAL_CATALYST_ACTIVITY):
                 if (ident(exchange.get('unit')) != actual['unit_uuid']
@@ -217,9 +183,9 @@ def check_links(plan, coverage, binding, *, strict_basis=False, stage_references
         if len(matches) != 1:
             raise ValueError(activity_id + ': actual exchange or provider is missing/ambiguous')
         used.add(matches[0])
-    if exchanges.keys() - used:
+    if index.by_id.keys() - used:
         raise ValueError('unaccounted foreground technical exchanges')
-    if len(activities) != len(used):
+    if len(index.activities) != len(used):
         raise ValueError('binding contains unused or duplicate activities')
     return {'checked_activities': len(used), 'unresolved_activity_ids': unresolved}
 

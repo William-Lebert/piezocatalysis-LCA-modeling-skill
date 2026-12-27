@@ -20,6 +20,17 @@ def fixture():
  binding={'system_uuid':'system','root_uuid':'root','stages':['x','y'],'activities':bs}
  return report,plan,binding
 
+def stage_fixture(unresolved):
+ report, plan, binding = fixture()
+ if unresolved:
+  plan['rows'][1].update(status='unresolved', amount_per_functional_unit=1, unit='kg')
+  binding['activities'][1]['provider_uuid'] = None
+  report['link_review']['technical_exchanges'][1].update(status='unlinked_candidate', links=[])
+  report['hotspots']['contributions_by_absolute_amount'][1]['amount'] = 0
+  report['hotspots']['total'] = 3
+ return report, plan, binding
+
+
 class PlotDataTests(unittest.TestCase):
  def example(self,name):return json.loads((ROOT/'piezocatalysis-lca-modeling/assets/examples'/name).read_text())
  def test_cycle_exact_and_censored_not_zero(self):
@@ -40,21 +51,54 @@ class PlotDataTests(unittest.TestCase):
   report=self.example('synthetic-sensitivity/expected-report.json')
   for case in report['cases']:case['results']['A']['climate']['unit']='  '
   with self.subTest(kind='sensitivity'),self.assertRaisesRegex(ValueError,'unit'):sensitivity(report,'A','climate')
+ def test_stage_exchange_ids_reject_conflicts_and_recover(self):
+  for unresolved in (False, True):
+   report, plan, binding = stage_fixture(unresolved)
+   expected = stage_contributions(report, plan, binding)
+   # A different process can use the same local ID. Legacy bindings omit it.
+   for activity in binding['activities']:
+    activity['exchange_internal_id'] = 1
+   self.assertEqual(stage_contributions(report, plan, binding), expected)
+   for change in ('wrong', 'boolean_binding', 'boolean_report', 'duplicate'):
+    with self.subTest(unresolved=unresolved, change=change):
+     altered, bound = copy.deepcopy((report, binding))
+     exchanges = altered['link_review']['technical_exchanges']
+     if change == 'duplicate':
+      exchanges.append(dict(exchanges[1], flow={'@id':'other'}, amount=42))
+     elif change == 'boolean_report':
+      exchanges[1]['exchange_internal_id'] = True
+     else:
+      bound['activities'][1]['exchange_internal_id'] = 99 if change == 'wrong' else True
+     with self.assertRaisesRegex(ValueError, 'exchange'):
+      stage_contributions(altered, plan, bound)
+     self.assertEqual(stage_contributions(report, plan, binding), expected)
+
+ def test_stage_identical_flows_require_distinct_explicit_ids(self):
+  report, plan, binding = fixture()
+  exchanges = report['link_review']['technical_exchanges']
+  exchanges.append(dict(exchanges[0], exchange_internal_id=2))
+  plan['rows'].append(dict(plan['rows'][0], activity_id='repeat'))
+  activities = binding['activities']
+  activities.append(dict(activities[0], activity_id='repeat'))
+  with self.assertRaisesRegex(ValueError, 'uniquely'):
+   stage_contributions(report, plan, binding)
+  activities[0]['exchange_internal_id'] = 1
+  activities[-1]['exchange_internal_id'] = 2
+  rows = stage_contributions(report, plan, binding)['rows']
+  self.assertEqual([row['contribution'] for row in rows], [3, -3])
+  self.assertEqual(rows[0]['activity_count'], 2)
+  activities[-1]['exchange_internal_id'] = 1
+  with self.assertRaisesRegex(ValueError, 'exchange'):
+   stage_contributions(report, plan, binding)
+
  def test_stage_directions_reject_numeric_flags(self):
   for unresolved in (False, True):
-   report, plan, binding = fixture()
-   row = plan['rows'][1]
+   report, plan, binding = stage_fixture(unresolved)
    bound = binding['activities'][1]
    exchange = report['link_review']['technical_exchanges'][1]
    fields = [('bound', bound, 'is_input'), ('exchange', exchange, 'is_input')]
-   if unresolved:
-    row.update(status='unresolved', amount_per_functional_unit=1, unit='kg')
-    bound['provider_uuid'] = None
-    exchange.update(status='unlinked_candidate', links=[])
-    report['hotspots']['contributions_by_absolute_amount'][1]['amount'] = 0
-    report['hotspots']['total'] = 3
-   else:
-    fields.append(('provider', row['actual_reference'], 'reference_is_input'))
+   if not unresolved:
+    fields.append(('provider', plan['rows'][1]['actual_reference'], 'reference_is_input'))
    original = stage_contributions(report, plan, binding)
    for role, item, key in fields:
     with self.subTest(unresolved=unresolved, role=role):
@@ -86,6 +130,9 @@ class PlotDataTests(unittest.TestCase):
    self.assertEqual(run.returncode, 0, run.stderr)
    result = json.loads(output.read_bytes())
    self.assertEqual(result['provenance']['inputs']['plan']['sha256'], hashlib.sha256(raw).hexdigest())
+   index = ROOT / 'piezocatalysis-lca-modeling/scripts/stage_exchanges.py'
+   self.assertEqual(result['provenance']['dependency_code_sha256']['stage_exchanges.py'],
+                    hashlib.sha256(index.read_bytes()).hexdigest())
    self.assertEqual([x['contribution'] for x in result['rows']], [3, -3])
    changed = raw.replace(b'"process_uuid":', b'"process_uuid": "conflicting", "process_uuid":', 1)
    self.assertNotEqual(changed, raw)

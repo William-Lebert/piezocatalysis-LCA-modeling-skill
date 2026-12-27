@@ -674,7 +674,7 @@ class DeliveryTests(unittest.TestCase):
        patch('subprocess.Popen', side_effect=AssertionError('delivery must not launch a calculation')) as spawn:
    r = assemble(self.spec, self.dir, out)
    self.assertEqual(verify(out)['status'], 'hashes_match')
-   for script in ('impact_checks.py', 'validate_model_spec.py'):
+   for script in ('impact_checks.py', 'validate_model_spec.py', 'stage_exchanges.py'):
     self.assertEqual(r['generator_sha256'].get(script), hashlib.sha256((SCRIPTS/script).read_bytes()).hexdigest())
    connect.assert_not_called()
    spawn.assert_not_called()

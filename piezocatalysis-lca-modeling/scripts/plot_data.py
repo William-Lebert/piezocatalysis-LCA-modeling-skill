@@ -6,6 +6,7 @@ from cyclic_foreground import build
 from audit_and_scale_inventory import unit_factor
 from impact_checks import contribution_balance, valid_impact_unit
 from validate_model_spec import parse_json
+from stage_exchanges import StageExchangeIndex
 
 SCHEMA='piezolca.plot-data/1'
 
@@ -41,24 +42,27 @@ def stage_contributions(report,plan,binding):
     calc=report['calculation'];target=(calc.get('target') or {}).get('@id')
     if not target or target!=binding.get('system_uuid'):raise ValueError('model binding and calculated product system differ')
     if num((calc.get('setup') or {}).get('amount'),'functional unit amount')!=1:raise ValueError('stage allocation requires a calculation of exactly one declared functional unit')
-    ref_rows=report['link_review']['technical_exchanges'];used=set();demands={};counts={};unresolved=[];stage_processes={}
-    stage_ids=binding.get('stages')
-    if not isinstance(stage_ids,list) or not stage_ids or len(stage_ids)!=len(set(stage_ids)):raise ValueError('binding requires unique foreground stage identifiers')
-    root=binding.get('root_uuid');root_rows=[x for x in ref_rows if (x.get('process') or {}).get('@id')==root]
-    if not root or len(root_rows)!=len(stage_ids):raise ValueError('root must contain exactly one link to each stage')
+    used = set()
+    demands, counts, stage_processes = {}, {}, {}
+    unresolved = []
+    index = StageExchangeIndex(report['link_review']['technical_exchanges'], binding)
+    stage_ids = index.stages
+    root_rows = index.root_rows
+    if not binding.get('root_uuid') or len(root_rows) != len(stage_ids):
+        raise ValueError('root must contain exactly one link to each stage')
     root_providers=[];root_flows={}
     for x in root_rows:
         links=x.get('links') or []
         if x.get('is_input') is not True or num(x.get('amount'),'root stage demand')!=1 or x.get('status')!='linked' or len(links)!=1:
             raise ValueError('root stage link must be an input of one service')
         provider_id=(links[0].get('provider') or {}).get('@id');root_providers.append(provider_id);root_flows[provider_id]=(x.get('flow') or {}).get('@id')
-    if len(root_providers)!=len(set(root_providers)) or set(root_providers)!=set(stage_ids):raise ValueError('root stage providers differ from binding')
+    if len(root_providers)!=len(set(root_providers)) or set(root_providers)!=stage_ids:raise ValueError('root stage providers differ from binding')
     for row in plan['rows']:
-        if row['status']=='excluded':continue
-        matches = [item for item in binding['activities'] if item['activity_id'] == row['activity_id']]
-        if len(matches) != 1:
-            raise ValueError('binding activity is missing or duplicated')
-        rec = matches[0]
+        if row['status'] == 'excluded':
+            continue
+        rec = index.activities.get(row['activity_id'])
+        if rec is None:
+            raise ValueError('missing binding activity')
         if rec['process_uuid'] not in stage_ids or rec.get('is_input') is not (row['direction'] == 'input'):
             raise ValueError('bound stage or direction mismatch')
         if stage_processes.setdefault(rec['process_uuid'], row['stage']) != row['stage']:
@@ -69,9 +73,13 @@ def stage_contributions(report,plan,binding):
                 raise ValueError('unresolved activity binding missing or linked')
             expected=num(row['amount_per_functional_unit'],'unresolved amount')*unit_factor(row['unit'],rec['unit'])
             if not same(num(rec['amount'],'unresolved bound amount'),expected):raise ValueError('unresolved activity quantity mismatch')
-            found=[x for x in ref_rows if (x.get('process') or {}).get('@id')==rec['process_uuid'] and (x.get('flow') or {}).get('@id')==rec['flow_uuid'] and x.get('is_input') is rec['is_input'] and (x.get('unit') or {}).get('name')==rec['unit'] and same(num(x.get('amount'),'unresolved exchange amount'),expected) and x.get('status')=='unlinked_candidate' and (rec['process_uuid'],x['exchange_internal_id']) not in used]
-            if len(found)!=1:raise ValueError('unresolved exchange not uniquely verified')
-            used.add((rec['process_uuid'],found[0]['exchange_internal_id']));continue
+            found = [key for key, x in index.candidates(rec, used)
+                     if x.get('status') == 'unlinked_candidate'
+                     and same(num(x.get('amount'), 'unresolved exchange amount'), expected)]
+            if len(found) != 1:
+                raise ValueError('unresolved exchange not uniquely verified')
+            used.add(found[0])
+            continue
         if row['status']!='preflight_matches_review_still_required' or row['issues']:raise ValueError('unreviewed mapping')
         provider_input = not rec['is_input']
         if row['actual_reference'].get('reference_is_input') is not provider_input:
@@ -79,20 +87,22 @@ def stage_contributions(report,plan,binding):
         amount=num(row['dataset_amount_per_functional_unit'],'dataset demand');provider=row['actual_reference']['process_uuid']
         if rec['provider_uuid']!=provider or rec['flow_uuid']!=row['actual_reference']['reference_flow_uuid'] or rec['unit']!=row['actual_reference']['unit_name'] or not same(num(rec['amount'],'bound demand'),amount):
             raise ValueError('binding does not match selected mapping and amount')
-        found=[]
-        for x in ref_rows:
-            if (x.get('process') or {}).get('@id')!=rec['process_uuid'] or (x.get('flow') or {}).get('@id')!=rec['flow_uuid'] or x.get('is_input') is not rec['is_input'] or (x.get('unit') or {}).get('name')!=rec['unit'] or not same(num(x.get('amount'),'exchange amount'),amount):continue
-            ls=x.get('links') or []
-            if x.get('status')=='linked' and len(ls)==1 and (ls[0].get('provider') or {}).get('@id')==provider and (rec['process_uuid'],x['exchange_internal_id']) not in used:found.append(x)
-        if len(found)!=1:raise ValueError('exchange/link not uniquely verified for '+row['activity_id'])
-        used.add((rec['process_uuid'],found[0]['exchange_internal_id']))
+        found = []
+        for key, x in index.candidates(rec, used):
+            links = x.get('links') or []
+            if (x.get('status') == 'linked' and len(links) == 1
+                    and (links[0].get('provider') or {}).get('@id') == provider
+                    and same(num(x.get('amount'), 'exchange amount'), amount)):
+                found.append(key)
+        if len(found) != 1:
+            raise ValueError('exchange/link not uniquely verified for ' + row['activity_id'])
+        used.add(found[0])
         stage=row['stage'];
         if stage not in ('preparation','treatment'):raise ValueError('unknown stage')
         demands.setdefault(provider,{});demands[provider][stage]=demands[provider].get(stage,0)+amount
         counts[stage]=counts.get(stage,0)+1
-    for x in ref_rows:
-        if (x.get('process') or {}).get('@id') in stage_ids and ((x.get('process') or {}).get('@id'),x.get('exchange_internal_id')) not in used:
-            raise ValueError('unaccounted technical exchange in a foreground stage')
+    if index.by_id.keys() - used:
+        raise ValueError('unaccounted technical exchange in a foreground stage')
     contribs = report['hotspots']['contributions_by_absolute_amount']
     total = num(report['hotspots']['total'], 'impact total')
     values = [num(x['amount'], 'contribution') for x in contribs]
@@ -212,9 +222,13 @@ def main():
             if not a.category or not a.route:raise ValueError('sensitivity requires --route and --category')
             out=sensitivity(data,a.route,a.category)
         out['schema_version']=SCHEMA;out['license_note']=a.license_note
+        dependencies = ['cyclic_foreground.py', 'experimental_foreground.py',
+                        'audit_and_scale_inventory.py', 'impact_checks.py']
+        if a.kind in ('stages', 'scenario-suite'):
+            dependencies.append('stage_exchanges.py')
         out['provenance']={'inputs':{k:{'name':v.name,'sha256':hashlib.sha256(v.read_bytes()).hexdigest()} for k,v in paths.items()},
                            'generator_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-                           'dependency_code_sha256':{n:hashlib.sha256(Path(__file__).with_name(n).read_bytes()).hexdigest() for n in ('cyclic_foreground.py','experimental_foreground.py','audit_and_scale_inventory.py','impact_checks.py')}}
+                           'dependency_code_sha256':{n:hashlib.sha256(Path(__file__).with_name(n).read_bytes()).hexdigest() for n in dependencies}}
         with a.output.open('x',encoding='utf-8') as f:json.dump(out,f,ensure_ascii=False,indent=2,allow_nan=False);f.write('\n')
         print('Prepared',a.output);return 0
     except (OSError,ValueError,KeyError,TypeError,OverflowError) as e:print('ERROR:',e,file=sys.stderr);return 1

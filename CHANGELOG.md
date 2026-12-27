@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.4 — 2026-12-27
+
+- 阶段贡献图与情景核验共用前景交换索引。显式编号必须在指定过程内匹配，拒绝同过程重号和非整数报告编号。旧绑定省略编号时仍要求唯一匹配。
+- Stage plots and scenario checks now match exchanges by process and internal ID. They reject duplicate IDs within a stage process and non-integer report IDs. Legacy bindings without an ID still require a unique match.
+
 ## 2.7.3 — 2026-12-26
 
 - 情景绑定、套件重放与阶段贡献图拒绝用 0 或 1 代替方向标记。情景核验拒绝布尔型用量和交换编号。复用已核对的前景，保留历史等值数字写法。新交付记录共享校验模块的 SHA-256。

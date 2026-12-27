@@ -6,7 +6,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'piezocatalysis-lca-modeling/scripts'));sys.path.insert(0,str(ROOT/'tests'))
 from scenario_binding import check_system_reference,check_links,check_parameter_overrides,compare_bound,digest
-from test_plot_data import fixture
+from test_plot_data import fixture, stage_contributions
 import test_cycle_scenario_compare
 
 class BindingTests(unittest.TestCase):
@@ -128,6 +128,19 @@ class BindingTests(unittest.TestCase):
   rows.append(dict(rows[0], flow={'@id':'another-flow'}))
   with self.assertRaisesRegex(ValueError, 'ambiguous'):
    check_links(plan, report, binding)
+
+ def test_stage_report_ids_require_integers_in_both_consumers(self):
+  report, plan, binding = self.link_fixture()
+  exchange = report['link_review']['technical_exchanges'][1]
+  for invalid in (1.0, '1', None, True):
+   exchange['exchange_internal_id'] = invalid
+   with self.subTest(value=invalid, entry='scenario'), self.assertRaisesRegex(ValueError, 'exchange ID'):
+    check_links(plan, report, binding)
+   with self.subTest(value=invalid, entry='plot'), self.assertRaisesRegex(ValueError, 'exchange ID'):
+    stage_contributions(report, plan, binding)
+  exchange['exchange_internal_id'] = 0
+  self.assertEqual(check_links(plan, report, binding)['checked_activities'], 2)
+  self.assertEqual(stage_contributions(report, plan, binding)['total'], 0)
 
  def test_untracked_exchange_and_nonunit_root_blocked(self):
   report,plan,b=fixture();report['calculation']['setup'].update(target={'@id':'system'},unit={'@id':'unit'},flowProperty={'@id':'property'});b.update(unit_uuid='unit',property_uuid='property')
