@@ -3,7 +3,7 @@ import CatalystReview from './CatalystReview';
 import MeterContinuity from './MeterContinuity';
 import { linkedAuditRun } from '../lib/workflows/audit';
 import PlanCheck from './PlanCheck';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import ResearchProject from './ResearchProject';
 import ExperimentContext from './ExperimentContext';
 import AuditSummary from './AuditSummary';
@@ -16,6 +16,7 @@ import ForegroundNext from './ForegroundNext';
 import { readTable } from '../lib/io/table';
 import {
   takeTable,
+  meterNotes,
   rowScopes,
   scopeAt,
   reuseBases,
@@ -122,6 +123,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     : undefined;
   const active = path !== 'batch' ? prepared[path] : undefined;
   const pending = active ? pendingDevices(active.input.table, active.mapping, active.study.devices) : [];
+  const readings = useMemo(() => active ? meterNotes(active,lang) : undefined,[active,lang]);
   const affectedTasks = (['quick', 'guided'] as const).filter(
     (task) =>
       (drafts[task] !== '' && drafts[task] !== templates[task]) ||
@@ -295,6 +297,12 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
       {!preparing && active && (
         <MeterContinuity devices={active.study.devices} lang={lang} table={active.input.table} mapping={active.mapping} row={active.row} />
       )}
+      {!preparing && readings && readings.size > 0 && (
+        <div className="meter-continuity meter-notes" role="alert">
+          <strong>{tr('Check meter records before interpreting results','解释结果前请核对电表记录')}</strong>
+          <ul>{Array.from(readings, ([row,notes]) => <li key={row}>{notes.join(' · ')}</li>)}</ul>
+        </div>
+      )}
       {!preparing && active?.study.mainByRow && (active.row === -1 || active.study.mainByRow[active.row]) && (
         <div className="main-sources device-total">
           <strong>{tr('Main meter · run selections', '主表 · 单次读数选择')}</strong>
@@ -315,6 +323,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
             const sourceLabel = (choice: string) => choice === 'net' ? tr('Using net reading', '采用净用电') : tr('Using difference', '采用起止差值');
             return <div key={device.column}>
               <p><bdi>{device.column}</bdi> · {device.unit} · {device.meterColumn && <><bdi>{device.meterColumn}</bdi> · </>}
+                {device.channelColumn && <><bdi>{device.channelColumn}</bdi> · </>}
                 {device.register && <>{device.register.end.column} − {device.register.start.column} · {active.row === -1 && sources.length > 0 && tr('Default · ', '默认 · ')}{sourceLabel(sourceAt(device, active.row) ?? device.register.source)} · </>}
                 {scope && t(lang, rowScopes[scope])}</p>
               {active.row === -1 && sources.length > 0 && <details className="run-sources">
@@ -632,6 +641,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
               report={result}
               lang={lang}
               prepared={prepared.quick}
+              readings={readings}
               onEdit={(input, row, trigger) => {
                 auditTrigger.current = trigger;
                 prepare(input, 'quick', row);

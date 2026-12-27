@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 用电警示和多通道电表核验
+
+Quick Audit、Guided LCA 和背景核验会保留电表净值、起止差值与实际采用值。即使用量与模型一致，关联前景的过程贡献图及其 PNG、SVG 仍提示用电差异。主表和设备可映射通道，在同一表号下区分独立通道。保留原有计算、科研文件格式、旧项目恢复和独立 Excel 绘图。
+
+Quick Audit, Guided LCA and background review retain the net reading, register difference and selected value. Contribution charts linked to the foreground carry electricity warnings into PNG and SVG even when model amounts match. Map channels for main and auxiliary meters to distinguish independent registers on one instrument. Calculations, scientific file formats, legacy project restore and standalone Excel plotting are unchanged.
+
 ## Unreleased · 跨设备电表与主表逐次选源
 
 Quick Audit 和 Guided LCA 会按相同表号提醒主表和附加设备间的重复或重叠读数，显示涉及的实验、设备和电量。计算预览可逐行指定主表净用电或起止差值。项目恢复、方案对照及导出沿用所选来源。保留旧项目和科研文件格式。

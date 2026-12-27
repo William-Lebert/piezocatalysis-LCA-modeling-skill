@@ -1,4 +1,4 @@
-import { mappingWarning } from '../lib/workflows/device-coverage';
+import { mappingWarning, mappingMeterNote } from '../lib/workflows/device-coverage';
 import AmountReview from './AmountReview';
 import CatalystReview from './CatalystReview';
 import type { AuditRun } from '../lib/workflows/audit';
@@ -25,6 +25,7 @@ export default function BackgroundLinks({
   const linked = [...(report?.rows.values() ?? [])].filter((r) => r.status === 'linked').length;
   const count = mapping.rows.length;
   const pending = mappingWarning(mapping, lang);
+  const readings = mappingMeterNote(mapping, lang);
   const fmt = (n: number) =>
     new Intl.NumberFormat(lang, { maximumSignificantDigits: 10 }).format(n);
   return (
@@ -136,6 +137,13 @@ export default function BackgroundLinks({
               report.checked < count &&
               ' · ' + tr('Unchecked', '用量未核验') + ' ' + (count - report.checked)}
           </strong>
+        </p>
+      )}
+      {readings && (
+        <p className="device-warning meter-notes" role="alert">
+          {readings}
+          {' · '}
+          {tr('Matching the model does not verify the readings.', '模型用量一致仍需核对原始读数。')}
         </p>
       )}
       {pending && (

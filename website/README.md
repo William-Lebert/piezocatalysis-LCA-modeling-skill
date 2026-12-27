@@ -114,6 +114,20 @@ Import the [synthetic AG series](tests/fixtures/AG.csv) in Quick Audit. Choose f
 
 Open AG03 in Guided LCA from the imported audit report. For zero recovery and four effective uses, check whether this is a documented last cycle, a historical reuse estimate or an unverified scenario. At the same target, four uses require about 0.762 g of precursor and one use requires 3.048 g. Missing recovery stays unknown. Review the evidence independently and do not assign unaccounted mass to emissions.
 
+### 通道与用电差异 / Channels and electricity conflicts
+
+用[合成 AL01—AL06](tests/fixtures/AL.csv) 核对一次交接。主表默认选净值，AL05 单独选起止差，AL04 选低于 LOQ。添加独立搅拌和水泵，核实表号、通道列、起止列，按净用电计量。设目标为水相表观去除 120 mg。
+
+1. AL02 的水泵记录了 40 Wh，但 (8.813 − 8.809) kWh 只有 4 Wh。每次表观去除 24 mg，目标相当于 5 次。比较净值方案 (36 + 5 + 40) × 5 = 405 Wh 和只将该行水泵改用起止差的方案 (36 + 5 + 4) × 5 = 225 Wh。制备用电 0.030 kWh 另计。核对原始记录后再选源，软件不会自动改写数值。
+2. 从 Quick Audit 导回报告，选 AL02 继续 Guided LCA。按页面命令生成前景并导回，核对目标映射表的用电来源。连接、用量均为 7/7 仅说明背景模型与所选方案相符。关联前景、连接与核算报告后，过程贡献图的 PNG、SVG 保留冲突和采用值。修正来源后需重新生成对应报告。独立 Excel 不携带项目核验结论。旧项目可用原始文件还原，原有科研输入摘要保持不变。
+3. 在副本中把 AL02 水泵改为 8.800–8.809 kWh、9 Wh，与 AL01 搅拌同为 L-22 的 A 通道，触发重复 9 Wh。只把水泵改为独立 B 通道，重复提示消失。多个设备可共用表号列，复用主表编号列时须分别映射主表和设备的通道。未映射通道时保守地按表号核对。已映射通道但某行为空时，该行提示漏查。务必核实仪器记录，不要用临时通道名消除提示。
+
+Import the [synthetic AL series](tests/fixtures/AL.csv). Use net consumption for the main meter except AL05 (register difference). Mark AL04 below LOQ. Add the stirrer and pump independently using net readings. Check each ID, channel and register pair. Target 120 mg of apparent aqueous removal.
+
+1. The AL02 pump records 40 Wh net but its register advances by 4 Wh. Five 24 mg runs require 0.405 kWh with the net value or 0.225 kWh when only this pump reading switches to the difference. Preparation adds 0.030 kWh separately. Check the log before choosing a source.
+2. Import the Quick Audit report and continue AL02 in Guided LCA. Generate and import the foreground, then inspect the electricity source in the mapping CSV. Even with 7/7 links and amounts matching, the original discrepancy and the selected value remain on the contribution chart and its PNG and SVG when linked to the foreground and reports. Regenerate evidence after a change. An independent Excel file carries no project verification. Older projects still reproduce their original task inputs.
+3. Copy the AL01 stirrer interval (8.800–8.809 kWh, 9 Wh) to the AL02 pump. L-22 channel A flags a repeat. An independent B channel does not. To share the main ID column, map both channels. Unmapped channels fall back to ID checks. A blank mapped channel marks the interval as unchecked. Verify channel identities against the instrument.
+
 ### 跨设备电表与主表逐次选源 / Shared meters and main readings by run
 
 导入[合成 AK01—AK06](tests/fixtures/AK.csv)，在 Quick Audit 选择主表净用电作为默认值。添加 `stirrer_Wh` 和 `pump_Wh`，核对各自表号和起止列，选择独立计量。AK04 选低于 LOQ，目标填水相表观去除 120 mg。

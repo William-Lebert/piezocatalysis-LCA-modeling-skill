@@ -1,4 +1,4 @@
-import { coverageNote, mappingWarning } from '../lib/workflows/device-coverage';
+import { coverageNote, mappingWarning, mappingMeterNote } from '../lib/workflows/device-coverage';
 import CatalystReview, { catalystNote } from './CatalystReview';
 import type { AuditRun } from '../lib/workflows/audit';
 import { projectAudit } from '../lib/workflows/project';
@@ -24,7 +24,7 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
     () => reviewSource(book, evidence),
     [book, evidence],
   );
-  const [review, setReview] = useState<AuditRun & { pending: string[] }>();
+  const [review, setReview] = useState<AuditRun & { pending: string[]; readings?: string }>();
   const [reviewError, setReviewError] = useState(false);
   const reviewSeq = useRef(0);
   function clearReview() {
@@ -33,7 +33,10 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
     setReviewError(false);
   }
   const devices = mappingWarning(mapping, lang) || coverageNote(review?.pending ?? [], lang);
-  const auditNote = [devices, review ? catalystNote(review, lang) : ''].filter(Boolean).join('\n');
+  const readings = mappingMeterNote(mapping, lang) || review?.readings;
+  const auditNote = [readings, devices, review ? catalystNote(review, lang) : '']
+    .filter(Boolean)
+    .join('\n');
   const [sheet, setSheet] = useState('');
   const [category, setCategory] = useState('');
   const [mode, setMode] = useState('bar');
@@ -419,6 +422,11 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
       </div>
       {(series || polar) && book && (
         <>
+          {readings && (
+            <p className="device-warning meter-notes" role="alert">
+              {readings}
+            </p>
+          )}
           {devices && (
             <p role="status" className="device-warning">
               {devices} ·{' '}

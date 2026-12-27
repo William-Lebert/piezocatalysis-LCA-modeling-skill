@@ -1,0 +1,92 @@
+{
+  "schema_version": "piezolca.foreground-links/1",
+  "foreground_sha256": "fe7c656247a0b1fa49bf608e73e03bc053e035e7f0ce8635b0bf423146e95219",
+  "system_uuid": "006b9166-f605-4703-82d8-5e0148e07369",
+  "system_name": "AL02, delivered 120 mg apparent removal",
+  "exchanges": [
+    {
+      "exchange_key": "activity:precursor",
+      "status": "linked",
+      "selected_provider": "Precursor manufacturing V",
+      "actual_providers": [
+        "Precursor manufacturing V"
+      ],
+      "waste_output": false,
+      "model_amount": 1.1250000000000002,
+      "model_unit": "g"
+    },
+    {
+      "exchange_key": "activity:prep-energy",
+      "status": "linked",
+      "selected_provider": "Electricity supply | V grid",
+      "actual_providers": [
+        "Electricity supply | V grid"
+      ],
+      "waste_output": false,
+      "model_amount": 0.03,
+      "model_unit": "kWh"
+    },
+    {
+      "exchange_key": "activity:wash",
+      "status": "linked",
+      "selected_provider": "Tap water production V",
+      "actual_providers": [
+        "Tap water production V"
+      ],
+      "waste_output": false,
+      "model_amount": 0.375,
+      "model_unit": "L"
+    },
+    {
+      "exchange_key": "activity:treatment-energy",
+      "status": "linked",
+      "selected_provider": "Electricity supply | V grid",
+      "actual_providers": [
+        "Electricity supply | V grid"
+      ],
+      "waste_output": false,
+      "model_amount": 0.405,
+      "model_unit": "kWh"
+    },
+    {
+      "exchange_key": "activity:feed",
+      "status": "linked",
+      "selected_provider": "Tap water production V",
+      "actual_providers": [
+        "Tap water production V"
+      ],
+      "waste_output": false,
+      "model_amount": 7.5,
+      "model_unit": "L"
+    },
+    {
+      "exchange_key": "activity:effluent",
+      "status": "linked",
+      "selected_provider": "Wastewater treatment V",
+      "actual_providers": [
+        "Wastewater treatment V"
+      ],
+      "waste_output": true,
+      "model_amount": 7.5,
+      "model_unit": "L"
+    },
+    {
+      "exchange_key": "internal:dry-catalyst",
+      "status": "linked",
+      "selected_provider": "AL02 preparation per batch",
+      "actual_providers": [
+        "AL02 preparation per batch"
+      ],
+      "waste_output": false,
+      "model_amount": 0.75,
+      "model_unit": "g"
+    }
+  ],
+  "model_reference": {
+    "amount": 1.0,
+    "unit": "service",
+    "unit_uuid": "664afa79-0982-46c7-abc9-5a7cb06d7fc1",
+    "property_uuid": "3579867f-b3e0-4b42-9a4a-efb89ceff91f"
+  },
+  "model_snapshot_sha256": "662ffa4271fa9454c014c6c56877e8577d2c70ca8526554c230468d808e018a2"
+}

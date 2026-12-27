@@ -1,0 +1,7 @@
+run,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,power_W,time_min,meter_Wh,catalyst_mg,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,catalyst_recovered_g,experiment_location,experiment_date,calibration_id,final_recovered_destination,pollutant,water_matrix,process_route,pH,meter_start_kWh,meter_end_kWh,meter_id,stirrer_Wh,stirrer_meter_id,pump_Wh,pump_meter_id,pump_start_kWh,pump_end_kWh,stirrer_start_kWh,stirrer_end_kWh,stirrer_channel,pump_channel
+AL01,1500,1500,25,11,120,18,37,300,12,18,480,6,2,0.25,Lab-L,2026-12-23,CAL-L,disposed,RhB,synthetic water,photo,6.9,12.300,12.337,M-31,9,L-22,3,P-23,2.560,2.563,8.800,8.809,A,A
+AL02,1500,1500,26,10,120,18,36,300,12,18,480,6,2,0.25,Lab-L,2026-12-23,CAL-L,disposed,RhB,synthetic water,photo,6.9,12.337,12.373,M-31,5,L-24,40,L-22,8.809,8.813,4.100,4.105,A,A
+AL03,1500,1500,28,9,120,18,39,300,12,18,480,6,2,0.25,Lab-L,2026-12-23,CAL-L,disposed,RhB,synthetic water,photo,6.9,12.373,12.412,M-31,5,L-24,4,L-22,8.813,8.817,4.105,4.110,A,A
+AL04,1500,1500,22,<0.08,120,18,33,300,12,18,480,6,2,0.25,Lab-L,2026-12-23,CAL-L,disposed,RhB,synthetic water,photo,6.9,12.412,12.445,M-31,5,L-24,4,L-22,8.817,8.821,4.110,4.115,A,A
+AL05,1500,1500,24,8,120,18,,300,12,18,480,6,2,0.25,Lab-L,2026-12-23,CAL-L,disposed,RhB,synthetic water,photo,6.9,12.445,12.479,M-31,6,L-24,4,L-22,8.821,8.825,4.115,4.121,A,A
+AL06,1500,1500,23,10,120,18,31,300,12,18,480,6,2,0.25,Lab-L,2026-12-23,CAL-L,disposed,RhB,synthetic water,photo,6.9,12.479,12.510,M-31,4,L-24,0,L-22,8.825,8.825,4.121,4.125,A,A

@@ -1,5 +1,7 @@
 import {
   coverageNote,
+  meterNote,
+  type ReviewKind,
   deviceGroups,
   registerFor,
   sourceAt,
@@ -58,6 +60,7 @@ export const fields = [
   ['in_mg_L', ['Influent concentration', '进水浓度'], concentrationUnits],
   ['out_mg_L', ['Effluent concentration', '出水浓度'], concentrationUnits],
   ['meter_id', ['Meter ID', '电表编号'], []],
+  ['meter_channel', ['Main meter channel', '主表通道编号'], []],
   ['meter_start_kWh', ['Initial meter reading', '电表起始读数'], ['kWh', 'Wh']],
   ['meter_end_kWh', ['Final meter reading', '电表结束读数'], ['kWh', 'Wh']],
   ['meter_Wh', ['Metered electricity per run', '每次处理的电表用电量'], ['Wh', 'kWh']],
@@ -132,10 +135,33 @@ export function meterColumns(table: Table) {
   );
 }
 
+// Match explicit channel headers only. Ambiguous columns require manual mapping.
+export function channelColumn(table: Table, stem?: string) {
+  const aliases = stem
+    ? ['_channel', '_meter_channel', '通道', '通道编号', '_通道', '_通道编号'].map(
+        (s) => stem.toLowerCase() + s,
+      )
+    : [
+        'meter_channel',
+        'meter channel',
+        'meter_channel_id',
+        '电表通道',
+        '电表通道编号',
+        '主表通道编号',
+      ];
+  const matches = table.headers.filter((h, i) =>
+    [h, table.originalHeaders?.[i]].some(
+      (name) => name && aliases.includes(name.trim().toLowerCase()),
+    ),
+  );
+  return matches.length === 1 ? matches[0] : '';
+}
+
 export function defaultMapping(table: Table): Mapping {
   const { headers, originalHeaders } = table;
   return Object.fromEntries(
     fields.map(([key, , units]) => {
+      if (key === 'meter_channel') return [key, { column: channelColumn(table), unit: '' }];
       if (key === 'meter_id') {
         const candidates = meterColumns(table);
         return [key, { column: candidates.length === 1 ? candidates[0] : '', unit: '' }];
@@ -233,6 +259,7 @@ export type Device = {
   unit: 'Wh' | 'kWh';
   scope: '' | keyof typeof scopes;
   meterColumn?: string;
+  channelColumn?: string;
   // When there is no net column the start column is the device key.
   register?: Register;
   // Immutable source row indices, including when a single run is handed off.
@@ -266,6 +293,7 @@ export type ReuseBasis = keyof typeof reuseBases;
 type Study = {
   // Older saved inputs predate annotations on omitted devices.
   trackCoverage?: true;
+  trackMeterReview?: true;
   devices?: Device[];
   reuseBasis?: ReuseBasis;
   energyMode?: EnergyMode;
@@ -606,13 +634,20 @@ function meterDifference(table: Table, mapping: MeterPair, index: number) {
 }
 
 type Reading = ReturnType<typeof decimalQuantity>;
-type MeterInterval = { index: number; start: Reading; end: Reading };
+type MeterInterval = {
+  index: number;
+  start: Reading;
+  end: Reading;
+  meter: string;
+  channel: string;
+};
 type MeterIssue = {
   kind: 'repeat' | 'overlap' | 'backward' | 'gap';
   first: number;
   second: number;
   wh: number;
   meter: string;
+  channel?: string;
 };
 
 // Diagnostics only. Never adjust a run's inventory or infer a reset.
@@ -621,13 +656,16 @@ export function meterReview(table: Table, mapping: Mapping, device?: Device) {
   const pair = device?.register
     ? { meter_start_kWh: device.register.start, meter_end_kWh: device.register.end }
     : mapping;
-  const skipped: { index: number; reason: 'id' | 'reading' }[] = [];
+  const skipped: { index: number; reason: 'id' | 'channel' | 'reading' }[] = [];
   const issues: MeterIssue[] = [];
   const startColumn = pair.meter_start_kWh.column;
   const endColumn = pair.meter_end_kWh.column;
   if (!startColumn || !endColumn || startColumn === endColumn) return;
   const idColumn = table.headers.indexOf(
     device ? (device.meterColumn ?? '') : mapping.meter_id.column,
+  );
+  const channelIndex = table.headers.indexOf(
+    device ? (device.channelColumn ?? '') : mapping.meter_channel.column,
   );
   // A device name alone does not identify the physical meter across runs.
   if (idColumn < 0 && (device || meterColumns(table).length > 1))
@@ -651,6 +689,7 @@ export function meterReview(table: Table, mapping: Mapping, device?: Device) {
         second: Math.max(a.index, b.index),
         wh: Number(wh.toPrecision(12)),
         meter,
+        ...(a.channel ? { channel: a.channel } : {}),
       });
   }
   for (const [index, row] of table.rows.entries()) {
@@ -661,8 +700,15 @@ export function meterReview(table: Table, mapping: Mapping, device?: Device) {
       last.clear();
       continue;
     }
-    const previous = last.get(meter);
-    last.delete(meter);
+    const channel = String(row[channelIndex] ?? '').trim();
+    if (channelIndex >= 0 && !channel) {
+      skipped.push({ index, reason: 'channel' });
+      last.clear();
+      continue;
+    }
+    const register = JSON.stringify([meter, channel]);
+    const previous = last.get(register);
+    last.delete(register);
     let endpoints: ReturnType<typeof meterEndpoints>;
     try {
       endpoints = meterEndpoints(table, pair, index);
@@ -676,7 +722,7 @@ export function meterReview(table: Table, mapping: Mapping, device?: Device) {
       skipped.push({ index, reason: 'reading' });
       continue;
     }
-    const current = { index, start, end };
+    const current = { index, start, end, meter, channel };
     if (previous) {
       if (start.normalized > previous.end.normalized)
         note(meter, 'gap', previous, current, start, previous.end);
@@ -686,14 +732,15 @@ export function meterReview(table: Table, mapping: Mapping, device?: Device) {
       )
         note(meter, 'backward', previous, current, previous.end, start);
     }
-    last.set(meter, current);
+    last.set(register, current);
     if (end.normalized === start.normalized) continue;
-    const group = groups.get(meter) ?? [];
+    const group = groups.get(register) ?? [];
     group.push(current);
-    groups.set(meter, group);
+    groups.set(register, group);
   }
   // Sweep by reading, so a copied or nested interval is found even out of order.
-  for (const [meter, group] of groups) {
+  for (const group of groups.values()) {
+    const meter = group[0].meter;
     group.sort(
       (a, b) => a.start.normalized - b.start.normalized || b.end.normalized - a.end.normalized,
     );
@@ -727,7 +774,8 @@ export function crossMeterIssues(
   const issues: (MeterIssue & { left?: string; right?: string })[] = [];
   for (const { device, review } of reviews) {
     if (!review?.groups) continue;
-    for (const [meter, intervals] of review.groups) {
+    for (const intervals of review.groups.values()) {
+      const meter = intervals[0].meter;
       if (!meter) continue;
       const group = groups.get(meter) ?? [];
       for (const interval of intervals) group.push({ ...interval, column: device?.column });
@@ -740,35 +788,46 @@ export function crossMeterIssues(
     );
     // Track each channel separately so a long interval on the current channel
     // cannot hide a shorter overlap on another one.
-    const furthest = new Map<string | undefined, Interval>();
-    const previous = new Map<string | undefined, Interval>();
+    type Window = { last: Interval; furthest: Interval };
+    const seen = new Map<string | undefined, Map<string, Window>>();
     for (const current of intervals) {
-      for (const [column, other] of furthest) {
-        if (column === current.column || other.end.normalized <= current.start.normalized) continue;
-        const last = previous.get(column);
-        const repeat =
-          last &&
-          last.start.normalized === current.start.normalized &&
-          last.end.normalized === current.end.normalized;
-        const partner = repeat ? last : other;
-        const upper = partner.end.normalized < current.end.normalized ? partner.end : current.end;
-        const wh = differenceOf(upper, current.start) * 1000;
-        if (!Number.isFinite(wh)) continue;
-        const [a, b] = partner.index <= current.index ? [partner, current] : [current, partner];
-        issues.push({
-          meter,
-          first: a.index,
-          second: b.index,
-          left: a.column,
-          right: b.column,
-          kind: repeat ? 'repeat' : 'overlap',
-          wh: Number(wh.toPrecision(12)),
-        });
+      for (const [column, registers] of seen) {
+        if (column === current.column) continue;
+        // An unmapped channel is unknown, never evidence of independence.
+        const candidates = current.channel
+          ? [registers.get(current.channel), registers.get('')]
+          : registers.values();
+        for (const window of candidates) {
+          if (!window) continue;
+          const { last, furthest: other } = window;
+          if (other.end.normalized <= current.start.normalized) continue;
+          const repeat =
+            last.start.normalized === current.start.normalized &&
+            last.end.normalized === current.end.normalized;
+          const partner = repeat ? last : other;
+          const upper = partner.end.normalized < current.end.normalized ? partner.end : current.end;
+          const wh = differenceOf(upper, current.start) * 1000;
+          if (!Number.isFinite(wh)) continue;
+          const [a, b] = partner.index <= current.index ? [partner, current] : [current, partner];
+          issues.push({
+            meter,
+            ...(a.channel && b.channel ? { channel: a.channel } : {}),
+            first: a.index,
+            second: b.index,
+            left: a.column,
+            right: b.column,
+            kind: repeat ? 'repeat' : 'overlap',
+            wh: Number(wh.toPrecision(12)),
+          });
+        }
       }
-      previous.set(current.column, current);
-      const max = furthest.get(current.column);
-      if (!max || max.end.normalized < current.end.normalized)
-        furthest.set(current.column, current);
+      const registers = seen.get(current.column) ?? new Map<string, Window>();
+      const max = registers.get(current.channel)?.furthest;
+      registers.set(current.channel, {
+        last: current,
+        furthest: max && max.end.normalized >= current.end.normalized ? max : current,
+      });
+      seen.set(current.column, registers);
     }
   }
   return issues.sort((a, b) => a.second - b.second || a.first - b.first);
@@ -787,6 +846,15 @@ export function deviceWarning(
   mode: EnergyMode | '',
   lang: Lang,
 ) {
+  const primaryChannel = mapping.meter_channel.column;
+  if (
+    primaryChannel &&
+    (!table.headers.includes(primaryChannel) ||
+      Object.entries(mapping).some(
+        ([key, field]) => key !== 'meter_channel' && field.column === primaryChannel,
+      ))
+  )
+    return t(lang, ['Choose a separate main channel column.', '请单独选择主表通道列。']);
   if (!devices.length) return;
   if (mode !== 'meter' && mode !== 'difference')
     return t(lang, [
@@ -796,9 +864,30 @@ export function deviceWarning(
   const used = new Set(Object.values(mapping).map((field) => field.column));
   for (const device of devices) {
     if (
+      device.channelColumn &&
+      (!device.meterColumn ||
+        !table.headers.includes(device.channelColumn) ||
+        used.has(device.channelColumn) ||
+        devices.some((d) =>
+          [d.meterColumn, d.column, d.register?.start.column, d.register?.end.column].includes(
+            device.channelColumn,
+          ),
+        ))
+    )
+      return t(lang, [
+        'Check the device meter ID and channel columns.',
+        '请核对分表编号列和通道列。',
+      ]);
+    const sharedId = device.meterColumn && device.meterColumn === mapping.meter_id.column;
+    if (sharedId && (!primaryChannel || !device.channelColumn))
+      return t(lang, [
+        'Map both channel columns when sharing the main meter ID.',
+        '共用主表编号列时，请分别映射主表和设备的通道列。',
+      ]);
+    if (
       device.meterColumn &&
       (!table.headers.includes(device.meterColumn) ||
-        used.has(device.meterColumn) ||
+        (!sharedId && used.has(device.meterColumn)) ||
         devices.some((d) => d.column === device.meterColumn))
     )
       return t(lang, ['Choose a separate meter ID column.', '请为附加设备选择单独的电表编号列。']);
@@ -865,6 +954,7 @@ export function deviceWarning(
 
 type DeviceReading = Pick<Device, 'column' | 'unit' | 'meterColumn'> & {
   meter: string;
+  channel: string;
   label: string;
   value: number | null;
   scope: ReturnType<typeof scopeAt>;
@@ -965,6 +1055,7 @@ function deviceTotal(
       net,
       meterColumn: device.meterColumn,
       meter: meterId(device.meterColumn),
+      channel: meterId(device.channelColumn),
       label,
       value,
       scope,
@@ -974,26 +1065,33 @@ function deviceTotal(
   }
   // Only positive, equal readings on the same meter in this run are candidates.
   // A repeated ID alone does not identify a time interval or a channel.
-  const counted = new Map<string, string>();
-  const key = (id: string, amount?: number) => (id && amount ? amount + ':' + id : '');
+  const counted: { meter: string; channel: string; column: string; kWh?: number }[] = [];
   if (mainId && main?.normalized)
-    counted.set(key(mainId, main.normalized), mapping.meter_id.column);
-  // An included device may also be the source of a copied auxiliary reading.
-  for (const part of parts)
-    if (part.scope === 'included' && part.meter && part.kWh)
-      counted.set(key(part.meter, part.kWh), part.column);
+    counted.push({
+      meter: mainId,
+      channel: meterId(mapping.meter_channel.column),
+      column: mapping.meter_id.column,
+      kWh: main.normalized,
+    });
+  const match = (part: DeviceReading) =>
+    counted.find(
+      (other) =>
+        part.meter &&
+        part.kWh &&
+        part.meter === other.meter &&
+        part.kWh === other.kWh &&
+        (!part.channel || !other.channel || part.channel === other.channel),
+    );
+  for (const part of parts) if (part.scope === 'included') counted.push(part);
   let repeat: DeviceTotal['repeat'];
   for (const part of parts) {
-    const token = key(part.meter, part.kWh);
-    if (!token || part.scope !== 'add') continue;
-    const other = counted.get(token);
-    if (other && !repeat) repeat = { other, part };
-    counted.set(token, part.column);
+    if (part.scope !== 'add') continue;
+    const other = match(part);
+    if (other && !repeat) repeat = { other: other.column, part };
+    counted.push(part);
   }
-  for (const part of parts)
-    if (part.scope === 'separate' && part.meter && part.kWh)
-      counted.set(key(part.meter, part.kWh), part.column);
-  const orphan = parts.find((p) => p.scope === 'duplicate' && !counted.has(key(p.meter, p.kWh)));
+  for (const part of parts) if (part.scope === 'separate') counted.push(part);
+  const orphan = parts.find((p) => p.scope === 'duplicate' && !match(p));
   const missingId = parts.find((p) => p.added && p.meterColumn && !p.meter);
   const review = { parts, repeat, orphan, missingId };
   const badPair = parts.find((part) => part.pairError && part.readingSource === 'difference');
@@ -1213,6 +1311,81 @@ export function reviewRows(
   return findings;
 }
 
+// Rebuild review notes from the original table, including when an older project
+// did not serialize them. The selected source is never changed by a diagnostic.
+export function meterNotes(
+  {
+    input: { table },
+    mapping,
+    row,
+    study,
+    additions,
+  }: Pick<Preparation, 'input' | 'mapping' | 'row' | 'study' | 'additions'>,
+  lang: Lang,
+) {
+  const notes = new Map<number, string[]>();
+  const { energyMode: mode, devices = [], mainByRow } = study;
+  if (mode !== 'meter' && mode !== 'difference') return notes;
+  const id = table.headers.indexOf(mapping.run.column);
+  const add = (index: number, kind: ReviewKind, detail: string) => {
+    if (row !== -1 && row !== index) return;
+    const text = String(table.rows[index][id] ?? index + 1) + ' / ' + detail;
+    const items = notes.get(index) ?? [];
+    items.push(meterNote(kind, text.replaceAll(' · ', ' / '), lang));
+    notes.set(index, items);
+  };
+  const reviews = [undefined, ...devices.filter((d) => d.register)].map((device) => ({
+    device,
+    review: meterReview(table, mapping, device),
+  }));
+  const interval = (issue: MeterIssue) => {
+    const text = [[issue.meter, issue.channel].filter(Boolean).join('/'), issue.wh + ' Wh']
+      .filter(Boolean)
+      .join(' ');
+    add(issue.first, issue.kind, text);
+    if (issue.second !== issue.first) add(issue.second, issue.kind, text);
+  };
+  for (const { review, device } of reviews) {
+    review?.issues.forEach(interval);
+    if (!device)
+      for (const skip of review?.skipped ?? [])
+        add(skip.index, skip.reason, mapping.meter_id.column || mapping.meter_start_kWh.column);
+  }
+  crossMeterIssues(reviews).forEach(interval);
+  const wh = (n: number) => Number((n * 1000).toPrecision(12)) + ' Wh';
+  for (const index of row === -1 ? table.rows.keys() : [row]) {
+    const selected = energyAt(mode, index, mainByRow);
+    const run = previewRun(table, mapping, index, additions?.get(index), selected, devices);
+    function compare(
+      label: string,
+      pair: { net: number; difference: number },
+      difference: boolean,
+    ) {
+      add(
+        index,
+        'conflict',
+        label +
+          ' / ' +
+          wh(pair.net) +
+          ' ≠ ' +
+          wh(pair.difference) +
+          ' → ' +
+          wh(difference ? pair.difference : pair.net),
+      );
+    }
+    if (run.meterConflict)
+      compare(mapping.meter_Wh.column, run.meterConflict, selected === 'difference');
+    for (const [i, part] of (run.combined?.parts ?? []).entries()) {
+      const label = [part.column, part.meter, part.channel].filter(Boolean).join('/');
+      if (part.meterColumn && !part.meter) add(index, 'id', part.column);
+      if (devices[i].channelColumn && !part.channel) add(index, 'channel', label);
+      if (part.pairError) add(index, 'reading', label);
+      if (part.comparison) compare(label, part.comparison, part.readingSource === 'difference');
+    }
+  }
+  return notes;
+}
+
 export function makeTaskInput(
   input: TableInput,
   task: TableTask,
@@ -1262,6 +1435,9 @@ export function makeTaskInput(
       );
     used.add(index);
   }
+  const notes = study.trackMeterReview
+    ? meterNotes({ input, mapping, row: rowIndex, study, additions }, sourceLang)
+    : undefined;
   const context = conditionColumns(table);
   const ids = new Set<string>();
   const campaigns = [];
@@ -1463,8 +1639,18 @@ export function makeTaskInput(
     }
     function meteredTreatment() {
       const main = netElectricity();
+      const channel = mapping.meter_channel.column;
+      const mainRegister =
+        channel &&
+        [
+          String(row[indexes.meter_id] ?? ''),
+          channel + ' = ' + String(row[indexes.meter_channel] ?? ''),
+        ]
+          .filter(Boolean)
+          .join(' / ');
+      const annotations = [mainRegister, ...(notes?.get(index) ?? []), pending];
       if (!study.devices?.length)
-        return pending ? { ...main, source: main.source + ' · ' + pending } : main;
+        return { ...main, source: [main.source, ...annotations].filter(Boolean).join(' · ') };
       const total = deviceTotal(table, mapping, index, study.devices, main.value, main.unit);
       if (total.repeat || total.orphan)
         throw Error(
@@ -1485,11 +1671,12 @@ export function makeTaskInput(
             ' · ' +
             t(lang, ['Check device readings and total precision.', '请核对设备读数及合计精度。']),
         );
-      const detail = total.parts.map((part) =>
+      const detail = total.parts.map((part, i) =>
         [
           part.label,
           part.meterColumn &&
             part.meterColumn + ' = ' + (part.meter || t(sourceLang, ['missing', '缺测'])),
+          part.channel && study.devices?.[i].channelColumn + ' = ' + part.channel,
           part.scope && t(sourceLang, rowScopes[part.scope]),
           part.registerSource,
           part.readingSource &&
@@ -1517,7 +1704,12 @@ export function makeTaskInput(
         ...main,
         value: total.kWh,
         unit: 'kWh',
-        source: [main.source, ...(mode === 'difference' ? [] : [primary]), ...detail, pending]
+        source: [
+          main.source,
+          ...(mode === 'difference' ? [] : [primary]),
+          ...detail,
+          ...annotations,
+        ]
           .filter(Boolean)
           .join(' · '),
       };

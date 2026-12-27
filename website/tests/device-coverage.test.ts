@@ -3,6 +3,7 @@ import {
   pendingDevices,
   registerFor,
   mappingWarning,
+  mappingMeterNote,
 } from '../src/lib/workflows/device-coverage';
 import { readFileSync } from 'node:fs';
 import { digest } from '../src/lib/io/files';
@@ -14,6 +15,7 @@ import {
   defaultMapping,
   makeTaskInput,
   meterReview,
+  meterNotes,
   crossMeterIssues,
   previewRun,
   reviewRows,
@@ -632,4 +634,135 @@ test('AK · saved primary selections must target valid rows and reproduce the ta
     await expect(restore(value)).rejects.toThrow('project');
   }
   await expect(restore({ 4: 'meter' })).rejects.toThrow('sourceChanged');
+});
+
+function seriesAL() {
+  const series = deviceSeries('AL.csv');
+  const { table, mapping, entry, pump, mixer } = series;
+  delete pump.byRow;
+  delete mixer.byRow;
+  pump.register.source = 'net';
+  pump.channelColumn = 'pump_channel';
+  mixer.channelColumn = 'stirrer_channel';
+  const g = deviceGroups(table, mapping).find((group) => group.name === 'stirrer');
+  if (!g) throw Error('stirrer');
+  mixer.register = registerFor(g);
+  entry.study.trackMeterReview = true;
+  entry.study.target = 120;
+  entry.study.mainByRow = { 4: 'difference' };
+  const set = (i: number, key: string, value: string | number) => {
+    table.rows[i][table.headers.indexOf(key)] = value;
+  };
+  return { ...series, set };
+}
+
+test('AL · preserve both readings and the selected value in existing sources, including zero', () => {
+  const { entry, pump, set } = seriesAL();
+  const original = exportReading(entry);
+  expect(original.value).toBe(0.081);
+  expect(original.source).toContain('pump_channel = A');
+  const translated = mappingMeterNote(
+    { rows: [{ key: 'activity:treatment-energy', source: original.source }] },
+    'zh',
+  );
+  expect(translated).toMatch(/用电差异.*AL02.*pump_Wh.*40 Wh ≠ 4 Wh → 40 Wh/);
+  pump.register.byRow = { 1: 'difference' };
+  const corrected = exportReading(entry);
+  expect(corrected.value).toBe(0.045);
+  expect(corrected.source).toContain('40 Wh ≠ 4 Wh → 4 Wh');
+  set(1, 'pump_Wh', '0');
+  expect(exportReading(entry).source).toContain('0 Wh ≠ 4 Wh → 4 Wh');
+  set(1, 'pump_Wh', '4');
+  expect(exportReading(entry).source).not.toContain('Electricity conflict');
+  set(1, 'meter_Wh', '0');
+  expect(exportReading(entry).source).toContain('0 Wh ≠ 36 Wh → 0 Wh');
+  entry.row = 5;
+  expect(exportReading(entry).value).toBe(0.035);
+  expect(exportReading(entry).source).not.toContain('Electricity conflict');
+});
+
+test('AL · compare channels across roles and within a column, flag missing channels, do not infer independence', () => {
+  const { table, mapping, entry, pump, set } = seriesAL();
+  const review = () => meterReview(table, mapping, pump);
+  set(1, 'pump_start_kWh', '8.800');
+  set(1, 'pump_end_kWh', '8.809');
+  set(1, 'pump_Wh', '9');
+  expect(exportReading(entry).source).toContain('Repeated interval · AL02 / L-22/A 9 Wh');
+  set(1, 'pump_channel', 'B');
+  expect(exportReading(entry).source).not.toContain('Repeated interval');
+  set(2, 'pump_start_kWh', '8.800');
+  set(2, 'pump_end_kWh', '8.809');
+  expect(review()?.issues.filter((x) => x.kind === 'repeat')).toHaveLength(0);
+  set(2, 'pump_channel', 'B');
+  expect(review()?.issues).toContainEqual({
+    first: 1,
+    second: 2,
+    kind: 'repeat',
+    wh: 9,
+    meter: 'L-22',
+    channel: 'B',
+  });
+  set(1, 'pump_channel', ' ');
+  expect(review()?.skipped).toEqual([{ index: 1, reason: 'channel' }]);
+  expect(exportReading(entry).source).toContain('Missing channel');
+  set(1, 'pump_channel', 0);
+  expect(review()?.checked).toBe(6);
+  set(2, 'pump_channel', 0);
+  expect(review()?.issues[0]).toMatchObject({ kind: 'repeat', channel: '0' });
+  set(1, 'pump_channel', 'B');
+  table.headers.push('meter_channel');
+  for (const row of table.rows) row.push('M');
+  mapping.meter_channel = defaultMapping(table).meter_channel;
+  expect(mapping.meter_channel.column).toBe('meter_channel');
+  set(1, 'meter_id', 'L-22');
+  set(1, 'meter_start_kWh', '8.800');
+  set(1, 'meter_end_kWh', '8.809');
+  set(1, 'meter_Wh', '9');
+  expect(exportReading(entry).value).toBe(0.023);
+  pump.meterColumn = 'meter_id';
+  expect(exportReading(entry).value).toBe(0.023);
+  delete pump.channelColumn;
+  expect(() => exportReading(entry)).toThrow(/both channel columns/);
+  pump.channelColumn = 'pump_channel';
+  set(1, 'meter_channel', 'B');
+  expect(() => exportReading(entry)).toThrow(/duplicate/);
+  set(1, 'meter_channel', '');
+  expect(() => exportReading(entry)).toThrow(/duplicate/);
+});
+
+test('AL · legacy project without channel fields reproduces bytes and still identifies conflicts', async () => {
+  const { entry, pump, mixer } = seriesAL();
+  delete pump.channelColumn;
+  delete mixer.channelColumn;
+  delete entry.study.trackMeterReview;
+  const source = new File([readFileSync('tests/fixtures/AL.csv', 'utf8')], 'AL.csv');
+  entry.input.fileSha256 = await digest(await source.arrayBuffer());
+  const raw = makeTaskInput(entry.input, 'quick', 1, entry.mapping, entry.study, 'en');
+  expect(raw).not.toContain('Electricity conflict');
+  const saved = JSON.parse(
+    await saveProject(
+      {
+        active: 'quick',
+        prepared: { quick: entry },
+        drafts: { quick: raw },
+        reports: {},
+        review: false,
+      },
+      'f'.repeat(40),
+    ),
+  );
+  const record = saved.project.records.quick;
+  delete record.mapping.meter_channel;
+  const restore = async () => {
+    saved.sha256 = await digest(JSON.stringify(saved.project));
+    return restoreProject(new File([JSON.stringify(saved)], 'legacy.json'), source, 'zh');
+  };
+  const old = await restore();
+  expect(old.drafts.quick).toBe(raw);
+  if (!old.prepared.quick) throw Error('missing restored task');
+  expect(meterNotes(old.prepared.quick, 'zh').get(1)?.join('')).toContain('40 Wh ≠ 4 Wh');
+  record.study.devices[1].channelColumn = 'absent';
+  await expect(restore()).rejects.toThrow('project');
+  record.study.devices[1].channelColumn = 'pump_channel';
+  await expect(restore()).rejects.toThrow('sourceChanged');
 });
