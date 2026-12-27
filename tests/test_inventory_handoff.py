@@ -32,22 +32,57 @@ class HandoffTests(unittest.TestCase):
         with self.mapping.open(newline='') as f:r=csv.DictReader(f);fields=r.fieldnames;rows=list(r)
         next(x for x in rows if x['mapping_id']==id)[key]=value
         with self.mapping.open('w',newline='') as f:w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(rows)
+    def check_isolated_recovery(self, script, args, source, damaged, error):
+        command = [str(SCRIPTS / script), *map(str, args)]
+        original = source.read_bytes()
+        normal = subprocess.run([sys.executable, *command], cwd=self.path, capture_output=True)
+        self.assertEqual(normal.returncode, 0, normal.stderr)
+        isolated = [sys.executable, '-I', *command]
+        source.write_bytes(damaged)
+        bad = subprocess.run(isolated, cwd=self.path, capture_output=True)
+        self.assertEqual((bad.returncode, bad.stdout), (1, b''))
+        self.assertIn(error, bad.stderr)
+        source.write_bytes(original)
+        restored = subprocess.run(isolated, cwd=self.path, capture_output=True)
+        self.assertEqual(restored.returncode, 0, restored.stderr)
+        self.assertEqual(restored.stdout, normal.stdout)
+        return json.loads(restored.stdout)
+
     def test_isolated_handoff_checks_digest_and_recovers(self):
         path, _ = self.generate('constant')
         assignments = self.assignments('constant')
         expected = self.report(path, assignments)
-        command = [sys.executable, '-I', str(SCRIPTS / 'inventory_handoff.py'),
-                   '--inventory', str(path), '--mapping', str(self.mapping),
-                   '--assignments', str(assignments)]
-        raw = path.read_bytes()
-        path.write_bytes(raw + b' ')
-        bad = subprocess.run(command, capture_output=True)
-        self.assertEqual((bad.returncode, bad.stdout), (1, b''))
-        self.assertIn(b'does not match manifest SHA-256', bad.stderr)
-        path.write_bytes(raw)
-        restored = subprocess.run(command, capture_output=True)
-        self.assertEqual(restored.returncode, 0, restored.stderr)
-        self.assertEqual(json.loads(restored.stdout), expected)
+        args = ['--inventory', path, '--mapping', self.mapping, '--assignments', assignments]
+        result = self.check_isolated_recovery(
+            'inventory_handoff.py', args, path, path.read_bytes() + b' ',
+            b'does not match manifest SHA-256')
+        self.assertEqual(result, expected)
+
+    def test_isolated_cycle_plan_rejects_changed_inventory_and_recovers(self):
+        path, _ = self.generate('constant')
+        # Public mappings are pending review, so the plan requires no live IPC.
+        args = ['--inventory', path, '--mapping', self.mapping, '--assignments',
+                self.assignments('constant'), '--port', '1', '--database', 'Fictional DB']
+        result = self.check_isolated_recovery(
+            'cycle_model_plan.py', args, path, path.read_bytes() + b' ',
+            b'does not match manifest SHA-256')
+        self.assertEqual(result['summary']['status'], 'partial')
+        self.assertEqual(result['summary']['unresolved_rows'], 9)
+        self.assertEqual(result['inventory_sha256'], hashlib.sha256(path.read_bytes()).hexdigest())
+
+    def test_isolated_domain_review_rejects_unknown_service_and_recovers(self):
+        path, _ = self.generate('constant')
+        declaration = self.path / 'service.json'
+        shutil.copyfile(EXAMPLES / 'synthetic-domain-review/apparent_pollutant_removal.json', declaration)
+        invalid = json.loads(declaration.read_bytes())
+        invalid['service']['kind'] = 'unknown'
+        args = [declaration, '--inventory', path, '--manifest', str(path) + '.manifest.json',
+                '--source-input', EXAMPLES / 'synthetic-cycles/constant.json']
+        result = self.check_isolated_recovery(
+            'domain_review.py', args, declaration, json.dumps(invalid).encode(),
+            b'unsupported service kind')
+        self.assertEqual(result['status'], 'needs_review')
+        self.assertEqual(result['source_input_sha256_check'], 'matches_manifest')
 
     def test_constant_and_variable_keep_fu_amounts_and_mapping_states(self):
         for name,assign,precursor in [('constant','constant',10.0),('variable-exact','variable',5.2)]:

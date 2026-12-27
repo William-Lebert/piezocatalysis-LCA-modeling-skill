@@ -37,6 +37,12 @@ def case(row, **change):
 
 class ScenarioSuiteTests(unittest.TestCase):
     def test_archive_commands_reject_duplicate_settings_before_processing(self):
+        self.check_duplicate_settings([])
+
+    def test_isolated_archive_commands_reject_duplicate_settings(self):
+        self.check_duplicate_settings(['-I'])
+
+    def check_duplicate_settings(self, flags):
         script = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling/scripts/scenario_suite.py'
         with TemporaryDirectory() as folder:
             source = Path(folder) / 'archive.json'
@@ -47,10 +53,10 @@ class ScenarioSuiteTests(unittest.TestCase):
             )
             for action in ('capture', 'rerun', 'summarize'):
                 with self.subTest(action=action):
-                    command = [sys.executable, str(script), action, str(source), '--output', str(output)]
+                    command = [sys.executable, *flags, str(script), action, str(source), '--output', str(output)]
                     if action != 'summarize':
                         command.extend(('--port', '1'))
-                    result = subprocess.run(command, capture_output=True)
+                    result = subprocess.run(command, cwd=folder, capture_output=True)
                     self.assertEqual(result.returncode, 1)
                     self.assertIn(b"duplicate JSON key 'wait_seconds'", result.stderr)
                     self.assertFalse(output.exists())

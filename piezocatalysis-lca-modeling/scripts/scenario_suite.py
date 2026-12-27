@@ -14,6 +14,9 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from inventory_handoff import parse_inventory_manifest
 from mapping_coverage import ident
 from openlca_readonly import Client, IPCError, valid_uuid

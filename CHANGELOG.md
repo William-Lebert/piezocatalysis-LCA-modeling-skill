@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.9 — 2026-12-27
+
+- 修复隔离解释器直接运行循环模型计划、领域审查及情景套件时无法加载同目录依赖的问题。无需调整嵌入式 Python 配置。
+- Cycle model planning, domain review and scenario suites now load sibling modules when run directly under isolated Python. No changes to the embedded interpreter configuration are required.
+
 ## 2.7.8 — 2026-12-27
 
 - 修复隔离解释器直接运行清单缩放、清单交接、映射审查和映射覆盖核对时找不到同目录依赖的问题。缩放脚本摘要已更新，恢复旧前景计划前需重新核对审批。
