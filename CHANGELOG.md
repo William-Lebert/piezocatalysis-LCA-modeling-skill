@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.7 — 2026-12-27
+
+- 修复隔离解释器直接调用 backend_contract.py、workflow_state.py 和 research_delivery.py 时找不到同目录模块的问题。无需更改 Python 配置。
+- Direct capability queries, workflow plans and research deliveries can now load sibling modules under isolated Python without interpreter configuration changes.
+
 ## 2.7.6 — 2026-12-27
 
 - 修复隔离模式下统一入口 `piezolca.py` 无法加载同目录模块的问题。七个子命令共用一次路径设置，Windows 嵌入式 Python 无需修改 `._pth`。

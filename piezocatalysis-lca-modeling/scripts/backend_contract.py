@@ -6,6 +6,9 @@ import json
 from pathlib import Path
 import sys
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from evidence_chain import digest
 from sensitivity_report import num, text
 from validate_model_spec import SUPPORTED_SCHEMA_VERSION, parse_json, placeholders, validate

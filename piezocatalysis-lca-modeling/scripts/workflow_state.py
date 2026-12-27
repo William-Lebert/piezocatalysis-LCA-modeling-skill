@@ -6,6 +6,9 @@ import json
 from pathlib import Path
 import sys
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from workflow_plan import add_commands, run_command
 
 SCHEMA = 'piezolca.workflow-state/1'

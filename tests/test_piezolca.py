@@ -17,6 +17,10 @@ class PiezolcaTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / 'study with spaces'
         self.root.mkdir()
+        # A launcher must never resolve bundled dependencies from the working directory.
+        for name in ('backend_contract', 'evidence_chain', 'workflow_plan', 'impact_checks'):
+            (self.root / (name + '.py')).write_text("raise AssertionError('wrong import')", encoding='utf-8')
+        self.original_files = set(self.root.iterdir())
 
     def run_cli(self, *args, script='piezolca.py', isolated=False):
         flags = ['-I'] if isolated else []
@@ -40,7 +44,7 @@ class PiezolcaTests(unittest.TestCase):
         self.assertEqual(report['guarded_openlca_preflight']['status'], 'NOT_EVALUATED')
         self.assertEqual(report['capabilities'], json.loads(
             self.run_cli('capabilities', script='backend_contract.py').stdout))
-        self.assertEqual(list(self.root.iterdir()), [])
+        self.assertEqual(set(self.root.iterdir()), self.original_files)
 
     def test_doctor_reports_missing_environment_and_incomplete_arguments(self):
         missing = self.run_cli('doctor', '--openlca-app', 'absent app.app',
@@ -52,7 +56,7 @@ class PiezolcaTests(unittest.TestCase):
         incomplete = self.run_cli('doctor', '--database', 'synthetic')
         self.assertEqual(incomplete.returncode, 1)
         self.assertIn(b'provide --openlca-app, --workspace and --database together', incomplete.stderr)
-        self.assertEqual(list(self.root.iterdir()), [])
+        self.assertEqual(set(self.root.iterdir()), self.original_files)
 
     def write_plan(self):
         manifest = {
@@ -71,18 +75,40 @@ class PiezolcaTests(unittest.TestCase):
         shutil.copyfile(SKILL / 'assets/examples/synthetic-foreground/case-a.json', self.root / 'case.json')
         return filename
 
+    def isolated_json(self, *args, script='piezolca.py', code=0):
+        result = self.run_cli(*args, script=script, isolated=True)
+        self.assertEqual(result.returncode, code, (script, args, result.stderr))
+        return json.loads(result.stdout)
+
+    def test_isolated_backend_capabilities(self):
+        self.assertEqual(self.isolated_json('capabilities', script='backend_contract.py'),
+                         self.isolated_json('doctor')['capabilities'])
+
+    def test_isolated_workflow_plan(self):
+        filename = self.write_plan()
+        plan = self.isolated_json('plan', filename, script='workflow_state.py', code=2)
+        self.assertEqual(plan, self.isolated_json('plan', filename, code=2))
+        self.assertEqual(plan['stages']['foreground']['status'], 'PENDING')
+        self.assertFalse((self.root / 'runs').exists())
+
+    def test_isolated_research_delivery(self):
+        manifest = SKILL / 'assets/examples/synthetic-cycles/batch.json'
+        self.isolated_json('batch', manifest, '--output-dir', 'cycles')
+        original = 'cycles/constant/delivery'
+        expected = self.isolated_json('verify-delivery', original)
+        self.assertEqual(expected['status'], 'hashes_match')
+        script = 'research_delivery.py'
+        self.assertEqual(self.isolated_json('verify', original, script=script), expected)
+        result = self.isolated_json('assemble', original + '/replay-spec.json',
+                                    '--output-dir', 'new delivery', script=script)
+        self.assertEqual(result['status'], 'review_required')
+        self.assertEqual(self.isolated_json('verify', 'new delivery', script=script), expected)
+
     def test_isolated_cli_runs_all_seven_commands(self):
         examples = SKILL / 'assets/examples'
         manifest = examples / 'synthetic-paired-water-service/paired-batch.json'
         campaigns = examples / 'synthetic-quality/synthetic-campaigns.json'
-        # An unrelated working directory must not supply the CLI's dependencies.
-        (self.root / 'backend_contract.py').write_text("raise AssertionError('wrong import')", encoding='utf-8')
-
-        def invoke(*args, code=0):
-            result = self.run_cli(*args, isolated=True)
-            self.assertEqual(result.returncode, code, (args, result.stderr))
-            return json.loads(result.stdout)
-
+        invoke = self.isolated_json
         self.assertEqual(invoke('doctor')['guarded_openlca_preflight']['status'], 'NOT_EVALUATED')
         plan = invoke('plan', self.write_plan(), code=2)
         self.assertEqual(plan['stages']['foreground']['status'], 'PENDING')

@@ -5,6 +5,10 @@ import os
 from pathlib import Path, PurePosixPath
 from shutil import copyfile
 from tempfile import TemporaryDirectory
+
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from impact_checks import valid_impact_unit
 from inventory_handoff import load_handoff
 from mapping_review import finalize, parse_decisions
