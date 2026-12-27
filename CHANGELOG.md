@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.6 — 2026-12-27
+
+- 修复隔离模式下统一入口 `piezolca.py` 无法加载同目录模块的问题。七个子命令共用一次路径设置，Windows 嵌入式 Python 无需修改 `._pth`。
+- All seven `piezolca.py` commands now load sibling modules through one entry-point fix under isolated Python. The Windows embeddable distribution needs no `._pth` changes.
+
 ## 2.7.5 — 2026-12-27
 
 - 修复 Windows 嵌入式 Python 默认隔离模式下直接运行 `cyclic_foreground.py` 和 `plot_data.py` 时无法导入同目录模块的问题。无需修改解释器配置。

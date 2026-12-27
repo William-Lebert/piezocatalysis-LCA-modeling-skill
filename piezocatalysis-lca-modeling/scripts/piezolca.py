@@ -6,6 +6,10 @@ from pathlib import Path
 import platform
 import sys
 
+# Isolated Python omits the script directory. Resolve it once before dispatch.
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from backend_contract import capability_report
 from openlca_local_launch import validate_inputs
 from workflow_plan import plan_report

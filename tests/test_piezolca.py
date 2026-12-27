@@ -18,8 +18,9 @@ class PiezolcaTests(unittest.TestCase):
         self.root = Path(temp.name) / 'study with spaces'
         self.root.mkdir()
 
-    def run_cli(self, *args, script='piezolca.py'):
-        return subprocess.run([sys.executable, '-X', 'utf8', str(SCRIPTS / script), *args],
+    def run_cli(self, *args, script='piezolca.py', isolated=False):
+        flags = ['-I'] if isolated else []
+        return subprocess.run([sys.executable, *flags, '-X', 'utf8', str(SCRIPTS / script), *args],
                               cwd=self.root, capture_output=True)
 
     def test_help_lists_diagnostics_planning_and_explicit_batch_commands(self):
@@ -53,7 +54,7 @@ class PiezolcaTests(unittest.TestCase):
         self.assertIn(b'provide --openlca-app, --workspace and --database together', incomplete.stderr)
         self.assertEqual(list(self.root.iterdir()), [])
 
-    def test_plan_matches_existing_cli_before_and_after_resume(self):
+    def write_plan(self):
         manifest = {
             'schema_version': 'piezolca.workflow-plan/1',
             'stages': {
@@ -68,6 +69,35 @@ class PiezolcaTests(unittest.TestCase):
         filename = 'workflow with spaces.json'
         (self.root / filename).write_text(json.dumps(manifest), encoding='utf-8')
         shutil.copyfile(SKILL / 'assets/examples/synthetic-foreground/case-a.json', self.root / 'case.json')
+        return filename
+
+    def test_isolated_cli_runs_all_seven_commands(self):
+        examples = SKILL / 'assets/examples'
+        manifest = examples / 'synthetic-paired-water-service/paired-batch.json'
+        campaigns = examples / 'synthetic-quality/synthetic-campaigns.json'
+        # An unrelated working directory must not supply the CLI's dependencies.
+        (self.root / 'backend_contract.py').write_text("raise AssertionError('wrong import')", encoding='utf-8')
+
+        def invoke(*args, code=0):
+            result = self.run_cli(*args, isolated=True)
+            self.assertEqual(result.returncode, code, (args, result.stderr))
+            return json.loads(result.stdout)
+
+        self.assertEqual(invoke('doctor')['guarded_openlca_preflight']['status'], 'NOT_EVALUATED')
+        plan = invoke('plan', self.write_plan(), code=2)
+        self.assertEqual(plan['stages']['foreground']['status'], 'PENDING')
+        self.assertEqual(invoke('preflight-batch', manifest)['failure_count'], 0)
+        batch = invoke('batch', manifest, '--output-dir', 'results')
+        pair, = batch['comparability']['pairs']
+        self.assertAlmostEqual(pair['ppc_minus_pc_kwh_per_m3'], 0.05, delta=1e-12)
+        self.assertEqual(invoke('verify-batch', 'results')['status'], 'complete')
+        for route in ('PC', 'PPC'):
+            delivery = invoke('verify-delivery', f'results/{route}/delivery')
+            self.assertEqual(delivery['status'], 'hashes_match')
+        self.assertEqual(invoke('review', '--experiments', campaigns)['status'], 'REVIEW_REQUIRED')
+
+    def test_plan_matches_existing_cli_before_and_after_resume(self):
+        filename = self.write_plan()
         pending = self.run_cli('plan', str(self.root / filename))
         legacy = self.run_cli('plan', filename, script='workflow_state.py')
         self.assertEqual((pending.returncode, pending.stdout), (legacy.returncode, legacy.stdout))
