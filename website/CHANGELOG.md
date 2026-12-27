@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 制备电表核验与分阶段计量
+
+Quick Audit 和 Guided LCA 分开核对每批制备和每次处理的用电。制备净值与起止差不符时列出相关实验、电表、批次和采用值，拦截累计值误选及制备读数重复追加。支持按所选来源预览目标用量、保存项目和核对方案。计算公式、科研 JSON 字段及目标映射 CSV 列保持原样。
+
+Quick Audit and Guided LCA separate preparation per batch from treatment per run. Compare net use with the preparation register difference, identify affected runs and batches, and preview the selected source at the target scale. The workbench blocks cumulative readings used as consumption and prevents adding preparation readings to treatment. Scientific formulas, JSON fields and mapping CSV columns are unchanged.
+
 ## Unreleased · 用电警示和多通道电表核验
 
 Quick Audit、Guided LCA 和背景核验会保留电表净值、起止差值与实际采用值。即使用量与模型一致，关联前景的过程贡献图及其 PNG、SVG 仍提示用电差异。主表和设备可映射通道，在同一表号下区分独立通道。保留原有计算、科研文件格式、旧项目恢复和独立 Excel 绘图。

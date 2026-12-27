@@ -16,30 +16,81 @@ export function sourceAt(device: Device, index: number) {
 }
 type Group = { name: string; net: Column[]; start: Column[]; end: Column[] };
 
+// Reserve explicitly labelled batch readings even after a column rename or unmapping.
+// A device name such as "oven" alone says nothing about its stage.
+export function preparationField(name?: string) {
+  const header = name?.trim();
+  if (!header) return;
+  if (/^(?:prep(?:aration)?_meter_id|制备电表编号)$/i.test(header)) return 'prep_meter_id';
+  if (/^(?:prep(?:aration)?_batch_id|制备批次(?:编号)?)$/i.test(header)) return 'prep_batch_id';
+  const match = header.match(
+    /^(?:prep(?:aration)?(?:[ _-]meter)?|制备(?:电表|用电)?)[ _-]?(?:(start|initial|起始(?:读数)?|期初|end|final|结束(?:读数)?|期末|net|净用电)[ _-]?)?(kWh|Wh|MJ)$/i,
+  );
+  if (!match) return;
+  const [, part, unit] = match;
+  if (!part || /^(net|净用电)$/i.test(part)) return 'prep_kWh';
+  if (unit.toUpperCase() === 'MJ') return;
+  return /^(start|initial|起始|期初)/i.test(part) ? 'prep_start_kWh' : 'prep_end_kWh';
+}
+
+function devicePart(header?: string) {
+  const match = header?.trim().match(/^(.+?)[\s_([·-]+(kWh|Wh)[)\]]?$/);
+  if (!match) return;
+  const [, stem, unit] = match;
+  const endpoint = stem.match(
+    /^(.+?)(?:[ _-]+(?:meter[ _-]+)?(start|initial|end|final)|[ _-]?(?:电表)?(起始|结束|期初|期末)(?:读数)?)$/i,
+  );
+  const name = endpoint?.[1] ?? stem;
+  const part: 'net' | 'start' | 'end' = !endpoint
+    ? 'net'
+    : /^(start|initial|起始|期初)$/i.test(endpoint[2] ?? endpoint[3])
+      ? 'start'
+      : 'end';
+  return { name, part, unit: unit as Column['unit'] };
+}
+
+export function preparationColumns(table: Table, mapping: Mapping) {
+  const reserved = new Set(
+    [mapping.prep_kWh.column, mapping.prep_start_kWh.column, mapping.prep_end_kWh.column].filter(
+      Boolean,
+    ),
+  );
+  const stems = new Set<string>();
+  // Manual preparation mapping also reserves sibling readings of that device.
+  const headers = table.headers.map((column, i) => [column, table.originalHeaders?.[i]]);
+  for (const [i, names] of headers.entries()) {
+    const column = table.headers[i];
+    if (!reserved.has(column) && !names.some(preparationField)) continue;
+    reserved.add(column);
+    for (const name of names) {
+      const stem = devicePart(name)?.name.toLowerCase();
+      if (stem) stems.add(stem);
+    }
+  }
+  for (const [i, names] of headers.entries())
+    if (names.some((h) => stems.has(devicePart(h)?.name.toLowerCase() ?? '')))
+      reserved.add(table.headers[i]);
+  return reserved;
+}
+
 // A name identifies candidate columns only. Neither a name nor a meter ID
 // establishes whether a device belongs inside the experimental boundary.
-export function deviceGroups(table: Table, mapping: Mapping) {
+export function deviceGroups(
+  table: Table,
+  mapping: Mapping,
+  reserved = preparationColumns(table, mapping),
+) {
   const groups = new Map<string, Group>();
-  const parse = (s?: string) => s?.trim().match(/^(.+?)[\s_([·-]+(kWh|Wh)[)\]]?$/);
-  const reserved = new Set(Object.values(mapping).map((m) => m.column));
+  for (const m of Object.values(mapping)) reserved.add(m.column);
   for (const [index, column] of table.headers.entries()) {
     if (reserved.has(column)) continue;
-    const match = parse(column) ?? parse(table.originalHeaders?.[index]);
+    const match = devicePart(column) ?? devicePart(table.originalHeaders?.[index]);
     if (!match) continue;
-    const [, stem, unit] = match;
-    const endpoint = stem.match(
-      /^(.+?)(?:[ _-]+(?:meter[ _-]+)?(start|initial|end|final)|[ _-]?(?:电表)?(起始|结束|期初|期末)(?:读数)?)$/i,
-    );
-    const name = endpoint?.[1] ?? stem;
+    const { name, part, unit } = match;
     const key = name.toLowerCase();
     if (key === 'meter' || key === '电表') continue;
-    const part = !endpoint
-      ? 'net'
-      : /^(start|initial|起始|期初)$/i.test(endpoint[2] ?? endpoint[3])
-        ? 'start'
-        : 'end';
     const group: Group = groups.get(key) ?? { name, net: [], start: [], end: [] };
-    group[part].push({ column, unit: unit as Column['unit'] });
+    group[part].push({ column, unit });
     groups.set(key, group);
   }
   return [...groups.values()];
@@ -64,13 +115,20 @@ export function deviceColumns(d: Device) {
   ];
 }
 
-export function pendingDevices(table: Table, mapping: Mapping, devices: Device[] = []) {
+export function pendingDevices(
+  table: Table,
+  mapping: Mapping,
+  devices: Device[] = [],
+  legacyCoverage = false,
+) {
   const mapped = new Set(
     devices
       .filter((d) => d.scope)
       .flatMap((d) => [d.column, d.register?.start.column, d.register?.end.column]),
   );
-  return deviceGroups(table, mapping)
+  // Before batch meters existed, omitted endpoints appeared in the source text.
+  // Reproduce that text for old project hashes only, never for device selection.
+  return deviceGroups(table, mapping, legacyCoverage ? new Set<string>() : undefined)
     .filter((g) => [...g.net, ...g.start, ...g.end].some((c) => !mapped.has(c.column)))
     .map((g) => g.name);
 }
@@ -104,6 +162,11 @@ export const reviewLabels = {
     zh: '用电差异（净值 ≠ 起止差 → 采用值）',
     en: 'Electricity conflict (net ≠ difference → used)',
   },
+  preparation: {
+    zh: '制备用电差异（每批净值 ≠ 起止差 → 采用值）',
+    en: 'Preparation conflict per batch (net ≠ difference → used)',
+  },
+  prepReading: { zh: '制备电表读数待核对', en: 'Check preparation readings' },
   repeat: { zh: '重复读数区间', en: 'Repeated interval' },
   overlap: { zh: '读数重叠', en: 'Overlapping readings' },
   backward: { zh: '读数回退', en: 'Reading moved backward' },
@@ -118,15 +181,16 @@ export function meterNote(kind: ReviewKind, detail: string, lang: Lang) {
 }
 
 export function mappingMeterNote(mapping: Parameters<typeof mappingWarning>[0], lang: Lang) {
-  const source = mapping?.rows.find((r) => r.key === 'activity:treatment-energy')?.source;
-  if (!source) return '';
   const notes: string[] = [];
-  const fields = source.split(' · ');
-  for (const [i, field] of fields.entries()) {
-    const kind = (Object.keys(reviewLabels) as ReviewKind[]).find((k) =>
-      Object.values(reviewLabels[k]).includes(field),
-    );
-    if (kind && fields[i + 1]) notes.push(meterNote(kind, fields[i + 1], lang));
+  for (const { key, source } of mapping?.rows ?? []) {
+    if (key !== 'activity:treatment-energy' && key !== 'activity:prep-energy') continue;
+    const fields = source.split(' · ');
+    for (const [i, field] of fields.entries()) {
+      const kind = (Object.keys(reviewLabels) as ReviewKind[]).find((k) =>
+        Object.values(reviewLabels[k]).includes(field),
+      );
+      if (kind && fields[i + 1]) notes.push(meterNote(kind, fields[i + 1], lang));
+    }
   }
   return notes.join('\n');
 }

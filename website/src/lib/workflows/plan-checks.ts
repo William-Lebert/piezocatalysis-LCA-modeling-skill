@@ -3,7 +3,10 @@ import {
   activeField,
   energyAt,
   scopeAt,
+  effectiveUses,
+  previewBatch,
   previewRun,
+  preparationReading,
   taskFields,
   type EnergyMode,
   type Preparation,
@@ -23,11 +26,28 @@ export function targetElectricity(
   return Number.isFinite(kWh) ? kWh : undefined;
 }
 
-function plan(entry: Preparation, row: number) {
+function plan(entry: Preparation, row: number, audit: boolean) {
   const { input, mapping, study, additions } = entry;
   const mode = energyAt(study.energyMode ?? 'average', row, study.mainByRow);
   const run = previewRun(input.table, mapping, row, additions?.get(row), mode, study.devices);
+  const batch = preparationReading(input.table, mapping, row, study.prepSource);
+  const uses = audit ? effectiveUses(input.table, mapping, row).value : study.uses;
+  const scaled =
+    !run.unequal && batch.kWh !== undefined && uses !== undefined
+      ? previewBatch(
+          input.table,
+          mapping,
+          row,
+          run.water?.mass,
+          String(study.target),
+          String(uses),
+          batch.kWh,
+        )
+      : undefined;
   return {
+    prepTarget: scaled?.rows[0].value,
+    prepSource: batch.source,
+    prepKWh: batch.kWh,
     id: String(run.id ?? '').trim(),
     target: study.target,
     mode,
@@ -44,8 +64,8 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
     (!audit.input.fileSha256 || audit.input.fileSha256 !== foreground.input.fileSha256)
   )
     return;
-  const quick = plan(audit, row);
-  const guided = plan(foreground, row);
+  const quick = plan(audit, row, true);
+  const guided = plan(foreground, row, false);
   if (!quick.id || quick.id !== guided.id) return;
 
   // Compare the underlying column positions, not localized header aliases.
@@ -78,7 +98,9 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
   const provenance =
     audit.study.evidence !== foreground.study.evidence ||
     audit.study.source !== foreground.study.source;
+  const preparation = quick.prepSource !== guided.prepSource || quick.prepKWh !== guided.prepKWh;
   if (
+    !preparation &&
     quick.mode === guided.mode &&
     quick.target === guided.target &&
     quick.kWh === guided.kWh &&
@@ -87,5 +109,5 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
     !provenance
   )
     return;
-  return { id: quick.id, quick, guided, boundary, provenance, changedFields };
+  return { id: quick.id, quick, guided, preparation, boundary, provenance, changedFields };
 }

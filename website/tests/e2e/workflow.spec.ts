@@ -3880,3 +3880,175 @@ for (const zh of [true, false]) {
     },
   );
 }
+
+
+for (const zh of [true, false]) {
+  test(
+    (zh ? 'zh' : 'en') +
+      ' AM01–AM06 · separate batch electricity, check final readings and scale the selected source',
+    async ({ page }, info) => {
+      const dir = info.outputPath('AM');
+      await mkdir(dir, { recursive: true });
+      const prefix = zh ? 'zh/' : '';
+      const original = 'tests/fixtures/AM.csv';
+      const label = zh ? '下载' : 'Download';
+      const table = Papa.parse<Record<string, string>>(await readFile(original, 'utf8'), {
+        header: true,
+        skipEmptyLines: true,
+      }).data;
+      const form = page.locator('.table-workflow');
+      const select = (key: string) => form.locator('#source-' + key);
+      const field = (name: string) => form.locator('[name=' + name + ']');
+      const preview = form.locator('.run-preview');
+      const batch = form.locator('.preparation-meter');
+      const apply = form.locator('[type=submit]');
+      const report = page.locator('#workflow-evidence');
+      async function open(file: string, rename = false) {
+        await page.goto(prefix + 'data/');
+        const input = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+        await expect(input).toBeEnabled();
+        await input.setInputFiles(file);
+        if (rename) await page.locator('input[value="prep_wh"]').fill('oven_net');
+        await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+        await page.getByRole('button', { name: /Quick Audit/ }).click();
+        await field('energyMode').selectOption('meter');
+        await expect(field('deviceColumn').locator('option[value^=prep_]')).toHaveCount(0);
+      }
+      async function confirm() {
+        for (const box of await form.getByRole('checkbox').all()) await box.check();
+        await apply.click();
+        await expect(form).toHaveCount(0);
+      }
+      await open(original);
+      await expect(batch).toContainText('OVEN-12');
+      await expect(batch.getByRole('alert')).toHaveCount(0);
+      await select('prep_kWh').selectOption('');
+      await select('prep_start_kWh').selectOption('');
+      await expect(batch).toContainText(zh ? '只有终值' : 'final reading alone');
+      await expect(apply).toBeDisabled();
+      await select('prep_kWh').selectOption('prep_end_kWh');
+      await form.locator('#unit-prep_kWh').selectOption('kWh');
+      await expect(form.locator('#prep-warning')).toContainText(
+        zh ? '累计读数' : 'cumulative reading',
+      );
+      await expect(apply).toBeDisabled();
+      await expect(field('deviceColumn').locator('option[value^=prep_]')).toHaveCount(0);
+
+      table[1].prep_end_kWh = '3.050';
+      const file = join(dir, 'oven.csv');
+      await writeFile(file, Papa.unparse(table).replace('prep_Wh', 'prep_wh'));
+      await open(file, true);
+      await expect(select('prep_kWh')).toHaveValue('oven_net');
+      await expect(form.locator('#unit-prep_kWh')).toHaveValue('Wh');
+      await expect(field('deviceColumn').locator('option[value="oven_net"]')).toHaveCount(0);
+      const warning = batch.getByRole('alert');
+      await expect(warning).toContainText(/AM02.*OVEN-12.*B02.*500 Wh ≠ 50 Wh/);
+      await expect(warning.locator('li')).toHaveCount(1);
+      for (const name of ['stirrer', 'pump']) {
+        await field('deviceColumn').selectOption(name + '_Wh');
+        await field('deviceScope').last().selectOption('add');
+      }
+      await field('limit-3').selectOption('below_loq');
+      await field('source').fill('AM synthetic lab');
+      await field('boundary').fill('Lab preparation and treatment');
+      await field('target').fill('160');
+      await field('evidence').selectOption('scenario');
+      await field('deviceRun').selectOption('4');
+      await field('mainRunSource').selectOption('difference');
+      await field('deviceRun').selectOption('1');
+      await expect(preview).toContainText('0.236 kWh');
+      await expect(preview.locator('.prep-target')).toContainText(/500 Wh.*0.08.*0.04 kWh/);
+      await field('prepSource').selectOption('difference');
+      await select('prep_batch_id').selectOption('');
+      await expect(field('prepSource')).toHaveValue('difference');
+      await select('prep_batch_id').selectOption('prep_batch_id');
+      await expect(field('prepSource')).toHaveValue('difference');
+      await expect(warning).toContainText('500 Wh ≠ 50 Wh → 50 Wh');
+      await expect(preview.locator('.prep-target')).toContainText(/50 Wh.*0.08.*0.004 kWh/);
+      await expect(preview).toContainText('0.236 kWh');
+      await page.setViewportSize({ width: 360, height: 800 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        360,
+      );
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await confirm();
+      await save(page, dir, 'campaigns.json', label);
+      const campaigns = join(dir, 'campaigns.json');
+      const quick = JSON.parse(await readFile(campaigns, 'utf8')).campaigns;
+      expect(
+        quick.map(
+          (c: { record: { cycles: { activities: { quantity: { value: number } }[] }[] } }) =>
+            c.record.cycles[0].activities[0].quantity.value,
+        ),
+      ).toEqual([0.053, 0.059, 0.056, 0.054, 0.057, 0.053]);
+      expect(quick[1].record.preparation_activities[1].quantity).toMatchObject({
+        value: 0.05,
+        unit: 'kWh',
+      });
+      const result = cli('experimental_quality.py', [campaigns]);
+      expect(JSON.parse(result).issues).toHaveLength(15);
+      expect(
+        JSON.parse(result).campaigns.map(
+          (c: { campaign: { apparent_removal_interval_mg: number[] } }) =>
+            c.campaign.apparent_removal_interval_mg.map((n) => Number(n.toFixed(4))),
+        ),
+      ).toEqual([
+        [30, 30],
+        [40, 40],
+        [41, 41],
+        [31.88, 32],
+        [31, 31],
+        [36, 36],
+      ]);
+      await writeFile(join(dir, 'quality.json'), result);
+      await report.setInputFiles(join(dir, 'quality.json'));
+      const audit = page.locator('[data-audit-row="1"]');
+      await audit.locator('summary').click();
+      await expect(audit.locator('.meter-notes')).toContainText('500 Wh ≠ 50 Wh → 50 Wh');
+      await audit.getByRole('button', { name: /Guided LCA/ }).click();
+      await expect(field('prepSource')).toHaveValue('difference');
+      await expect(field('uses')).toHaveValue('2');
+      await expect(preview.locator('.prep-target')).toContainText('0.004 kWh');
+      await expect(preview).toContainText('0.236 kWh');
+      await confirm();
+      for (const name of ['case.json', 'workflow.json']) await save(page, dir, name, label);
+      cli('workflow_state.py', ['resume', join(dir, 'workflow.json'), 'foreground']);
+      const fg = join(dir, 'runs/foreground-1');
+      await report.setInputFiles(join(fg, 'workflow-state.json'));
+      await expect(page.locator('details[open] pre')).toContainText('PASS');
+      await page
+        .getByLabel(/从 foreground.json|View amounts from/)
+        .setInputFiles(join(fg, 'foreground.json'));
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
+      const csv = join(dir, 'mapping.csv');
+      await (await download).saveAs(csv);
+      const mapping = Papa.parse<Record<string, string>>(await readFile(csv, 'utf8'), {
+        header: true,
+        skipEmptyLines: true,
+      }).data;
+      const power = mapping.filter((r) => r.exchange_key.endsWith('-energy'));
+      expect(mapping).toHaveLength(7);
+      expect(power).toHaveLength(2);
+      expect(power[0]).toMatchObject({
+        exchange_key: 'activity:prep-energy',
+        original_basis: 'per_batch',
+        original_amount: '0.05',
+        original_unit: 'kWh',
+        scale_factor: '0.08',
+        target_amount: '0.004',
+        target_unit: 'kWh',
+      });
+      expect(power[0].source).toContain('500 Wh ≠ 50 Wh → 50 Wh');
+      expect(power[1]).toMatchObject({
+        exchange_key: 'activity:treatment-energy',
+        original_basis: 'per_run',
+        original_amount: '0.059',
+        scale_factor: '4',
+        target_amount: '0.236',
+        target_unit: 'kWh',
+      });
+      expect(power[1].source).not.toContain('prep_');
+    },
+  );
+}

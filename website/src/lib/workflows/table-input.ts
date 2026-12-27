@@ -2,6 +2,9 @@ import {
   coverageNote,
   meterNote,
   type ReviewKind,
+  type ReadingSource,
+  preparationColumns,
+  preparationField,
   deviceGroups,
   registerFor,
   sourceAt,
@@ -69,6 +72,10 @@ export const fields = [
   ['catalyst_g', ['Dry catalyst dose', '催化剂干投加量'], mass],
   ['yield_g', ['Dry yield per batch', '每批干产量'], mass],
   ['precursor_g', ['Precursor per batch', '每批前驱体'], mass],
+  ['prep_meter_id', ['Preparation meter ID', '制备电表编号'], []],
+  ['prep_batch_id', ['Preparation batch ID', '制备批次编号'], []],
+  ['prep_start_kWh', ['Initial preparation meter reading', '制备电表起始读数'], ['kWh', 'Wh']],
+  ['prep_end_kWh', ['Final preparation meter reading', '制备电表结束读数'], ['kWh', 'Wh']],
   ['prep_kWh', ['Preparation electricity per batch', '每批制备用电'], ['kWh', 'Wh', 'MJ']],
   ['effective_uses', ['Effective uses column', '有效使用次数来源列'], []],
   ['wash_L', ['Wash water per batch', '每批洗水'], volume],
@@ -94,6 +101,10 @@ function headerUnit(header: string) {
     .match(
       /(?:^|[\s_([·-])(mg[/_]L|[µμu]g[/_]L|g[/_]L|mL|L|m[³3]|kg|mg|g|kWh|Wh|MJ|kW|W|min|h)[)\]]?$/,
     );
+  if (!suffix && preparationField(header)) {
+    const token = header.trim().toLowerCase();
+    return ['kWh', 'Wh', 'MJ'].find((unit) => token.endsWith(unit.toLowerCase()));
+  }
   return suffix?.[1].replace('_', '/').replace(/[uμ]/, 'µ').replace('³', '3');
 }
 
@@ -165,6 +176,16 @@ export function defaultMapping(table: Table): Mapping {
       if (key === 'meter_id') {
         const candidates = meterColumns(table);
         return [key, { column: candidates.length === 1 ? candidates[0] : '', unit: '' }];
+      }
+      if (key.startsWith('prep_')) {
+        const matches = headers.filter((h, i) =>
+          [h, originalHeaders?.[i]].some((name) => preparationField(name) === key),
+        );
+        const column = matches.length === 1 ? matches[0] : '';
+        const original = originalHeaders?.[headers.indexOf(column)];
+        const hint = headerUnit(original ?? '') ?? headerUnit(column);
+        const unit = units.find((u) => u === hint) ?? units[0] ?? '';
+        return [key, { column, unit }];
       }
       let index = headers.indexOf(key);
       if (index < 0) index = originalHeaders?.indexOf(key) ?? -1;
@@ -297,6 +318,7 @@ type Study = {
   devices?: Device[];
   reuseBasis?: ReuseBasis;
   energyMode?: EnergyMode;
+  prepSource?: ReadingSource;
   mainByRow?: MainSources;
   limits?: Limits;
   source: string;
@@ -411,13 +433,14 @@ export function effectiveUses(table: Table, mapping: Mapping, index: number) {
   return { kind: 'invalid', value: undefined } as const;
 }
 
-export function previewPrecursor(
+export function previewBatch(
   table: Table,
   mapping: Mapping,
   index: number,
   mass: number | undefined,
   target: string,
   uses: string,
+  flow: 'precursor' | number,
 ) {
   if (!mass) return;
   const grams = (key: 'catalyst_g' | 'yield_g' | 'precursor_g') => {
@@ -433,12 +456,25 @@ export function previewPrecursor(
     if (count < 1) return;
     const demand = ((numericCell(target, true) / mass) * grams('catalyst_g')) / count;
     return scale(String(grams('yield_g')), String(demand), [
-      { name: 'precursor', amount: String(grams('precursor_g')), unit: 'g', linear: true },
-    ]).rows[0].value;
+      flow === 'precursor'
+        ? { name: 'precursor', amount: String(grams('precursor_g')), unit: 'g', linear: true }
+        : { name: 'preparation', amount: String(flow), unit: 'kWh', linear: true },
+    ]);
   } catch {
     return;
   }
 }
+export function previewPrecursor(
+  table: Table,
+  mapping: Mapping,
+  index: number,
+  mass: number | undefined,
+  target: string,
+  uses: string,
+) {
+  return previewBatch(table, mapping, index, mass, target, uses, 'precursor')?.rows[0].value;
+}
+
 // Align decimal places before subtraction. Rounding each side to a Number first can
 // turn a true zero into a positive denominator, or erase a small reported change.
 function decimalQuantity(
@@ -558,7 +594,14 @@ export function hasReadings(mapping: Mapping) {
 
 function cumulativeHeader(table: Table, mapping: Mapping, column = mapping.meter_Wh.column) {
   if (!column) return;
-  if (column === mapping.meter_start_kWh.column || column === mapping.meter_end_kWh.column)
+  if (
+    [
+      mapping.meter_start_kWh,
+      mapping.meter_end_kWh,
+      mapping.prep_start_kWh,
+      mapping.prep_end_kWh,
+    ].some((m) => column === m.column)
+  )
     return column;
   const original = table.originalHeaders?.[table.headers.indexOf(column)];
   return [original, column].find(
@@ -571,6 +614,24 @@ function cumulativeHeader(table: Table, mapping: Mapping, column = mapping.meter
 }
 
 export function meterWarning(table: Table, mapping: Mapping, mode: EnergyMode | '', lang: Lang) {
+  const treatment =
+    mode === 'meter'
+      ? [mapping.meter_Wh]
+      : mode === 'difference'
+        ? [mapping.meter_start_kWh, mapping.meter_end_kWh]
+        : [];
+  const reserved = preparationColumns(table, mapping);
+  for (const { column } of treatment) {
+    if (column && reserved.has(column))
+      return (
+        column +
+        ' · ' +
+        t(lang, [
+          'Choose a distinct treatment reading. Preparation is counted per batch.',
+          '请选择独立的处理读数，制备用电已按批单独核算。',
+        ])
+      );
+  }
   if (mode === 'meter') {
     const header = cumulativeHeader(table, mapping);
     if (header)
@@ -631,6 +692,115 @@ function meterDifference(table: Table, mapping: MeterPair, index: number) {
       ] as Pair,
     };
   }
+}
+
+export function preparationWarning(table: Table, mapping: Mapping, lang: Lang) {
+  const column = mapping.prep_kWh.column;
+  const header =
+    cumulativeHeader(table, mapping, column) ??
+    [column, table.originalHeaders?.[table.headers.indexOf(column)]].find((h) => {
+      const key = preparationField(h);
+      return key === 'prep_start_kWh' || key === 'prep_end_kWh';
+    });
+  if (header)
+    return {
+      key: 'prep_kWh',
+      message:
+        header +
+        ' · ' +
+        t(lang, [
+          'A cumulative reading is not electricity per batch. Map the two preparation readings separately or choose a net column.',
+          '累计读数不能作为每批制备用电。请分别映射制备起止读数，或选择每批净用电列。',
+        ]),
+    };
+  if (
+    mapping.prep_start_kWh.column &&
+    mapping.prep_start_kWh.column === mapping.prep_end_kWh.column
+  )
+    return {
+      key: 'prep_end_kWh',
+      message: t(lang, [
+        'Choose distinct initial and final preparation readings.',
+        '请选择不同的制备电表起始列和结束列。',
+      ]),
+    };
+}
+
+export function preparationSource(mapping: Mapping): ReadingSource {
+  return !mapping.prep_kWh.column && (mapping.prep_start_kWh.column || mapping.prep_end_kWh.column)
+    ? 'difference'
+    : 'net';
+}
+
+// One batch reading, independent of the treatment meter and number of runs.
+// Never fill a missing net value from a different source without a choice.
+export function preparationReading(
+  table: Table,
+  mapping: Mapping,
+  index: number,
+  source = preparationSource(mapping),
+) {
+  const { prep_kWh: field, prep_start_kWh: start, prep_end_kWh: end } = mapping;
+  const raw = table.rows[index][table.headers.indexOf(field.column)];
+  const pair =
+    start.column || end.column || source === 'difference'
+      ? meterDifference(table, { meter_start_kWh: start, meter_end_kWh: end }, index)
+      : undefined;
+  let net: number | undefined;
+  let netError: Pair | undefined;
+  if (!missing(raw)) {
+    try {
+      net = convert(String(numericCell(raw, false)), field.unit as Unit, 'kWh');
+    } catch {
+      netError = [
+        'Check the nonnegative batch net reading and precision.',
+        '请核对每批净用电的非负数值及精度。',
+      ];
+    }
+  }
+  const difference = pair?.kWh;
+  const kWh = source === 'difference' ? difference : net;
+  const conflict =
+    net !== undefined &&
+    difference !== undefined &&
+    Math.abs(net - difference) > 8 * Number.EPSILON * Math.max(net, difference)
+      ? { net, difference }
+      : undefined;
+  const error = source === 'difference' ? pair?.error : netError;
+  const issue =
+    pair?.error ??
+    netError ??
+    (field.column && net === undefined && pair
+      ? ([
+          'Net reading missing. Check the selected source.',
+          '净值缺测，请核对选用的来源。',
+        ] as Pair)
+      : undefined);
+  const identity = [mapping.prep_meter_id, mapping.prep_batch_id]
+    .flatMap(({ column }) => {
+      const value = table.rows[index][table.headers.indexOf(column)];
+      return missing(value) ? [] : [column + ' = ' + String(value).trim()];
+    })
+    .join(' / ');
+  return { source, pair, net, kWh, conflict, error, issue, identity };
+}
+
+type BatchReading = ReturnType<typeof preparationReading>;
+export function preparationNote(id: string, reading: BatchReading, lang: Lang) {
+  const { conflict, kWh, issue } = reading;
+  const label = [id, reading.identity].filter(Boolean).join(' / ').replaceAll(' · ', ' / ');
+  const prefix = label ? label + ' / ' : '';
+  if (conflict && kWh !== undefined)
+    return meterNote(
+      'preparation',
+      prefix + wh(conflict.net) + ' ≠ ' + wh(conflict.difference) + ' → ' + wh(kWh),
+      lang,
+    );
+  if (issue) return meterNote('prepReading', prefix + t(lang, issue), lang);
+}
+
+function wh(n: number) {
+  return Number((n * 1000).toPrecision(12)) + ' Wh';
 }
 
 type Reading = ReturnType<typeof decimalQuantity>;
@@ -861,6 +1031,7 @@ export function deviceWarning(
       'Choose a main meter or remove the device columns.',
       '请选择主电表来源，或移除附加设备列。',
     ]);
+  const reserved = preparationColumns(table, mapping);
   const used = new Set(Object.values(mapping).map((field) => field.column));
   for (const device of devices) {
     if (
@@ -892,6 +1063,11 @@ export function deviceWarning(
     )
       return t(lang, ['Choose a separate meter ID column.', '请为附加设备选择单独的电表编号列。']);
     const { column, unit, scope, register } = device;
+    if ([column, register?.start.column, register?.end.column].some((c) => c && reserved.has(c)))
+      return t(lang, [
+        'A batch preparation column cannot be added to treatment.',
+        '每批制备读数不能追加到处理用电。',
+      ]);
     const pairOnly = register && column === register.start.column;
     if (register) {
       const { start, end, source } = register;
@@ -1313,14 +1489,28 @@ export function reviewRows(
 
 // Rebuild review notes from the original table, including when an older project
 // did not serialize them. The selected source is never changed by a diagnostic.
-export function meterNotes(
-  {
+type MeterEntry = Pick<Preparation, 'input' | 'mapping' | 'row' | 'study' | 'additions'>;
+export function meterNotes(entry: MeterEntry, lang: Lang) {
+  const notes = treatmentNotes(entry, lang);
+  const {
     input: { table },
     mapping,
     row,
     study,
-    additions,
-  }: Pick<Preparation, 'input' | 'mapping' | 'row' | 'study' | 'additions'>,
+  } = entry;
+  if (mapping.prep_start_kWh.column || mapping.prep_end_kWh.column) {
+    const id = table.headers.indexOf(mapping.run.column);
+    for (const i of row === -1 ? table.rows.keys() : [row]) {
+      const reading = preparationReading(table, mapping, i, study.prepSource);
+      const note = preparationNote(String(table.rows[i][id] ?? i + 1), reading, lang);
+      if (note) notes.set(i, [...(notes.get(i) ?? []), note]);
+    }
+  }
+  return notes;
+}
+
+function treatmentNotes(
+  { input: { table }, mapping, row, study, additions }: MeterEntry,
   lang: Lang,
 ) {
   const notes = new Map<number, string[]>();
@@ -1352,7 +1542,6 @@ export function meterNotes(
         add(skip.index, skip.reason, mapping.meter_id.column || mapping.meter_start_kWh.column);
   }
   crossMeterIssues(reviews).forEach(interval);
-  const wh = (n: number) => Number((n * 1000).toPrecision(12)) + ' Wh';
   for (const index of row === -1 ? table.rows.keys() : [row]) {
     const selected = energyAt(mode, index, mainByRow);
     const run = previewRun(table, mapping, index, additions?.get(index), selected, devices);
@@ -1405,10 +1594,13 @@ export function makeTaskInput(
     throw Error(t(lang, ['Select the electricity source.', '请选择处理用电来源。']));
   const defaultMode = study.energyMode ?? 'average';
   const modes = selectedModes(defaultMode, rowIndex, table.rows.length, study.mainByRow);
+  const legacyCoverage =
+    !study.prepSource && !mapping.prep_start_kWh.column && !mapping.prep_end_kWh.column;
   const pending = study.trackCoverage
-    ? coverageNote(pendingDevices(table, mapping, study.devices), sourceLang)
+    ? coverageNote(pendingDevices(table, mapping, study.devices, legacyCoverage), sourceLang)
     : '';
   const warning =
+    preparationWarning(table, mapping, lang)?.message ??
     modes.map((mode) => meterWarning(table, mapping, mode, lang)).find(Boolean) ??
     deviceWarning(table, mapping, study.devices ?? [], defaultMode, lang);
   if (warning) throw Error(warning);
@@ -1436,7 +1628,7 @@ export function makeTaskInput(
     used.add(index);
   }
   const notes = study.trackMeterReview
-    ? meterNotes({ input, mapping, row: rowIndex, study, additions }, sourceLang)
+    ? treatmentNotes({ input, mapping, row: rowIndex, study, additions }, sourceLang)
     : undefined;
   const context = conditionColumns(table);
   const ids = new Set<string>();
@@ -1589,6 +1781,48 @@ export function makeTaskInput(
       );
     const dose = quantity('catalyst_g', true),
       dry = quantity('yield_g', true);
+    function batchElectricity() {
+      const reading = preparationReading(table, mapping, index, study.prepSource);
+      const { pair, error, net } = reading;
+      if (!pair) return quantity('prep_kWh');
+      if (error)
+        throw Error(
+          at +
+            ' · ' +
+            id +
+            ' · ' +
+            t(lang, ['Preparation meter', '制备电表']) +
+            ' · ' +
+            t(lang, error),
+        );
+      const fromPair = reading.source === 'difference';
+      const q = fromPair
+        ? { value: pair.kWh, unit: 'kWh', evidence_class: study.evidence }
+        : quantity('prep_kWh');
+      const netColumn = (table.originalHeaders ?? table.headers)[indexes.prep_kWh];
+      return {
+        value: q.value,
+        unit: q.unit,
+        evidence_class: q.evidence_class,
+        source: [
+          source,
+          netColumn &&
+            netColumn +
+              ' = ' +
+              (net === undefined
+                ? t(sourceLang, ['unverified', '待核实'])
+                : String(row[indexes.prep_kWh]).trim() + ' ' + mapping.prep_kWh.unit),
+          pair.source,
+          !reading.issue && !reading.conflict && reading.identity,
+          fromPair
+            ? t(sourceLang, ['Using preparation difference per batch', '每批制备采用起止差值'])
+            : t(sourceLang, ['Using net reading per batch', '每批制备采用净值']),
+          preparationNote(id, reading, sourceLang),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      };
+    }
     const prep = [
       {
         activity_id: 'precursor',
@@ -1602,7 +1836,7 @@ export function makeTaskInput(
         flow_name: 'preparation electricity',
         kind: 'energy',
         direction: 'input',
-        quantity: quantity('prep_kWh'),
+        quantity: batchElectricity(),
       },
       {
         activity_id: 'wash',

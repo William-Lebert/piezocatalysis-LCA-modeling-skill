@@ -37,6 +37,11 @@ import {
   type LimitKind,
   type Limits,
   effectiveUses,
+  preparationWarning,
+  preparationSource,
+  preparationReading,
+  preparationNote,
+  previewBatch,
   previewPrecursor,
   previewRun,
   reviewRows,
@@ -85,6 +90,14 @@ export default function TableWorkflow({
   // One cursor for the review panel and the preview, independent of export scope.
   const [inspect, setInspect] = useState(editRow ?? -1);
   const study = initial?.study;
+  const [prepChoice, setPrepChoice] = useState(study?.prepSource);
+  const canSelectPrep = !!(
+    mapping.prep_kWh.column &&
+    mapping.prep_start_kWh.column &&
+    mapping.prep_end_kWh.column
+  );
+  const prepSource = canSelectPrep && prepChoice ? prepChoice : preparationSource(mapping);
+  const hasPrepReadings = !!(mapping.prep_start_kWh.column || mapping.prep_end_kWh.column);
   const [devices, setDevices] = useState<Device[]>(study?.devices ?? []);
   const [basis, setBasis] = useState<ReuseBasis | ''>(study?.reuseBasis ?? '');
   function resetScopes() {
@@ -124,6 +137,27 @@ export default function TableWorkflow({
   const [overrides, setOverrides] = useState<Partial<Record<keyof Mapping, boolean>>>({});
   const fields = taskFields(task);
   const context = conditionColumns(table);
+  const prepWarning = preparationWarning(table, mapping, lang);
+  const prepReview = useMemo(() => {
+    const notes = new Map<string, string[]>();
+    let count = 0;
+    let invalid = false;
+    if (hasPrepReadings && !prepWarning) {
+      const idColumn = table.headers.indexOf(mapping.run.column);
+      for (const i of row === -1 ? table.rows.keys() : [row]) {
+        const reading = preparationReading(table, mapping, i, prepSource);
+        const note = preparationNote('', reading, lang);
+        if (reading.error) invalid = true;
+        if (note) {
+          const runs = notes.get(note) ?? [];
+          runs.push(String(table.rows[i][idColumn] ?? '').trim() || String(i + 1));
+          notes.set(note, runs);
+          count++;
+        }
+      }
+    }
+    return { notes, invalid, count };
+  }, [hasPrepReadings, prepWarning, table, mapping, row, prepSource, lang]);
   const pending = pendingDevices(table, mapping, devices);
   const unused = table.headers.filter(
     (name) =>
@@ -264,6 +298,13 @@ export default function TableWorkflow({
     devices.length && Number.isInteger(v * 1000) ? v.toFixed(3) : display(v);
   const origin = effectiveUses(table, mapping, row);
   const uses = editedUses ?? String(origin.value ?? '');
+  const batch = preparationReading(table, mapping, selected, prepSource);
+  const batchUses =
+    task === 'quick' ? String(effectiveUses(table, mapping, selected).value ?? '') : uses;
+  const scaledPrep =
+    !blocked && !prepWarning && !unequal && batch.kWh !== undefined
+      ? previewBatch(table, mapping, selected, water?.mass, target, batchUses, batch.kWh)
+      : undefined;
   const precursor =
     task === 'guided' && !blocked && !unequal
       ? previewPrecursor(table, mapping, row, water?.mass, target, uses)
@@ -437,6 +478,7 @@ export default function TableWorkflow({
           if (!mode) return;
           const parameters = {
             energyMode: mode,
+            prepSource,
             ...(sources ? { mainByRow: sources } : {}),
             trackCoverage: true as const,
             trackMeterReview: true as const,
@@ -540,6 +582,8 @@ export default function TableWorkflow({
                 </label>
                 <select
                   id={'source-' + key}
+                  aria-invalid={key === prepWarning?.key ? true : undefined}
+                  aria-describedby={key === prepWarning?.key ? 'prep-warning' : undefined}
                   required={requiredColumn(key)}
                   value={current.column}
                   onChange={(e) => change(key, { ...current, column: e.target.value })}
@@ -572,6 +616,13 @@ export default function TableWorkflow({
                       <option key={u}>{u}</option>
                     ))}
                   </select>
+                )}
+                {key === prepWarning?.key && (
+                  <div className="unit-warning">
+                    <p id="prep-warning" role="alert">
+                      {prepWarning.message}
+                    </p>
+                  </div>
                 )}
                 {warning && (
                   <div className="unit-warning">
@@ -614,6 +665,79 @@ export default function TableWorkflow({
           )}
         </small>
       </fieldset>
+      {hasPrepReadings && !prepWarning && (
+        <fieldset className="input-evidence preparation-meter">
+          <legend>{tr('Preparation electricity per batch', '每批制备用电')}</legend>
+          <p>
+            {tr(
+              'Use one reading per preparation batch. Do not add this meter to individual treatment runs.',
+              '每批制备只计一笔用电，不再追加到每次处理。',
+            )}
+          </p>
+          {canSelectPrep && (
+            <label>
+              {tr('Preparation source for selected runs', '选中实验的制备用电来源')}
+              <select
+                name="prepSource"
+                value={prepSource}
+                onChange={(event) => {
+                  setPrepChoice(event.target.value as ReadingSource);
+                  setError('');
+                }}
+              >
+                <option value="net">
+                  {tr('Batch net use', '每批净用电')} · {column('prep_kWh')}
+                </option>
+                <option value="difference">
+                  {tr('Final minus initial', '起止差值')} · {column('prep_end_kWh')} −{' '}
+                  {column('prep_start_kWh')}
+                </option>
+              </select>
+            </label>
+          )}
+          {prepReview.count > 0 && (
+            <div role="alert" className="meter-conflict">
+              <strong>
+                {tr('Check the batch, units and meter records', '请核对制备批次、单位和电表记录')} ·{' '}
+                {prepReview.count}
+              </strong>
+              <ul>
+                {Array.from(prepReview.notes, ([note, runs]) => (
+                  <li key={note}>
+                    <bdi>{runs.join(', ')}</bdi> · {note}
+                  </li>
+                ))}
+              </ul>
+              {prepReview.invalid && (
+                <p>
+                  {tr(
+                    'Correct the chosen readings or unmap the incomplete pair. A final reading alone cannot give consumption.',
+                    '请修正所选读数或取消映射不完整的起止列。只有终值无法计算用电量。',
+                  )}
+                </p>
+              )}
+            </div>
+          )}
+          <p aria-live="polite">
+            <bdi>{String(id ?? selected + 1)}</bdi> ·{' '}
+            {batch.identity && (
+              <>
+                <bdi>{batch.identity}</bdi> ·{' '}
+              </>
+            )}
+            {batch.pair?.equation && <>{batch.pair.equation} · </>}
+            {prepSource === 'difference'
+              ? tr('Using difference', '采用起止差值')
+              : tr('Using net reading', '采用净用电')}{' '}
+            ·{' '}
+            <strong>
+              {batch.kWh === undefined
+                ? tr('Unavailable', '不可用')
+                : display(batch.kWh * 1000) + ' Wh'}
+            </strong>
+          </p>
+        </fieldset>
+      )}
       <fieldset className="input-evidence">
         <legend>{tr('Treatment electricity source', '处理用电来源')}</legend>
         <label>
@@ -981,7 +1105,7 @@ export default function TableWorkflow({
           )}
         </section>
       )}
-      {row === -1 && (devices.length > 0 || canSelectMain) && (
+      {row === -1 && (devices.length > 0 || canSelectMain || hasPrepReadings) && (
         <label>
           {tr(
             'Preview one run and edit its coverage and reading source (all rows remain selected)',
@@ -1379,6 +1503,15 @@ export default function TableWorkflow({
                   <strong>{formatEnergy(targetEnergy)} kWh</strong>
                 </p>
               )}
+            {scaledPrep && scaledPrep.rows[0].value != null && batch.kWh !== undefined && (
+              <p className="prep-target">
+                {task === 'quick' && <>Guided LCA {tr('preview', '预览')} · </>}
+                {tr('Effective uses', '有效使用次数')} {batchUses} ·{' '}
+                {tr('Preparation electricity for target', '目标制备用电量')} ·{' '}
+                {display(batch.kWh * 1000)} {tr('Wh/batch', 'Wh/批')} × {display(scaledPrep.factor)}{' '}
+                {tr('batches', '批')} · <strong>{display(scaledPrep.rows[0].value)} kWh</strong>
+              </p>
+            )}
             {unequal && (
               <p role="alert">
                 {tr(
@@ -1593,6 +1726,12 @@ export default function TableWorkflow({
             row,
             mode,
             sources,
+            prepSource,
+            mapping.prep_meter_id,
+            mapping.prep_batch_id,
+            mapping.prep_kWh,
+            mapping.prep_start_kWh,
+            mapping.prep_end_kWh,
             devices,
             basis,
             conflicts.map(({ index, meterConflict }) => [index, meterConflict]),
@@ -1617,6 +1756,11 @@ export default function TableWorkflow({
         />{' '}
         {(mapping.meter_channel.column || devices.some((d) => d.channelColumn)) &&
           tr('I checked the meter IDs and independent channels. ', '已核实电表编号和各独立通道。 ')}
+        {prepReview.count > 0 &&
+          tr(
+            'I checked the preparation readings and the selected source. ',
+            '已核对制备读数和选用的来源。 ',
+          )}
         {registerIssues.length > 0 &&
           tr(
             'I checked the conflicting device readings and selected the source. ',
@@ -1708,6 +1852,8 @@ export default function TableWorkflow({
         <button
           type="submit"
           disabled={
+            !!prepWarning ||
+            prepReview.invalid ||
             !!unresolved ||
             !!deviceError ||
             !!badPair ||
