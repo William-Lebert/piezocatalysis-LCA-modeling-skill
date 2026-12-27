@@ -3,7 +3,9 @@
 ## 2.7.7 — 2026-12-27
 
 - 修复隔离解释器直接调用 backend_contract.py、workflow_state.py 和 research_delivery.py 时找不到同目录模块的问题。无需更改 Python 配置。
+- 保持工作流恢复时前景子进程的隔离设置，修复实验前景构建入口。构建脚本摘要已更新，旧计划需重新核对审批。
 - Direct capability queries, workflow plans and research deliveries can now load sibling modules under isolated Python without interpreter configuration changes.
+- Foreground builds now preserve isolation on resume. Review existing plans again because the builder digest changed.
 
 ## 2.7.6 — 2026-12-27
 

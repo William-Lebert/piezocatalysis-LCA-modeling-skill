@@ -10,6 +10,9 @@ import math
 from pathlib import Path
 import sys
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from audit_and_scale_inventory import UNITS, number, scaled_product, unit_factor
 from validate_inventory import EVIDENCE
 

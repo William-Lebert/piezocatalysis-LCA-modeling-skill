@@ -352,7 +352,8 @@ class WorkflowPlan:
                 shutil.copyfile(source, snapshot)
                 if sha256(snapshot) != dependencies['inputs'][0]['sha256']:
                     raise ValueError('foreground source changed before execution')
-                command = [sys.executable, '-X', 'utf8', str(SCRIPTS / FOREGROUND), str(snapshot),
+                flags = ['-I'] if sys.flags.isolated else []
+                command = [sys.executable, *flags, '-X', 'utf8', str(SCRIPTS / FOREGROUND), str(snapshot),
                            '--inventory-csv', str(directory / 'inventory.csv')]
                 result = subprocess.run(command, capture_output=True, check=False)
             if result.returncode:

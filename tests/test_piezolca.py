@@ -135,8 +135,8 @@ class PiezolcaTests(unittest.TestCase):
         approval = {'stage': 'foreground', 'request': stage['approval_request'], 'reviewer': 'synthetic reviewer'}
         (self.root / 'approval.json').write_text(json.dumps(approval), encoding='utf-8')
         completed = self.run_cli('resume', filename, 'foreground', '--approval', 'approval.json',
-                                 script='workflow_state.py')
-        self.assertEqual(completed.returncode, 0, completed.stderr)
+                                 script='workflow_state.py', isolated=True)
+        self.assertEqual(completed.returncode, 0, (completed.stderr, completed.stdout))
         ready = self.run_cli('plan', filename)
         legacy = self.run_cli('plan', filename, script='workflow_state.py')
         self.assertEqual((ready.returncode, ready.stdout), (legacy.returncode, legacy.stdout))
