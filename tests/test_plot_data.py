@@ -33,6 +33,22 @@ def stage_fixture(unresolved):
 
 class PlotDataTests(unittest.TestCase):
  def example(self,name):return json.loads((ROOT/'piezocatalysis-lca-modeling/assets/examples'/name).read_text())
+ def test_isolated_cycle_and_plot_cli(self):
+  skill = ROOT / 'piezocatalysis-lca-modeling'
+  source = skill / 'assets/examples/synthetic-cycles/constant.json'
+  cases = [
+   ('cyclic_foreground.py', [source], 'cycles'),
+   ('plot_data.py', ['--kind', 'cycles', '--report', source, '--license-note', 'synthetic',
+                     '--output', 'plot.json'], 'rows'),
+  ]
+  for script, args, key in cases:
+   with self.subTest(script=script), tempfile.TemporaryDirectory() as cwd:
+    result = subprocess.run([sys.executable, '-I', skill / 'scripts' / script, *args],
+                            cwd=cwd, capture_output=True)
+    self.assertEqual(result.returncode, 0, result.stderr)
+    raw = result.stdout if key == 'cycles' else (Path(cwd) / 'plot.json').read_bytes()
+    self.assertEqual(json.loads(raw)[key][0]['apparent_removal_mg'], 10)
+
  def test_cycle_exact_and_censored_not_zero(self):
   a=cycles(self.example('synthetic-cycles/constant.json'));self.assertEqual(a['rows'][0]['apparent_removal_mg'],10);self.assertAlmostEqual(a['rows'][0]['treatment_energy_kwh'],.1)
   b=cycles(self.example('synthetic-cycles/variable-censored.json'));c=[r for r in b['rows'] if r['effluent_qualifier']=='below_loq'][0]

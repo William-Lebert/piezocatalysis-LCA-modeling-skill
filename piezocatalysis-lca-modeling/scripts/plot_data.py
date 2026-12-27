@@ -2,6 +2,11 @@
 """Prepare traceable chart data from project reports; no database writes."""
 import argparse,hashlib,json,math,sys
 from pathlib import Path
+
+# Isolated interpreters (including Windows ._pth installs) omit the script directory.
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from cyclic_foreground import build
 from audit_and_scale_inventory import unit_factor
 from impact_checks import contribution_balance, valid_impact_unit

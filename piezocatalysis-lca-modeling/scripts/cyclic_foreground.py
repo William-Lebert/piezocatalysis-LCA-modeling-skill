@@ -16,6 +16,10 @@ import sys
 import tempfile
 import warnings
 
+# Isolated interpreters (including Windows ._pth installs) omit the script directory.
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from audit_and_scale_inventory import UNITS, finite, scaled_product, unit_factor
 from experimental_foreground import CANONICAL, CONCENTRATION, CSV_FIELDS, POWER, TIME, balance_number, quantity, units_for
 from validate_inventory import EVIDENCE

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.5 — 2026-12-27
+
+- 修复 Windows 嵌入式 Python 默认隔离模式下直接运行 `cyclic_foreground.py` 和 `plot_data.py` 时无法导入同目录模块的问题。无需修改解释器配置。
+- Direct calls to `cyclic_foreground.py` and `plot_data.py` now find sibling modules under isolated Python, including the default Windows embeddable distribution. No interpreter configuration change is needed.
+
 ## 2.7.4 — 2026-12-27
 
 - 阶段贡献图与情景核验共用前景交换索引。显式编号必须在指定过程内匹配，拒绝同过程重号和非整数报告编号。旧绑定省略编号时仍要求唯一匹配。
