@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.8 — 2026-12-27
+
+- 修复隔离解释器直接运行清单缩放、清单交接、映射审查和映射覆盖核对时找不到同目录依赖的问题。缩放脚本摘要已更新，恢复旧前景计划前需重新核对审批。
+- Inventory scaling, inventory handoff, mapping review and mapping coverage now load sibling modules under isolated Python. Review existing foreground approvals again because the scaling script digest changed.
+
 ## 2.7.7 — 2026-12-27
 
 - 修复隔离解释器直接调用 backend_contract.py、workflow_state.py 和 research_delivery.py 时找不到同目录模块的问题。无需更改 Python 配置。

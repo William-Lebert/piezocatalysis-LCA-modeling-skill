@@ -32,6 +32,23 @@ class HandoffTests(unittest.TestCase):
         with self.mapping.open(newline='') as f:r=csv.DictReader(f);fields=r.fieldnames;rows=list(r)
         next(x for x in rows if x['mapping_id']==id)[key]=value
         with self.mapping.open('w',newline='') as f:w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(rows)
+    def test_isolated_handoff_checks_digest_and_recovers(self):
+        path, _ = self.generate('constant')
+        assignments = self.assignments('constant')
+        expected = self.report(path, assignments)
+        command = [sys.executable, '-I', str(SCRIPTS / 'inventory_handoff.py'),
+                   '--inventory', str(path), '--mapping', str(self.mapping),
+                   '--assignments', str(assignments)]
+        raw = path.read_bytes()
+        path.write_bytes(raw + b' ')
+        bad = subprocess.run(command, capture_output=True)
+        self.assertEqual((bad.returncode, bad.stdout), (1, b''))
+        self.assertIn(b'does not match manifest SHA-256', bad.stderr)
+        path.write_bytes(raw)
+        restored = subprocess.run(command, capture_output=True)
+        self.assertEqual(restored.returncode, 0, restored.stderr)
+        self.assertEqual(json.loads(restored.stdout), expected)
+
     def test_constant_and_variable_keep_fu_amounts_and_mapping_states(self):
         for name,assign,precursor in [('constant','constant',10.0),('variable-exact','variable',5.2)]:
             with self.subTest(name=name):

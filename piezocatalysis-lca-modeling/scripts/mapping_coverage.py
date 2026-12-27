@@ -9,6 +9,9 @@ from pathlib import Path
 import sys
 from typing import NamedTuple
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from audit_and_scale_inventory import unit_factor
 from openlca_ipc import Client, EntityNotFound, IPCError, valid_uuid
 from validate_model_spec import parse_json

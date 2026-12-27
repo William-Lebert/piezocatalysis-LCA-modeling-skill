@@ -2,8 +2,10 @@ import copy,csv,hashlib,io,json,subprocess,sys,tempfile,unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
-ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'piezocatalysis-lca-modeling/scripts'))
-from mapping_review import collect,decision_rows,finalize,main,MAPPING_FIELDS,read,write_csv
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / 'piezocatalysis-lca-modeling/scripts'
+sys.path.insert(0, str(SCRIPTS))
+from mapping_review import DECISION_FIELDS,collect,decision_rows,finalize,main,MAPPING_FIELDS,read,write_csv
 from inventory_handoff import load_handoff
 from mapping_coverage import review_process
 A='11111111-1111-4111-8111-111111111111';B='22222222-2222-4222-8222-222222222222';C='33333333-3333-4333-8333-333333333333'
@@ -346,12 +348,46 @@ class MappingReviewTests(unittest.TestCase):
                density_source='fictional', density_evidence_class='scenario')
   with self.assertRaisesRegex(ValueError, 'power: density conversion: numeric underflow'):
    finalize(r, ds, h, 'd', 'r')
+ def cycle_review(self, p):
+  inventory = p / 'inventory.csv'
+  source = SCRIPTS.parent / 'assets/examples/synthetic-cycles/constant.json'
+  subprocess.run([sys.executable, str(SCRIPTS / 'cyclic_foreground.py'), str(source),
+                  '--inventory-csv', str(inventory)], check=True, capture_output=True)
+  manifest = p / 'inventory.csv.manifest.json'
+  query = {'queries': [{'activity_id': 'ultrasound-1', 'process_uuids': [A]}]}
+  handoff = load_handoff(inventory, manifest)
+  report = collect(handoff, query, FakeClient(), context())
+  return inventory, manifest, handoff, report
+
+ def test_isolated_mapping_finalize_rejects_duplicate_and_recovers(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   p = Path(tmp)
+   inventory, manifest, _, report = self.cycle_review(p)
+   review = p / 'review.json'
+   write_csv(p/'decisions.csv', DECISION_FIELDS, decisions(report))
+   cmd = [sys.executable, '-I', str(SCRIPTS / 'mapping_review.py'), 'finalize',
+          '--inventory', str(inventory), '--manifest', str(manifest), '--review', str(review),
+          '--decisions', str(p/'decisions.csv'), '--output-dir', str(p/'result')]
+   raw = json.dumps(report).encode()
+   key = b'"database":'
+   review.write_bytes(raw.replace(key, key + b'"other", ' + key, 1))
+   bad = subprocess.run(cmd, cwd=p, capture_output=True)
+   self.assertEqual(bad.returncode, 1)
+   self.assertIn(b"duplicate JSON key 'database'", bad.stderr)
+   self.assertFalse((p/'result').exists())
+   review.write_bytes(raw)
+   restored = subprocess.run(cmd, cwd=p, capture_output=True)
+   self.assertEqual(restored.returncode, 0, restored.stderr)
+   result = load_handoff(inventory, manifest, p/'result/mapping.csv', p/'result/assignments.csv')
+   power = next(row for row in result['rows'] if row['activity_id']=='ultrasound-1')
+   self.assertEqual(power['mapping_type'], 'proxy')
+   self.assertIn('pending_human_review', power['issues'])
+
  def test_output_is_compatible_with_existing_handoff(self):
   with tempfile.TemporaryDirectory() as tmp:
-   p=Path(tmp);inv=p/'inventory.csv';fg=ROOT/'piezocatalysis-lca-modeling/assets/examples/synthetic-cycles/constant.json'
-   run=subprocess.run([sys.executable,str(ROOT/'piezocatalysis-lca-modeling/scripts/cyclic_foreground.py'),str(fg),'--inventory-csv',str(inv)],capture_output=True,text=True)
-   self.assertEqual(run.returncode,0,run.stderr);manifest=Path(str(inv)+'.manifest.json');h=load_handoff(inv,manifest)
-   report=collect(h,{'queries':[{'activity_id':'ultrasound-1','process_uuids':[A]}]},FakeClient(),context());ds=decisions(report);_,m,a=finalize(report,ds,h,'d','r')
+   p = Path(tmp)
+   inv, manifest, h, report = self.cycle_review(p)
+   _, m, a = finalize(report, decisions(report), h, 'd', 'r')
    write_csv(p/'mapping.csv',MAPPING_FIELDS,m);write_csv(p/'assignments.csv',['activity_id','mapping_id'],a)
    new=load_handoff(inv,manifest,p/'mapping.csv',p/'assignments.csv');selected=next(x for x in new['rows'] if x['activity_id']=='ultrasound-1')
    self.assertIn('pending_human_review',selected['issues']);self.assertEqual(selected['mapping_type'],'proxy');self.assertTrue(any(x['mapping_type']=='unmapped' for x in new['rows']))

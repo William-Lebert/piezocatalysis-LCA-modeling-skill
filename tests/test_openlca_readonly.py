@@ -169,6 +169,25 @@ class ReadOnlyTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)['descriptors'][0]['@id'], SYSTEM)
 
+    def test_isolated_mapping_coverage_rejects_duplicate_and_recovers(self):
+        request = SCRIPT.parents[1] / 'assets/examples/synthetic-coverage/request.json'
+        command = [str(SCRIPT.with_name('mapping_coverage.py')), '--port',
+                   str(self.server.server_port), '--request']
+        with tempfile.TemporaryDirectory() as tmp:
+            invalid = Path(tmp) / 'duplicate.json'
+            key = b'"process_uuid":'
+            invalid.write_bytes(request.read_bytes().replace(key, key + b'"other", ' + key, 1))
+            bad = subprocess.run([sys.executable, '-I', *command, str(invalid)], capture_output=True)
+            self.assertEqual((bad.returncode, bad.stdout), (1, b''))
+            self.assertIn(b"duplicate JSON key 'process_uuid'", bad.stderr)
+            self.assertEqual(self.server.calls, [])
+        for flags in ([], ['-I']):
+            run = subprocess.run([sys.executable, *flags, *command, str(request)], capture_output=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            report = json.loads(run.stdout)
+            self.assertEqual(report['process']['status'], 'process_not_found')
+            self.assertEqual(report['method']['status'], 'method_not_found')
+
     def test_foreground_provider_missing_and_errors_match_across_entry_points(self):
         with tempfile.TemporaryDirectory() as directory:
             mapping = Path(directory) / 'mapping.csv'

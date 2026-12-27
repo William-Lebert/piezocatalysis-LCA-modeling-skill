@@ -9,6 +9,9 @@ from pathlib import Path
 import sys
 import uuid
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from audit_and_scale_inventory import (
     MAPPING_FIELDS, BOOLEAN, FALSE, TRUE, UNITS, csv_rows, mapping_conversion_factor, number, scaled_product,
 )

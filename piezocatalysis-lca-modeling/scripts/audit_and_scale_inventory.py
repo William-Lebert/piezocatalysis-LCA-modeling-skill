@@ -14,6 +14,9 @@ import sys
 import uuid
 from pathlib import Path
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from validate_inventory import REQUIRED, EVIDENCE, DIRECTIONS, BOOLEAN
 
 MAPPING_FIELDS = {'mapping_id', 'foreground_flow', 'foreground_unit', 'database', 'database_version',

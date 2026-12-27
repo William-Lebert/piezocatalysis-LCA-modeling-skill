@@ -4,6 +4,10 @@ import argparse,csv,hashlib,io,json,sys,uuid
 from contextlib import ExitStack
 from datetime import date
 from pathlib import Path
+
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from audit_and_scale_inventory import mapping_conversion_factor, unit_factor
 from inventory_handoff import load_handoff
 from mapping_coverage import read_entity, reference_exchange

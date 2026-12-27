@@ -18,8 +18,8 @@ class WorkflowTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.case = Path(self.tmp.name)
         for p in EXAMPLE.iterdir(): shutil.copy2(p, self.case / p.name)
-    def run_case(self):
-        return subprocess.run([sys.executable, str(SCRIPT), '--inventory', str(self.case/'inventory.csv'),
+    def run_case(self, *flags):
+        return subprocess.run([sys.executable, *flags, str(SCRIPT), '--inventory', str(self.case/'inventory.csv'),
             '--mapping', str(self.case/'dataset_mapping.csv'), '--parameters', str(self.case/'parameters.json'),
             '--system', 'Synthetic-A', '--reference-flow', 'dry catalyst'], capture_output=True, text=True)
     def change_csv(self, name, index, key, value):
@@ -43,6 +43,18 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(waste['amount_per_fu'], 10); self.assertIsNone(waste['dataset_amount_per_fu'])
         self.assertTrue(any('unmapped' in x for x in report['warnings']))
         self.assertEqual(precursor['source'], 'synthetic synthesis recipe')
+    def test_isolated_scaling_rejects_unknown_mapping_and_recovers(self):
+        expected = self.run_case()
+        self.assertEqual(expected.returncode, 0, expected.stderr)
+        self.change_csv('inventory.csv', 0, 'dataset_mapping', 'absent')
+        invalid = self.run_case('-I')
+        self.assertEqual((invalid.returncode, invalid.stdout), (1, ''))
+        self.assertIn('absent', invalid.stderr)
+        shutil.copyfile(EXAMPLE / 'inventory.csv', self.case / 'inventory.csv')
+        restored = self.run_case('-I')
+        self.assertEqual(restored.returncode, 0, restored.stderr)
+        self.assertEqual(restored.stdout, expected.stdout)
+
     def test_missing_source_rejected(self):
         self.change_csv('inventory.csv', 0, 'source', '')
         result = self.run_case(); self.assertNotEqual(result.returncode, 0); self.assertIn('source', result.stderr)
