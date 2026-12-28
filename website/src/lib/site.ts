@@ -10,7 +10,6 @@ export const sections = {
   learn: ['Learn', '学习'],
   validation: ['Validation', '验证证据'],
   about: ['Project', '关于项目'],
-  developer: ['Developers', '开发者'],
 } as const;
 export const instruments = {
   removal: ['Apparent removal', '表观去除'],

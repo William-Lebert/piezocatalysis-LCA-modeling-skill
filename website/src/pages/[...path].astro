@@ -8,7 +8,6 @@ import DataDesk from '../components/DataDesk';
 import Workflow from '../components/Workflow';
 import Stages from '../components/Stages.astro';
 import Software from '../components/Software.astro';
-import Team from '../components/Team.astro';
 import Home from '../components/Home.astro';
 import { sections, route, instruments, t, ref, source, type Lang } from '../lib/site';
 export function getStaticPaths() {
@@ -21,13 +20,6 @@ export function getStaticPaths() {
 }
 const { lang, page } = Astro.props as { lang: Lang; page: keyof typeof sections };
 const title = t(lang, sections[page]);
-const description =
-  page === 'developer'
-    ? t(lang, [
-        'PiezoLCA team members and their research profiles.',
-        'PiezoLCA 项目团队成员及其研究简介。',
-      ])
-    : undefined;
 const tr = (a: string, b: string) => t(lang, [a, b]);
 const sources = {
   workflows: ref('task-routing', meta.sha),
@@ -40,14 +32,12 @@ const sources = {
 };
 ---
 
-<Layout {lang} {page} {title} {description}>
+<Layout {lang} {page} {title}>
   <Fragment slot="head">
     {(page === 'workflows' || page === 'data') && <ClientRouter fallback="swap" />}
   </Fragment>
   {page === '' ? (
     <Home {lang} />
-  ) : page === 'developer' ? (
-    <Team {lang} />
   ) : (
     <>
       <h1>{title}</h1>
