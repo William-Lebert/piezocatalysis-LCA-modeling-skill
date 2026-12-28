@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.10 — 2026-12-28
+
+- 修复剩余 24 个独立脚本在隔离模式下找不到同目录模块的问题。全部 47 个入口可直接查看帮助，无需修改嵌入式 Python 配置。历史交付继续按原摘要核验。
+- Fixed sibling imports for 24 more standalone scripts under isolated Python. All 47 entry points now show help without changes to the embedded interpreter configuration. Existing deliveries retain their original verification hashes.
+
 ## 2.7.9 — 2026-12-27
 
 - 修复隔离解释器直接运行循环模型计划、领域审查及情景套件时无法加载同目录依赖的问题。无需调整嵌入式 Python 配置。

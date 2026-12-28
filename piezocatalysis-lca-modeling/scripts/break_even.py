@@ -6,6 +6,9 @@ import json
 from pathlib import Path
 import sys
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from evidence_chain import read_json
 from scenario_comparability import assess
 from sensitivity_report import num, obj, text

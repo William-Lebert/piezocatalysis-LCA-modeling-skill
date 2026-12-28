@@ -8,6 +8,9 @@ from pathlib import Path
 import statistics
 import sys
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from cyclic_foreground import build
 
 

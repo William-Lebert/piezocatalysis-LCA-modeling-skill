@@ -6,6 +6,9 @@ import math
 from pathlib import Path
 import sys
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from evidence_chain import read_json
 from parameter_register import SCHEMA, assess as assess_register
 
