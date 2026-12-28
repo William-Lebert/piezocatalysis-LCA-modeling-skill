@@ -10,6 +10,12 @@ Older projects now reopen when the original table has unmapped columns such as `
 
 Quick Audit and Guided LCA now sum independently metered preparation equipment per batch and show treatment, preparation and combined electricity at the target scale. The workbench checks all runs sharing a batch and device, using the mapped meter and channel when present. Disagreements identify the runs and their selected readings, including on linked contribution charts and exported PNG and SVG files. Scientific JSON and CSV formats and scaling formulas are unchanged.
 
+## Unreleased · 项目导航
+
+移除中英文开发者名录、个人主页和旧入口。项目页继续提供引用信息和贡献入口。
+
+Removed the team directory, individual profiles and legacy links in both languages. The project page retains citation and contribution links.
+
 ## Unreleased · 制备电表核验与分阶段计量
 
 恢复仅映射制备净用电且带电表编号或批号的旧项目时，工作台会核对原表和旧输入的 SHA-256，保留原输入与报告的关联。重新应用映射后，新输入仍包含编号。

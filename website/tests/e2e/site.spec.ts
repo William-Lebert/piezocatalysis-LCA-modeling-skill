@@ -9,8 +9,6 @@ const pages = [
   'learn',
   'validation',
   'about',
-  'developer',
-  'developer/xiaoyu-pu',
   'tools/removal',
   'tools/energy',
   'tools/preparation',
@@ -57,10 +55,6 @@ test('accessibility scan, software search and evidence limits', async ({ page })
     'data/',
     'tools/preparation/',
     'zh/ecosystem/',
-    'developer/',
-    'zh/developer/',
-    'developer/xiaoyu-pu/',
-    'zh/developer/xiaoyu-pu/',
     'validation/',
   ]) {
     await page.goto(path);
@@ -145,71 +139,16 @@ for (const lang of ['en', 'zh'] as const) {
   });
 }
 
-test('developer entry points open the team and its first member in the corresponding language', async ({
-  page,
-  baseURL,
-}) => {
-  for (const zh of [false, true]) {
-    const prefix = zh ? 'zh/' : '';
-    const label = zh ? '开发者' : 'Developers';
-    const teamTitle = zh ? '开发团队' : 'Development team';
-    const url = new URL(prefix + 'developer/', baseURL).href;
-    const detail = new URL('xiaoyu-pu/', url).href;
+test('retired developer routes are absent and project references remain available', async ({ page }) => {
+  for (const prefix of ['', 'zh/']) {
     await page.goto(prefix + 'about/');
-    const nav = page.getByRole('navigation');
-    await expect(nav.getByRole('link').last()).toHaveText(label);
-    await expect(nav.getByRole('link', { name: label, exact: true })).toHaveAttribute(
-      'href',
-      new URL(url).pathname,
-    );
-    await page.getByRole('main').getByRole('link', { name: teamTitle }).click();
-    await expect(page).toHaveURL(url);
-    await expect(nav.locator('a[aria-current="page"]')).toHaveText(label);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(teamTitle);
-    const roster = page.getByRole('list', { name: zh ? '团队成员' : 'Team members' });
-    const lead = roster.getByRole('link').first();
-    await expect(lead).toContainText('Xiaoyu Pu');
-    await expect(lead).toContainText(zh ? '项目主导人' : 'Project lead');
-    await expect(lead).toHaveAttribute('href', new URL(detail).pathname);
-    await expect(
-      page.getByRole('heading', { name: zh ? '研究方向' : 'Research Interests' }),
-    ).toHaveCount(0);
-    if (zh) {
-      await lead.focus();
-      await page.keyboard.press('Enter');
-    } else {
-      await lead.click({ position: { x: 4, y: 4 } });
+    await expect(page.locator('a[href*="/developer/"]')).toHaveCount(0);
+    await expect(page.locator('main #citation')).toBeVisible();
+    await expect(page.locator('footer a')).toHaveCount(2);
+    for (const path of ['developer/', 'about/developer/']) {
+      const response = await page.goto(prefix + path);
+      expect(response?.status()).toBe(404);
     }
-    await expect(page).toHaveURL(detail);
-    await page.reload();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Xiaoyu Pu');
-    const profiles = page.getByRole('list', { name: zh ? '学术联系' : 'Academic profiles' });
-    await expect(profiles.getByRole('link')).toHaveCount(2);
-    await expect(profiles.getByRole('link', { name: /GitHub/ })).toHaveAttribute(
-      'href',
-      'https://github.com/William-Lebert',
-    );
-    await expect(profiles.getByRole('link', { name: /ORCID/ })).toHaveAttribute(
-      'href',
-      'https://orcid.org/0009-0002-3687-7560',
-    );
-    await expect(page.locator('.category h3')).toHaveCount(4);
-    await expect(page.locator('.category dt')).toHaveCount(7);
-    await expect(page.getByRole('figure')).toContainText(
-      zh ? '概念性联系' : 'conceptual relationships',
-    );
-    await page.getByRole('link', { name: zh ? 'English' : '中文', exact: true }).click();
-    await expect(page).toHaveURL(new URL((zh ? '' : 'zh/') + 'developer/xiaoyu-pu/', baseURL).href);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Xiaoyu Pu');
-    await page.getByRole('link', { name: zh ? 'Back to the team' : '返回开发团队' }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-      zh ? 'Development team' : '开发团队',
-    );
-    await page.goto(prefix || './');
-    await page.getByRole('contentinfo').getByRole('link', { name: label, exact: true }).click();
-    await expect(page).toHaveURL(url);
-    await page.goto(prefix + 'about/developer/');
-    await expect(page).toHaveURL(url);
   }
 });
 test('direct page refresh and 404 recovery', async ({ page }) => {

@@ -20,7 +20,7 @@ class Page(HTMLParser):
         self.scripts = []
         self.anchors = []
         self.anchor_text = None
-        self.lang = self.canonical = self.refresh = ""
+        self.lang = self.canonical = ""
         self.controls = []
         self.ids = set()
         self.inline = []
@@ -31,7 +31,6 @@ class Page(HTMLParser):
             self.anchor_href = a["href"]
             self.anchor_text = []
         if tag in {"button","select","input","textarea","option","h1","h2","summary"}: self.controls.append((tag,a.get("type"),a.get("value") if tag=="option" else None))
-        if tag == "meta" and a.get("http-equiv")=="refresh": self.refresh=a["content"]
         if tag == "html": self.lang = a["lang"]
         if "id" in a: self.ids.add(a["id"])
         if tag == "link" and a.get("rel")=="canonical": self.canonical=a["href"]
@@ -55,10 +54,8 @@ for file in dist.rglob("*.html"):
     pages[file]=page
 english={p.relative_to(dist).as_posix() for p in pages if "zh" not in p.relative_to(dist).parts and p.name!="404.html"}
 chinese={p.relative_to(dist/"zh").as_posix() for p in pages if "zh" in p.relative_to(dist).parts}
-# Keep the existing site routes and require a bilingual detail page for every roster link.
-profiles={p for p in english if p.startswith("developer/") and p!="developer/index.html"}
-assert english==chinese and len(english-profiles)==17 and "data/sankey/index.html" in english and "data/target-trend/index.html" in english and "data/contributions/index.html" in english, (english,chinese)
-assert "developer/xiaoyu-pu/index.html" in profiles
+assert english==chinese and len(english)==15 and "data/sankey/index.html" in english and "data/target-trend/index.html" in english and "data/contributions/index.html" in english, (english,chinese)
+assert not any("developer" in Path(path).parts for path in english)
 for prefix in ("","zh/"):
     plot_routes = ["data/contributions", "data/target-trend", "data/sankey"]
     for entry in ["workflows", "data"]:
@@ -68,10 +65,6 @@ for prefix in ("","zh/"):
         for other in plot_routes:
             if other != route:
                 assert base+prefix+other+"/" in links, (prefix, route, other)
-    roster=pages[dist/prefix/"developer/index.html"]
-    member_links=[href.removeprefix(base+prefix)+"index.html" for href in roster.links
-                  if href.startswith(base+prefix+"developer/") and href!=base+prefix+"developer/"]
-    assert len(member_links)==len(profiles) and set(member_links)==profiles, (prefix,member_links,profiles)
 # Compare the rendered anchors with Git and the release metadata, independently of Astro.
 repository = "William-Lebert/piezocatalysis-LCA-modeling-skill"
 repo = f"https://github.com/{repository}"
@@ -125,7 +118,7 @@ for prefix in ("", "zh/"):
         "docs/development/DEVELOPMENT_STATUS.md", scripts + "experimental_foreground.py",
         "platforms/README.md", "docs/real-case-validation-protocol.md",
         "docs/development/DEVELOPMENT_STATUS.md")], (prefix, evidence_links)
-    for route in ["about", "learn", "ecosystem", "developer/xiaoyu-pu"]:
+    for route in ["about", "learn", "ecosystem"]:
         assert manual in pages[dist / prefix / route / "index.html"].links, (prefix, route, manual)
     about = pages[dist / prefix / "about/index.html"]
     assert changelog in about.links, (prefix, changelog)
@@ -139,11 +132,7 @@ for file,page in pages.items():
     route=file.relative_to(dist).as_posix().removesuffix("index.html")
     url=origin+base+route
     assert page.lang==("zh-CN" if route.startswith("zh/") else "en")
-    if route in {"about/developer/", "zh/about/developer/"}:
-        target = base + route.replace("about/developer/", "developer/")
-        assert page.refresh == "0; url=" + target and target in page.links, route
-        assert page.canonical == origin + target, route
-    elif file.name!="404.html":assert page.canonical==url,(url,page.canonical)
+    if file.name!="404.html":assert page.canonical==url,(url,page.canonical)
     for href in page.links:
         link=urlsplit(urljoin(url,href))
         if link.netloc!=urlsplit(origin).netloc:
