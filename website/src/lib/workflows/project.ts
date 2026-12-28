@@ -147,6 +147,11 @@ function prepareRecord(
     mapping.meter_id = { column: ids.length === 1 ? ids[0] : '', unit: '' };
   }
   if (!Object.hasOwn(mapping, 'meter_channel')) mapping.meter_channel = { column: '', unit: '' };
+  // Keep the inputs of version 1 projects unchanged until the user remaps them.
+  for (const key of ['prep_batch_id', 'prep_meter_id'])
+    if (!Object.hasOwn(mapping, key)) mapping[key] = { column: '', unit: '' };
+  for (const key of ['prep_start_kWh', 'prep_end_kWh'])
+    if (!Object.hasOwn(mapping, key)) mapping[key] = { column: '', unit: 'kWh' };
   for (const [key, , units] of fields) {
     const field = mapping[key];
     check(
@@ -168,7 +173,8 @@ function prepareRecord(
       typeof study.production === 'number' &&
       typeof study.uses === 'number',
   );
-  const { devices, reuseBasis } = study;
+  const { devices, reuseBasis, prepSource } = study;
+  check(prepSource === undefined || prepSource === 'net' || prepSource === 'difference');
   check(study.trackMeterReview === undefined || study.trackMeterReview === true);
   check(study.trackCoverage === undefined || study.trackCoverage === true);
   const endpoint = (v: unknown) =>
@@ -243,6 +249,7 @@ function prepareRecord(
     mapping: mapping as Mapping,
     study: {
       energyMode,
+      prepSource,
       mainByRow: mainByRow as MainSources | undefined,
       devices: devices as Device[] | undefined,
       trackCoverage: study.trackCoverage,

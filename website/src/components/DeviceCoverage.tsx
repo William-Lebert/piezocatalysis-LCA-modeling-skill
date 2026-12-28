@@ -1,5 +1,6 @@
 import {
   deviceGroups,
+  preparationColumns,
   deviceColumns,
   registerFor,
   coverageNote,
@@ -30,7 +31,8 @@ export default function DeviceCoverage({
   change: (devices: Device[]) => void;
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
-  const taken = new Set([...Object.values(mapping), ...devices].map((field) => field.column));
+  const taken = preparationColumns(table, mapping);
+  for (const field of [...Object.values(mapping), ...devices]) taken.add(field.column);
   const ids = table.headers.filter((column) => !taken.has(column) && !deviceUnit(table, column));
   for (const column of devices.flatMap(deviceColumns)) if (column) taken.add(column);
   const groups = deviceGroups(table, mapping);

@@ -114,6 +114,20 @@ Import the [synthetic AG series](tests/fixtures/AG.csv) in Quick Audit. Choose f
 
 Open AG03 in Guided LCA from the imported audit report. For zero recovery and four effective uses, check whether this is a documented last cycle, a historical reuse estimate or an unverified scenario. At the same target, four uses require about 0.762 g of precursor and one use requires 3.048 g. Missing recovery stays unknown. Review the evidence independently and do not assign unaccounted mass to emissions.
 
+### 每批制备与每次处理 / Batch preparation and treatment per run
+
+将[合成 AM01—AM06](tests/fixtures/AM.csv) 导入 Quick Audit。处理主表选净值，AM05 单独选起止差，搅拌和水泵按独立通道追加。AM04 选低于 LOQ，目标填水相表观去除 160 mg。制备电表 OVEN-12 只按批计量。任意设备名不能证明所属阶段，非标准列名请手动映射。若设备跨阶段使用，请先按原始记录划分计量时段和用量。
+
+1. AM02 每次表观去除 2 × (28 − 8) = 40 mg。四次处理共 (46 + 7 + 6) × 4 = 236 Wh。烘箱从 3.000 增至 3.500 kWh，与每批净值 500 Wh 一致。有效使用 2 次，每批干产量 10 g，每次投加 0.4 g，目标需 4 × 0.4 ÷ 2 ÷ 10 = 0.08 批。制备另计 0.040 kWh。
+2. 在表格副本中只把 AM02 的 `prep_end_kWh` 改为 3.050。应提示 500 Wh 与 50 Wh 不一致。查明原因后，可将选中实验的制备来源改为起止差，或在原始记录确证后用净值 50 Wh 的副本重新核验。两条路径的目标制备用电均为 0.004 kWh。只有终值无法推算用量。起止列支持 Wh 和 kWh，保留原有净值列的 MJ 输入，缺测不填零。
+3. 导回审查报告，选 AM02 进入 Guided LCA，核实复用假设后重新运行本地命令。映射表中 `activity:prep-energy` 按批折算，`activity:treatment-energy` 按次折算。仅改用起止差会保留原始差异和采用值。若旧项目曾把制备读数追加到处理或把累计值当净值，请保留原件，从原表重新映射并复验。自动核查不能发现所有不同列名下的重复抄录。
+
+Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main net readings except for AM05 (final minus initial). Add the stirrer and pump as independent channels. Mark AM04 below LOQ. Set the target to 160 mg of apparent aqueous removal. Map custom preparation columns explicitly. For equipment shared between stages, first allocate the readings by recorded interval and stage.
+
+1. AM02 removes 40 mg per run. Four runs use (46 + 7 + 6) × 4 = 236 Wh for treatment. The OVEN-12 register difference of 3.500 − 3.000 kWh agrees with the recorded 500 Wh per batch. Assuming two effective uses, 4 × 0.4 g ÷ 2 ÷ 10 g requires 0.08 batches, or 0.040 kWh for preparation.
+2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
+3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
+
 ### 通道与用电差异 / Channels and electricity conflicts
 
 用[合成 AL01—AL06](tests/fixtures/AL.csv) 核对一次交接。主表默认选净值，AL05 单独选起止差，AL04 选低于 LOQ。添加独立搅拌和水泵，核实表号、通道列、起止列，按净用电计量。设目标为水相表观去除 120 mg。

@@ -48,6 +48,23 @@ export default function PlanCheck({
                   {plan.kWh === undefined ? tr('Unavailable', '不可用') : energy(plan.kWh) + ' kWh'}
                 </strong>
               </dd>
+              {check.preparation && (
+                <dd>
+                  {tr('Preparation per batch', '每批制备')} ·{' '}
+                  {t(lang, labels[plan.prepSource === 'difference' ? 'difference' : 'meter'])} ·{' '}
+                  <strong>
+                    {plan.prepKWh === undefined
+                      ? tr('Unavailable', '不可用')
+                      : energy(plan.prepKWh) + ' kWh'}
+                  </strong>
+                  {plan.prepTarget != null && (
+                    <>
+                      {' '}
+                      · {tr('Target preview', '目标预览')} {energy(plan.prepTarget)} kWh
+                    </>
+                  )}
+                </dd>
+              )}
             </div>
           );
         })}
