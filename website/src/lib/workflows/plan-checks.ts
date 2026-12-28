@@ -45,6 +45,7 @@ function plan(entry: Preparation, row: number, audit: boolean) {
         )
       : undefined;
   return {
+    uses,
     prepTarget: scaled?.rows[0].value,
     prepSource: batch.source,
     prepKWh: batch.kWh,
@@ -98,7 +99,10 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
   const provenance =
     audit.study.evidence !== foreground.study.evidence ||
     audit.study.source !== foreground.study.source;
-  const preparation = quick.prepSource !== guided.prepSource || quick.prepKWh !== guided.prepKWh;
+  const preparation =
+    quick.prepSource !== guided.prepSource ||
+    quick.prepKWh !== guided.prepKWh ||
+    quick.prepTarget !== guided.prepTarget;
   if (
     !preparation &&
     quick.mode === guided.mode &&
