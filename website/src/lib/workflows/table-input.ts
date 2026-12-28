@@ -1795,6 +1795,17 @@ function treatmentNotes(
   return notes;
 }
 
+export class TaskSizeError extends Error {
+  constructor(lang: Lang) {
+    super(
+      t(lang, [
+        'Task exceeds 1 MiB. Choose one record or split the table.',
+        '任务超过 1 MiB。请选择一条记录或拆分表格。',
+      ]),
+    );
+  }
+}
+
 export function makeTaskInput(
   input: TableInput,
   task: TableTask,
@@ -1805,6 +1816,7 @@ export function makeTaskInput(
   // Keep the source annotations of the applied input independent of the current UI.
   sourceLang: Lang = lang,
   additions?: Additions,
+  netProvenance: 'current' | 'legacy' = 'current',
 ) {
   if (!(study.target > 0) || (task === 'guided' && !(study.production > 0)))
     throw Error(t(lang, ['Target quantities must be positive.', '目标量必须大于零。']));
@@ -2022,7 +2034,13 @@ export function makeTaskInput(
       dry = quantity('yield_g', true);
     function primaryElectricity(reading: BatchReading) {
       const { pair, error, net } = reading;
-      if (!pair) return quantity('prep_kWh');
+      if (!pair) {
+        const quantityPerBatch = quantity('prep_kWh');
+        // The batch annotations below already identify the meter in multi-device projects.
+        if (legacy && netProvenance === 'current' && reading.identity)
+          quantityPerBatch.source += ' · ' + reading.identity;
+        return quantityPerBatch;
+      }
       if (error)
         throw Error(
           at +
@@ -2314,22 +2332,10 @@ export function makeTaskInput(
       },
     };
     size += JSON.stringify(campaign).length;
-    if (size > maxBytes)
-      throw Error(
-        t(lang, [
-          'Task exceeds 1 MiB. Choose one record or split the table.',
-          '任务超过 1 MiB。请选择一条记录或拆分表格。',
-        ]),
-      );
+    if (size > maxBytes) throw new TaskSizeError(lang);
     campaigns.push(campaign);
   }
   const raw = jsonText({ campaigns });
-  if (new TextEncoder().encode(raw).length > maxBytes)
-    throw Error(
-      t(lang, [
-        'Task exceeds 1 MiB. Choose one record or split the table.',
-        '任务超过 1 MiB。请选择一条记录或拆分表格。',
-      ]),
-    );
+  if (new TextEncoder().encode(raw).length > maxBytes) throw new TaskSizeError(lang);
   return validateSource(task, raw);
 }

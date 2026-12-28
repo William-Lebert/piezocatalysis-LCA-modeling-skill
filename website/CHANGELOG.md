@@ -8,6 +8,14 @@ Quick Audit and Guided LCA now sum independently metered preparation equipment p
 
 ## Unreleased · 制备电表核验与分阶段计量
 
+恢复仅映射制备净用电且带电表编号或批号的旧项目时，工作台会核对原表和旧输入的 SHA-256，保留原输入与报告的关联。重新应用映射后，新输入仍包含编号。
+
+When restoring an older project with only a net preparation reading and a meter or batch ID, the workbench verifies the original table and input hashes and preserves the report’s link to the saved input. Reapplying the mapping includes the IDs in the new input.
+
+方案对照会提示有效使用次数改变引起的目标制备用电差异。仅使用每批净值时，快审和引导建模均保留已映射的电表编号与批号。
+
+The plan comparison flags changes in target preparation electricity when effective uses change. Both workflows retain mapped meter and batch IDs when only the net batch reading is used.
+
 Quick Audit 和 Guided LCA 分开核对每批制备和每次处理的用电。制备净值与起止差不符时列出相关实验、电表、批次和采用值，拦截累计值误选及制备读数重复追加。支持按所选来源预览目标用量、保存项目和核对方案。计算公式、科研 JSON 字段及目标映射 CSV 列保持原样。
 
 Quick Audit and Guided LCA separate preparation per batch from treatment per run. Compare net use with the preparation register difference, identify affected runs and batches, and preview the selected source at the target scale. The workbench blocks cumulative readings used as consumption and prevents adding preparation readings to treatment. Scientific formulas, JSON fields and mapping CSV columns are unchanged.

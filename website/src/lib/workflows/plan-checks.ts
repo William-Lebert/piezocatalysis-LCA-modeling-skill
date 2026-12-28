@@ -45,6 +45,7 @@ function plan(entry: Preparation, row: number, audit: boolean) {
         )
       : undefined;
   return {
+    uses,
     prepTarget: scaled?.rows[0].value,
     prepSource: batch.primary.source,
     prepKWh: batch.kWh,
@@ -102,7 +103,8 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
     JSON.stringify(coverage(audit, 'prepDevices')) !==
       JSON.stringify(coverage(foreground, 'prepDevices')) ||
     quick.prepSource !== guided.prepSource ||
-    quick.prepKWh !== guided.prepKWh;
+    quick.prepKWh !== guided.prepKWh ||
+    quick.prepTarget !== guided.prepTarget;
   if (
     !preparation &&
     quick.mode === guided.mode &&

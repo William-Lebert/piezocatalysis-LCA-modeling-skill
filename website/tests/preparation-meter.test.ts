@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { digest } from '../src/lib/io/files';
+import { digest, jsonText } from '../src/lib/io/files';
 import { readTable } from '../src/lib/io/table';
 import {
   deviceGroups,
@@ -158,6 +158,46 @@ test('AM02 · mismatch follows the chosen batch source, separate from treatment,
   expect(meterNotes(corrected, 'en').get(1)).toBeUndefined();
 });
 
+test('AM02 · changing only effective uses changes the target preview, not the batch or treatment', () => {
+  const audit = example(csv.replace('3.000,3.500,B02', '3.000,3.050,B02'));
+  audit.study.prepSource = 'difference';
+  const guided = { ...audit, study: { ...audit.study, uses: 4 } };
+  expect(comparePlans(audit, guided)).toMatchObject({
+    preparation: true,
+    quick: { prepKWh: 0.05, prepTarget: 0.004, kWh: 0.236 },
+    guided: { prepKWh: 0.05, prepTarget: 0.002, kWh: 0.236 },
+  });
+  guided.study.uses = 2;
+  expect(comparePlans(audit, guided)).toBeUndefined();
+});
+
+test('AM02 · an unavailable target preview differs from a measured zero', () => {
+  const audit = example();
+  const { table } = audit.input;
+  table.rows[1][table.headers.indexOf('prep_Wh')] = '0';
+  table.rows[1][table.headers.indexOf('effective_uses')] = 'invalid';
+  const guided = { ...audit, study: { ...audit.study, uses: 2 } };
+  expect(comparePlans(audit, guided)).toMatchObject({
+    preparation: true,
+    quick: { prepTarget: undefined },
+    guided: { prepTarget: 0 },
+  });
+});
+
+test('AM02 · net-only preparation keeps mapped identifiers in both workflows', () => {
+  const e = example();
+  e.mapping.prep_start_kWh.column = '';
+  e.mapping.prep_end_kWh.column = '';
+  const { prep, main } = quantities(e);
+  expect(prep).toMatchObject({ value: 500, unit: 'Wh' });
+  expect(prep.source).toContain('prep_meter_id = OVEN-12 / prep_batch_id = B02');
+  expect(main.source).not.toContain('OVEN-12');
+  e.mapping.prep_meter_id.column = '';
+  expect(quantities(e).prep.source).toMatch(/prep_Wh · prep_batch_id = B02$/);
+  e.mapping.prep_batch_id.column = '';
+  expect(quantities(e).prep.source).toBe('synthetic oven and reactor · AM.csv · Row 2 · prep_Wh');
+});
+
 test('AM02 · mixed Wh/kWh, MJ, zero, missing net and incomplete or reversed registers', () => {
   const e = example();
   const {
@@ -220,6 +260,12 @@ test('AM02 · confirmed batch choice survives project restore, old unmapped endp
   const restored = await load(current.text);
   expect(restored.prepared.guided?.study.prepSource).toBe('difference');
   expect(restored.drafts.guided).toBe(current.input);
+  e.study.prepSource = 'net';
+  e.mapping.prep_start_kWh.column = '';
+  e.mapping.prep_end_kWh.column = '';
+  const net = await saved();
+  expect(net.input).toContain('prep_meter_id = OVEN-12 / prep_batch_id = B02');
+  expect((await load(net.text)).drafts.guided).toBe(net.input);
   delete e.study.prepSource;
   const added = ['prep_start_kWh', 'prep_end_kWh', 'prep_meter_id', 'prep_batch_id'] as const;
   for (const k of added) e.mapping[k].column = '';
@@ -232,6 +278,113 @@ test('AM02 · confirmed batch choice survives project restore, old unmapped endp
   doc.project.records.guided.study.prepSource = 'unknown';
   doc.sha256 = await digest(JSON.stringify(doc.project));
   await expect(load(JSON.stringify(doc))).rejects.toThrow('project');
+});
+
+// Input digests from the AM02 projects saved on 1a71acb. Net readings then
+// omitted identifiers from the input, but kept both mappings in the project.
+const previousInputs = {
+  net: {
+    quick: '1830ccb2130273a3c804f97b7d6045604fe46a6a1ab1c943690019d9679084b9',
+    guided: 'f23b114d91a1a0957b440d36a547a82d3b297f6d21931abc40fb32b572cd4f8d',
+  },
+  pair: {
+    quick: 'e80769817c3975964c2967d91472aeee48d489da72673f8a94f7c47efc9f4033',
+    guided: '8bdd04aefb8ede36372fbe2c8c69c768365d79ae3fea9c0f479f49faa7ba63f8',
+  },
+};
+
+async function previousProject(
+  task: TableTask,
+  mode: 'none' | 'meter' | 'batch' | 'both' | 'pair',
+) {
+  const e = example();
+  e.input.fileSha256 = await digest(csv);
+  e.study.prepSource = mode === 'pair' ? 'difference' : 'net';
+  if (mode !== 'pair') {
+    e.mapping.prep_start_kWh.column = '';
+    e.mapping.prep_end_kWh.column = '';
+    if (mode === 'none' || mode === 'meter') e.mapping.prep_batch_id.column = '';
+    if (mode === 'none' || mode === 'batch') e.mapping.prep_meter_id.column = '';
+  }
+  const current = raw(e, task);
+  const doc = JSON.parse(
+    await saveProject(
+      {
+        active: task,
+        prepared: { [task]: e },
+        drafts: { [task]: current },
+        reports: {},
+        review: false,
+      },
+      '1a71acb',
+    ),
+  );
+  const expected = previousInputs[mode === 'pair' ? 'pair' : 'net'][task];
+  const record = doc.project.records[task];
+  record.input_sha256 = expected;
+  const restore = async (source = csv) => {
+    doc.sha256 = await digest(JSON.stringify(doc.project));
+    return restoreProject(
+      new File([JSON.stringify(doc)], 'saved.json'),
+      new File([source], 'AM.csv'),
+      'zh',
+    );
+  };
+  return { e, current, expected, project: doc.project, record, restore };
+}
+
+for (const task of ['quick', 'guided'] as const) {
+  test.each(['none', 'meter', 'batch', 'both', 'pair'] as const)(
+    'AM02 · restore previous ' + task + ' input and retain %s mapping',
+    async (mode) => {
+      const { e, current, expected, restore } = await previousProject(task, mode);
+      const restored = await restore();
+      const draft = restored.drafts[task];
+      const entry = restored.prepared[task];
+      if (!entry || !draft) throw Error('missing restored task');
+      expect(await digest(draft)).toBe(expected);
+      expect(entry.mapping).toEqual(e.mapping);
+      expect(raw(entry, task)).toBe(current);
+    },
+  );
+}
+
+test('AM02 · legacy net input still binds original bytes, settings and report', async () => {
+  const { current, expected, record, restore } = await previousProject('quick', 'both');
+  record.report = {
+    schema_version: 'piezolca.experimental-quality/1',
+    status: 'evidence_gaps',
+    issues: [],
+    campaigns: [],
+    variables: [],
+    input_sha256: expected,
+  };
+  expect((await restore()).reports.quick).toBe(jsonText(record.report));
+  await expect(restore('\uFEFF' + csv)).rejects.toThrow('sourceChanged');
+  record.report.input_sha256 = await digest(current);
+  await expect(restore()).rejects.toThrow('hash');
+  record.report = null;
+  record.mapping.prep_kWh.unit = 'kWh';
+  await expect(restore()).rejects.toThrow('sourceChanged');
+  record.mapping.prep_kWh.unit = 'Wh';
+  record.input_sha256 = '0'.repeat(64);
+  await expect(restore()).rejects.toThrow('sourceChanged');
+});
+
+test('AM02 · the 1 MiB limit applies to the verified input even when new annotations are longer', async () => {
+  const { project, record, restore } = await previousProject('quick', 'both');
+  const [header, , row] = csv.trim().split(/\r?\n/);
+  const batch = async (count: number) => {
+    const rows = Array.from({ length: count }, (_, i) => row.replace(/^AM02,/, 'AM' + i + ','));
+    const text = [header, ...rows, ''].join('\n');
+    project.source_sha256 = await digest(text);
+    return restore(text);
+  };
+  record.row = -1;
+  record.input_sha256 = '8aa11cbb5b03d3ca8b4caf5b750631b6d954261918a23cd47e1bc7ab191c015b';
+  const restored = await batch(196);
+  expect(await digest(restored.drafts.quick ?? '')).toBe(record.input_sha256);
+  await expect(batch(197)).rejects.toThrow(/1 MiB/);
 });
 
 test('AM02 · explicit batch units survive aliases, including lower-case register exports', () => {
@@ -280,6 +433,27 @@ test('AN02 · a batch furnace contributes once per batch in both CLI inputs', ()
   other.study.prepDevices = [];
   expect(comparePlans(e, other)?.quick.prepTarget).toBeCloseTo(0.1, 14);
   expect(comparePlans(e, other)?.guided.prepTarget).toBeCloseTo(0.06, 14);
+});
+test('AN02 · equal totals still reveal a change in preparation device coverage', () => {
+  const audit = an();
+  audit.study.prepDevices = [{ column: 'prep_calciner_Wh', unit: 'Wh', scope: 'included' }];
+  const guided = { ...audit, study: { ...audit.study, prepDevices: [] } };
+  const diff = comparePlans(audit, guided);
+  expect(diff?.preparation).toBe(true);
+  expect(diff?.quick.prepKWh).toBe(0.6);
+  expect(diff?.guided.prepTarget).toBe(diff?.quick.prepTarget);
+  expect(comparePlans(audit, audit)).toBeUndefined();
+});
+test('AN02 · net-only batch identifiers appear once with or without an extra device', () => {
+  for (const withDevice of [true, false]) {
+    const e = an();
+    if (!withDevice) e.study.prepDevices = [];
+    e.mapping.prep_start_kWh.column = '';
+    e.mapping.prep_end_kWh.column = '';
+    const { prep } = quantities(e);
+    expect(prep).toMatchObject(withDevice ? { value: 1, unit: 'kWh' } : { value: 600, unit: 'Wh' });
+    expect(prep.source.match(/prep_meter_id = OVEN-19 \/ prep_batch_id = B701/g)).toHaveLength(1);
+  }
 });
 test('AN02 · single-run handoff checks the whole batch and carries both readings through the existing source', () => {
   const e = an();

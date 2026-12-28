@@ -227,10 +227,19 @@ test('AH05 · compare only the current run and the effective device boundary', (
     ...entry,
     study: { ...entry.study, devices: [{ ...mixer, byRow: undefined }, pump] },
   };
-  expect(comparePlans(audit, other)).toBeUndefined();
-  expect(comparePlans(audit, { ...other, row: 4 })).toMatchObject({
+  // AH02 records three uses, while the inherited guided scenario assumes four.
+  expect(comparePlans(audit, other)).toMatchObject({
+    id: 'AH02',
+    boundary: false,
+    preparation: true,
+    quick: { prepTarget: 0.02 },
+    guided: { prepTarget: 0.015 },
+  });
+  expect(comparePlans(audit, { ...other, study: { ...other.study, uses: 3 } })).toBeUndefined();
+  expect(comparePlans(audit, { ...other, row: 4, study: { ...other.study, uses: 2 } })).toMatchObject({
     id: 'AH05',
     boundary: true,
+    preparation: false,
     quick: { kWh: 0.14 },
     guided: { kWh: 0.164 },
   });
