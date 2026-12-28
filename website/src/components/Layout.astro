@@ -8,11 +8,9 @@ interface Props {
   lang: Lang;
   page: string;
   title: string;
-  description?: string;
 }
-const { lang, page, title, description } = Astro.props;
+const { lang, page, title } = Astro.props;
 const section = page.split('/')[0];
-const active = section === 'developer' && section !== page ? 'location' : 'page';
 const tr = (en: string, zh: string) => t(lang, [en, zh]);
 ---
 
@@ -24,24 +22,13 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
     <title>{title} · PiezoLCA</title>
     <meta
       name="description"
-      content={
-        description ??
-        tr(
-          'Foreground inventory and research workflow tools for catalytic systems.',
-          '催化体系的前景清单和研究工作流工具。',
-        )
-      }
+      content={tr(
+        'Foreground inventory and research workflow tools for catalytic systems.',
+        '催化体系的前景清单和研究工作流工具。',
+      )}
     />
     {page !== '404' && <link rel="canonical" href={new URL(route(lang, page), Astro.site)} />}
     <link rel="icon" href={import.meta.env.BASE_URL.replace(/\/$/, '') + '/mark.svg'} />
-    {section === 'developer' &&
-      (['en', 'zh'] as const).map((language) => (
-        <link
-          rel="alternate"
-          hreflang={language === 'zh' ? 'zh-CN' : 'en'}
-          href={new URL(route(language, page), Astro.site)}
-        />
-      ))}
     <slot name="head" />
   </head>
   <body>
@@ -65,7 +52,7 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
       </div>
       <nav class="wrap" aria-label={tr('Main navigation', '主导航')}>
         {Object.entries(sections).map(([slug, label]) => (
-          <a aria-current={slug === section ? active : undefined} href={route(lang, slug)}>
+          <a aria-current={slug === section ? 'page' : undefined} href={route(lang, slug)}>
             {t(lang, label)}
           </a>
         ))}
@@ -100,14 +87,6 @@ const tr = (en: string, zh: string) => t(lang, [en, zh]);
                 focusable="false"
               />
               {tr('Zenodo archive', 'Zenodo 归档')}
-            </a>
-          </li>
-          <li>
-            <a
-              href={route(lang, 'developer')}
-              aria-current={section === 'developer' ? active : undefined}
-            >
-              {t(lang, sections.developer)}
             </a>
           </li>
         </ul>

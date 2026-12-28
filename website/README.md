@@ -312,12 +312,6 @@ The golden fixture records source SHA-256 values and public inputs. `python scri
 - `npm run check:links` checks both languages, static resource links, project subpaths, historical source targets, public file extensions and initial homepage JS. `dist/third-party.txt` contains dependencies and distributed licence notices. Publication includes only `dist/`.
 - Future local pairing (WEB-700) and queued cloud execution (WEB-800) require their own project design and authorization. The current interface is the documented file handoff.
 
-## 开发者主页 / Developer profile
-
-`developer/` 和 `zh/developer/` 展示双语团队名录。Xiaoyu Pu 以项目主导人身份排在首位，个人详情位于对应语言的 `developer/xiaoyu-pu/`。旧入口 `about/developer/` 仍跳转至同语言名录。
-
-在[成员资料](src/content/developer.ts)中维护 `teamMembers`，把新成员追加在主导人之后。为每人填写唯一、稳定的网址标识 `slug`、公开姓名、姓名缩写、双语角色及简介。名录与两种语言的详情页从同一条记录生成。学术链接、研究方向、跨尺度研究图和 PiezoLCA 软件介绍按本人授权选填。软件归档版本、许可及 DOI 由构建时的仓库元数据提供。
-
 ## 部署与回滚 / Pages operations
 
 1. 经授权将此网站分支推到指定远端并开 PR。核对网站 CI 和现有四个核心作业的同提交记录。按项目保护规则单独批准合并。
