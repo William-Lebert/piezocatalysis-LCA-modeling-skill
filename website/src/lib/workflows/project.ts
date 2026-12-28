@@ -281,14 +281,18 @@ async function verifiedInput(item: Preparation, task: TableTask, lang: Lang, exp
     !mapping.prep_end_kWh.column &&
     study.prepSource !== 'difference' &&
     (mapping.prep_meter_id.column || mapping.prep_batch_id.column);
-  const formats = legacyNet ? (['current', 'legacy'] as const) : (['current'] as const);
+  // Pre-review projects contain the original batch readings but no material or
+  // cross-batch annotations. Only accept the exact saved input digest.
+  const legacyBatch = study.prepDevices !== undefined && mapping.prep_batch_id.column;
+  const retry = legacyNet || legacyBatch;
+  const formats = retry ? (['current', 'legacy'] as const) : (['current'] as const);
   for (const format of formats) {
     let raw: string;
     try {
       raw = makeTaskInput(input, task, row, mapping, study, lang, sourceLang, additions, format);
     } catch (error) {
       // Extra identifiers can push a previously valid batch over the size limit.
-      if (legacyNet && format === 'current' && error instanceof TaskSizeError) continue;
+      if (retry && format === 'current' && error instanceof TaskSizeError) continue;
       throw error;
     }
     const inputHash = await digest(raw);

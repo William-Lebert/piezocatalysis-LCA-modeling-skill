@@ -128,18 +128,33 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
 3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
 
+### 同批物料与跨批读数 / Materials and meter intervals across batches
+
+[AO01–AO06 合成数据](tests/fixtures/AO.csv) · [核验图表所需文件](tests/fixtures/ao/README.md)
+
+1. 在工作台导入表格并确认映射，进入 Quick Audit。AO01–AO03 引用 B801，AO04–AO06 引用 B802。同批按各自列的单位核对干产量、前驱体和洗水。每次处理的催化剂投加量、回收量和复用假设可以不同。缺测不补零，也不按多数值改表。
+2. 处理主表选净值，搅拌和水泵按次独立追加。制备烘箱按批计量，在“每批制备记录”独立追加 `prep_calciner_Wh`。目标量设 160 mg。AO02 单次表观去除 40 mg，处理 4 次共 0.180 kWh。按有效使用 2 次、每次投加 400 mg、干产量 8 g/批，需 0.1 批。制备 (500 + 300) × 0.1 = 80 Wh，合计 0.260 kWh。
+3. 在副本里把 AO02 的干产量单独改为 4 g。核对 B801 的 AO01、AO03 为 8 g，AO02 为 4 g。按保留的 4 g 继续时，制备用电为 0.160 kWh，合计 0.340 kWh。请回查原始批记录，确认后再重新生成报告。
+4. 同批同表同通道的相同区间只核查一次。将 B802 三行的 DRY-8 读数改为 41.200–41.700 kWh，应提示与 B801 重复 500 Wh。改为 41.500–42.000 kWh 应提示重叠 200 Wh。换为 DRY-9 或恢复首尾相接的原区间，无跨批警示。需要有效批号、表号和起止读数，净值相等不足以认定重复。多处冲突时每段展示一组对照，优先定位完全重复。请检查仪表归零、通道和共用设备的分摊，系统不会自动扣量。
+
+Use the [synthetic AO table](tests/fixtures/AO.csv) in Quick Audit. The first three runs share batch B801, the others use B802. Review dry yield, precursor and wash water per batch. Run-specific doses, recovery and reuse assumptions may differ. Missing observations stay unknown. The selected row keeps its own quantities.
+
+1. Choose net treatment readings. Add the stirrer and pump once per run and the calciner independently per preparation batch. For AO02, four runs deliver 160 mg of apparent removal. The treatment uses 0.180 kWh. A 400 mg dose used twice and an 8 g batch yield require 0.1 batches, adding 0.080 kWh for a total of 0.260 kWh.
+2. Change only AO02 to 4 g dry yield. Check the warning against AO01 and AO03 at 8 g. Continuing with 4 g gives 0.160 kWh of preparation electricity and 0.340 kWh overall. Trace the records back to the batch log before revising the table.
+3. For all three B802 rows set DRY-8 to 41.200–41.700 kWh to repeat 500 Wh, or to 41.500–42.000 kWh to overlap by 200 Wh. Identical references within one batch, adjacent intervals and distinct meters or mapped channels do not trigger a cross-batch warning. Each flagged interval shows one comparison, preferring exact repeats. Batch IDs, meter IDs and both endpoints are needed. Review resets and shared loads before allocating electricity. No amount is deducted automatically.
+
 ### 多台制备设备与同批冲突 / Multiple devices and batch consistency
 
 将[合成 AN01—AN06](tests/fixtures/AN.csv) 导入数据工作台，确认映射后进入 Quick Audit。来源填 `AN synthetic oven log`，证据选“情景”，边界填 `Lab preparation and treatment`。目标为水相表观去除 200 mg。
 
-1. 处理主表选净值，搅拌 `stirrer_Wh` 和水泵 `pump_Wh` 分别按次独立追加。在“每批制备用电”添加 `prep_calciner_Wh` 并选“独立计量 · 按批追加”。若制备总表已含某设备，请选“总表已含”。边界外的设备不计入。缺测的独立读数会使合计不可用，实测 0 仍计为 0。设备的净值和起止读数可用 Wh 或 kWh，配套列名应使用相同前缀。
+1. 处理主表选净值，搅拌 `stirrer_Wh` 和水泵 `pump_Wh` 分别按次独立追加。在“每批制备记录”添加 `prep_calciner_Wh` 并选“独立计量 · 按批追加”。若制备总表已含某设备，请选“总表已含”。边界外的设备不计入。缺测的独立读数会使合计不可用，实测 0 仍计为 0。设备的净值和起止读数可用 Wh 或 kWh，配套列名应使用相同前缀。
 2. 预览 AN02。单次去除 2.5 × (30 − 10) = 50 mg。四次处理需 (52 + 5 + 3) × 4 = 240 Wh。每批烘箱 600 Wh 加煅烧炉 400 Wh，按每次投加 0.6 g、有效使用 2 次、干产量 12 g/批折算为 4 × 0.6 ÷ 2 ÷ 12 = 0.1 批。目标制备用电 0.100 kWh，合计 0.340 kWh。核对本地审查报告后选择 AN02 进入 Guided LCA，导回前景，在目标映射 CSV 中核对两项用电及各自的折算基准。
 3. 在副本中仅将 AN02 的 `prep_Wh` 改成 900、`prep_end_kWh` 改成 11.900。该行净值与起止差吻合，但 B701 的 OVEN-19 在 AN01、AN03 记录为 600 Wh。即使只选 AN02，核查仍覆盖原表。保留所选 900 Wh 时，目标制备为 0.130 kWh，合计 0.370 kWh。需回查批记录和电表，不能按多数行自动改值。
 4. 重新生成报告和前景，按[合成模型说明](tests/fixtures/an/README.md)核对关联图。背景连接和用量均为 7/7 时，PNG、SVG 仍应保留冲突。仅上传 Excel 可独立绘图，不能据此核实原始读数。若历史项目将明确标为制备的列计入处理，请保留原件，从原表重新映射。
 
 Import the [synthetic AN series](tests/fixtures/AN.csv) in the data workbench and confirm the mapping. In Quick Audit, use `AN synthetic oven log` as the source, Scenario as the evidence class and `Lab preparation and treatment` as the boundary. Target 200 mg of apparent aqueous removal.
 
-1. Select main net readings. Add `stirrer_Wh` and `pump_Wh` independently per treatment run. Under **Preparation electricity per batch**, add `prep_calciner_Wh` as **Independent · add per batch**. Select **Already in main meter** when covered. Exclude devices outside the boundary. Missing independent readings leave the total unknown. Measured zeros stay zero. Use matching column stems for net and register readings in Wh or kWh.
+1. Select main net readings. Add `stirrer_Wh` and `pump_Wh` independently per treatment run. Under **Preparation records per batch**, add `prep_calciner_Wh` as **Independent · add per batch**. Select **Already in main meter** when covered. Exclude devices outside the boundary. Missing independent readings leave the total unknown. Measured zeros stay zero. Use matching column stems for net and register readings in Wh or kWh.
 2. AN02 removes 50 mg per run. Four runs consume (52 + 5 + 3) × 4 = 240 Wh. The oven and calciner consume 600 + 400 Wh per batch. With a dose of 0.6 g, two effective uses and 12 g dry yield, 4 × 0.6 ÷ 2 ÷ 12 gives 0.1 batches. Preparation adds 0.100 kWh for a combined 0.340 kWh. After importing the local audit report, continue AN02 in Guided LCA. Generate and import the foreground and check both scaling bases in the mapping CSV.
 3. In a copy change only AN02's `prep_Wh` to 900 and `prep_end_kWh` to 11.900. The two readings agree within AN02. The same OVEN-19 in B701 records 600 Wh in AN01 and AN03. Selecting only AN02 still checks the full table. Keeping 900 Wh gives 0.130 kWh for preparation and 0.370 kWh in total. Resolve the disagreement against the batch and meter records.
 4. Regenerate the reports and foreground. Follow the [synthetic example](tests/fixtures/an/README.md) to check linked figures. With 7/7 connections and quantities matched, both PNG and SVG should still identify the conflict. Standalone Excel plots carry no such verification. Keep the original and remap any older project that assigned explicit preparation readings to treatment.

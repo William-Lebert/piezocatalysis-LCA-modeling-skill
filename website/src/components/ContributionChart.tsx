@@ -24,6 +24,15 @@ export function wrap(text: string, limit: number) {
   lines.push(line);
   return lines;
 }
+// Break a long review at its label before wrapping a register interval or its unit.
+export function wrapReview(text: string, limit: number) {
+  return text.split('\n').flatMap((note) => {
+    const lines = wrap(note, limit);
+    const detail = note.indexOf(' · ');
+    if (lines.length === 1 || detail < 1) return lines;
+    return [...wrap(note.slice(0, detail), limit), ...wrap(note.slice(detail), limit)];
+  });
+}
 export function displayNumber(n: number, lang: Lang) {
   const magnitude = Math.abs(n);
   const notation =
@@ -67,7 +76,7 @@ export default function ContributionChart({
   const fmt = (n: number) => displayNumber(n, lang);
   const context = [
     sourceLabel(proof, lang),
-    ...(auditNote ? wrap(auditNote, 90) : []),
+    ...(auditNote ? wrapReview(auditNote, 90) : []),
     ...wrap(system + ' · ' + referenceAmount, 90),
     ...wrap(method + ' · ' + series.name + ' (' + series.unit + ')', 90),
   ];

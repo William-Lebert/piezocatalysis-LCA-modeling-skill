@@ -299,8 +299,8 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
       )}
       {!preparing && readings && readings.size > 0 && (
         <div className="meter-continuity meter-notes" role="alert">
-          <strong>{tr('Check meter records before interpreting results','解释结果前请核对电表记录')}</strong>
-          <ul>{Array.from(readings, ([row,notes]) => <li key={row}>{notes.join(' · ')}</li>)}</ul>
+          <strong>{tr('Check batch and meter records before interpreting results','解释结果前请核对批次和电表记录')}</strong>
+          <ul>{Array.from(new Set(Array.from(readings.values()).flat()), (note) => <li key={note}>{note}</li>)}</ul>
         </div>
       )}
       {!preparing && active?.study.mainByRow && (active.row === -1 || active.study.mainByRow[active.row]) && (

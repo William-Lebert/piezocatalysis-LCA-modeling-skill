@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 同批物料与制备电表跨批核验
+
+Quick Audit 和 Guided LCA 按批号核对干产量、前驱体和洗水，按制备电表及通道查找跨批重复和重叠区间。单选实验也会查全表。关联前景的贡献图及导出保留警示。旧项目按原始文件和任务摘要恢复，重新应用时写入新提示。未改计算公式及科研 JSON、映射 CSV 的字段。
+
+Quick Audit and Guided LCA compare dry yield, precursor and wash water within each batch and flag duplicate or overlapping preparation readings across batches on the same meter and channel. Checks include the full table when selecting one run. Linked contribution figures and downloads retain the warnings. Previous projects restore using their original file and input digests. Reapplying the mapping adds the new notes. Calculations and JSON and CSV schemas are unchanged.
+
 ## Unreleased · 多台制备设备与同批用电核对
 
 在 Quick Audit 和 Guided LCA 中，按批汇总独立计量的制备设备，并列显示目标处理、制备和合计用电。按批号、设备读数列及已映射的表号与通道比对全部实验。同批出现不同用量时，标出实验编号和原始选择，关联前景的贡献图及 PNG、SVG 保留提示。科研 JSON、映射 CSV 和缩放公式保持不变。
