@@ -46,11 +46,12 @@ export function batchColumn(table: Table, column: string) {
   );
 }
 
-function devicePart(header?: string) {
+function devicePart(header?: string, exactUnitCase = false) {
   const match = header?.trim().match(/^(.+?)[\s_([·-]+(kWh|Wh)[)\]]?$/i);
   if (!match) return;
   const [, stem, suffix] = match;
   const unit: Column['unit'] = suffix.toLowerCase() === 'kwh' ? 'kWh' : 'Wh';
+  if (exactUnitCase && suffix !== unit) return;
   const endpoint = stem.match(
     /^(.+?)(?:[ _-]+(?:meter[ _-]+)?(start|initial|end|final)|[ _-]?(?:电表)?(起始|结束|期初|期末)(?:读数)?)$/i,
   );
@@ -63,7 +64,7 @@ function devicePart(header?: string) {
   return { name, part, unit };
 }
 
-export function preparationColumns(table: Table, mapping: Mapping) {
+export function preparationColumns(table: Table, mapping: Mapping, exactUnitCase = false) {
   const reserved = new Set(
     [mapping.prep_kWh.column, mapping.prep_start_kWh.column, mapping.prep_end_kWh.column].filter(
       Boolean,
@@ -77,12 +78,12 @@ export function preparationColumns(table: Table, mapping: Mapping) {
     if (!reserved.has(column) && !names.some(preparationField)) continue;
     reserved.add(column);
     for (const name of names) {
-      const stem = devicePart(name)?.name.toLowerCase();
+      const stem = devicePart(name, exactUnitCase)?.name.toLowerCase();
       if (stem) stems.add(stem);
     }
   }
   for (const [i, names] of headers.entries())
-    if (names.some((h) => stems.has(devicePart(h)?.name.toLowerCase() ?? '')))
+    if (names.some((h) => stems.has(devicePart(h, exactUnitCase)?.name.toLowerCase() ?? '')))
       reserved.add(table.headers[i]);
   return reserved;
 }
@@ -92,13 +93,17 @@ export function preparationColumns(table: Table, mapping: Mapping) {
 export function deviceGroups(
   table: Table,
   mapping: Mapping,
-  reserved = preparationColumns(table, mapping),
+  reserved?: Set<string>,
+  exactUnitCase = false,
 ) {
+  reserved ??= preparationColumns(table, mapping, exactUnitCase);
   const groups = new Map<string, Group>();
   for (const m of Object.values(mapping)) reserved.add(m.column);
   for (const [index, column] of table.headers.entries()) {
     if (reserved.has(column)) continue;
-    const match = devicePart(column) ?? devicePart(table.originalHeaders?.[index]);
+    const match =
+      devicePart(column, exactUnitCase) ??
+      devicePart(table.originalHeaders?.[index], exactUnitCase);
     if (!match) continue;
     const { name, part, unit } = match;
     const key = name.toLowerCase();
@@ -134,6 +139,7 @@ export function pendingDeviceGroups(
   mapping: Mapping,
   devices: Device[] = [],
   legacyCoverage = false,
+  exactUnitCase = false,
 ) {
   const mapped = new Set(
     devices
@@ -142,7 +148,8 @@ export function pendingDeviceGroups(
   );
   // Before batch meters existed, omitted endpoints appeared in the source text.
   // Reproduce that text for old project hashes only, never for device selection.
-  return deviceGroups(table, mapping, legacyCoverage ? new Set<string>() : undefined).filter((g) =>
+  const reserved = legacyCoverage ? new Set<string>() : undefined;
+  return deviceGroups(table, mapping, reserved, exactUnitCase).filter((g) =>
     [...g.net, ...g.start, ...g.end].some((c) => !mapped.has(c.column)),
   );
 }

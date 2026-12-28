@@ -298,7 +298,6 @@ async function previousProject(
   mode: 'none' | 'meter' | 'batch' | 'both' | 'pair',
 ) {
   const e = example();
-  e.input.fileSha256 = await digest(csv);
   e.study.prepSource = mode === 'pair' ? 'difference' : 'net';
   if (mode !== 'pair') {
     e.mapping.prep_start_kWh.column = '';
@@ -306,6 +305,18 @@ async function previousProject(
     if (mode === 'none' || mode === 'meter') e.mapping.prep_batch_id.column = '';
     if (mode === 'none' || mode === 'batch') e.mapping.prep_meter_id.column = '';
   }
+  const expected = previousInputs[mode === 'pair' ? 'pair' : 'net'][task];
+  return savedFixture(e, task, csv, '1a71acb', expected);
+}
+
+async function savedFixture(
+  e: Preparation,
+  task: TableTask,
+  text: string,
+  build: string,
+  expected: string,
+) {
+  e.input.fileSha256 = await digest(text);
   const current = raw(e, task);
   const doc = JSON.parse(
     await saveProject(
@@ -316,13 +327,12 @@ async function previousProject(
         reports: {},
         review: false,
       },
-      '1a71acb',
+      build,
     ),
   );
-  const expected = previousInputs[mode === 'pair' ? 'pair' : 'net'][task];
   const record = doc.project.records[task];
   record.input_sha256 = expected;
-  const restore = async (source = csv) => {
+  const restore = async (source = text) => {
     doc.sha256 = await digest(JSON.stringify(doc.project));
     return restoreProject(
       new File([JSON.stringify(doc)], 'saved.json'),
@@ -385,6 +395,64 @@ test('AM02 · the 1 MiB limit applies to the verified input even when new annota
   const restored = await batch(196);
   expect(await digest(restored.drafts.quick ?? '')).toBe(record.input_sha256);
   await expect(batch(197)).rejects.toThrow(/1 MiB/);
+});
+
+// Inputs saved on b9adc4f include the digest of the entire CSV, even unmapped values.
+const fanInputs = {
+  fan_wh: {
+    quick: 'dc8feeb4d6bdaf56b84dd60e181056db5db4012dd030a4ca94e5187bf9fe424b',
+    guided: 'eecf74e764fa45f03ad6fd9a70a7d3729df9601138fb965135fbbfb86ec47571',
+  },
+  fan_kwh: {
+    quick: '4536b27b6ab715c14d5d754f0cc89614c05b8ac5d2b06f4f33a1894ce5ccf41f',
+    guided: '371b5938d2ab1a2b44b1acc08175eda32560f036eb87229426053c2389eae916',
+  },
+};
+for (const task of ['quick', 'guided'] as const) {
+  test.each(['fan_wh', 'fan_kwh'] as const)(
+    'AM02 · restore ' + task + ' with unmapped %s and keep new coverage checks',
+    async (column) => {
+      const text =
+        csv
+          .trimEnd()
+          .split(/\r?\n/)
+          .map((r, i) => r + (i ? ',20' : ',' + column))
+          .join('\n') + '\n';
+      const e = example(text);
+      const { expected, record, restore } = await savedFixture(
+        e,
+        task,
+        text,
+        'b9adc4f',
+        fanInputs[column][task],
+      );
+      const saved = (await restore()).drafts[task];
+      expect(await digest(saved ?? '')).toBe(expected);
+      await expect(restore(text.replace(',20\n', ',21\n'))).rejects.toThrow('sourceChanged');
+
+      // A fresh mapping, even with no batch devices, must use the current format.
+      e.study.prepDevices = [];
+      const current = raw(e, task);
+      expect(deviceUnit(e.input.table, column)).toBe(column === 'fan_wh' ? 'Wh' : 'kWh');
+      expect(current).toContain('Device coverage pending · fan');
+      record.study.prepDevices = [];
+      await expect(restore()).rejects.toThrow('sourceChanged');
+      record.input_sha256 = await digest(current);
+      expect((await restore()).drafts[task]).toBe(current);
+    },
+  );
+}
+
+test('AM02 · old device hints follow original headers when aliases have different unit casing', () => {
+  const e = example();
+  const { table } = e.input;
+  table.originalHeaders = [...table.headers, 'intake_Wh', 'spare_kwh', 'standby_wh'];
+  table.headers.push('inlet_wh', 'dryer_kWh', 'fan_WH');
+  for (const row of table.rows) row.push('10', '0.1', '5');
+  expect(quantities(e).main.source).toMatch(/Device coverage pending · intake, dryer$/);
+  e.study.prepDevices = [];
+  expect(quantities(e).main.source).toMatch(/Device coverage pending · inlet, dryer, fan$/);
+  expect(deviceUnit(table, 'dryer_kWh')).toBe('kWh');
 });
 
 test('AM02 · explicit batch units survive aliases, including lower-case register exports', () => {

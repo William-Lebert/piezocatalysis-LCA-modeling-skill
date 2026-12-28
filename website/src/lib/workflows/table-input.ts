@@ -1837,6 +1837,8 @@ export function makeTaskInput(
           mapping,
           [...(study.devices ?? []), ...(study.prepDevices ?? [])],
           legacyCoverage,
+          // Before prepDevices, only correctly cased Wh and kWh produced a coverage note.
+          legacy,
         ),
         sourceLang,
       )
