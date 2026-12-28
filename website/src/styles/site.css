@@ -1205,6 +1205,14 @@ summary {
   padding: .8rem 1rem;
   overflow-wrap: anywhere;
 }
+.batch-devices, .preparation-meter { min-width: 0; overflow-wrap: anywhere; }
+.batch-devices { margin-block: .75rem; }
+.batch-total, .target-total {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: .6rem;
+  font-variant-numeric: tabular-nums;
+}
+.batch-total strong, .target-total strong { color: var(--accent); }
 .device-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 5rem repeat(2, minmax(0, 1.3fr)) minmax(0, 1.6fr) auto;

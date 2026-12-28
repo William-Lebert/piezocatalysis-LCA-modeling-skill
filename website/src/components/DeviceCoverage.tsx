@@ -1,4 +1,5 @@
 import {
+  batchColumn,
   deviceGroups,
   preparationColumns,
   deviceColumns,
@@ -20,6 +21,8 @@ export default function DeviceCoverage({
   mapping,
   devices,
   pending,
+  other,
+  batch = false,
   lang,
   change,
 }: {
@@ -27,12 +30,15 @@ export default function DeviceCoverage({
   mapping: Mapping;
   devices: Device[];
   pending: string[];
+  other: Device[];
+  batch?: boolean;
   lang: Lang;
   change: (devices: Device[]) => void;
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const taken = preparationColumns(table, mapping);
   for (const field of [...Object.values(mapping), ...devices]) taken.add(field.column);
+  for (const column of other.flatMap(deviceColumns)) if (column) taken.add(column);
   const ids = table.headers.filter((column) => !taken.has(column) && !deviceUnit(table, column));
   for (const column of devices.flatMap(deviceColumns)) if (column) taken.add(column);
   const groups = deviceGroups(table, mapping);
@@ -46,22 +52,38 @@ export default function DeviceCoverage({
     taken.add(register.end.column);
   }
   const candidates = table.headers.filter(
-    (column) => !taken.has(column) && [undefined, 'Wh', 'kWh'].includes(deviceUnit(table, column)),
+    (column) =>
+      !taken.has(column) &&
+      (batch || !batchColumn(table, column)) &&
+      [undefined, 'Wh', 'kWh'].includes(deviceUnit(table, column)),
   );
   // Prefer unit-labelled readings, retaining manually named columns as alternatives.
-  candidates.sort((a, b) => Number(!!deviceUnit(table, b)) - Number(!!deviceUnit(table, a)));
+  const priority = (column: string) =>
+    batch && batchColumn(table, column) ? 2 : Number(!!deviceUnit(table, column));
+  candidates.sort((a, b) => priority(b) - priority(a));
   const update = (column: string, edit: Partial<Device>) =>
     change(devices.map((d) => (d.column === column ? { ...d, ...edit } : d)));
   if (!candidates.length && !devices.length) return null;
   return (
-    <div className="device-coverage">
-      <strong>{tr('Other equipment per run', '每次处理的其他设备')}</strong>
-      <p>
-        {tr(
-          'Add only independent readings from this run. Pair columns such as pump_start_kWh and pump_end_kWh by using the same device name.',
-          '仅追加本次实验独立计量的用电。起止读数列请使用相同的设备名，例如 pump_start_kWh 和 pump_end_kWh。',
-        )}
-      </p>
+    <div className={batch ? 'batch-devices' : 'device-coverage'}>
+      {batch ? (
+        <p>
+          {tr(
+            'Add each preparation device once per batch. If its energy is already in the batch meter, choose “Already in main meter”.',
+            '每台制备设备按批计入一次。若制备总表已包含该设备，请选“总表已含”。',
+          )}
+        </p>
+      ) : (
+        <>
+          <strong>{tr('Other equipment per run', '每次处理的其他设备')}</strong>
+          <p>
+            {tr(
+              'Add only independent readings from this run. Pair columns such as pump_start_kWh and pump_end_kWh by using the same device name.',
+              '仅追加本次实验独立计量的用电。起止读数列请使用相同的设备名，例如 pump_start_kWh 和 pump_end_kWh。',
+            )}
+          </p>
+        </>
+      )}
       {pending.length > 0 && (
         <p className="device-warning" role="status">
           {coverageNote(pending, lang)} ·{' '}
@@ -92,7 +114,7 @@ export default function DeviceCoverage({
           <label>
             {tr('Meter ID column', '分表编号列')}
             <select
-              name="deviceMeter"
+              name={batch ? 'prepDeviceMeter' : 'deviceMeter'}
               aria-label={column + tr(' meter ID column', ' 分表编号列')}
               value={meterColumn ?? ''}
               onChange={(e) =>
@@ -104,11 +126,13 @@ export default function DeviceCoverage({
               }
             >
               <option value="">{tr('Not mapped', '未映射')}</option>
-              {mapping.meter_id.column && (mapping.meter_channel.column || meterColumn === mapping.meter_id.column) && (
-                <option value={mapping.meter_id.column}>
-                  {mapping.meter_id.column} · {tr('Shared meter ID', '共用主表编号')}
-                </option>
-              )}
+              {!batch &&
+                mapping.meter_id.column &&
+                (mapping.meter_channel.column || meterColumn === mapping.meter_id.column) && (
+                  <option value={mapping.meter_id.column}>
+                    {mapping.meter_id.column} · {tr('Shared meter ID', '共用主表编号')}
+                  </option>
+                )}
               {ids.map((name) => (
                 <option key={name} value={name}>
                   {name}
@@ -119,7 +143,7 @@ export default function DeviceCoverage({
           <label>
             {tr('Channel column', '通道编号列')}
             <select
-              name="deviceChannel"
+              name={batch ? 'prepDeviceChannel' : 'deviceChannel'}
               aria-label={column + tr(' channel column', ' 通道编号列')}
               disabled={!meterColumn}
               value={channelColumn ?? ''}
@@ -136,9 +160,9 @@ export default function DeviceCoverage({
             </select>
           </label>
           <label>
-            {tr('Default coverage', '默认计量范围')}
+            {batch ? tr('Batch coverage', '每批计量范围') : tr('Default coverage', '默认计量范围')}
             <select
-              name="deviceScope"
+              name={batch ? 'prepDeviceScope' : 'deviceScope'}
               required
               aria-label={column + tr(' coverage', ' 计量范围')}
               value={scope}
@@ -147,7 +171,9 @@ export default function DeviceCoverage({
               <option value="">{tr('Needs review', '待确认')}</option>
               {Object.entries(scopes).map(([key, label]) => (
                 <option key={key} value={key}>
-                  {t(lang, label)}
+                  {batch && key === 'add'
+                    ? tr('Independent · add per batch', '独立计量 · 按批追加')
+                    : t(lang, label)}
                 </option>
               ))}
             </select>
@@ -168,7 +194,7 @@ export default function DeviceCoverage({
                 <label>
                   {tr('Default reading source', '默认读数来源')}
                   <select
-                    name="deviceSource"
+                    name={batch ? 'prepDeviceSource' : 'deviceSource'}
                     aria-label={column + tr(' source', ' 用电来源')}
                     value={register.source}
                     onChange={(e) =>
@@ -186,7 +212,8 @@ export default function DeviceCoverage({
               )}
               <small>
                 {tr('Check the meter and interval.', '请核对表号和计量时段。')}
-                {register.start.column !== column &&
+                {!batch &&
+                  register.start.column !== column &&
                   tr(
                     ' Choose a different source for individual runs in the preview. Run choices override the default.',
                     '可在计算预览中逐次选择读数来源，单次设置优先于默认值。',
@@ -206,9 +233,11 @@ export default function DeviceCoverage({
       )}
       {candidates.length > 0 && (
         <label>
-          {tr('Add a device column', '添加设备用电列')}
+          {batch
+            ? tr('Add preparation device · per batch', '添加制备设备 · 每批')
+            : tr('Add a device column', '添加设备用电列')}
           <select
-            name="deviceColumn"
+            name={batch ? 'prepDeviceColumn' : 'deviceColumn'}
             value=""
             onChange={(e) => {
               const column = e.target.value;

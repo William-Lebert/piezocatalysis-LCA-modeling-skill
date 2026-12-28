@@ -173,7 +173,7 @@ function prepareRecord(
       typeof study.production === 'number' &&
       typeof study.uses === 'number',
   );
-  const { devices, reuseBasis, prepSource } = study;
+  const { devices, prepDevices, reuseBasis, prepSource } = study;
   check(prepSource === undefined || prepSource === 'net' || prepSource === 'difference');
   check(study.trackMeterReview === undefined || study.trackMeterReview === true);
   check(study.trackCoverage === undefined || study.trackCoverage === true);
@@ -192,33 +192,34 @@ function prepareRecord(
           typeof choice === 'string' &&
           allowed(choice),
       ));
-  if (devices !== undefined)
-    check(
-      Array.isArray(devices) &&
-        devices.length <= headers.length &&
-        devices.every(
-          (item) =>
-            object(item) &&
-            typeof item.column === 'string' &&
-            (item.unit === 'Wh' || item.unit === 'kWh') &&
-            typeof item.scope === 'string' &&
-            Object.hasOwn(scopes, item.scope) &&
-            (item.meterColumn === undefined ||
-              (typeof item.meterColumn === 'string' && headers.includes(item.meterColumn))) &&
-            (item.channelColumn === undefined ||
-              (typeof item.channelColumn === 'string' && headers.includes(item.channelColumn))) &&
-            (item.register === undefined ||
-              (object(item.register) &&
-                endpoint(item.register.start) &&
-                endpoint(item.register.end) &&
-                (item.register.source === 'net' || item.register.source === 'difference') &&
-                validOverrides(
-                  item.register.byRow,
-                  (choice) => choice === 'net' || choice === 'difference',
-                ))) &&
-            validOverrides(item.byRow, (scope) => Object.hasOwn(rowScopes, scope)),
-        ),
-    );
+  for (const group of [devices, prepDevices])
+    if (group !== undefined)
+      check(
+        Array.isArray(group) &&
+          group.length <= headers.length &&
+          group.every(
+            (item) =>
+              object(item) &&
+              typeof item.column === 'string' &&
+              (item.unit === 'Wh' || item.unit === 'kWh') &&
+              typeof item.scope === 'string' &&
+              Object.hasOwn(scopes, item.scope) &&
+              (item.meterColumn === undefined ||
+                (typeof item.meterColumn === 'string' && headers.includes(item.meterColumn))) &&
+              (item.channelColumn === undefined ||
+                (typeof item.channelColumn === 'string' && headers.includes(item.channelColumn))) &&
+              (item.register === undefined ||
+                (object(item.register) &&
+                  endpoint(item.register.start) &&
+                  endpoint(item.register.end) &&
+                  (item.register.source === 'net' || item.register.source === 'difference') &&
+                  validOverrides(
+                    item.register.byRow,
+                    (choice) => choice === 'net' || choice === 'difference',
+                  ))) &&
+              validOverrides(item.byRow, (scope) => Object.hasOwn(rowScopes, scope)),
+          ),
+      );
   if (reuseBasis !== undefined)
     check(
       task === 'guided' && typeof reuseBasis === 'string' && Object.hasOwn(reuseBases, reuseBasis),
@@ -252,6 +253,7 @@ function prepareRecord(
       prepSource,
       mainByRow: mainByRow as MainSources | undefined,
       devices: devices as Device[] | undefined,
+      prepDevices: prepDevices as Device[] | undefined,
       trackCoverage: study.trackCoverage,
       trackMeterReview: study.trackMeterReview,
       reuseBasis: reuseBasis as ReuseBasis | undefined,
@@ -347,6 +349,9 @@ export async function projectAudit(
   return {
     ...run,
     readings: meterNotes(guided, lang).get(guided.row)?.join('\n'),
-    pending: pendingDevices(guided.input.table, guided.mapping, guided.study.devices),
+    pending: pendingDevices(guided.input.table, guided.mapping, [
+      ...(guided.study.devices ?? []),
+      ...(guided.study.prepDevices ?? []),
+    ]),
   };
 }

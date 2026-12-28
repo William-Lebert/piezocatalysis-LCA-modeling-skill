@@ -6,7 +6,7 @@ import {
   effectiveUses,
   previewBatch,
   previewRun,
-  preparationReading,
+  batchReading,
   taskFields,
   type EnergyMode,
   type Preparation,
@@ -30,7 +30,7 @@ function plan(entry: Preparation, row: number, audit: boolean) {
   const { input, mapping, study, additions } = entry;
   const mode = energyAt(study.energyMode ?? 'average', row, study.mainByRow);
   const run = previewRun(input.table, mapping, row, additions?.get(row), mode, study.devices);
-  const batch = preparationReading(input.table, mapping, row, study.prepSource);
+  const batch = batchReading(input.table, mapping, row, study.prepSource, study.prepDevices);
   const uses = audit ? effectiveUses(input.table, mapping, row).value : study.uses;
   const scaled =
     !run.unequal && batch.kWh !== undefined && uses !== undefined
@@ -46,7 +46,7 @@ function plan(entry: Preparation, row: number, audit: boolean) {
       : undefined;
   return {
     prepTarget: scaled?.rows[0].value,
-    prepSource: batch.source,
+    prepSource: batch.primary.source,
     prepKWh: batch.kWh,
     id: String(run.id ?? '').trim(),
     target: study.target,
@@ -78,8 +78,8 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
     const j = foreground.input.table.headers.indexOf(b.column);
     return i !== j || (i >= 0 && a.unit !== b.unit);
   });
-  const coverage = (entry: Preparation) =>
-    (entry.study.devices ?? [])
+  const coverage = (entry: Preparation, stage: 'devices' | 'prepDevices') =>
+    (entry.study[stage] ?? [])
       .map((d) => [
         entry.input.table.headers.indexOf(d.column),
         d.unit,
@@ -94,11 +94,15 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
       .sort();
   const boundary =
     audit.study.boundary !== foreground.study.boundary ||
-    JSON.stringify(coverage(audit)) !== JSON.stringify(coverage(foreground));
+    JSON.stringify(coverage(audit, 'devices')) !== JSON.stringify(coverage(foreground, 'devices'));
   const provenance =
     audit.study.evidence !== foreground.study.evidence ||
     audit.study.source !== foreground.study.source;
-  const preparation = quick.prepSource !== guided.prepSource || quick.prepKWh !== guided.prepKWh;
+  const preparation =
+    JSON.stringify(coverage(audit, 'prepDevices')) !==
+      JSON.stringify(coverage(foreground, 'prepDevices')) ||
+    quick.prepSource !== guided.prepSource ||
+    quick.prepKWh !== guided.prepKWh;
   if (
     !preparation &&
     quick.mode === guided.mode &&

@@ -33,10 +33,24 @@ export function preparationField(name?: string) {
   return /^(start|initial|起始|期初)/i.test(part) ? 'prep_start_kWh' : 'prep_end_kWh';
 }
 
+// A second explicitly labelled batch device is still a candidate, but only for preparation.
+// Check both names so renaming a column cannot change its stage.
+export function batchColumn(table: Table, column: string) {
+  const original = table.originalHeaders?.[table.headers.indexOf(column)];
+  return [column, original].some(
+    (name) =>
+      name &&
+      !preparationField(name) &&
+      /^(?:prep(?:aration)?[ _-]|制备)/i.test(name.trim()) &&
+      devicePart(name),
+  );
+}
+
 function devicePart(header?: string) {
-  const match = header?.trim().match(/^(.+?)[\s_([·-]+(kWh|Wh)[)\]]?$/);
+  const match = header?.trim().match(/^(.+?)[\s_([·-]+(kWh|Wh)[)\]]?$/i);
   if (!match) return;
-  const [, stem, unit] = match;
+  const [, stem, suffix] = match;
+  const unit: Column['unit'] = suffix.toLowerCase() === 'kwh' ? 'kWh' : 'Wh';
   const endpoint = stem.match(
     /^(.+?)(?:[ _-]+(?:meter[ _-]+)?(start|initial|end|final)|[ _-]?(?:电表)?(起始|结束|期初|期末)(?:读数)?)$/i,
   );
@@ -46,7 +60,7 @@ function devicePart(header?: string) {
     : /^(start|initial|起始|期初)$/i.test(endpoint[2] ?? endpoint[3])
       ? 'start'
       : 'end';
-  return { name, part, unit: unit as Column['unit'] };
+  return { name, part, unit };
 }
 
 export function preparationColumns(table: Table, mapping: Mapping) {
@@ -115,7 +129,7 @@ export function deviceColumns(d: Device) {
   ];
 }
 
-export function pendingDevices(
+export function pendingDeviceGroups(
   table: Table,
   mapping: Mapping,
   devices: Device[] = [],
@@ -128,9 +142,13 @@ export function pendingDevices(
   );
   // Before batch meters existed, omitted endpoints appeared in the source text.
   // Reproduce that text for old project hashes only, never for device selection.
-  return deviceGroups(table, mapping, legacyCoverage ? new Set<string>() : undefined)
-    .filter((g) => [...g.net, ...g.start, ...g.end].some((c) => !mapped.has(c.column)))
-    .map((g) => g.name);
+  return deviceGroups(table, mapping, legacyCoverage ? new Set<string>() : undefined).filter((g) =>
+    [...g.net, ...g.start, ...g.end].some((c) => !mapped.has(c.column)),
+  );
+}
+
+export function pendingDevices(...args: Parameters<typeof pendingDeviceGroups>) {
+  return pendingDeviceGroups(...args).map((g) => g.name);
 }
 
 const warning = { zh: '设备覆盖待核实', en: 'Device coverage pending' };
@@ -166,6 +184,7 @@ export const reviewLabels = {
     zh: '制备用电差异（每批净值 ≠ 起止差 → 采用值）',
     en: 'Preparation conflict per batch (net ≠ difference → used)',
   },
+  batch: { zh: '同批制备用电冲突', en: 'Preparation batch conflict' },
   prepReading: { zh: '制备电表读数待核对', en: 'Check preparation readings' },
   repeat: { zh: '重复读数区间', en: 'Repeated interval' },
   overlap: { zh: '读数重叠', en: 'Overlapping readings' },

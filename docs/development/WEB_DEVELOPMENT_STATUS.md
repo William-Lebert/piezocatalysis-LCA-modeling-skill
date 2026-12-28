@@ -1,5 +1,19 @@
 # 网站开发验收与交接
 
+## WEB-201 / WEB-501 · 多设备按批计量与制备批次一致性
+
+2026-12-28 UTC，分支 `codex/web-preparation-batches` 基于已核对的远端 main `1a71acbda67a65650f0b4b8c84bff1008f8f2bab`。macOS arm64、Python 3.11.15、Node 24.23.0。使用独立工作树，保留其他分支及已有工作。范围为网站本地功能、双语操作说明、合成数据及回归测试。
+
+- [合成 AN01—AN06](../../website/tests/fixtures/AN.csv)、[复验步骤](../../website/README.md)和[合成模型说明](../../website/tests/fixtures/an/README.md)。制备按批计量，处理按次计量。支持独立追加、总表已含和边界外三种范围。明确的制备列不能加入处理。净值与成对起止值可按来源核对，保留原列、表号、通道及读数。缺测不作零，已确认总表包含的设备不再追加。
+- Quick Audit 和 Guided LCA 按批次、设备读数列及已映射的表号和通道核对全表，选单行仍提示同批冲突。不按多数记录改写用量。不同设备或批次分别检查。缺少已映射的批号或设备标识时提示漏查。没有映射批号时不能判断哪些实验共用一批。设备归属、通道、时段及真实分摊需由实验记录核实。
+- 中英文实测 AN02 每次 50 mg，目标 200 mg。处理为 (52 + 5 + 3) × 4 Wh = 0.240 kWh，制备为 (600 + 400) × 0.1 Wh = 0.100 kWh，合计 0.340 kWh。普通列名 `calciner_Wh` 手动映射和 `prep_calciner_Wh` 得到相同用量。处理与制备各一行，目标 CSV 以绝对误差 1e-12 kWh 核对浮点值。六行去除量为 45、50、55、40、47.5、52.5 mg，14 项证据问题保持不变。
+- 故意让 B701 中 AN02 烘箱的净值与起止差都为 900 Wh。即使行内自洽，仍能定位 OVEN-19 的 AN01、AN03 为 600 Wh。保留冲突值并追加 400 Wh 后目标制备为 0.130 kWh，合计 0.370 kWh。导回真实 CLI 的审查及前景报告、下载映射表、关联背景证据后，双语过程贡献图和下载的 PNG、SVG 均带有批号、实验和读数。单独上传 Excel 不附加未经核对的警示。
+- 本地 openLCA 2.7.0 隔离 VisitorAN 合成模型区分 6/7 与 7/7，连接和用量均 7/7 也不能消除读数冲突。两组完整模型的虚构分值分别为 0.2454 和 0.2604，双倍目标为 0.4908 和 0.5208，与解析值一致。未写入真实数据库。真实实验、独立科学签审及第三方复验为 NOT_EVALUATED。
+- 项目 v1 新增可选的制备设备设置。跨语言恢复旧版及新版正常项目 30/30，重新下载的 case.json 摘要一致。6/6 旧项目曾把明确制备列计入处理，均阻止沿用，需保留原文件并重新映射。原有 CLI、公式、科研 JSON 字段、映射 CSV 列及历史归档未改。
+- 初版新增单测先复现未分组与漏计。修正对照输入、测试断言及大小写单位识别。测试 CSV 统一为 LF 后，首轮跨浏览器 AN 前景摘要与按 CRLF 原始文件生成的模型不一致。对比定位到来源摘要，恢复上传样本的 BOM 和 CRLF 后逐字节比对原件，通过原校验。未替换报告中的摘要。旧测试副本中止，以下数字来自固定代码副本的全量重跑。
+- 本地验收 DONE。基线核心 775/775、网站 217/217。最终 `python -m unittest discover -s tests -v` 为 775/775，网站 `npm test` 为 224/224，`npm run test:parity` 为 59/59，`python -m unittest discover -s tests -p test_pages_release.py -v` 为 5/5。`npm run check`、`npm run lint`、`npm audit --audit-level=high`、`git diff --cached --check` 通过。根路径和项目子路径分别执行 `npm run build` 和 `npm run check:links`，每次 37 页、18 对双语页面。隔离副本的 Playwright 配置仅改预览端口，`npm run test:e2e -- --config playwright.local.config.ts --fully-parallel --workers=5` 在项目子路径三浏览器 438/438，根路径追加 `--project=chromium` 为 146/146。上述最终命令均退出 0，无跳过。16 组 AN 正常及冲突用例按语言和场景核对，前景 JSON 与映射 CSV 在各环境逐字节一致。含 360 像素宽度双语核对。
+- 证据目录 `website/.local-evidence/an-batches/`，含 `frozen/` 全量回归、`four-environments.json`、`restore-finalcheck/results.json`、`normal/` 和 `both/` 两组模型及浏览器证据。网站功能增量，NOT_PUBLISHED。未推送、未触发远端 CI、未部署、未发布或归档。下一步 WEB-501 须另获推送与草案 PR 授权后核对两组 CI。
+
 ## WEB-201 / WEB-501 · 制备电表与处理阶段分开计量
 
 2026-12-27 UTC，本地分支 `codex/web-preparation-meter` 从当时的 main `54193a1edc80a491f2bc99712a90c6d70dad0cd9` 新建。验收期间 main 纳入 v2.7.9 相关 CLI 修复，快进到 `ff93e96ece99f7f6ee227557752b1781ded1760a`。上游不涉及网站，快进前后 10 个在改源码及测试文件逐字节一致。授权止于本地提交。
