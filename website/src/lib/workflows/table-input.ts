@@ -1784,7 +1784,11 @@ export function makeTaskInput(
     function batchElectricity() {
       const reading = preparationReading(table, mapping, index, study.prepSource);
       const { pair, error, net } = reading;
-      if (!pair) return quantity('prep_kWh');
+      if (!pair) {
+        const quantityPerBatch = quantity('prep_kWh');
+        if (reading.identity) quantityPerBatch.source += ' · ' + reading.identity;
+        return quantityPerBatch;
+      }
       if (error)
         throw Error(
           at +

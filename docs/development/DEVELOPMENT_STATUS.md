@@ -249,7 +249,7 @@ Windows / Python 3.12.10 专项 47 项通过，全量 666 项中 655 项通过�
 
 ## 循环清单写入与 Python 3.15 兼容 · v2.5.4 候选
 
-基于 `1c233fb`，保留 Claude 的 `8fe53d1`、`2cac205`、`3262502`。批次和工作流共用 Windows 设备名校验。循环清单按文件独占创建，成功前核对 CSV 与配套清单的文件身份。遇到短写继续写入，刷新和关闭连续失败时保留首错及附加诊断。清理只删除可确认归属的文件，无法清理时报告位置。未改变清单字段、计算公式或已有输出保护。两文件之间没有断电原子性保证。
+基于 `1c233fb`，保留原提交 `8fe53d1`、`2cac205`、`3262502`。批次和工作流共用 Windows 设备名校验。循环清单按文件独占创建，成功前核对 CSV 与配套清单的文件身份。遇到短写继续写入，刷新和关闭连续失败时保留首错及附加诊断。清理只删除可确认归属的文件，无法清理时报告位置。未改变清单字段、计算公式或已有输出保护。两文件之间没有断电原子性保证。
 
 - macOS 的 `python -B -m unittest discover -s tests -v`，Python 3.11.15 从 619 项通过增至 642 项通过。Python 3.15.2 基线有 36 个失败和 29 个错误，候选 641 项通过，跳过已移除的标准库接口对照 1 项。
 - Windows 11 ARM64 虚拟机在 NTFS 上执行 39 项循环前景测试，使用配置了项目脚本目录的嵌入式 Python 3.13.17 临时副本。上述三组环境分别核对 4 种并发替换时序、14 种写入与清理情形，以及 100 对文件写入和回读。无硬链接路径通过故障注入触发。
@@ -308,7 +308,7 @@ Windows / Python 3.12.10 专项 22 项通过，全量 617 项中 606 项通过�
 
 原提交作者报告[专项回归](../../tests/test_mapping_review.py) 18 项通过，Windows / Python 3.12.10 全量 611 项中 600 项通过、11 项跳过，网站科学一致性夹具通过。使用 openLCA 2.7.0 隔离合成库和基线脚本采集一个待评审候选。两版导出的映射及分配 CSV 逐字节一致，评审记录除代码摘要和版本匹配标记外一致，原报告 SHA-256 核对通过。候选替换为 null 后诊断指向 `rows[0].candidates[0]`。实机记录为本地 `mapping-finalize-evidence.json`，已选择候选的导出由合成回归覆盖。
 
-P2 复核（Claude，2026-12-16，分支 `codex/mapping-review-selected-reference`，基线 `a9589cc877850a39263ac8f8f5379ae552049f23`）：定稿不再只依赖报告中保存的 `issues`。选中候选须有非空的过程、名称、地点、参考流、参考产品、流属性、单位和数据集单位，四个标识须为 UUID，`reference_is_input` 须为布尔值且与前景方向相符；诊断写明活动和过程 UUID，例如 `power [<UUID>]: selected candidate reference is missing reference_flow_uuid`。决策表需要读取的引用字段缺失时，报告具体位置，例如 `rows[0].candidates[1].actual_reference is missing location_code`。未选候选可以保留 null 观测值，照常定稿。旧版回放：v1.4.0、v2.0.0、v2.5.0 生成的合成评审报告均可定稿。新增 4 项回归（11 个子情形），在基线上失败、在本分支通过；未选候选保留 null 的那项在两边均通过。Linux Python 3.11 与 3.13 全量各 617 项通过、2 项跳过，网站科学一致性夹具通过。未启动真实 openLCA，未推送。
+P2 复核（2026-12-16，分支 `codex/mapping-review-selected-reference`，基线 `a9589cc877850a39263ac8f8f5379ae552049f23`）：定稿不再只依赖报告中保存的 `issues`。选中候选须有非空的过程、名称、地点、参考流、参考产品、流属性、单位和数据集单位，四个标识须为 UUID，`reference_is_input` 须为布尔值且与前景方向相符；诊断写明活动和过程 UUID，例如 `power [<UUID>]: selected candidate reference is missing reference_flow_uuid`。决策表需要读取的引用字段缺失时，报告具体位置，例如 `rows[0].candidates[1].actual_reference is missing location_code`。未选候选可以保留 null 观测值，照常定稿。旧版回放：v1.4.0、v2.0.0、v2.5.0 生成的合成评审报告均可定稿。新增 4 项回归（11 个子情形），在基线上失败、在本分支通过；未选候选保留 null 的那项在两边均通过。Linux Python 3.11 与 3.13 全量各 617 项通过、2 项跳过，网站科学一致性夹具通过。未启动真实 openLCA，未推送。
 
 ## T-803 · 只读连接报告的模型用量
 

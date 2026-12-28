@@ -4049,6 +4049,22 @@ for (const zh of [true, false]) {
         target_unit: 'kWh',
       });
       expect(power[1].source).not.toContain('prep_');
+
+      const comparison = page.locator('.plan-check');
+      const edit = page.getByRole('button', {
+        name: zh ? '用此表准备另一份输入' : 'Prepare another input from this table',
+      });
+      await expect(comparison).toHaveCount(0);
+      await edit.click();
+      await field('uses').fill('4');
+      await confirm();
+      await expect(comparison).toContainText('0.004 kWh');
+      await expect(comparison).toContainText('0.002 kWh');
+      await expect(comparison).toContainText(zh ? '有效使用次数 4' : 'Effective uses 4');
+      await edit.click();
+      await field('uses').fill('2');
+      await confirm();
+      await expect(comparison).toHaveCount(0);
     },
   );
 }

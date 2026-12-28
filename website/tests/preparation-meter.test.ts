@@ -157,6 +157,46 @@ test('AM02 · mismatch follows the chosen batch source, separate from treatment,
   expect(meterNotes(corrected, 'en').get(1)).toBeUndefined();
 });
 
+test('AM02 · changing only effective uses changes the target preview, not the batch or treatment', () => {
+  const audit = example(csv.replace('3.000,3.500,B02', '3.000,3.050,B02'));
+  audit.study.prepSource = 'difference';
+  const guided = { ...audit, study: { ...audit.study, uses: 4 } };
+  expect(comparePlans(audit, guided)).toMatchObject({
+    preparation: true,
+    quick: { prepKWh: 0.05, prepTarget: 0.004, kWh: 0.236 },
+    guided: { prepKWh: 0.05, prepTarget: 0.002, kWh: 0.236 },
+  });
+  guided.study.uses = 2;
+  expect(comparePlans(audit, guided)).toBeUndefined();
+});
+
+test('AM02 · an unavailable target preview differs from a measured zero', () => {
+  const audit = example();
+  const { table } = audit.input;
+  table.rows[1][table.headers.indexOf('prep_Wh')] = '0';
+  table.rows[1][table.headers.indexOf('effective_uses')] = 'invalid';
+  const guided = { ...audit, study: { ...audit.study, uses: 2 } };
+  expect(comparePlans(audit, guided)).toMatchObject({
+    preparation: true,
+    quick: { prepTarget: undefined },
+    guided: { prepTarget: 0 },
+  });
+});
+
+test('AM02 · net-only preparation keeps mapped identifiers in both workflows', () => {
+  const e = example();
+  e.mapping.prep_start_kWh.column = '';
+  e.mapping.prep_end_kWh.column = '';
+  const { prep, main } = quantities(e);
+  expect(prep).toMatchObject({ value: 500, unit: 'Wh' });
+  expect(prep.source).toContain('prep_meter_id = OVEN-12 / prep_batch_id = B02');
+  expect(main.source).not.toContain('OVEN-12');
+  e.mapping.prep_meter_id.column = '';
+  expect(quantities(e).prep.source).toMatch(/prep_Wh · prep_batch_id = B02$/);
+  e.mapping.prep_batch_id.column = '';
+  expect(quantities(e).prep.source).toBe('synthetic oven and reactor · AM.csv · Row 2 · prep_Wh');
+});
+
 test('AM02 · mixed Wh/kWh, MJ, zero, missing net and incomplete or reversed registers', () => {
   const e = example();
   const {
@@ -219,6 +259,12 @@ test('AM02 · confirmed batch choice survives project restore, old unmapped endp
   const restored = await load(current.text);
   expect(restored.prepared.guided?.study.prepSource).toBe('difference');
   expect(restored.drafts.guided).toBe(current.input);
+  e.study.prepSource = 'net';
+  e.mapping.prep_start_kWh.column = '';
+  e.mapping.prep_end_kWh.column = '';
+  const net = await saved();
+  expect(net.input).toContain('prep_meter_id = OVEN-12 / prep_batch_id = B02');
+  expect((await load(net.text)).drafts.guided).toBe(net.input);
   delete e.study.prepSource;
   const added = ['prep_start_kWh', 'prep_end_kWh', 'prep_meter_id', 'prep_batch_id'] as const;
   for (const k of added) e.mapping[k].column = '';

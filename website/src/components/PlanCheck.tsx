@@ -28,6 +28,9 @@ export default function PlanCheck({
   const check = comparePlans(quick, guided);
   if (!check) return null;
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
+  const unavailable = tr('Unavailable', '不可用');
+  const kWh = (value: number | null | undefined) =>
+    value == null ? unavailable : energy(value) + ' kWh';
   return (
     <section className="plan-check" role="alert">
       <strong>
@@ -44,25 +47,14 @@ export default function PlanCheck({
                 {plan.target} mg · {t(lang, labels[plan.mode])}
               </dd>
               <dd>
-                <strong>
-                  {plan.kWh === undefined ? tr('Unavailable', '不可用') : energy(plan.kWh) + ' kWh'}
-                </strong>
+                <strong>{kWh(plan.kWh)}</strong>
               </dd>
               {check.preparation && (
                 <dd>
                   {tr('Preparation per batch', '每批制备')} ·{' '}
                   {t(lang, labels[plan.prepSource === 'difference' ? 'difference' : 'meter'])} ·{' '}
-                  <strong>
-                    {plan.prepKWh === undefined
-                      ? tr('Unavailable', '不可用')
-                      : energy(plan.prepKWh) + ' kWh'}
-                  </strong>
-                  {plan.prepTarget != null && (
-                    <>
-                      {' '}
-                      · {tr('Target preview', '目标预览')} {energy(plan.prepTarget)} kWh
-                    </>
-                  )}
+                  <strong>{kWh(plan.prepKWh)}</strong> · {tr('Effective uses', '有效使用次数')}{' '}
+                  {plan.uses ?? unavailable} · {tr('Target preview', '目标预览')} {kWh(plan.prepTarget)}
                 </dd>
               )}
             </div>
