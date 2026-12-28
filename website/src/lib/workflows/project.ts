@@ -22,6 +22,7 @@ import {
   type Device,
   type ReuseBasis,
   makeTaskInput,
+  TaskSizeError,
   type Addition,
   type LimitKind,
   type Mapping,
@@ -267,6 +268,32 @@ function prepareRecord(
   };
 }
 
+async function verifiedInput(item: Preparation, task: TableTask, lang: Lang, expected: unknown) {
+  const { input, row, mapping, study, sourceLang, additions } = item;
+  // Earlier v1 projects kept the mappings but omitted identifiers from net-only
+  // preparation sources. Rebuild both formats from the same validated columns.
+  const legacyNet =
+    mapping.prep_kWh.column &&
+    !mapping.prep_start_kWh.column &&
+    !mapping.prep_end_kWh.column &&
+    study.prepSource !== 'difference' &&
+    (mapping.prep_meter_id.column || mapping.prep_batch_id.column);
+  const formats = legacyNet ? (['current', 'legacy'] as const) : (['current'] as const);
+  for (const format of formats) {
+    let raw: string;
+    try {
+      raw = makeTaskInput(input, task, row, mapping, study, lang, sourceLang, additions, format);
+    } catch (error) {
+      // Extra identifiers can push a previously valid batch over the size limit.
+      if (legacyNet && format === 'current' && error instanceof TaskSizeError) continue;
+      throw error;
+    }
+    const inputHash = await digest(raw);
+    if (inputHash === expected) return { raw, inputHash };
+  }
+  throw Error('sourceChanged');
+}
+
 export async function restoreProject(file: File, source: File, lang: Lang) {
   const saved = readJson(await localText(file));
   check(object(saved) && saved.schema === schema && object(saved.project));
@@ -298,18 +325,7 @@ export async function restoreProject(file: File, source: File, lang: Lang) {
     const data = records[task];
     check(object(data));
     const item = prepareRecord(data, task, tables, hash);
-    const raw = makeTaskInput(
-      item.input,
-      task,
-      item.row,
-      item.mapping,
-      item.study,
-      lang,
-      item.sourceLang,
-      item.additions,
-    );
-    const inputHash = await digest(raw);
-    if (inputHash !== data.input_sha256) throw Error('sourceChanged');
+    const { raw, inputHash } = await verifiedInput(item, task, lang, data.input_sha256);
     prepared[task] = item;
     drafts[task] = raw;
     reports[task] =
