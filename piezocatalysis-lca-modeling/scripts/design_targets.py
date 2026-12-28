@@ -7,6 +7,9 @@ import json
 from pathlib import Path
 import sys
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from audit_and_scale_inventory import unit_factor
 from break_even import bounds, coverage, search_domain
 from cycle_lifetime import build_cases, calculate_cases

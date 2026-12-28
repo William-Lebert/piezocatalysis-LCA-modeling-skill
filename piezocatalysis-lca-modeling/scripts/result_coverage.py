@@ -10,6 +10,9 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from mapping_coverage import (
     canonical_flow_id, canonical_uuid, factors_by_flow, ident, read_entity, selected_flows,
 )

@@ -2,6 +2,10 @@
 """Audit explicit CSV-to-foreground evidence links and per-functional-unit inventory handoff."""
 import argparse,csv,hashlib,io,json,math,sys
 from pathlib import Path
+
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from cyclic_foreground import build
 from inventory_handoff import load_handoff
 from audit_and_scale_inventory import UNITS, scaled_product

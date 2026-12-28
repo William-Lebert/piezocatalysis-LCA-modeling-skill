@@ -44,7 +44,7 @@ class RealCaseIntakeTests(unittest.TestCase):
 
     def test_exact_import_and_existing_audit_replay(self):
         output = self.path / 'output'
-        completed = subprocess.run([sys.executable, str(SCRIPTS / 'real_case_intake.py'),
+        completed = subprocess.run([sys.executable, '-I', str(SCRIPTS / 'real_case_intake.py'),
                                     str(self.example / 'exact-intake.json'), '--output-dir', str(output)],
                                    capture_output=True, text=True)
         self.assertEqual(completed.returncode, 0, completed.stderr)
@@ -80,16 +80,22 @@ class RealCaseIntakeTests(unittest.TestCase):
         sample_link = next(row for row in evidence['links'] if row['target'] == '/cycles/0/effluent_concentration')
         self.assertEqual(sample_link['sample_user_asserted']['sample_id'], 'effluent-1')
         self.assertIn('/cycles/1/effluent_volume', evidence['inventory_traces'][0]['allocation_input_pointers'])
-        command = [sys.executable, str(SCRIPTS / 'evidence_chain.py'), str(output / 'evidence.json'),
+        command = [sys.executable, '-I', str(SCRIPTS / 'evidence_chain.py'), str(output / 'evidence.json'),
                    '--foreground', str(output / 'foreground.json'), '--inventory', str(output / 'inventory.csv'),
                    '--manifest', str(output / 'inventory.csv.manifest.json')]
         replay = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual(replay.returncode, 0, replay.stderr)
         self.assertEqual(json.loads(replay.stdout)['links'], evidence['links'])
-        (self.example / 'meter-log.csv').write_text('changed\n')
+        meter = self.example / 'meter-log.csv'
+        original = meter.read_bytes()
+        meter.write_text('changed\n')
         changed = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual(changed.returncode, 1)
         self.assertIn('original source SHA-256 mismatch', changed.stderr)
+        meter.write_bytes(original)
+        recovered = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(recovered.returncode, 0, recovered.stderr)
+        self.assertEqual(recovered.stdout, replay.stdout)
 
     def test_inventory_matches_independent_mass_and_energy_anchors(self):
         # Hand calculations from the fictional source records, in docs and the example README.
