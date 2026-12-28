@@ -8,6 +8,10 @@ Quick Audit and Guided LCA compare dry yield, precursor and wash water within ea
 
 ## Unreleased · 多台制备设备与同批用电核对
 
+旧项目可以恢复含有未映射 `fan_wh`、`fan_kwh` 等列的原表。工作台按保存时的规则重建设备覆盖提示并核对原表与输入摘要。重新应用映射时，仍按新版规则识别不同大小写的 Wh 和 kWh。
+
+Older projects now reopen when the original table has unmapped columns such as `fan_wh` or `fan_kwh`. The workbench reconstructs the saved coverage note and checks both table and input hashes. Reapplying the mapping still recognizes Wh and kWh regardless of case.
+
 在 Quick Audit 和 Guided LCA 中，按批汇总独立计量的制备设备，并列显示目标处理、制备和合计用电。按批号、设备读数列及已映射的表号与通道比对全部实验。同批出现不同用量时，标出实验编号和原始选择，关联前景的贡献图及 PNG、SVG 保留提示。科研 JSON、映射 CSV 和缩放公式保持不变。
 
 Quick Audit and Guided LCA now sum independently metered preparation equipment per batch and show treatment, preparation and combined electricity at the target scale. The workbench checks all runs sharing a batch and device, using the mapped meter and channel when present. Disagreements identify the runs and their selected readings, including on linked contribution charts and exported PNG and SVG files. Scientific JSON and CSV formats and scaling formulas are unchanged.
