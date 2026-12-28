@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 多台制备设备与同批用电核对
+
+在 Quick Audit 和 Guided LCA 中，按批汇总独立计量的制备设备，并列显示目标处理、制备和合计用电。按批号、设备读数列及已映射的表号与通道比对全部实验。同批出现不同用量时，标出实验编号和原始选择，关联前景的贡献图及 PNG、SVG 保留提示。科研 JSON、映射 CSV 和缩放公式保持不变。
+
+Quick Audit and Guided LCA now sum independently metered preparation equipment per batch and show treatment, preparation and combined electricity at the target scale. The workbench checks all runs sharing a batch and device, using the mapped meter and channel when present. Disagreements identify the runs and their selected readings, including on linked contribution charts and exported PNG and SVG files. Scientific JSON and CSV formats and scaling formulas are unchanged.
+
 ## Unreleased · 制备电表核验与分阶段计量
 
 恢复仅映射制备净用电且带电表编号或批号的旧项目时，工作台会核对原表和旧输入的 SHA-256，保留原输入与报告的关联。重新应用映射后，新输入仍包含编号。

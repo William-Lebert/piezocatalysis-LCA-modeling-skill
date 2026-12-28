@@ -3834,47 +3834,7 @@ for (const zh of [true, false]) {
       await attached.locator('[type=submit]').click();
       await expect(chart).toContainText('50 mg');
       await expect(chart).toContainText('7/7');
-      for (const format of ['SVG', 'PNG']) {
-        const event = page.waitForEvent('download');
-        await page.getByRole('button', { name: label + ' ' + format, exact: true }).click();
-        await (await event).saveAs(join(dir, 'AL02.' + format.toLowerCase()));
-      }
-      const svg = await readFile(join(dir, 'AL02.svg'), 'utf8');
-      const png = await readFile(join(dir, 'AL02.png'));
-      const result = await page.evaluate(
-        async ({ svg, png }) => {
-          const xml = new DOMParser().parseFromString(svg, 'image/svg+xml');
-          const header = Array.from(xml.querySelectorAll('text'))
-            .map((t) => t.textContent)
-            .join('');
-          // Compare the exported PNG header with a fresh raster of the downloaded SVG.
-          const images = await Promise.all(
-            [
-              'data:image/png;base64,' + png,
-              'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg),
-            ].map(async (url) => {
-              const image = new Image();
-              image.src = url;
-              await image.decode();
-              return image;
-            }),
-          );
-          const canvas = document.createElement('canvas');
-          canvas.width = images[0].width;
-          canvas.height = 300;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) throw Error('Missing 2D canvas');
-          const strips = images.map((image) => {
-            ctx.drawImage(image, 0, 0, images[0].width, images[0].height);
-            return canvas.toDataURL();
-          });
-          return { header, match: strips[0] === strips[1] };
-        },
-        { svg, png: png.toString('base64') },
-      );
-      expect(result.header).toContain(values);
-      expect(result.header).toContain(conflict);
-      expect(result.match).toBe(true);
+      await checkMeterExports(page,dir,label,'AL02',[values,conflict]);
       await panel.locator('button[type=reset]').click();
       await expect(chart).not.toContainText(conflict);
     },
@@ -4065,6 +4025,229 @@ for (const zh of [true, false]) {
       await field('uses').fill('2');
       await confirm();
       await expect(comparison).toHaveCount(0);
+    },
+  );
+}
+
+async function checkMeterExports(
+  page: Page,
+  dir: string,
+  label: string,
+  stem: string,
+  warnings: string[],
+) {
+  for (const format of ['SVG', 'PNG']) {
+    const event = page.waitForEvent('download');
+    await page.getByRole('button', { name: label + ' ' + format, exact: true }).click();
+    await (await event).saveAs(join(dir, stem + '.' + format.toLowerCase()));
+  }
+  const svg = await readFile(join(dir, stem + '.svg'), 'utf8');
+  const png = await readFile(join(dir, stem + '.png'));
+  const result = await page.evaluate(
+    async ({ svg, png }) => {
+      const xml = new DOMParser().parseFromString(svg, 'image/svg+xml');
+      const header = Array.from(xml.querySelectorAll('text'))
+        .map((t) => t.textContent)
+        .join('');
+      // Compare the exported PNG header with a fresh raster of the downloaded SVG.
+      const images = await Promise.all(
+        [
+          'data:image/png;base64,' + png,
+          'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg),
+        ].map(async (url) => {
+          const image = new Image();
+          image.src = url;
+          await image.decode();
+          return image;
+        }),
+      );
+      const canvas = document.createElement('canvas');
+      canvas.width = images[0].width;
+      canvas.height = Math.min(480, images[0].height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw Error('Missing 2D canvas');
+      const strips = images.map((image) => {
+        ctx.drawImage(image, 0, 0, images[0].width, images[0].height);
+        return canvas.toDataURL();
+      });
+      return { header, match: strips[0] === strips[1] };
+    },
+    { svg, png: png.toString('base64') },
+  );
+  for (const text of warnings) expect(result.header).toContain(text);
+  expect(result.match).toBe(true);
+}
+
+for (const zh of [true, false]) {
+  test(
+    (zh ? 'zh' : 'en') + ' AN01–AN06 · per-batch devices and persistent B701 warning',
+    async ({ page }, info) => {
+      const dir = info.outputPath('AN');
+      await mkdir(dir, { recursive: true });
+      const prefix = zh ? 'zh/' : '';
+      const label = zh ? '下载' : 'Download';
+      const form = page.locator('.table-workflow');
+      const field = (name: string) => form.locator('[name=' + name + ']');
+      const preview = form.locator('.run-preview');
+      const alert = form.locator('.preparation-meter [role=alert]');
+      const warning = zh ? '同批制备用电冲突' : 'Preparation batch conflict';
+      const values = 'AN01, AN03 = 600 Wh ≠ AN02 = 900 Wh';
+      const file = 'tests/fixtures/AN.csv';
+      const conflictFile = join(dir, 'AN-both.csv');
+      // The synthetic model is bound to the uploaded CSV bytes, including its BOM
+      // and CRLF line endings. Recreate that upload without changing any hashes.
+      const lines = (await readFile(file, 'utf8')).split(/\r?\n/);
+      lines[2] = lines[2]
+        .replace(',12,18,600,', ',12,18,900,')
+        .replace('11.600,B701', '11.900,B701');
+      await writeFile(conflictFile, lines.join('\r\n'));
+      async function apply() {
+        for (const box of await form.getByRole('checkbox').all()) await box.check();
+        await form.locator('[type=submit]').click();
+        await expect(form).toHaveCount(0);
+      }
+      for (const conflict of [false, true]) {
+        const folder = join(dir, conflict ? 'conflict' : 'normal');
+        await mkdir(folder);
+        await page.goto(prefix + 'data/');
+        const input = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
+        await expect(input).toBeEnabled();
+        await input.setInputFiles(conflict ? conflictFile : file);
+        await page.getByRole('button', { name: zh ? '确认映射' : 'Confirm mapping' }).click();
+        await page.getByRole('button', { name: /Quick Audit/ }).click();
+        await field('energyMode').selectOption('meter');
+        await expect(field('deviceColumn').locator('option[value="prep_calciner_Wh"]')).toHaveCount(
+          0,
+        );
+        for (const name of ['stirrer_Wh', 'pump_Wh']) {
+          await field('deviceColumn').selectOption(name);
+          await field('deviceScope').last().selectOption('add');
+        }
+        await expect(form.locator('.batch-devices .device-warning')).toContainText('prep_calciner');
+        await expect(form.locator('.device-coverage .device-warning')).toHaveCount(0);
+        await field('prepDeviceColumn').selectOption('prep_calciner_Wh');
+        await field('prepDeviceScope').selectOption('add');
+        await field('source').fill('AN synthetic oven log');
+        await field('boundary').fill('Lab preparation and treatment');
+        await field('target').fill('200');
+        await field('evidence').selectOption('scenario');
+        await field('deviceRun').selectOption('1');
+        if (conflict) {
+          await expect(alert).toContainText(warning);
+          await expect(alert).toContainText(/B701.*OVEN-19.*600 Wh.*900 Wh/);
+          await expect(alert).not.toContainText('AN04');
+          await page.setViewportSize({ width: 360, height: 800 });
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth),
+          ).toBeLessThanOrEqual(360);
+          await page.setViewportSize({ width: 1440, height: 900 });
+        } else {
+          await expect(alert).toHaveCount(0);
+          await expect(form.locator('.batch-total')).toContainText('1000 Wh');
+          await field('prepDeviceScope').selectOption('included');
+          await expect(form.locator('.batch-total')).toContainText('600 Wh');
+          await field('prepDeviceScope').selectOption('add');
+        }
+        async function amounts() {
+          await expect(preview).toContainText('0.240 kWh');
+          await expect(preview.locator('.prep-target')).toContainText(
+            conflict ? '0.130 kWh' : '0.100 kWh',
+          );
+          await expect(preview.locator('.target-total')).toContainText(
+            conflict ? '0.370 kWh' : '0.340 kWh',
+          );
+        }
+        await amounts();
+        await apply();
+        await save(page, folder, 'campaigns.json', label);
+        const campaigns = join(folder, 'campaigns.json');
+        const quick = JSON.parse(await readFile(campaigns, 'utf8')).campaigns[1].record;
+        const electricity = quick.preparation_activities[1].quantity;
+        expect(electricity).toMatchObject({ value: conflict ? 1.3 : 1, unit: 'kWh' });
+        expect(electricity.source).toMatch(/prep_calciner_Wh.*400 Wh/);
+        expect(quick.cycles[0].activities[0].quantity.value).toBe(0.06);
+        const report = cli('experimental_quality.py', [campaigns]);
+        expect(
+          JSON.parse(report).campaigns.map(
+            (r: { campaign: { apparent_removal_mg: number } }) => r.campaign.apparent_removal_mg,
+          ),
+        ).toEqual([45, 50, 55, 40, 47.5, 52.5]);
+        const evidence = page.locator('#workflow-evidence');
+        await writeFile(join(folder, 'quality.json'), report);
+        await evidence.setInputFiles(join(folder, 'quality.json'));
+        const audit = page.locator('[data-audit-row="1"]');
+        await audit.locator('summary').click();
+        if (conflict) await expect(audit.locator('.meter-notes')).toContainText(values);
+        await audit.getByRole('button', { name: /Guided LCA/ }).click();
+        await amounts();
+        if (conflict) await expect(alert).toContainText(values);
+        await apply();
+        for (const name of ['case.json', 'workflow.json']) await save(page, folder, name, label);
+        cli('workflow_state.py', ['resume', join(folder, 'workflow.json'), 'foreground']);
+        const fg = join(folder, 'runs/foreground-1');
+        await evidence.setInputFiles(join(fg, 'workflow-state.json'));
+        await expect(page.locator('details[open] pre')).toContainText('PASS');
+        const foreground = join(fg, 'foreground.json');
+        await page.getByLabel(/从 foreground.json|View amounts from/).setInputFiles(foreground);
+        const csv = join(folder, 'mapping.csv');
+        const download = page.waitForEvent('download');
+        await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
+        await (await download).saveAs(csv);
+        const mapping = Papa.parse<Record<string, string>>(await readFile(csv, 'utf8'), {
+          header: true,
+          skipEmptyLines: true,
+        }).data;
+        expect(mapping).toHaveLength(7);
+        const energy = mapping.filter((r) => r.exchange_key.endsWith('-energy'));
+        expect(energy).toHaveLength(2);
+        expect(energy[0]).toMatchObject({
+          exchange_key: 'activity:prep-energy',
+          original_basis: 'per_batch',
+          target_unit: 'kWh',
+        });
+        expect(energy[1]).toMatchObject({
+          exchange_key: 'activity:treatment-energy',
+          original_basis: 'per_run',
+          target_amount: '0.24',
+        });
+        expect(Number(energy[0].target_amount)).toBeCloseTo(conflict ? 0.13 : 0.1, 12);
+        expect(energy[1].source).not.toContain('prep_calciner');
+        if (!conflict) {
+          expect(energy[0].source).not.toContain(warning);
+          continue;
+        }
+        expect(energy[0].source).toContain(values);
+        // Native openLCA output for the exact two localized foregrounds. No digest rewriting.
+        const files = 'tests/fixtures/an/' + (zh ? 'zh' : 'en');
+        const links = join(files, 'system.json');
+        expect(JSON.parse(await readFile(links, 'utf8')).foreground_sha256).toBe(
+          createHash('sha256')
+            .update(await readFile(foreground))
+            .digest('hex'),
+        );
+        await page
+          .getByLabel(/导入本地连接报告|Open the local connection report/)
+          .setInputFiles(links);
+        await expect(page.locator('main')).toContainText(
+          zh ? '用量一致 · 7/7' : 'Quantities matched · 7/7',
+        );
+        await expect(page.locator('.device-warning.meter-notes')).toContainText(values);
+        await page.goto(prefix + 'data/contributions/');
+        const workbook = page.locator('input[accept=".xlsx"]');
+        await expect(workbook).toBeEnabled();
+        await workbook.setInputFiles('tests/fixtures/an/AN02-openLCA.xlsx');
+        const chart = page.locator('svg:has(metadata)');
+        await expect(chart).toContainText('0.2604');
+        await expect(chart).not.toContainText(warning);
+        const panel = page.locator('.plot-evidence');
+        await panel.locator('summary').click();
+        const inputs = panel.locator('input');
+        for (const [i, f] of [foreground, links, join(files, 'impact.json')].entries())
+          await inputs.nth(i).setInputFiles(f);
+        await expect(panel).toHaveAttribute('data-state', 'matched');
+        await expect(chart).toContainText('7/7');
+        await checkMeterExports(page, folder, label, 'AN02', [warning, 'B701', values]);
+      }
     },
   );
 }

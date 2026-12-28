@@ -12,6 +12,7 @@ import { comparePlans } from '../src/lib/workflows/plan-checks';
 import { restoreProject, saveProject } from '../src/lib/workflows/project';
 import {
   defaultMapping,
+  deviceUnit,
   makeTaskInput,
   meterNotes,
   preparationReading,
@@ -408,4 +409,152 @@ test('AM02 · explicit batch units survive aliases, including lower-case registe
   e.mapping.prep_end_kWh.column = '';
   e.mapping.prep_kWh = { column: 'prepEndkWh', unit: 'kWh' };
   expect(() => raw(e)).toThrow(/cumulative/);
+});
+
+const anCsv = readFileSync('tests/fixtures/AN.csv', 'utf8');
+function an() {
+  const e = example(anCsv);
+  e.input.name = 'AN.csv';
+  e.study.target = 200;
+  e.study.prepDevices = [{ column: 'prep_calciner_Wh', unit: 'Wh', scope: 'add' }];
+  return e;
+}
+test('AN02 · a batch furnace contributes once per batch in both CLI inputs', () => {
+  const e = an();
+  const { prep, main } = quantities(e);
+  expect(main).toMatchObject({ value: 0.06, unit: 'kWh' });
+  expect(main.source).not.toContain('prep_calciner');
+  expect(prep).toMatchObject({ value: 1, unit: 'kWh' });
+  expect(prep.source).toContain('600 Wh');
+  expect(prep.source).toMatch(/prep_calciner_Wh.*400 Wh/);
+  expect(meterNotes(e, 'en').size).toBe(0);
+  const other = an();
+  other.input = e.input;
+  other.study.prepDevices = [];
+  expect(comparePlans(e, other)?.quick.prepTarget).toBeCloseTo(0.1, 14);
+  expect(comparePlans(e, other)?.guided.prepTarget).toBeCloseTo(0.06, 14);
+});
+test('AN02 · equal totals still reveal a change in preparation device coverage', () => {
+  const audit = an();
+  audit.study.prepDevices = [{ column: 'prep_calciner_Wh', unit: 'Wh', scope: 'included' }];
+  const guided = { ...audit, study: { ...audit.study, prepDevices: [] } };
+  const diff = comparePlans(audit, guided);
+  expect(diff?.preparation).toBe(true);
+  expect(diff?.quick.prepKWh).toBe(0.6);
+  expect(diff?.guided.prepTarget).toBe(diff?.quick.prepTarget);
+  expect(comparePlans(audit, audit)).toBeUndefined();
+});
+test('AN02 · net-only batch identifiers appear once with or without an extra device', () => {
+  for (const withDevice of [true, false]) {
+    const e = an();
+    if (!withDevice) e.study.prepDevices = [];
+    e.mapping.prep_start_kWh.column = '';
+    e.mapping.prep_end_kWh.column = '';
+    const { prep } = quantities(e);
+    expect(prep).toMatchObject(withDevice ? { value: 1, unit: 'kWh' } : { value: 600, unit: 'Wh' });
+    expect(prep.source.match(/prep_meter_id = OVEN-19 \/ prep_batch_id = B701/g)).toHaveLength(1);
+  }
+});
+test('AN02 · single-run handoff checks the whole batch and carries both readings through the existing source', () => {
+  const e = an();
+  const t = e.input.table;
+  t.rows[1][t.headers.indexOf('prep_Wh')] = '900';
+  t.rows[1][t.headers.indexOf('prep_end_kWh')] = '11.900';
+  const { prep } = quantities(e);
+  expect(prep.value).toBe(1.3);
+  const notes = meterNotes({ ...e, row: -1 }, 'en');
+  expect([...notes.keys()]).toEqual([0, 1, 2]);
+  expect(notes.get(1)?.join(' ')).toMatch(/B701.*OVEN-19.*AN01.*AN03.*600 Wh.*AN02.*900 Wh/);
+  const localized = mappingMeterNote(
+    { rows: [{ key: 'activity:prep-energy', source: prep.source }] },
+    'zh',
+  );
+  expect(localized).toMatch(/同批.*B701.*600 Wh.*900 Wh/);
+  t.rows[1][t.headers.indexOf('prep_meter_id')] = 'OTHER';
+  expect(meterNotes(e, 'en').size).toBe(0);
+  t.rows[1][t.headers.indexOf('prep_meter_id')] = 'OVEN-19';
+  t.rows[1][t.headers.indexOf('prep_batch_id')] = '';
+  expect(meterNotes(e, 'en').get(1)?.join(' ') ?? '').not.toContain('B701');
+});
+test('AN · an unmeasured device makes the batch total unknown and a measured zero is retained', () => {
+  const e = an(),
+    t = e.input.table;
+  const column = t.headers.indexOf('prep_calciner_Wh');
+  t.rows[1][column] = '';
+  expect(quantities(e).prep.value).toBeNull();
+  t.rows[1][column] = '0';
+  const { prep } = quantities(e);
+  expect(prep.value).toBe(0.6);
+  expect(prep.source).toMatch(/prep_calciner_Wh.*0 Wh/);
+  expect(meterNotes(e, 'en').get(1)?.join(' ')).toMatch(/B701.*400 Wh.*0 Wh/);
+  e.study.prepDevices = [{ column: 'prep_calciner_Wh', unit: 'Wh', scope: 'included' }];
+  expect(quantities(e).prep.value).toBe(0.6);
+});
+test('AN · prevent double mapping, cumulative readings as net, and renamed explicit preparation columns in treatment', () => {
+  const e = an(),
+    t = e.input.table;
+  const extra = e.study.prepDevices?.[0];
+  if (!extra) throw Error('missing test device');
+  extra.column = 'pump_Wh';
+  expect(() => raw(e)).toThrow();
+  extra.column = 'prep_end_kWh';
+  expect(() => raw(e)).toThrow();
+  e.study.prepDevices = [];
+  t.originalHeaders = [...t.headers];
+  t.headers[t.headers.indexOf('prep_calciner_Wh')] = 'heater_Wh';
+  e.study.devices = [...(e.study.devices ?? []), { column: 'heater_Wh', unit: 'Wh', scope: 'add' }];
+  expect(() => raw(e)).toThrow(/preparation/i);
+});
+test('AN · mixed-unit devices share a batch but keep separate net, register and meter checks', () => {
+  const e = an(),
+    table = e.input.table;
+  table.headers.push('dryer_start_kWh', 'dryer_end_Wh', 'dryer_Wh', 'dryer_meter_id');
+  for (const row of table.rows) row.push('20.5', '20600', '100', 'DRY-3');
+  const group = deviceGroups(table, e.mapping).find((g) => g.name === 'dryer');
+  if (!group) throw Error('missing test pair');
+  const register = registerFor(group);
+  if (!register) throw Error('missing test register');
+  register.source = 'difference';
+  e.study.prepDevices?.push({
+    column: 'dryer_Wh',
+    unit: 'Wh',
+    scope: 'add',
+    register,
+    meterColumn: 'dryer_meter_id',
+  });
+  expect(quantities(e).prep.value).toBe(1.1);
+  table.rows[1][table.headers.indexOf('dryer_Wh')] = '110';
+  expect(quantities(e).prep.source).toContain('110 Wh ≠ 100 Wh → 100 Wh');
+  register.source = 'net';
+  const { prep, main } = quantities(e);
+  expect(prep.value).toBe(1.11);
+  expect(prep.source).toMatch(/B701.*DRY-3.*100 Wh.*110 Wh/);
+  expect(main.value).toBe(0.06);
+  table.rows[1][table.headers.indexOf('dryer_meter_id')] = 'DRY-4';
+  expect(quantities(e).prep.source).not.toContain('Preparation batch conflict');
+  table.rows[1][table.headers.indexOf('prep_batch_id')] = '';
+  expect(quantities(e).prep.source).toContain('Missing batch ID');
+});
+test('AN · batch devices can be metered without a main reading but cannot be included in a nonexistent meter', () => {
+  const e = an();
+  for (const key of ['prep_kWh', 'prep_start_kWh', 'prep_end_kWh'] as const)
+    e.mapping[key].column = '';
+  expect(quantities(e).prep.value).toBe(0.4);
+  e.study.prepDevices = [{ column: 'prep_calciner_Wh', unit: 'Wh', scope: 'included' }];
+  expect(() => raw(e)).toThrow(/Map the batch meter/);
+});
+
+test('AN · a lower-case batch meter unit survives renaming and cannot be read as Wh', () => {
+  const e = an(),
+    t = e.input.table;
+  const idx = t.headers.indexOf('prep_calciner_Wh');
+  t.originalHeaders = [...t.headers];
+  t.originalHeaders[idx] = 'prep_calciner_kwh';
+  t.headers[idx] = 'furnace';
+  for (const row of t.rows) row[idx] = '0.4';
+  expect(deviceUnit(t, 'furnace')).toBe('kWh');
+  e.study.prepDevices = [{ column: 'furnace', unit: 'Wh', scope: 'add' }];
+  expect(() => raw(e)).toThrow(/device unit/);
+  e.study.prepDevices[0].unit = 'kWh';
+  expect(quantities(e).prep.value).toBe(1);
 });

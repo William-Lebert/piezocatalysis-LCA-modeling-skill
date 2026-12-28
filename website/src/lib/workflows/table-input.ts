@@ -1,4 +1,6 @@
 import {
+  batchColumn,
+  deviceColumns,
   coverageNote,
   meterNote,
   type ReviewKind,
@@ -101,6 +103,10 @@ function headerUnit(header: string) {
     .match(
       /(?:^|[\s_([·-])(mg[/_]L|[µμu]g[/_]L|g[/_]L|mL|L|m[³3]|kg|mg|g|kWh|Wh|MJ|kW|W|min|h)[)\]]?$/,
     );
+  if (!suffix) {
+    const energy = header.trim().match(/(?:^|[\s_([·-])(kwh|wh)[)\]]?$/i);
+    if (energy) return energy[1].length === 3 ? 'kWh' : 'Wh';
+  }
   if (!suffix && preparationField(header)) {
     const token = header.trim().toLowerCase();
     return ['kWh', 'Wh', 'MJ'].find((unit) => token.endsWith(unit.toLowerCase()));
@@ -316,6 +322,8 @@ type Study = {
   trackCoverage?: true;
   trackMeterReview?: true;
   devices?: Device[];
+  // An empty list opts into batch checks. Absent in earlier projects whose input hashes are fixed.
+  prepDevices?: Device[];
   reuseBasis?: ReuseBasis;
   energyMode?: EnergyMode;
   prepSource?: ReadingSource;
@@ -622,7 +630,7 @@ export function meterWarning(table: Table, mapping: Mapping, mode: EnergyMode | 
         : [];
   const reserved = preparationColumns(table, mapping);
   for (const { column } of treatment) {
-    if (column && reserved.has(column))
+    if (column && (reserved.has(column) || batchColumn(table, column)))
       return (
         column +
         ' · ' +
@@ -750,7 +758,11 @@ export function preparationReading(
   let netError: Pair | undefined;
   if (!missing(raw)) {
     try {
-      net = convert(String(numericCell(raw, false)), field.unit as Unit, 'kWh');
+      const value = numericCell(raw, false);
+      net =
+        field.unit === 'Wh' || field.unit === 'kWh'
+          ? decimalQuantity(value, field.unit, 'energy').normalized
+          : convert(String(value), field.unit as Unit, 'kWh');
     } catch {
       netError = [
         'Check the nonnegative batch net reading and precision.',
@@ -1015,6 +1027,7 @@ export function deviceWarning(
   devices: Device[],
   mode: EnergyMode | '',
   lang: Lang,
+  stage: 'treatment' | 'preparation' = 'treatment',
 ) {
   const primaryChannel = mapping.meter_channel.column;
   if (
@@ -1026,7 +1039,7 @@ export function deviceWarning(
   )
     return t(lang, ['Choose a separate main channel column.', '请单独选择主表通道列。']);
   if (!devices.length) return;
-  if (mode !== 'meter' && mode !== 'difference')
+  if (stage !== 'preparation' && mode !== 'meter' && mode !== 'difference')
     return t(lang, [
       'Choose a main meter or remove the device columns.',
       '请选择主电表来源，或移除附加设备列。',
@@ -1063,7 +1076,12 @@ export function deviceWarning(
     )
       return t(lang, ['Choose a separate meter ID column.', '请为附加设备选择单独的电表编号列。']);
     const { column, unit, scope, register } = device;
-    if ([column, register?.start.column, register?.end.column].some((c) => c && reserved.has(c)))
+    if (
+      stage !== 'preparation' &&
+      [column, register?.start.column, register?.end.column].some(
+        (c) => c && (reserved.has(c) || batchColumn(table, c)),
+      )
+    )
       return t(lang, [
         'A batch preparation column cannot be added to treatment.',
         '每批制备读数不能追加到处理用电。',
@@ -1126,6 +1144,39 @@ export function deviceWarning(
       );
     used.add(column);
   }
+}
+
+export function batchDeviceWarning(
+  table: Table,
+  mapping: Mapping,
+  devices: Device[],
+  treatment: Device[],
+  lang: Lang,
+) {
+  if (!devices.length) return;
+  if (
+    !mapping.prep_kWh.column &&
+    !mapping.prep_start_kWh.column &&
+    !mapping.prep_end_kWh.column &&
+    devices.some((d) => d.scope === 'included')
+  )
+    return t(lang, [
+      'Map the batch meter before marking a device as included.',
+      '请先映射制备总表，再选择“总表已含”。',
+    ]);
+  const occupied = new Set(treatment.flatMap(deviceColumns).filter(Boolean));
+  for (const device of devices) {
+    if (
+      device.byRow ||
+      device.register?.byRow ||
+      deviceColumns(device).some((c) => c && occupied.has(c))
+    )
+      return t(lang, [
+        'Use separate columns for preparation and treatment. Apply one choice per batch device.',
+        '制备与处理请使用不同的列。每台制备设备统一选择计量范围和来源。',
+      ]);
+  }
+  return deviceWarning(table, mapping, devices, 'meter', lang, 'preparation');
 }
 
 type DeviceReading = Pick<Device, 'column' | 'unit' | 'meterColumn'> & {
@@ -1283,6 +1334,175 @@ function deviceTotal(
   const kWh = Number(text);
   if (!retainsPrecision(text, kWh)) return { ...review, error: 'kWh' };
   return { ...review, kWh };
+}
+
+export function deviceDetails(parts: DeviceReading[], devices: Device[], sourceLang: Lang) {
+  return parts.map((part, i) =>
+    [
+      part.label,
+      part.meterColumn &&
+        part.meterColumn + ' = ' + (part.meter || t(sourceLang, ['missing', '缺测'])),
+      part.channel && devices[i].channelColumn + ' = ' + part.channel,
+      part.scope && t(sourceLang, rowScopes[part.scope]),
+      part.registerSource,
+      part.readingSource &&
+        part.net !== undefined &&
+        t(sourceLang, ['Net use ', '净用电 ']) + part.net + ' kWh',
+      part.readingSource &&
+        (part.readingSource === 'net'
+          ? t(sourceLang, ['Using net reading', '采用净用电'])
+          : t(sourceLang, ['Using difference', '采用起止差值'])),
+      part.pairError && t(sourceLang, part.pairError),
+      part.scope === 'outside'
+        ? ''
+        : part.value === null
+          ? t(sourceLang, ['not recorded', '未记录'])
+          : part.value + ' ' + part.unit,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  );
+}
+
+// The same batch may appear on many treatment rows. Keep a row's own value even
+// if another row disagrees. Never add the repeated rows together or take a vote.
+export function batchReading(
+  table: Table,
+  mapping: Mapping,
+  index: number,
+  source: ReadingSource | undefined,
+  devices: Device[] = [],
+) {
+  const primary = preparationReading(table, mapping, index, source);
+  const configured = !!(mapping.prep_kWh.column || primary.pair);
+  const base = primary.kWh ?? (!configured && devices.some((d) => d.scope === 'add') ? 0 : null);
+  const total = devices.length
+    ? deviceTotal(
+        table,
+        { ...mapping, meter_id: mapping.prep_meter_id, meter_channel: { column: '', unit: '' } },
+        index,
+        devices,
+        base,
+        'kWh',
+      )
+    : undefined;
+  const error: Pair | undefined =
+    primary.error ??
+    (total?.repeat
+      ? ['Check repeated preparation meter readings.', '请核对重复的制备电表读数。']
+      : total?.error === 'coverage'
+        ? coverageError
+        : total?.error
+          ? [
+              'Check the batch device reading, endpoints and precision.',
+              '请核对制备设备读数、起止列与合计精度。',
+            ]
+          : undefined);
+  return {
+    primary,
+    parts: total?.parts ?? [],
+    error,
+    kWh: error ? undefined : total ? (total.kWh ?? undefined) : primary.kWh,
+  };
+}
+
+export function reviewBatches(
+  table: Table,
+  mapping: Mapping,
+  source: ReadingSource | undefined,
+  devices: Device[],
+  lang: Lang,
+) {
+  const runColumn = table.headers.indexOf(mapping.run.column);
+  const batchIndex = table.headers.indexOf(mapping.prep_batch_id.column);
+  const meterColumn = table.headers.indexOf(mapping.prep_meter_id.column);
+  const groups = new Map<string, { identity: string; values: Map<number, number[]> }>();
+  const run = (i: number) => String(table.rows[i][runColumn] ?? '').trim() || String(i + 1);
+  const rows = table.rows.map((row, i) => {
+    const reading = batchReading(table, mapping, i, source, devices);
+    const { primary, parts } = reading;
+    const notes: string[] = [];
+    const batch = String(row[batchIndex] ?? '').trim();
+    const meter = String(row[meterColumn] ?? '').trim();
+    if (batchIndex >= 0 && !batch && (primary.kWh !== undefined || parts.some((p) => p.added)))
+      notes.push(
+        meterNote(
+          'prepReading',
+          t(lang, ['Missing batch ID, not screened', '批号缺失，未核查同批一致性']),
+          lang,
+        ),
+      );
+    if (meterColumn >= 0 && !meter && primary.kWh !== undefined)
+      notes.push(meterNote('id', mapping.prep_meter_id.column, lang));
+    const observe = (column: string, meter: string, channel: string, kWh?: number) => {
+      if (!batch || kWh === undefined) return;
+      const id = [batch, column, meter, channel];
+      const key = JSON.stringify(id);
+      let group = groups.get(key);
+      if (!group) {
+        group = { identity: id.filter(Boolean).join(' / '), values: new Map() };
+        groups.set(key, group);
+      }
+      let indexes = group.values.get(kWh);
+      if (!indexes) {
+        indexes = [];
+        group.values.set(kWh, indexes);
+      }
+      indexes.push(i);
+    };
+    if (meterColumn < 0 || meter)
+      observe(mapping.prep_kWh.column || mapping.prep_start_kWh.column, meter, '', primary.kWh);
+    for (const [j, part] of parts.entries()) {
+      if (part.scope === 'outside') continue;
+      const label = [part.label, part.meter, part.channel]
+        .filter(Boolean)
+        .join(' / ')
+        .replaceAll(' · ', ' / ');
+      if (part.meterColumn && !part.meter) notes.push(meterNote('id', label, lang));
+      if (devices[j].channelColumn && !part.channel) notes.push(meterNote('channel', label, lang));
+      if (part.comparison && part.kWh !== undefined)
+        notes.push(
+          meterNote(
+            'preparation',
+            label +
+              ' / ' +
+              wh(part.comparison.net) +
+              ' ≠ ' +
+              wh(part.comparison.difference) +
+              ' → ' +
+              wh(part.kWh),
+            lang,
+          ),
+        );
+      if (part.pairError || part.kWh === undefined)
+        notes.push(meterNote('prepReading', label, lang));
+      if ((!part.meterColumn || part.meter) && (!devices[j].channelColumn || part.channel))
+        observe(part.column, part.meter, part.channel, part.kWh);
+    }
+    return { ...reading, notes };
+  });
+  for (const { identity, values } of groups.values()) {
+    if (values.size < 2) continue;
+    // Limit repeated provenance in large tables. Each affected row remains flagged.
+    const samples = Array.from(values)
+      .slice(0, 4)
+      .map(
+        ([kWh, indices]) =>
+          indices.slice(0, 4).map(run).join(', ') +
+          (indices.length > 4 ? ' …' : '') +
+          ' = ' +
+          wh(kWh),
+      );
+    const text = (
+      identity +
+      ' / ' +
+      samples.join(' ≠ ') +
+      (values.size > 4 ? ' …' : '')
+    ).replaceAll(' · ', ' / ');
+    const note = meterNote('batch', text, lang);
+    for (const indices of values.values()) for (const i of indices) rows[i].notes.push(note);
+  }
+  return rows;
 }
 
 // Never write normalized values back to the table.
@@ -1498,13 +1718,13 @@ export function meterNotes(entry: MeterEntry, lang: Lang) {
     row,
     study,
   } = entry;
-  if (mapping.prep_start_kWh.column || mapping.prep_end_kWh.column) {
-    const id = table.headers.indexOf(mapping.run.column);
-    for (const i of row === -1 ? table.rows.keys() : [row]) {
-      const reading = preparationReading(table, mapping, i, study.prepSource);
-      const note = preparationNote(String(table.rows[i][id] ?? i + 1), reading, lang);
-      if (note) notes.set(i, [...(notes.get(i) ?? []), note]);
-    }
+  const batches = reviewBatches(table, mapping, study.prepSource, study.prepDevices ?? [], lang);
+  const id = table.headers.indexOf(mapping.run.column);
+  for (const i of row === -1 ? table.rows.keys() : [row]) {
+    const { primary, notes: extra } = batches[i];
+    const note = preparationNote(String(table.rows[i][id] ?? i + 1), primary, lang);
+    if (note || extra.length)
+      notes.set(i, [...(notes.get(i) ?? []), ...(note ? [note] : []), ...extra]);
   }
   return notes;
 }
@@ -1608,12 +1828,23 @@ export function makeTaskInput(
   const modes = selectedModes(defaultMode, rowIndex, table.rows.length, study.mainByRow);
   const legacyCoverage =
     !study.prepSource && !mapping.prep_start_kWh.column && !mapping.prep_end_kWh.column;
+  // Only reproduce the earlier source text for old project hashes. Always enforce stage boundaries.
+  const legacy = study.prepDevices === undefined;
   const pending = study.trackCoverage
-    ? coverageNote(pendingDevices(table, mapping, study.devices, legacyCoverage), sourceLang)
+    ? coverageNote(
+        pendingDevices(
+          table,
+          mapping,
+          [...(study.devices ?? []), ...(study.prepDevices ?? [])],
+          legacyCoverage,
+        ),
+        sourceLang,
+      )
     : '';
   const warning =
     preparationWarning(table, mapping, lang)?.message ??
     modes.map((mode) => meterWarning(table, mapping, mode, lang)).find(Boolean) ??
+    batchDeviceWarning(table, mapping, study.prepDevices ?? [], study.devices ?? [], lang) ??
     deviceWarning(table, mapping, study.devices ?? [], defaultMode, lang);
   if (warning) throw Error(warning);
   if (modes.includes('meter') && !mapping.meter_Wh.column)
@@ -1639,6 +1870,9 @@ export function makeTaskInput(
       );
     used.add(index);
   }
+  const batches = legacy
+    ? undefined
+    : reviewBatches(table, mapping, study.prepSource, study.prepDevices ?? [], sourceLang);
   const notes = study.trackMeterReview
     ? treatmentNotes({ input, mapping, row: rowIndex, study, additions }, sourceLang)
     : undefined;
@@ -1727,7 +1961,12 @@ export function makeTaskInput(
       cin = quantity('in_mg_L'),
       limit = limitCell(row[indexes.out_mg_L]);
     // Existing provenance fields follow the input through both CLI paths and foreground.json.
-    if (context.length || mode === 'difference' || study.devices?.length) {
+    if (
+      context.length ||
+      mode === 'difference' ||
+      study.devices?.length ||
+      study.prepDevices?.length
+    ) {
       if (context.length) cin.source += ' · ' + JSON.stringify(conditions(table, context, index));
       if (input.fileSha256) cin.source += ' · SHA-256 ' + input.fileSha256;
     }
@@ -1793,12 +2032,12 @@ export function makeTaskInput(
       );
     const dose = quantity('catalyst_g', true),
       dry = quantity('yield_g', true);
-    function batchElectricity() {
-      const reading = preparationReading(table, mapping, index, study.prepSource);
+    function primaryElectricity(reading: BatchReading) {
       const { pair, error, net } = reading;
       if (!pair) {
         const quantityPerBatch = quantity('prep_kWh');
-        if (netProvenance === 'current' && reading.identity)
+        // The batch annotations below already identify the meter in multi-device projects.
+        if (legacy && netProvenance === 'current' && reading.identity)
           quantityPerBatch.source += ' · ' + reading.identity;
         return quantityPerBatch;
       }
@@ -1838,6 +2077,26 @@ export function makeTaskInput(
         ]
           .filter(Boolean)
           .join(' · '),
+      };
+    }
+    function batchElectricity() {
+      const batch = batches?.[index];
+      const reading = batch?.primary ?? preparationReading(table, mapping, index, study.prepSource);
+      if (batch?.error && !reading.error) throw Error([at, id, t(lang, batch.error)].join(' · '));
+      const q = primaryElectricity(reading);
+      if (!batch) return q;
+      const details = batch.parts.length > 0;
+      const hasPrimary = mapping.prep_kWh.column || reading.pair;
+      const annotations = [
+        !reading.pair && reading.identity,
+        details && !reading.pair && q.value != null && q.value + ' ' + q.unit,
+        ...deviceDetails(batch.parts, study.prepDevices ?? [], sourceLang),
+        ...batch.notes,
+      ];
+      return {
+        ...q,
+        ...(details ? { value: batch.kWh ?? null, unit: 'kWh' } : {}),
+        source: [hasPrimary ? q.source : source, ...annotations].filter(Boolean).join(' · '),
       };
     }
     const prep = [
@@ -1922,31 +2181,7 @@ export function makeTaskInput(
             ' · ' +
             t(lang, ['Check device readings and total precision.', '请核对设备读数及合计精度。']),
         );
-      const detail = total.parts.map((part, i) =>
-        [
-          part.label,
-          part.meterColumn &&
-            part.meterColumn + ' = ' + (part.meter || t(sourceLang, ['missing', '缺测'])),
-          part.channel && study.devices?.[i].channelColumn + ' = ' + part.channel,
-          part.scope && t(sourceLang, rowScopes[part.scope]),
-          part.registerSource,
-          part.readingSource &&
-            part.net !== undefined &&
-            t(sourceLang, ['Net use ', '净用电 ']) + part.net + ' kWh',
-          part.readingSource &&
-            (part.readingSource === 'net'
-              ? t(sourceLang, ['Using net reading', '采用净用电'])
-              : t(sourceLang, ['Using difference', '采用起止差值'])),
-          part.pairError && t(sourceLang, part.pairError),
-          part.scope === 'outside'
-            ? ''
-            : part.value === null
-              ? t(sourceLang, ['not recorded', '未记录'])
-              : part.value + ' ' + part.unit,
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      );
+      const detail = deviceDetails(total.parts, study.devices, sourceLang);
       const primary =
         main.value === null
           ? t(sourceLang, ['not recorded', '未记录'])

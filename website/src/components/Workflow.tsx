@@ -122,7 +122,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     ? linkedAuditRun(reports.quick, prepared.quick, guidedInput.input, guidedInput.mapping, guidedInput.row)
     : undefined;
   const active = path !== 'batch' ? prepared[path] : undefined;
-  const pending = active ? pendingDevices(active.input.table, active.mapping, active.study.devices) : [];
+  const pending = active ? pendingDevices(active.input.table, active.mapping, [...(active.study.devices??[]),...(active.study.prepDevices??[])]) : [];
   const readings = useMemo(() => active ? meterNotes(active,lang) : undefined,[active,lang]);
   const affectedTasks = (['quick', 'guided'] as const).filter(
     (task) =>
@@ -314,6 +314,12 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
       {!preparing && pending.length > 0 && <p className="device-warning" role="status">
         {coverageNote(pending, lang)} · {tr('Unmapped readings excluded. Review the original table before interpreting results.', '未映射读数未计入，请在解释结果前核对原表。')}
       </p>}
+      {!preparing && active?.study.prepDevices?.length ? (
+        <div className="device-total">
+          <strong>{tr('Preparation devices per batch','每批制备设备')}</strong>
+          {active.study.prepDevices.map(device => <p key={device.column}><bdi>{device.column}</bdi> · {device.unit} · {device.scope && t(lang,rowScopes[device.scope])}</p>)}
+        </div>
+      ) : null}
       {!preparing && active && (active.study.devices?.length || active.study.reuseBasis) && (
         <div className="device-total">
           {active.study.devices?.map(device => {
