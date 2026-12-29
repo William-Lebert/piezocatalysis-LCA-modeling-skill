@@ -79,3 +79,22 @@ For `observed` pairs, a `scenario` or `proxy` value in terminal net delivery or 
 若声明为 `observed`，终端净交付量、计入的用电量或其功率与时长使用情景值或代理量时，配对差值为 `null`，保留单路线计算与来源。比较明确的情景假设时，两路均声明 `scenario`。批次核验为 `complete` 表示保存产物完整，配对差值仍须满足证据要求。旧批次如保存了此类 `observed` 差值，核验会报告摘要不一致。用原清单和新目录复算可保留旧产物并生成修正结果。
 
 批次 `/2` 的 `summary.json` 保存配对、运行电量分子、合格净交付分母、实际停机点和比较范围。单例 `delivery` 保存带来源的原输入、前景报告、清单、清单元数据和交付文件摘要。被改动的阈值、净交付、报告或配对差值会在只读重建时被发现。单例输入缺失时，批次保留正常案例并返回 2。补回原输入后用原清单和新输出目录复跑。旧批次和旧科研交付仍可按原格式核验。
+
+## S28-03 · Service checks / 同等处理服务核对
+
+The [internal audit](../../../scripts/treated_water_service.py) reads a complete, verified `/2` batch by pair ID. The seven existing CLI operations and their outputs are unchanged. The public input for this check is `paired-batch.json`. Keep its 1 m³ and 0.8 m³ deliveries separate from the earlier 85 mL timing example.
+
+| 证据位置 | 核对方法 |
+| --- | --- |
+| `batch-input.json`、`summary.json`、`cases[].input_sha256` | 固定原始字节摘要，按配对 ID 找到两个案例及各自的运行号。核验覆盖整批，任一案例失败就停止。 |
+| `route.functional_unit`、`route.context` | 保留处理水类型、污染物、质量基准、进水条件、原水和制备批号、终端位置、确认规则、时限及系统边界。浓度按原生规则精确换算。`foreground-report.json` 中的 `service.criterion` 保留原值、单位和来源。 |
+| `route.water_batches[]` | 核对交付前终端样品及实耗时间。等于时限的有效样品可用。反应器停机、拟合终点和未确认水质不能代替合格交付。 |
+| `water_batches[].attempts[].metering` | A13 的每次尝试需明确覆盖 `treatment` 和 `separation`。先用原生计量规则判定重叠及缺测。若删去必需范围，或其他设备名称无法证明这两项覆盖，保留原生记录并标为 `required_scope_unverified`。 |
+| `route.operating_electricity_kwh`、`route.qualifying_water_m3` | 合计返工及失败尝试的用电，每批合格净水仅计一次。按总用电除以正的总合格量复核强度。实录零值保留，未知量留空。 |
+| `comparability.pairs[]`、`lcia_status` | 保留原始问题和许可。新增核对只能收紧资格。制备缺测保持空值。通用背景检查只投影已有字段，缺少数据库或方法时不可据此前景量做环境排名。 |
+
+A13 checks for explicit treatment and separation coverage on each attempt. Keep the native pair for traceability. Use the audited difference only when `operating_difference_permitted` is true. Background suitability, measured savings and environmental rankings require separate evidence. The test below exercises the audit in the source checkout. No new command is exposed.
+
+~~~sh
+python -B -m unittest discover -s tests -p test_treated_water_service.py -v
+~~~

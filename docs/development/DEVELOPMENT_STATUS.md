@@ -2,6 +2,12 @@
 
 [路线图与完整执行计划](ROADMAP.md)
 
+## S28-03 · v2.8.0 处理服务可比性
+
+本地开发候选，以 `f3b1810` 为基线。PL-S28/1.0.0 的 G13–G21 复用[公开 PC／PPC 输入和字段核对表](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)。[内部核对](../../piezocatalysis-lca-modeling/scripts/treated_water_service.py)从已核验的完整处理水批次按 ID 选择配对，保留原始摘要、证据来源和原生限制。处理服务投影与通用背景条件分别报告。A13 以总运行电量和合格净量复核强度，PPC 减 PC 为 +0.05 kWh/m³，制备未核算，LCIA 未运行。
+
+[专项回归](../../tests/test_treated_water_service.py)覆盖等值单位、服务冲突、终端样品、计量、零值、缺测、返工与错配。漏报分离计量范围、同批有失败案例时不得采用差值。沿用原生输出和七命令。S28-04 待授权，`screen-pair` 未实现，G09 两项回放仍为 NOT_RUN。T-902、T-905 继续待补，正式归档沿用 v2.7.0。
+
 ## S28-02 · v2.8.0 静态能力声明
 
 本地开发候选，以 `e0433d6` 为基线。PL-S28/1.0.0 的 G07–G12 覆盖静态读取、生成一致性、命令回放、拒绝未批准的程序、只读运行和双包核对。七个现有命令与[声明](../../piezocatalysis-lca-modeling/assets/capabilities.json)共用[操作定义](../../piezocatalysis-lca-modeling/scripts/cli_operations.py)。`doctor` 默认离线输出不变。生成和核对方法见[构建说明](../source-archive.md)。

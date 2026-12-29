@@ -50,10 +50,19 @@ def inventory_csv(report):
     return output.getvalue().encode('utf-8')
 
 
-def delivery_data(raw, input_name, identifier, license_note, *, foreground_sha256=None):
+def delivery_data(raw, input_name, identifier, license_note, *, foreground_sha256=None, evidence=None):
     digest = foreground_sha256 if foreground_sha256 is not None else sha256(raw).hexdigest()
     report = build(decode_json(raw))
     route = summarize_route(report)
+    if evidence is not None:
+        # Retain only the fields absent from /2, without another read or foreground build.
+        evidence[identifier] = {
+            'input_sha256': digest,
+            'criterion': report['service']['criterion'],
+            'metering': [{'water_batch_id': batch['water_batch_id'], 'attempt_id': attempt['attempt_id'],
+                          'metering': attempt.get('metering')}
+                         for batch in report['water_batches'] for attempt in batch['attempts']],
+        }
     inventory = inventory_csv(report)
     inventory_digest = sha256(inventory).hexdigest()
     warnings = []
@@ -163,7 +172,7 @@ def run_case(case, input_name, raw, output):
     return case_summary(case, manifest, route, verification)
 
 
-def verify_case(output, case, result):
+def verify_case(output, case, result, *, evidence=None):
     identifier = case['id']
     directory = output / identifier
     name = Path(case['input']).name
@@ -171,7 +180,8 @@ def verify_case(output, case, result):
     digest = sha256(raw).hexdigest()
     if digest != case['sha256']:
         raise ValueError('case input SHA-256 differs from batch-input.json')
-    artifacts, _, manifest, route = delivery_data(raw, name, identifier, case['license_note'], foreground_sha256=digest)
+    artifacts, _, manifest, route = delivery_data(
+        raw, name, identifier, case['license_note'], foreground_sha256=digest, evidence=evidence)
     for relative, expected in artifacts.items():
         if packaged_file(directory, relative).read_bytes() != expected:
             raise ValueError(f'{relative} differs from the verified case input')

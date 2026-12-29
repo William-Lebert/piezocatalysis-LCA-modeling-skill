@@ -111,10 +111,14 @@ def preflight_batch(manifest):
     }, 2 if failures else 0
 
 
-def verify_batch(output, *, include_summary=False):
-    """Check the saved summary, case files and deliveries without rewriting the batch."""
+def verify_batch(output, *, include_summary=False, water_pair_id=None):
+    """Verify the whole batch. A pair ID retains extra /2 evidence for internal service checks."""
     output = output.resolve()
-    summary = load_json(output / 'summary.json')
+    summary_path = output / 'summary.json'
+    raw_summary = summary_path.read_bytes() if water_pair_id is not None else None
+    summary = load_json(summary_path, raw_summary)
+    summary_digest = sha256(raw_summary).hexdigest() if raw_summary is not None else None
+    del raw_summary
     if not isinstance(summary, dict) or summary.get('schema_version') not in (RESULT_SCHEMA, WATER_RESULT_SCHEMA):
         raise ValueError('unsupported batch result schema in summary.json')
     manifest = output / 'batch-input.json'
@@ -133,13 +137,21 @@ def verify_batch(output, *, include_summary=False):
             != [case['id'] for case in cases]):
         raise ValueError('summary case IDs differ from batch-input.json')
 
+    # Retain only the requested pair's extra evidence, but still verify the entire batch.
+    evidence = {}
+    selected = ()
+    if water and water_pair_id is not None:
+        pair = next((item for item in batch['pairs'] if item['id'] == water_pair_id), None)
+        if pair is not None:
+            selected = (pair['pc'], pair['ppc'])
     successful, failed = [], []
     for case, result in zip(cases, results, strict=True):
         if result.get('status') == 'pass':
             if water:
                 from treated_water_delivery import verify_case
                 try:
-                    verified = verify_case(output, case, result)
+                    verified = verify_case(output, case, result,
+                                           evidence=evidence if case['id'] in selected else None)
                 except (OSError, RuntimeError, ValueError, TypeError, KeyError, OverflowError) as exc:
                     raise ValueError(f"{case['id']}: {exc}") from exc
             else:
@@ -172,6 +184,9 @@ def verify_batch(output, *, include_summary=False):
     }
     if include_summary:
         result['summary'] = summary
+    if water_pair_id is not None:
+        result['summary_sha256'] = summary_digest
+        result['water_evidence'] = evidence
     return result, 2 if failures else 0
 
 
