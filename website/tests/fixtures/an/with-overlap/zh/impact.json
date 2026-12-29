@@ -1,0 +1,198 @@
+{
+  "calculated_at_utc": "2026-12-28T13:33:23.070720+00:00",
+  "software": {
+    "name": "openLCA",
+    "version_user_asserted": "2.7.0"
+  },
+  "database": {
+    "name": "VisitorAN",
+    "version": "1",
+    "system_model": "fictional",
+    "identity_verification": "user_asserted_not_verified"
+  },
+  "functional_unit_user_asserted": "200 mg aqueous apparent removal in AN02",
+  "target": {
+    "@type": "ProductSystem",
+    "@id": "823acfa1-2017-4fe0-a6af-8c8e33b7e21a",
+    "name": "AN02, delivered 200 mg apparent removal"
+  },
+  "impact_method": {
+    "@type": "ImpactMethod",
+    "@id": "a544da1b-357c-4abc-833b-852b29b0f9cc",
+    "name": "V screening method (fictional)"
+  },
+  "setup": {
+    "target": {
+      "@type": "ProductSystem",
+      "@id": "823acfa1-2017-4fe0-a6af-8c8e33b7e21a"
+    },
+    "impactMethod": {
+      "@type": "ImpactMethod",
+      "@id": "a544da1b-357c-4abc-833b-852b29b0f9cc"
+    },
+    "amount": 1.0,
+    "unit": {
+      "@type": "Unit",
+      "@id": "2a469d67-4a31-4525-8969-79434073b444"
+    },
+    "flowProperty": {
+      "@type": "FlowProperty",
+      "@id": "17c89631-aa81-4cea-b47e-6fd54eb758ed"
+    }
+  },
+  "unit_label_user_asserted": "service",
+  "result_id": "8d99ddfe-6857-4dc4-9420-828c1bcbc052",
+  "impacts": [
+    {
+      "category": {
+        "@type": "ImpactCategory",
+        "@id": "27315bc5-187e-47a6-916c-74da1c26e26f",
+        "name": "V marker score",
+        "refUnit": "synthetic points"
+      },
+      "amount": 0.26039999999999996,
+      "contributions": [
+        {
+          "techFlow": {
+            "provider": {
+              "@type": "Process",
+              "@id": "a3dde19e-a771-48ed-b19c-507403bfabf6",
+              "name": "AN02 treatment per 200 mg",
+              "processType": "UNIT_PROCESS",
+              "flowType": "PRODUCT_FLOW"
+            },
+            "flow": {
+              "@type": "Flow",
+              "@id": "4e041e5b-2c87-4cb8-bcaa-59606a59c22e",
+              "name": "AN02 service: 200 mg aqueous apparent removal",
+              "flowType": "PRODUCT_FLOW",
+              "refUnit": "service"
+            }
+          },
+          "amount": 0.0
+        },
+        {
+          "techFlow": {
+            "provider": {
+              "@type": "Process",
+              "@id": "16f2bf7d-387c-4bdd-b0f3-07341fef45e4",
+              "name": "Precursor manufacturing V",
+              "processType": "UNIT_PROCESS",
+              "flowType": "PRODUCT_FLOW"
+            },
+            "flow": {
+              "@type": "Flow",
+              "@id": "7662deb4-d5be-462c-8ae8-7a23173b9789",
+              "name": "V precursor",
+              "flowType": "PRODUCT_FLOW",
+              "refUnit": "kg"
+            }
+          },
+          "amount": 0.014400000000000001
+        },
+        {
+          "techFlow": {
+            "provider": {
+              "@type": "Process",
+              "@id": "b707349f-19c2-47ac-8a7d-bf2e1872b5ad",
+              "name": "Electricity supply | V grid",
+              "processType": "UNIT_PROCESS",
+              "flowType": "PRODUCT_FLOW"
+            },
+            "flow": {
+              "@type": "Flow",
+              "@id": "25e44fca-6a90-4f09-894a-71e32cdc5a53",
+              "name": "V electricity mix",
+              "flowType": "PRODUCT_FLOW",
+              "refUnit": "kWh"
+            }
+          },
+          "amount": 0.185
+        },
+        {
+          "techFlow": {
+            "provider": {
+              "@type": "Process",
+              "@id": "28c68e08-8ed6-49c3-afd7-90f03e4775c7",
+              "name": "Tap water production V",
+              "processType": "UNIT_PROCESS",
+              "flowType": "PRODUCT_FLOW"
+            },
+            "flow": {
+              "@type": "Flow",
+              "@id": "71f5eb5b-1aba-415c-a696-d1ddaa37dbf1",
+              "name": "V tap water",
+              "flowType": "PRODUCT_FLOW",
+              "refUnit": "L"
+            }
+          },
+          "amount": 0.021
+        },
+        {
+          "techFlow": {
+            "provider": {
+              "@type": "Process",
+              "@id": "eb3db2fc-3cae-4dcd-bc4c-69dfa9ed6909",
+              "name": "AN02 preparation per batch",
+              "processType": "UNIT_PROCESS",
+              "flowType": "PRODUCT_FLOW"
+            },
+            "flow": {
+              "@type": "Flow",
+              "@id": "bdcd3d9e-e3eb-488e-8dda-d05e73fa4504",
+              "name": "Dry AN catalyst (internal)",
+              "flowType": "PRODUCT_FLOW",
+              "refUnit": "kg"
+            }
+          },
+          "amount": 0.0
+        },
+        {
+          "techFlow": {
+            "provider": {
+              "@type": "Process",
+              "@id": "4f76f53b-e7c5-4352-97e5-6a0f0850225a",
+              "name": "Wastewater treatment V",
+              "processType": "UNIT_PROCESS",
+              "flowType": "WASTE_FLOW"
+            },
+            "flow": {
+              "@type": "Flow",
+              "@id": "b60a6a1a-807c-4bb9-bccb-2d403aa22d74",
+              "name": "V effluent for treatment",
+              "flowType": "WASTE_FLOW",
+              "refUnit": "L"
+            }
+          },
+          "amount": 0.04
+        }
+      ],
+      "reconciliation": {
+        "sum": 0.2604,
+        "difference": 5.551115123125783e-17,
+        "within_tolerance": true,
+        "relative_tolerance": 1e-06,
+        "absolute_tolerance": 0.0
+      }
+    }
+  ],
+  "warnings": [
+    "Database identity, software and unit labels are user supplied and not independently verified by IPC."
+  ],
+  "total_flows": [
+    {
+      "enviFlow": {
+        "flow": {
+          "@type": "Flow",
+          "@id": "d796ea1a-2f25-4d36-b405-81e581cca153",
+          "name": "Fictional elementary marker V",
+          "flowType": "ELEMENTARY_FLOW",
+          "refUnit": "kg"
+        },
+        "isInput": false
+      },
+      "amount": 0.26039999999999996
+    }
+  ],
+  "foreground_links_sha256": "69d2a66ce8b7da80be7ca1d65d5f60b44d28557a3bca5d9ac139608cae16c976"
+}

@@ -694,17 +694,18 @@ export default function TableWorkflow({
           )}
         </small>
       </fieldset>
-      {(hasPrepReadings ||
+      {(mapping.prep_batch_id.column ||
+        hasPrepReadings ||
         mapping.prep_kWh.column ||
         prepDevices.length > 0 ||
         pending.length > 0) &&
         !prepWarning && (
           <fieldset className="input-evidence preparation-meter">
-            <legend>{tr('Preparation electricity per batch', '每批制备用电')}</legend>
+            <legend>{tr('Preparation records per batch', '每批制备记录')}</legend>
             <p>
               {tr(
-                'Use the same batch ID for all runs sharing a preparation. Batch readings do not count toward treatment electricity.',
-                '共用同一批制备的实验请填写相同批号。每批只折算一次，不追加到每次处理。',
+                'Use one ID per batch. Compare dry yield, precursor and wash water within a batch. Check repeated or overlapping intervals across batches on the same meter. Verify shared loads and resets against the log.',
+                '共用一批催化剂的实验请填写相同批号。按批核对干产量、前驱体和洗水，按表号核对跨批重复或重叠的读数。共用设备或电表归零时，请查阅原始记录。制备用电不追加到每次处理。',
               )}
             </p>
             {canSelectPrep && (
@@ -745,13 +746,18 @@ export default function TableWorkflow({
             {prepReview.count > 0 && (
               <div role="alert" className="meter-conflict">
                 <strong>
-                  {tr('Check the batch, units and meter records', '请核对制备批次、单位和电表记录')}{' '}
-                  · {prepReview.count}
+                  {tr('Runs to review against the batch records', '请核对制备记录，涉及实验数')} ·{' '}
+                  {prepReview.count}
                 </strong>
                 <ul>
                   {Array.from(prepReview.notes, ([note, runs]) => (
                     <li key={note}>
-                      {!note.startsWith(reviewLabels.batch[lang]) && (
+                      {![
+                        reviewLabels.batch,
+                        reviewLabels.yield_g,
+                        reviewLabels.precursor_g,
+                        reviewLabels.wash_L,
+                      ].some((label) => note.startsWith(label[lang])) && (
                         <>
                           <bdi>{runs.join(', ')}</bdi> ·{' '}
                         </>

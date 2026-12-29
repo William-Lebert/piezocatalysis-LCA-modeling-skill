@@ -2,7 +2,7 @@ import { sourceLabel, type PlotSource } from '../lib/io/plot-source';
 import type { Ref } from 'react';
 import type { PolarData, PlotBook } from '../lib/io/polar';
 import { t, type Lang } from '../lib/site';
-import { displayNumber, wrap } from './ContributionChart';
+import { displayNumber, wrap, wrapReview } from './ContributionChart';
 import { plot, processColors } from './plotPalette';
 
 const radius = 172;
@@ -149,7 +149,7 @@ export default function PolarFigure({
       : tr('Direct contributions by process', '过程直接贡献玫瑰图');
   const header = [
     sourceLabel(proof, lang),
-    ...(auditNote ? wrap(auditNote, 85) : []),
+    ...(auditNote ? wrapReview(auditNote, 85) : []),
     ...wrap(book.system + ' · ' + book.referenceAmount, 85),
     ...wrap(book.method, 85),
     ...wrap(

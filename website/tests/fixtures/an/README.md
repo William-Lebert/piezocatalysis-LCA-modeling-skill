@@ -11,3 +11,5 @@ The files in this directory exercise a **deliberate disagreement**. The AN02 ove
 - `zh/` and `en/` hold separate `system.json` connection reports and `impact.json` calculation reports produced with the matching localized foregrounds by `foreground_links.py` and `openlca_readonly.py calculate`. Use the foreground, connection report and calculation report from the same run when attaching evidence to the workbook. Neither foreground nor report hashes are rewritten.
 
 The synthetic score is `0.0018 × 8 + (0.240 + 0.130) × 0.5 + (10 + 0.5) × 0.002 + 10 × 0.004 = 0.2604`. These fictional factors check software behavior only. The workbook contains no licensed background dataset. Matching all seven exchanges does not establish which batch record is correct.
+
+The extended AN02 reading also overlaps B702 by 300 Wh (11.600–11.900 kWh). The original language folders above remain available for historical inputs. Current browser tests use the regenerated `with-overlap/zh` and `with-overlap/en` reports, bound to the new foregrounds with that warning. The same isolated openLCA model and workbook still give 0.2604 synthetic points.

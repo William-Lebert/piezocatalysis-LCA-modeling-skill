@@ -33,7 +33,14 @@ export default function ContributionPlot({ lang, buildSha }: { lang: Lang; build
     setReviewError(false);
   }
   const devices = mappingWarning(mapping, lang) || coverageNote(review?.pending ?? [], lang);
-  const readings = mappingMeterNote(mapping, lang) || review?.readings;
+  // A verified older project can reveal issues absent from its original foreground.
+  const readings = [
+    ...new Set(
+      [mappingMeterNote(mapping, lang), review?.readings]
+        .flatMap((text) => text?.split('\n') ?? [])
+        .filter(Boolean),
+    ),
+  ].join('\n');
   const auditNote = [readings, devices, review ? catalystNote(review, lang) : '']
     .filter(Boolean)
     .join('\n');

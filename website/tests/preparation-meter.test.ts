@@ -531,7 +531,11 @@ test('AN02 · single-run handoff checks the whole batch and carries both reading
   const { prep } = quantities(e);
   expect(prep.value).toBe(1.3);
   const notes = meterNotes({ ...e, row: -1 }, 'en');
-  expect([...notes.keys()]).toEqual([0, 1, 2]);
+  // AN02 also extends 300 Wh into B702 (AN04 and AN05).
+  expect([...notes.keys()]).toEqual([0, 1, 2, 3, 4]);
+  expect(notes.get(3)).toEqual(notes.get(4));
+  expect(notes.get(3)?.join(' ')).toMatch(/OVEN-19.*B701.*B702.*300 Wh/);
+  expect(notes.get(0)?.join(' ')).not.toContain('300 Wh');
   expect(notes.get(1)?.join(' ')).toMatch(/B701.*OVEN-19.*AN01.*AN03.*600 Wh.*AN02.*900 Wh/);
   const localized = mappingMeterNote(
     { rows: [{ key: 'activity:prep-energy', source: prep.source }] },
@@ -625,4 +629,181 @@ test('AN · a lower-case batch meter unit survives renaming and cannot be read a
   expect(() => raw(e)).toThrow(/device unit/);
   e.study.prepDevices[0].unit = 'kWh';
   expect(quantities(e).prep.value).toBe(1);
+});
+
+const aoCsv = readFileSync('tests/fixtures/AO.csv', 'utf8');
+function ao(text = aoCsv) {
+  const e = example(text);
+  e.input.name = 'AO.csv';
+  e.study.prepDevices = [{ column: 'prep_calciner_Wh', unit: 'Wh', scope: 'add' }];
+  const table = e.input.table;
+  function set(i: number, key: string, value: string) {
+    table.rows[i][table.headers.indexOf(key)] = value;
+  }
+  function secondBatch(start: string, end: string, id = 'DRY-8') {
+    for (const i of [3, 4, 5]) {
+      set(i, 'prep_start_kWh', start);
+      set(i, 'prep_end_kWh', end);
+      set(i, 'prep_meter_id', id);
+    }
+  }
+  const notes = () => meterNotes({ ...e, row: -1 }, 'en');
+  return { e, set, secondBatch, notes };
+}
+test('AO · batch materials compare equivalent units and keep measured zero distinct from a missing value', () => {
+  const { e, set, notes } = ao();
+  expect(notes().size).toBe(0);
+  set(1, 'yield_g', '4');
+  set(1, 'precursor_g', '0');
+  set(1, 'wash_L', '6');
+  set(1, 'prep_meter_id', 'DRY-08');
+  const checks = notes();
+  expect([...checks.keys()]).toEqual([0, 1, 2]);
+  expect(checks.get(1)).toHaveLength(3);
+  const { prep, main } = quantities(e);
+  expect(prep.value).toBe(0.8);
+  expect(main.value).toBe(0.045);
+  expect(prep.source).toMatch(/B801.*yield_g.*AO01, AO03 = 8 g ≠ AO02 = 4 g/);
+  const zh = mappingMeterNote(
+    { rows: [{ key: 'activity:prep-energy', source: prep.source }] },
+    'zh',
+  );
+  expect(zh).toMatch(/同批干产量冲突.*B801.*8 g.*4 g/);
+  expect(zh).toMatch(/同批前驱体用量冲突.*12 g.*0 g/);
+  expect(zh).toMatch(/同批洗水用量冲突.*3 L.*6 L/);
+  set(1, 'precursor_g', '');
+  set(1, 'wash_L', '3.00');
+  expect(notes().get(1)?.join(' ')).not.toContain('0 g');
+  e.mapping.yield_g.unit = 'mg';
+  for (const i of [0, 1, 2]) set(i, 'yield_g', i === 1 ? '4000' : '8000');
+  expect(notes().get(1)?.join(' ')).toContain('8 g ≠ AO02 = 4 g');
+  set(1, 'yield_g', '8e3');
+  expect(notes().get(1)?.join(' ') ?? '').not.toContain('dry yield');
+  e.mapping.prep_batch_id.column = '';
+  expect(notes().size).toBe(0);
+});
+test('AO · repeated and overlapping preparation intervals are flagged once per reference across batches only', () => {
+  const { e, set, secondBatch, notes } = ao();
+  secondBatch('41.2', '41.7');
+  const repeated = notes();
+  expect(repeated.size).toBe(6);
+  for (const n of repeated.values()) {
+    expect(n).toHaveLength(1);
+    expect(n[0]).toMatch(/Repeated preparation interval.*DRY-8.*B801.*B802.*500 Wh/);
+  }
+  expect(quantities(e).prep.source).toContain('500 Wh');
+  secondBatch('41.5', '42');
+  expect(notes().get(4)?.join(' ')).toMatch(/Overlapping preparation readings.*B801.*B802.*200 Wh/);
+  secondBatch('41.5', '42', 'DRY-9');
+  expect(notes().size).toBe(0);
+  secondBatch('41.2', '41.7');
+  for (const i of [3, 4, 5]) set(i, 'prep_batch_id', 'B801');
+  expect(notes().size).toBe(0);
+  for (const i of [3, 4, 5]) set(i, 'prep_batch_id', 'B802');
+  e.mapping.prep_start_kWh.column = '';
+  e.mapping.prep_end_kWh.column = '';
+  expect(notes().size).toBe(0);
+});
+test('AO · a nested conflict is found out of order, missing IDs and zero-length intervals cannot establish overlap', () => {
+  const { e, set, secondBatch, notes } = ao();
+  secondBatch('41.100', '41.600');
+  expect(notes().get(1)?.join(' ')).toContain('400 Wh');
+  secondBatch('41.100', '41.900');
+  expect(notes().get(1)?.join(' ')).toMatch(/Overlapping preparation readings.*500 Wh/);
+  secondBatch('41.200', '41.700', '');
+  expect(notes().get(4)?.join(' ')).toContain('Missing meter ID');
+  expect(notes().has(1)).toBe(false);
+  secondBatch('41.300', '41.300');
+  for (const i of [3, 4, 5]) set(i, 'prep_Wh', '0');
+  expect(notes().size).toBe(0);
+  e.mapping.prep_meter_id.column = '';
+  secondBatch('41.200', '41.700');
+  for (const i of [3, 4, 5]) set(i, 'prep_Wh', '500');
+  expect(notes().size).toBe(0);
+});
+test('AO · auxiliary batch meters respect mapped channels, exclusions and decimal Wh/kWh endpoints', () => {
+  const { e, notes, set } = ao();
+  const t = e.input.table;
+  t.headers.push('calc_start_kWh', 'calc_end_Wh', 'calc_meter_id', 'calc_channel');
+  for (const row of t.rows) row.push('1000.001', '1000301', 'CAL-12', 'A');
+  e.study.prepDevices = [
+    {
+      column: 'prep_calciner_Wh',
+      unit: 'Wh',
+      scope: 'add',
+      meterColumn: 'calc_meter_id',
+      channelColumn: 'calc_channel',
+      register: {
+        start: { column: 'calc_start_kWh', unit: 'kWh' },
+        end: { column: 'calc_end_Wh', unit: 'Wh' },
+        source: 'difference',
+      },
+    },
+  ];
+  expect(notes().get(1)?.join(' ')).toMatch(/CAL-12.*A.*300 Wh/);
+  for (const i of [3, 4, 5]) set(i, 'calc_channel', 'B');
+  expect(notes().size).toBe(0);
+  for (const i of [3, 4, 5]) set(i, 'calc_channel', 'A');
+  e.study.prepDevices[0].scope = 'outside';
+  expect(notes().size).toBe(0);
+});
+
+// Published build b9d0f778, using the original browser downloads for the two
+// single-variable scenarios. Project recovery must still bind their old bytes.
+test('AO · restore pre-review projects exactly, recheck the original table and reject altered evidence', async () => {
+  for (const [file, expected, warning] of [
+    [
+      'yield.csv',
+      'a85f4c935b644c97b8fe14c4a77fb3998e0c6e17dc5f71afe5e70113d77144c1',
+      '8 g ≠ AO02 = 4 g',
+    ],
+    [
+      'repeat.csv',
+      '548f13dc816a669a857d633e922db0e66a0901a03e900eb0ad5d960a19ab67e4',
+      'B802 / 500 Wh',
+    ],
+  ]) {
+    const text = (
+      file === 'yield.csv'
+        ? aoCsv.replace(',36,400,8,12,', ',36,400,4,12,')
+        : aoCsv.replaceAll('41.700,42.200,B802', '41.200,41.700,B802')
+    ).replaceAll('\n', '\r\n');
+    const { e } = ao(text);
+    e.input.name = file;
+    e.input.fileSha256 = await digest(text);
+    e.study.prepSource = 'net';
+    e.study.source = 'AO synthetic preparation records';
+    e.study.boundary = 'Lab preparation and treatment';
+    const old = makeTaskInput(
+      e.input,
+      'guided',
+      1,
+      e.mapping,
+      e.study,
+      'en',
+      'en',
+      undefined,
+      'legacy',
+    );
+    expect(await digest(old)).toBe(expected);
+    expect(old).not.toContain(warning);
+    expect(raw(e)).toContain(warning);
+    const saved = await saveProject(
+      {
+        active: 'guided',
+        prepared: { guided: e },
+        drafts: { guided: old },
+        reports: {},
+        review: false,
+      },
+      'b9d0f778e1d9627d0e4758b8ac186704c2ddd654',
+    );
+    const load = (source: string) =>
+      restoreProject(new File([saved], 'project.json'), new File([source], file), 'zh');
+    const project = await load(text);
+    expect(project.drafts.guided).toBe(old);
+    if (!project.prepared.guided) throw Error('missing restored task');
+    expect(meterNotes(project.prepared.guided, 'zh').get(1)?.join(' ')).toContain(warning);
+    await expect(load(aoCsv)).rejects.toThrow('sourceChanged');
+  }
 });
