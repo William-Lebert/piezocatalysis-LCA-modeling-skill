@@ -1,5 +1,12 @@
 import { columnUnit } from '../lib/workflows/table-quantities';
-import { catalystDose, catalystMode, unsafeDoseUnit, stockFields } from '../lib/workflows/catalyst';
+import {
+  catalystDose,
+  catalystMode,
+  checkStock,
+  hasDoseConflict,
+  unsafeDoseUnit,
+  stockFields,
+} from '../lib/workflows/catalyst';
 import {
   batchColumn,
   reviewLabels,
@@ -44,6 +51,7 @@ import {
   preparationWarning,
   preparationSource,
   batchDeviceWarning,
+  canCompareStages,
   reviewBatches,
   deviceDetails,
   preparationNote,
@@ -151,17 +159,18 @@ export default function TableWorkflow({
   const context = conditionColumns(table);
   const prepWarning = preparationWarning(table, mapping, lang);
   const batchIssue = batchDeviceWarning(table, mapping, prepDevices, devices, lang);
-  const batches = useMemo(
-    () =>
-      reviewBatches(
-        table,
-        mapping,
-        { prepSource, prepDevices, devices, energyMode: mode || undefined },
-        lang,
-      ),
-    [table, mapping, prepSource, prepDevices, devices, mode, lang],
+  const batchStudy = useMemo(
+    () => ({ prepSource, prepDevices, devices, energyMode: mode || undefined }),
+    [prepSource, prepDevices, devices, mode],
   );
-  const doseConflict = batches.some((b) => b.stock?.conflict);
+  // Keep the full review cached when switching runs that share batch or meter checks.
+  const batchRow = mapping.prep_batch_id.column || canCompareStages(mapping, batchStudy) ? -1 : row;
+  const stock = useMemo(() => checkStock(table, mapping, lang), [table, mapping, lang]);
+  const doseConflict = useMemo(() => hasDoseConflict(stock), [stock]);
+  const batches = useMemo(
+    () => reviewBatches(table, mapping, batchStudy, lang, 'current', batchRow, stock),
+    [table, mapping, batchStudy, lang, batchRow, stock],
+  );
   const prepReview = useMemo(() => {
     const notes = new Map<string, string[]>();
     let count = 0;

@@ -4478,6 +4478,20 @@ for (const zh of [true, false]) {
       const choice = field('doseSource');
       await expect(choice).toHaveValue('');
       expect(await choice.evaluate((el: HTMLSelectElement) => el.validity.valueMissing)).toBe(true);
+      // Limit the preparation meter review to AQ01. AQ02 still disagrees on the dose source.
+      const batchId = form.locator('#source-prep_batch_id');
+      const run = form.getByLabel(zh ? '使用记录' : 'Records to use');
+      await batchId.selectOption('');
+      await run.selectOption('0');
+      await field('energyMode').selectOption('average');
+      await expect(choice).toHaveValue('');
+      expect(await choice.evaluate((el: HTMLSelectElement) => el.validity.valueMissing)).toBe(true);
+      await run.selectOption('1');
+      await expect(alerts).toContainText('AQ02 / 500 mg ≠ 700 mg / Δ 200 mg');
+      await batchId.selectOption('prep_batch_id');
+      await field('energyMode').selectOption('meter');
+      await run.selectOption('-1');
+      await field('deviceRun').selectOption('1');
       await choice.selectOption('loading');
       await expect(alerts).toContainText('1400 mg > 1200 mg');
       await expect(form.locator('.dose-preview')).toContainText('700 mg');
@@ -4521,6 +4535,27 @@ for (const zh of [true, false]) {
 
   const stage = zh ? '制备与处理跨阶段读数重叠' : 'Preparation and treatment overlap';
   const source = zh ? '同批制备设备来源不一致' : 'Preparation source differs within batch';
+  test(
+    lang + ' AP02 · single run retains the 15 Wh overlap with AP01 without batch IDs',
+    async ({ page }) => {
+      const { form, alerts } = await openBatch(page, 'single.csv', apUpload('firstOnly'));
+      const run = form.getByLabel(zh ? '使用记录' : 'Records to use');
+      const mode = form.locator('[name=energyMode]');
+      await form.locator('#source-prep_batch_id').selectOption('');
+      await run.selectOption('1');
+      await mode.selectOption('meter');
+      await expect(alerts).toContainText(stage);
+      await expect(alerts).toContainText(/LAB-12.*AP01.*AP02.*15 Wh.*51.59–51.605 kWh/);
+      await run.selectOption('2');
+      await expect(alerts).toHaveCount(0);
+      await run.selectOption('1');
+      await mode.selectOption('average');
+      await expect(alerts).toHaveCount(0);
+      await mode.selectOption('difference');
+      await expect(alerts).toContainText(/AP01.*AP02.*15 Wh/);
+    },
+  );
+
   test(
     lang + ' AP01–AP06 · adjacent readings, distinct meters and independent channels',
     async ({ page }) => {

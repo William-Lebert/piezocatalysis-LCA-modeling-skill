@@ -139,7 +139,17 @@ export function catalystDose(table: Table, mapping: Mapping, i: number): Dose {
   }
 }
 
-type StockReview = { notes: string[]; balance?: string; conflict?: boolean; evidence?: string };
+export type StockReview = {
+  notes: string[];
+  balance?: string;
+  conflict?: boolean;
+  evidence?: string;
+};
+// One source is chosen for the whole column, even when reviewing one meter row.
+export function hasDoseConflict(stock: ReadonlyMap<number, StockReview>) {
+  for (const entry of stock.values()) if (entry.conflict) return true;
+  return false;
+}
 const show = (n: number) => Number(n.toPrecision(12)) + ' mg';
 const clean = (s: string) => s.replaceAll(' · ', ' / ');
 export function checkStock(table: Table, m: Mapping, lang: Lang) {
@@ -167,9 +177,12 @@ export function checkStock(table: Table, m: Mapping, lang: Lang) {
       review(i).notes.push(meterNote('doseUnit', clean(original) + ' / ' + m[unsafe].unit, lang));
     return reviews;
   }
+  // Without a batch ID only a comparison of two dose sources needs the rows.
+  const compareDose = m.catalyst_loading_mg_L.column && m.catalyst_g.column;
+  if (!m.prep_batch_id.column && !compareDose) return reviews;
   const fresh = m.fresh_catalyst_g;
   for (const i of table.rows.keys()) {
-    if (m.catalyst_loading_mg_L.column && m.catalyst_g.column) {
+    if (compareDose) {
       const { weighed, calculated, mg } = catalystDose(table, m, i);
       if (mg != null && weighed != null && calculated != null && weighed !== calculated) {
         review(i).conflict = true;

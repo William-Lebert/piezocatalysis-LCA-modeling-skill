@@ -120,6 +120,11 @@ test('Two conflicting measurements are compared. Only the selected source enters
     '500 mg ≠ 700 mg / Δ 200 mg',
   );
   expect(() => quick(e)).toThrow(/dry catalyst mass source/);
+  // The dose source is a column setting. Selecting one run for the meter review
+  // must not hide a disagreement in another run mapped to the same columns.
+  expect(() => makeTaskInput(e.input, 'quick', 0, mapping, e.study, 'en')).toThrow(
+    /dry catalyst mass source/,
+  );
   mapping.catalyst_loading_mg_L.basis = 'mass';
   expect(quick(e).initial_catalyst).toMatchObject({ value: 0.5, unit: 'g' });
   mapping.catalyst_loading_mg_L.basis = 'loading';
@@ -160,6 +165,23 @@ test('Only B1001 has a 200 mg shortfall and its existing source carries the warn
   expect(stock().get(1)?.notes[0]).toContain('待核对');
   expect(stock().get(1)?.balance).toBeUndefined();
 });
+test.each(['en', 'zh'] as const)(
+  'AQ02 · %s single-run inputs retain both batch overdraw and cross-stage overlap',
+  (lang) => {
+    // A 480 Wh preparation overlaps the first 15 Wh of AQ02 on the same meter.
+    const { input, mapping, study } = example(
+      aqUpload(true).replaceAll('OV-1,80.000,80.480,B1001', 'RX-4,20.364,20.844,B1001'),
+    );
+    mapping.fresh_catalyst_g.basis = 'fresh';
+    for (const task of ['quick', 'guided'] as const) {
+      const raw = makeTaskInput(input, task, 1, mapping, study, lang);
+      expect(raw).toContain('250 mg/L × 2 L = 500 mg');
+      expect(raw).toContain('B1001 / AQ01, AQ02, AQ03 / 1200 mg > 1000 mg');
+      expect(raw).toContain(lang === 'zh' ? '超出 200 mg' : 'excess 200 mg');
+      expect(raw).toMatch(/RX-4.*B1001.*AQ02.*15 Wh.*20.829–20.844 kWh/);
+    }
+  },
+);
 test('One batch budget, a measured zero withdrawal, and unresolved records', () => {
   const table = readTable(
     'run,prep_batch_id,yield_g,catalyst_mg,fresh_catalyst_mg,batch_opening_g,batch_makeup_mg\nA,B,0.5,500,500,0.1,100\nB,B,0.5,500,0,0.1,100\nC,B,0.5,500,250,0.1,100',

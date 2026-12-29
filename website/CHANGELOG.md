@@ -14,9 +14,9 @@ Quick Audit and Guided LCA flag inconsistent meter sources within a preparation 
 
 ## Unreleased · 同批物料与制备电表跨批核验
 
-Quick Audit 和 Guided LCA 按批号核对干产量、前驱体和洗水，按制备电表及通道查找跨批重复和重叠区间。单选实验也会查全表。关联前景的贡献图及导出保留警示。旧项目按原始文件和任务摘要恢复，重新应用时写入新提示。未改计算公式及科研 JSON、映射 CSV 的字段。
+Quick Audit 和 Guided LCA 按批号核对干产量、前驱体和洗水，按制备电表及通道查找跨批重复和重叠区间。单选实验时，若已映射制备批号，或两阶段的电表读数可供核对，仍会检查全表。其他情况下只读取所选行的制备用电。关联前景的贡献图及导出保留警示。旧项目按原始文件和任务摘要恢复，重新应用时写入新提示。未改计算公式及科研 JSON、映射 CSV 的字段。
 
-Quick Audit and Guided LCA compare dry yield, precursor and wash water within each batch and flag duplicate or overlapping preparation readings across batches on the same meter and channel. Checks include the full table when selecting one run. Linked contribution figures and downloads retain the warnings. Previous projects restore using their original file and input digests. Reapplying the mapping adds the new notes. Calculations and JSON and CSV schemas are unchanged.
+Quick Audit and Guided LCA compare dry yield, precursor and wash water within each batch and flag duplicate or overlapping preparation readings across batches on the same meter and channel. For a single run, preparation checks still cover the full table when a batch ID is mapped or the two stages have meter intervals to compare. Otherwise they read preparation energy for the selected row only. Linked contribution figures and downloads retain the warnings. Previous projects restore using their original file and input digests. Reapplying the mapping adds the new notes. Calculations and JSON and CSV schemas are unchanged.
 
 ## Unreleased · 多台制备设备与同批用电核对
 
