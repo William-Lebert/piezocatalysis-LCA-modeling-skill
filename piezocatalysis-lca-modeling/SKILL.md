@@ -15,7 +15,7 @@ Help the agent carry out the requested part of a transparent, reproducible piezo
 2. Classify every value as `measured`, `reported`, `calculated`, `proxy`, or `scenario`.
 3. Never present a proxy, scenario, or literature value as an experimental measurement.
 4. Never preselect the environmentally preferred catalyst or force a narrative.
-5. Do not compare results unless functional unit, boundary, database system model, LCIA method, geography, and allocation rules are compatible.
+5. Compare LCA results only with compatible functional unit, boundary, database system model, LCIA method, geography, and allocation rules. A paired operating comparison requires its own service checks and cannot establish an LCA ranking.
 6. Keep absolute LCIA results as the source of truth. Use normalized plots only as visualization aids.
 7. Separate preparation electricity, treatment electricity, and EE/O power terms.
 8. Include or exclude illumination only through an explicit causal boundary decision; document both the decision and a sensitivity case when it can affect conclusions.
@@ -23,6 +23,20 @@ Help the agent carry out the requested part of a transparent, reproducible piezo
 10. Do not modify proprietary database files directly or redistribute licensed databases.
 
 ## Task routing
+
+For paired PC/PPC water treatments, first identify the requested endpoint and the supplied artifact.
+Use the [water-service routes](references/task-routing.md#paired-water-service) and
+[bilingual examples](assets/examples/synthetic-paired-water-service/routes.md) before the general LCA workflow.
+Only a new foreground request calls `batch`. For an existing batch, `screen-pair` verifies the evidence
+before comparing operating electricity. Verification alone ends at `verify-delivery` or `verify-batch`.
+Check the [offline capabilities](assets/capabilities.json) for the installed version.
+Use a signed operating difference only when `status` is `evaluated` and `claims.operating_difference_permitted` is true.
+Read `screen.status` separately before discussing a range. Cite the original evidence for any suggested measurement.
+The [independent example](assets/examples/synthetic-capabilities/README.md) checks synthetic cases through the public CLI. Live ActiLCA integration requires separate verification.
+A successful command grants no scientific approval.
+
+同等处理服务下，先区分查缺、运行前景、单位电耗比较、持平条件和仅复核。按所给资料选择最短路径。
+比较只覆盖合格净交付水量对应的运行电耗。缺失或冲突须指出原始记录，不能推断实测节能或环境优劣。
 
 | Request | Route |
 | --- | --- |
@@ -143,7 +157,7 @@ Choose the relevant stages for the user’s request; do not require a complete L
 | SimaPro COM error or uncertain license | Stop COM writes, document capability result, use the manual-import route |
 | Database mapping remains uncertain | Build an auditable proxy table before calculation |
 | Preparation-only catalyst comparison | Use a dry-catalyst functional unit and do not claim treatment superiority |
-| Treatment comparison | Use equal pollutant-removal or outlet-quality service and allocate catalyst preparation by lifetime |
+| Full treatment LCA comparison | Use equal pollutant-removal or outlet-quality service and allocate catalyst preparation by lifetime |
 
 ## Required deliverables
 

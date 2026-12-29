@@ -1,0 +1,37 @@
+# A13 独立回放 / Independent replay
+
+用已核准的 v2.7.0 原始源码 ZIP 与 v2.8.0 候选练习跨版本读取。只用随项目提供的 MIT 合成数据，限 3 mg/L 的处理水示例。此程序验证公开文件和命令。真实 ActiLCA 适配、实验、LCIA 和独立科研复核另验。
+
+This standard-library example checks two pinned local programs against known answers. It uses the public synthetic fixtures under the project license. It neither imports the process model nor requires a service. Its fixed assertions cover A13, not arbitrary studies.
+
+## 运行 / Run
+
+在执行前从可信的交付记录核对两份 ZIP 和调用方。把本目录的三个 Python 文件复制到独立位置，指定解包内含 `SKILL.md` 的目录。使用已批准的 Python 3.11 或 3.12，输出路径必须全新且位于安装目录之外。旧版只支持原七条命令，缺少新能力时不回退到别的程序。
+
+Verify the ZIPs and the caller against independent records before execution. Use a trusted copy of the three adjacent scripts. Set the variables below to absolute paths, except for the candidate digest. The expected digest comes from the approval record. The selected ZIP alone cannot establish trust.
+
+```sh
+python -I -B -S -X utf8 "$CALLER/replay_a13.py" \
+  --legacy-archive "$V270_SOURCE_ZIP" --legacy-skill "$V270_SKILL_DIR" \
+  --archive "$CANDIDATE_ZIP" --skill "$CANDIDATE_SKILL_DIR" \
+  --sha256 "$APPROVED_SHA256" --output-dir "$FRESH_RUN"
+```
+
+脚本退出 0 且生成 `accepted.json` 才算本轮正例全部相符。每次子调用独立记录参数、版本、研究与运行号、原始输出、错误、退出码及摘要。回执含本机路径，请留在本地。每次失败保留现场，恢复原件后换新目录。原件、旧结果和严格原生输入均不添加业务字段。
+
+Read `receipt.json`, `stdout` and `stderr` together. The final index links the six checked responses to the two ZIP digests, the original cases and their exact specification bytes. Keep receipts private. A failed or timed-out attempt cannot stand in for a successful run. Recheck raw records against the approved inputs before reuse.
+
+## 已知答案 / Expected results
+
+| 入口和原件 | 预期退出与判断 / Expected outcome |
+| --- | --- |
+| `doctor` 和 [计划](../synthetic-foreground/plan.json) | 0 仅静态检查。计划 2，前景待办，科研审查 `NOT_EVALUATED`。 |
+| `review` 和 [实验](../synthetic-quality/synthetic-campaigns.json) | 0 仍需人工审查。76 项确值、1 项缺测和 1 项低于定量限。另指缺失计算文件时 2，计算项阻断。 |
+| [逐循环 /1](../synthetic-cycles/batch.json) 与 [配对 /2](../synthetic-paired-water-service/paired-batch.json) | 预检、创建、整批和单例核验均为 0。/1 为 3、1.74、未知 kWh/FU，最后一例含 14 项未知量。向新版提交 /1 筛查退出 1。旧版无筛查，禁止调用。 |
+| [无范围](../synthetic-paired-water-service/screen-base.json) | 0。PC 为 1.2 kWh / 1 m³，PPC 为 1 kWh / 0.8 m³。差值 PPC − PC 为 +1/20 kWh/m³。固定净量持平用电 0.96 kWh，固定用电持平净量 5/6 m³。无范围不判稳健。 |
+| [矩形](../synthetic-paired-water-service/screen.json) | 0。差值从 −13/215 到 +7/65 kWh/m³，可反转。先核净量，固定净量后为 +1/40 至 +3/40。固定电量则仍跨零。 |
+| [离散点](../synthetic-paired-water-service/screen-points.json) | 0。两点为 +11/195 和 +1/70 kWh/m³，不插值。 |
+
+Absolute tolerance is 1e−12, relative tolerance 1e−9. Direction uses an absolute tie tolerance of 1e−12 kWh/m³. Only conditional operating electricity per qualifying cubic metre is comparable. Preparation, physical feasibility, measured savings and environmental superiority remain unverified.
+
+在源码包根目录运行 `python -B -m unittest discover -s tests -p test_independent_replay.py -v` 复验变体。测试用临时 ZIP 检查本树，不代替上述正式旧包回放。PPC 改为 0.96 kWh 持平，0.92 kWh 或 0.85 m³ 时分别为 −1/20 或 −2/85 kWh/m³。阈值、污染物或边界冲突仅报不可比。终点缺证、零服务或计量缺口只报诊断，保留已知原量。负净量、部分失败或输入字节变化不得放行。详细拒收和恢复见同一测试文件。

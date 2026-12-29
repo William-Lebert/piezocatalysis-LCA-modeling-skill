@@ -6,7 +6,11 @@
 
 An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and piezo-photocatalytic systems. It supports evidence review, foreground inventory, background mapping, scenario recalculation and reproducible reporting.
 
-**v2.7.0** · [版本说明与合成案例验证 / Version notes and synthetic validation](docs/RELEASE_VALIDATION.md) · [从 v2.6.0 迁移 / Upgrade from v2.6.0](docs/migration-notes.md)
+**v2.8.0 发布候选 / Release candidate** · [验证范围 / Validation](docs/RELEASE_VALIDATION.md) · [从 v2.7.0 升级与回退 / Upgrade and rollback](docs/migration-notes.md)
+
+[PC 与 PPC 合成示例](USER_MANUAL_BILINGUAL.md#paired-water)按每立方米合格净交付水比较运行用电，检查什么条件会改变结论，并指出应先核实的记录。
+
+[Compare PC and PPC](USER_MANUAL_BILINGUAL.md#paired-water) on the same treatment service. Check electricity per cubic metre delivered, when the comparison could reverse and which records to verify first.
 
 ## 快速开始 / Quick start
 
@@ -23,11 +27,11 @@ An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and p
 - **开发与验证 / Development and validation** · [升级与回退 / Upgrade and rollback](docs/migration-notes.md) · [复算基准与回归检查](docs/openlca-regression-benchmark.md) · [开发状态](docs/development/DEVELOPMENT_STATUS.md)
 - **版本与许可 / Changes and licensing** · [更新记录](CHANGELOG.md) · [源码包解压与校验 / Extract and verify the source ZIP](docs/source-archive.md) · [许可证](LICENSE) · [第三方数据与许可说明](NOTICE.md)
 
-双语科研工作台源码位于 Git 仓库的 `website/`。实际部署和验证范围见网站记录。 / The bilingual workbench source is maintained in `website/`. See the website record for deployment and validation details. [网站验收 / Website status](docs/development/WEB_DEVELOPMENT_STATUS.md)
+双语科研工作台源码位于 Git 仓库的 `website/`。查阅网站记录中的相对链接请使用同提交 Git 工作树。 / Workbench files and links in its development log require the matching Git checkout. [网站验收 / Website status](docs/development/WEB_DEVELOPMENT_STATUS.md)
 
-复现尚未归档的源码时，请记录版本、完整提交和源码包 SHA-256。下方版本 DOI 仅适用于对应的已归档版本。
+使用未归档的候选时，请记录版本、完整提交和使用的 ZIP 的 SHA-256。下方版本 DOI 和 `CITATION.cff` 仅适用于所列归档。
 
-For an unarchived build, record the software version, full commit and source ZIP digest. The version DOI below identifies only the named archive.
+For an unarchived candidate, record its version, full commit and the SHA-256 of the ZIP used. The version DOI and `CITATION.cff` refer only to the archive named below.
 
 ## 正式归档引用 / Archived software citation
 

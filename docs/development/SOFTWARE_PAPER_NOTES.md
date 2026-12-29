@@ -8,6 +8,10 @@ Piezocatalysis LCAs need a trace from experimental records to functional-unit in
 
 ## Method and architecture / 方法与架构
 
+**同等处理服务 / Matched service**　[A13 合成对照](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)展示净交付量如何改变按总用电得到的顺序。记录配对服务、实耗时间、电表边界和水量来源。独立调用示例检验数据交换。真实案例和第三方复验另需证据。
+
+The [independent caller](../../piezocatalysis-lca-modeling/assets/examples/synthetic-capabilities/README.md) tests a reproducible software interface. The signed difference compares operating electricity per qualifying cubic metre. Its conditional range cannot establish a statistical interval, an LCIA ranking or live ActiLCA integration.
+
 - **Research inputs / 研究输入** — Versioned model specification, evidence classes, explicit source locators and unit conversions. / 版本化模型规格、证据类别、原件定位与单位换算。
 - **Foreground and background / 前景与背景** — Batch, cycle and service builders derive inventories. Mapping and coverage reviews preserve provider choices, proxy rationale, reference units and characterization factors. / 批次、循环与服务构建器推导前景清单，映射与覆盖审查保留供应商、代理理由、参考单位和表征因子。
 - **Execution / 计算** — The optional backend contract plans offline and binds to an existing openLCA system for deterministic absolute LCIA. The direct openLCA client remains available. Brightway has an independent synthetic example, and SimaPro has manual guidance. / 可选后端接口先离线规划，再绑定既有 openLCA 系统进行确定性绝对 LCIA。保留原有 openLCA 入口。Brightway 提供独立合成验证，SimaPro 提供手动接入指引。

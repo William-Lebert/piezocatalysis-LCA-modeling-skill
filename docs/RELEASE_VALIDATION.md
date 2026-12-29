@@ -1,5 +1,27 @@
 # 发布验收记录
 
+## v2.8.0 · 同等处理服务下的运行用电 / Electricity for matched treatment services
+
+**本地正式候选 / Local release candidate**　范围限科研软件、工作流和已验证的公开合成案例。按每立方米合格净交付水比较光催化（PC）与压电光催化（PPC）。用户输入的完整性、计量质量和边界决定结果适用性。
+
+Scope covers research software and the specified public synthetic examples. Compare operating electricity per qualifying cubic metre only after checking the treatment service, delivery evidence and meter coverage.
+
+| 可复验问题 / Question | 证据与结论 / Evidence and interpretation |
+| --- | --- |
+| 相同服务吗？ / Same service? | [服务核验](../tests/test_treated_water_service.py)检查污染物、质量基准、终点、时限、合格净量及计量范围。A verified batch may still lack evidence for a difference. |
+| 哪条路线用电较少？ / Which intensity is lower? | [A13](../USER_MANUAL_BILINGUAL.md#paired-water) 的 PPC − PC = 1.00/0.80 − 1.20/1.00 = **+0.05 kWh/m³**。PC has lower intensity here. Preparation is unassessed and LCIA is `NOT_RUN`. |
+| 结论可否改变？ / Can the sign change? | [筛查](../tests/test_treated_water_screen.py)的矩形范围约为 [−0.060465, +0.107692] kWh/m³，两个离散组合均为正。Only the declared continuous domain permits reversal in this example. |
+| 先核实什么？ / Which evidence first? | [条件建议](../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)按基点分别固定水量或电量。A13 gives priority to net water. Changed assumptions can change the priority. These ranges carry no probability. |
+| 能否独立读取？ / Can a caller reproduce it? | [独立程序](../piezocatalysis-lca-modeling/assets/examples/synthetic-capabilities/README.md)对照 v2.7.0 与 v2.8.0，核对程序版本、包摘要、输入和原生输出。The project’s example calls pinned programs without importing the calculation modules. |
+
+**证据归属 / Evidence by revision**　七轮本地验收到 `5989427` 共 48 组，前六轮 41 组，末轮 7 组。G09 成败回放补齐后仅计一次。基线源码包通过 851 项测试。独立调用覆盖 12 组对照及 50 项离线拒收变体。复验命令见[手册](../USER_MANUAL_BILINGUAL.md#paired-water)和[双包构建](source-archive.md)。本次定稿的完整提交和制品摘要以各自包外清单为准。
+
+The 48 groups are cumulative local evidence through `5989427`. The [five bilingual routes](../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/routes.md) use fixed requests. For this candidate, match each ZIP to its own external manifest. Run `python -B -m unittest discover -s tests -v` from the extracted source root and [replay the two versions](migration-notes.md).
+
+**未验证 / Outside this evidence**　固定问句不验证真实模型路由，独立调用不代表 ActiLCA 真实跨仓联调。未新增实际引擎复算。真实案例同批原件和两项签审（T-902）及第三方复验（T-905）待补。禁止据此宣称实测节能或环境优劣。
+
+Live ActiLCA integration, model routing, new engine runs, real-case review and third-party replication require separate evidence. The example cannot establish measured savings or environmental superiority. [平台范围 / Platforms](../platforms/README.md)
+
 ## v2.7.0 · 统一科研核验 / Research evidence review
 
 **适用范围 / Scope**　科研软件与指定合成案例。`review` 汇总独立证据，用户仍需确认功能单位、系统边界、数据库身份及数据适用性。The checks cover software behavior and specified synthetic cases. Users must establish how their measurements, model, database and functional unit relate.

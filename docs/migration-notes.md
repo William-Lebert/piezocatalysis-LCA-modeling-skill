@@ -1,5 +1,65 @@
 # Migration notes / 迁移说明
 
+## v2.7.0 → v2.8.0
+
+### 保留原件，分开安装 / Keep both installations
+
+1. 保存旧 ZIP、包外清单、解释器版本、原始输入、工作流和结果目录。先按[包校验说明](source-archive.md)在新目录解包。核对可信 ZIP 摘要、清单中的完整提交、文件清单以及独立安装的内容。
+2. 读取新版 [`assets/capabilities.json`](../piezocatalysis-lca-modeling/assets/capabilities.json)。检查 `piezolca.capabilities/1`、`software_version`、`release_stage`、脚本路径及允许的操作。只有已核准的旧包可以使用 v2.7.0 七命令兼容表。新版缺声明、未知版本或摘要错配时停止。
+3. `/1` 逐循环批次、`/2` 处理水批次和既有单例均沿用原格式。无需转换。旧交付按原摘要验证。重建时生成器和依赖清单的摘要可能变化，应另存结果并核对原因，禁止给旧文件补写新摘要。
+
+Keep the old ZIP, external manifest, interpreter version, inputs, plans and results. [Extract and verify](source-archive.md) the new package separately. Check the trusted ZIP digest, full commit, members and capability declaration before use. Only a pinned v2.7.0 package may use the legacy table without a declaration. Stop on an unknown version or mismatch. Keep existing batch and delivery formats intact. A rebuild can legitimately record different generator hashes.
+
+### 新版读旧批次 / Read an older batch
+
+从新版 Skill 目录运行下列两行。示例假设 `../old-pair` 是 v2.7.0 使用同一份公开 A13 清单生成的完整批次。两行均只读。需要从零创建示例时，参见[手册](../USER_MANUAL_BILINGUAL.md#paired-water)。要同时运行两个版本，参见[独立回放](../piezocatalysis-lca-modeling/assets/examples/synthetic-capabilities/README.md)。
+
+From the new Skill directory, point `../old-pair` at an intact v2.7.0 A13 batch made from the same public manifest. Both commands are read-only. Continue to the second line only on exit 0, `complete` and `summary.schema_version=piezolca.foreground-batch-result/2`. For other batches use their own approved specification.
+
+~~~sh
+python -B -X utf8 scripts/piezolca.py verify-batch ../old-pair --evidence
+python -B -X utf8 scripts/piezolca.py screen-pair ../old-pair --spec assets/examples/synthetic-paired-water-service/screen-base.json
+~~~
+
+仅当第一行退出 0、状态为 `complete` 且摘要是处理水 `/2` 时才筛查。其他批次需另备绑定该清单的规格。`screen-pair` 会再次核验整批。第二行以 `piezolca.pair-screen-spec/1` 绑定配对 ID 与原清单字节，输出 `piezolca.pair-screen-result/1`。A13 基点预期 +0.05 kWh/m³，`screen.status=not_requested`。这里没有给定情景范围。
+
+The second line checks the entire batch and binds the pair ID to the original manifest digest. Expect +0.05 kWh/m³ for PPC minus PC and no requested range. Match `source` against the manifest, summary, specification and both case inputs. Only `evaluated` with `claims.operating_difference_permitted=true` permits a difference. For `not_comparable` or `not_evaluated` keep the diagnostics and a null difference.
+
+### 回退与拒收 / Rollback and rejection
+
+- 配对筛查退出 1、2 或 130 时保留错误并弃用残缺报告。只改了规格时，核准其来源后重做筛查。输入变化则另立清单、重新审批并换目录建批。仅核验的请求不自动重建。
+- 切回已核准的 v2.7.0 安装和原目录，先用它的 `verify-batch` 或 `verify-delivery` 核验原件。停用 `screen-pair`，保留新版报告、规格与摘要供新版复核。不能用旧摘要替代新的服务核对。
+- 如果旧程序在隔离模式下无法导入同目录模块，使用该程序原先验证过的解释器配置。切勿混装两个版本的脚本。
+
+On a screening error (1), argument error (2) or interruption (130), retain stderr and discard partial output. Correcting a specification only requires a new screen. Changed inputs require a new manifest and fresh output after approval. Verification alone must not rebuild results.
+
+To roll back, select the pinned v2.7.0 interpreter and installation. Verify the original batch or single delivery there. Disable screening and keep the new report with its specification for later review in v2.8.0. Keep the two script trees separate. Historical summaries alone do not establish eligibility under the new checks.
+
+### 原七命令 / Seven existing commands
+
+七命令约定以正式包 `v2.7.0`（`3173b50`）与维护基线 `0cb78a0` 的对照为起点。在独立目录运行
+`python /path/to/piezolca.py COMMAND --help` 查看参数。下表针对已有七个命令。
+仅 `batch` 创建结果目录。先检查退出码和输出通道，再读相应命令的 JSON 字段。
+
+Compare the v2.7.0 release with the maintenance baseline above. Only `batch` creates a result
+directory. Capture stdout and stderr separately. Check the command-specific status even on exit 0.
+
+| 入口 / Command | 默认行为与输出 / Defaults and output | 判读 / Interpretation |
+| --- | --- | --- |
+| `doctor` | 离线静态检查，`piezolca.doctor/1`。可同时给出 `--openlca-app`、`--workspace`、`--database`。 | 默认 0，未查环境为 `NOT_EVALUATED`。参数不全 1，静态阻断 2。No IPC probe. |
+| `plan MANIFEST` | 只读 `stages`、`scientific_review`，顶层无版本号。 | 全部阶段通过 0，待办、失效或阻断 2。文件核对通过仍可为 `NOT_EVALUATED`。No stage execution or approval. |
+| `preflight-batch MANIFEST` | 核对清单及输入字节。两种清单都返回 `piezolca.foreground-batch-preflight/1`。 | 0 再继续。缺件或摘要漂移 2，保留逐例原因。Stop on failed preflight. |
+| `batch MANIFEST --output-dir NEW` | 仅写新目录，保留 `batch-input.json`、逐例交付及 `summary.json`。逐循环结果为 `piezolca.foreground-batch-result/1`，处理水为 `/2`。 | 成功 0，含失败记录 2，已有目录 1。部分失败保留 `batch-failures.json`。Use a fresh directory for retries. |
+| `verify-batch DIR [--evidence]` | 默认仅 `status`、`manifest_sha256`、`case_count`、`failure_count`。显式加选项才返回 `summary`，版本在其中。 | 0 且 `complete` 表示完整。2 且 `complete_with_failures` 仅供诊断。损坏可返回 1 且无 JSON。Integrity is separate from comparability. |
+| `verify-delivery DIR` | 从 `delivery-manifest.json` 分派，返回 `status`、`verified_files` 和 `note`。 | 0 且 `hashes_match` 表示所查文件摘要相符，缺件或被替换返回 1。No scientific approval. |
+| `review` | 至少给 `--experiments` 或 `--calculation`。默认离线，返回 `piezolca.research-review/1`，保留总状态及实验、计算、供应方、因子四个分项。 | 0 仍为 `REVIEW_REQUIRED`。指定的计算文件缺失可返回 2 和 `BLOCKED`，其他分项仍保留。See [review options](../piezocatalysis-lca-modeling/references/research-review.md). |
+
+**错误与恢复 / Errors and recovery**
+
+- 不支持的参数返回 2，帮助性错误写入 stderr。输入或文件错误可返回 1 和 `ERROR:`。两者 stdout 均可为空，不能用空对象补齐。Argument errors and structured diagnostics can share exit 2.
+- 批次在写入阶段捕获中断时返回 130。强制终止可能留下 `.summary.json.pending`。保留原目录，仅在 `verify-batch` 核验正式摘要后读取结果。恢复原件后，沿用原清单预检并换新目录重跑。Never promote a pending file by hand.
+- 逐循环清单的 `cases[].mapping_scope` 不能移入处理水清单。复核旧交付时保留旧摘要。若 `plan` 因工具变更返回 `STALE`，按[工作流记录](../piezocatalysis-lca-modeling/references/workflow-portability.md)核对依赖与审查请求，另选新运行目录。A changed generator can invalidate a workflow stage while its saved delivery still verifies.
+
 ## v2.6.0 → v2.7.0
 
 现有 `/1` 和 `/2` 批次及单例交付沿用原格式。新增 `review` 生成独立的 `piezolca.research-review/1` 报告，不改写输入、复算结果或旧交付。保留旧环境和只读原件，在新目录[解压并校验](source-archive.md)。

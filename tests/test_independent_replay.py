@@ -1,0 +1,290 @@
+"""S28-07. Only the trusted example and public command line are visible to the caller."""
+from fractions import Fraction as F
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+SKILL = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling'
+sys.path.insert(0, str(SKILL / 'assets/examples/synthetic-capabilities'))
+from a13_check import DELTA, WATER, check_screen, digest, document, verified_batch
+from replay_a13 import Caller, PAIRED, render, store, workflow
+
+
+def files(path):
+    return {item.relative_to(path): digest(item.read_bytes()) for item in path.rglob('*') if item.is_file()}
+
+
+class IndependentReplayTests(unittest.TestCase):
+    @classmethod
+    def installation(cls):
+        # Local test fixture. Release acceptance supplies a pinned, independently unpacked ZIP instead.
+        temporary = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temporary.cleanup)
+        folder = Path(temporary.name)
+        skill = folder / SKILL.name
+        shutil.copytree(SKILL, skill, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        archive = folder / 'fixture.zip'
+        with ZipFile(archive, 'w') as package:
+            for path in files(skill):
+                package.write(skill / path, Path(skill.name) / path)
+        return Caller(archive, skill, digest(archive.read_bytes()), folder / 'independent caller')
+
+    @classmethod
+    def setUpClass(cls):
+        cls.client = cls.installation()
+        cls.root = cls.client.root
+        cls.src = cls.client.examples / PAIRED
+        cls.manifest = cls.src / 'paired-batch.json'
+        cls.spec = cls.src / 'screen.json'
+        cls.batch = cls.client.build('original', cls.manifest)
+        cls.answer = cls.client.screen('positive', cls.manifest, cls.batch, cls.spec)
+        cls.summary = (cls.batch / 'summary.json').read_bytes()
+        cls.raw = (cls.root / 'positive/stdout').read_bytes()
+        cls.original = files(cls.batch)
+
+    def tearDown(self):
+        self.assertEqual(files(self.batch), self.original)
+        self.assertEqual((self.root / 'positive/stdout').read_bytes(), self.raw)
+
+    def variant(self, name):
+        directory = self.root / ('inputs-' + name)
+        directory.mkdir()
+        for path in ('paired-batch-pc.json', 'paired-batch-ppc.json'):
+            shutil.copyfile(self.src / path, directory / path)
+        ppc = directory / 'paired-batch-ppc.json'
+        data = document(ppc.read_bytes())
+        attempt = data['water_batches'][0]['attempts'][0]
+        meter = attempt['activities'][0]
+        terminal = data['terminal_deliveries'][0]
+        if name == 'criterion':
+            data['service']['criterion']['value'] = 2
+        elif name == 'pollutant':
+            data['service']['pollutant'] = 'another substance'
+        elif name == 'boundary':
+            data['boundary'] = 'treatment only'
+        elif name == 'terminal':
+            del terminal['sample']
+        elif name in ('meter', 'scope'):
+            meter['covers'] = ['treatment']
+            if name == 'scope':
+                attempt['required_metering_devices'] = ['treatment']
+        elif name == 'zero':
+            terminal['status'] = 'not_delivered'
+            terminal['net_delivery']['value'] = 0
+        elif name in ('water', 'invalid'):
+            terminal['net_delivery']['value'] = 0.85 if name == 'water' else -1
+        elif name in ('tie', 'lower'):
+            meter['quantity']['value'] = 0.96 if name == 'tie' else 0.92
+        else:
+            self.fail(name)
+        store(ppc, data)
+        manifest = document(self.manifest.read_bytes())
+        manifest['cases'][1]['sha256'] = digest(ppc.read_bytes())
+        filename = 'screen-base.json' if name in ('tie', 'lower', 'water') else 'screen.json'
+        return self.bind(directory, manifest, filename)
+
+    def bind(self, directory, manifest, filename):
+        path = directory / self.manifest.name
+        store(path, manifest)
+        spec = document((self.src / filename).read_bytes())
+        spec['manifest_sha256'] = digest(path.read_bytes())
+        store(directory / filename, spec)
+        return path, directory / filename
+
+    def test_g42_seven_operations_and_a13(self):
+        workflow(self.client, self.client.examples / 'synthetic-foreground/plan.json')
+        self.assertEqual((self.root / 'v2/summary.json').read_bytes(), self.summary)
+        self.assertEqual(self.client.run('cycles-screen', 'screen-pair', self.root / 'v1',
+                                         '--spec', self.spec, code=1), b'')
+        self.assertAlmostEqual(self.answer['baseline'][DELTA], 0.05)
+
+    def test_g42_rerun_bound_tie_and_reversals(self):
+        for name, e, v, delta in [('tie', F(24, 25), F(4, 5), 0), ('lower', F(23, 25), F(4, 5), F(-1, 20)),
+                                  ('water', 1, F(17, 20), F(-2, 85))]:
+            with self.subTest(name=name):
+                manifest, spec = self.variant(name)
+                batch = self.client.build(name, manifest)
+                report = self.client.screen('read-' + name, manifest, batch, spec, energy=e, water=v)
+                self.assertAlmostEqual(report['baseline'][DELTA], float(delta), places=12)
+                with self.assertRaisesRegex(ValueError, 'screen source'):
+                    check_screen(self.raw, (batch / 'summary.json').read_bytes(), spec.read_bytes())
+
+    def reject(self, raw, reason, status='evaluated'):
+        with self.assertRaisesRegex(ValueError, reason):
+            check_screen(raw, self.summary, self.spec.read_bytes(), status=status)
+
+    def mutate(self, path, value, reason):
+        obj = document(self.raw)
+        *parents, key = path.split('.')
+        node = obj
+        for parent in parents:
+            node = node[parent]
+        node[key] = value
+        self.reject(json.dumps(obj).encode(), reason)
+
+    def test_g43_same_pair_different_assumptions_cannot_swap(self):
+        points = self.src / 'screen-points.json'
+        self.client.screen('points', self.manifest, self.batch, points)
+        self.reject((self.root / 'points/stdout').read_bytes(), 'screen source')
+        for other in (points.read_bytes(), self.spec.read_bytes() + b'\n'):
+            with self.assertRaisesRegex(ValueError, 'screen source'):
+                check_screen(self.raw, self.summary, other)
+        with self.assertRaisesRegex(ValueError, 'screen source'):
+            check_screen(self.raw, self.summary + b'\n', self.spec.read_bytes())
+        for key, value in [('pair_id', 'pair-2'), ('pc.id', 'PPC'), ('ppc.run_id', 'another'),
+                           ('pc.foreground_report', 'PPC/foreground-report.json'), ('failure_count', False),
+                           ('pc.input_sha256', '0' * 64), ('manifest_sha256', '0' * 64),
+                           ('summary_sha256', '0' * 64), ('spec_sha256', '0' * 64)]:
+            with self.subTest(key=key):
+                self.mutate('source.' + key, value, 'screen source')
+
+    def test_g44_untrusted_versions_streams_and_timeout(self):
+        for path, reason in [('producer.operation', 'producer'), ('producer.software_version', 'producer'),
+                             ('schema_version', 'result version')]:
+            self.mutate(path, 'unknown', reason)
+        with self.assertRaisesRegex(ValueError, 'unapproved version'):
+            Caller(self.client.archive, self.client.skill, self.client.pin, self.root / 'unknown', '9.0.0')
+        self.assertEqual(files(self.root / 'unknown'), {})
+        for prefix in (b'"status":null', b'"extra":{"a":1,"a":2}', b'"n":NaN', b'"n":Infinity',
+                       b'"n":-Infinity', b'"n":1e999'):
+            self.reject(b'{' + prefix + b',' + self.raw[1:], 'duplicate key|non-finite')
+        for raw in (self.raw[:-8], self.raw + self.raw, b'\xff', b'[]'):
+            with self.assertRaises(ValueError):
+                check_screen(raw, self.summary, self.spec.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'returned timeout'):
+            self.client.run('deadline', 'screen-pair', self.batch, '--spec', self.spec, timeout=1e-9)
+        self.assertEqual(document((self.root / 'deadline/receipt.json').read_bytes())['exit'], 'timeout')
+        self.assertEqual(self.client.screen('after-timeout', self.manifest, self.batch, self.spec), self.answer)
+
+    def test_g44_partial_batch_and_illegal_input_not_diagnostics(self):
+        inputs = self.root / 'inputs-partial'
+        inputs.mkdir()
+        manifest = document(self.manifest.read_bytes())
+        for case in manifest['cases']:
+            shutil.copyfile(self.src / case['input'], inputs / case['input'])
+        manifest['cases'].append(dict(manifest['cases'][0], id='third', input='missing.json'))
+        for name, (path, spec) in [('partial', self.bind(inputs, manifest, self.spec.name)),
+                                   ('invalid', self.variant('invalid'))]:
+            with self.subTest(name=name):
+                dst = self.root / name
+                # Deliberately exercise the partial-batch path in a disposable directory.
+                result = document(self.client.run(name + '-run', 'batch', path, '--output-dir', dst, code=2))
+                self.assertEqual(result['failure_count'], 1)
+                if name == 'partial':
+                    self.assertEqual([r['status'] for r in result['cases'][:2]], ['pass', 'pass'])
+                evidence = document(self.client.run(name + '-verify', 'verify-batch', dst, '--evidence', code=2))
+                with self.assertRaisesRegex(ValueError, 'incomplete'):
+                    verified_batch(path, dst, evidence)
+                self.assertEqual(self.client.run(name + '-screen', 'screen-pair', dst,
+                                                 '--spec', spec, code=1), b'')
+                self.assertIn(b'incomplete batch', (self.root / (name + '-screen/stderr')).read_bytes())
+
+    def test_g45_refusals_and_diagnostics_only(self):
+        for name, issue in [('criterion', 'criterion_mg_per_l'), ('pollutant', 'pollutant'),
+                            ('boundary', 'boundary'), ('terminal', 'qualifying_water_unknown'),
+                            ('zero', 'zero_qualifying_water'), ('meter', 'operating_electricity_incomplete'),
+                            ('scope', 'required_scope_unverified')]:
+            with self.subTest(name=name):
+                manifest, spec = self.variant(name)
+                batch = self.client.build(name, manifest)
+                status = 'not_comparable' if name in ('criterion', 'pollutant', 'boundary') else 'not_evaluated'
+                result = self.client.screen('read-' + name, manifest, batch, spec, status=status)
+                self.assertTrue(any(issue in (i['field'], i['status']) for i in result['issues']))
+                if name in ('terminal', 'zero'):
+                    self.assertEqual(result['baseline']['ppc'][WATER], None if name == 'terminal' else 0)
+                for zh in (False, True):
+                    text = render(result, zh)
+                    self.assertIn(issue, text)
+                    self.assertNotIn('PPC − PC =', text)
+                result['baseline'][DELTA] = 0
+                with self.assertRaisesRegex(ValueError, 'diagnostic comparison'):
+                    check_screen(json.dumps(result).encode(), (batch / 'summary.json').read_bytes(),
+                                 spec.read_bytes(), status=status)
+
+    def test_g45_no_status_or_claim_upgrade(self):
+        for key, value, reason in [
+                ('status', 'unknown', 'screen status'), ('native_status', 'not_evaluated', 'native status'),
+                ('claims.operating_difference_permitted', 1, 'claim upgrade'),
+                ('claims.measured_savings_claim_permitted', True, 'claim upgrade'),
+                ('claims.environmental_ranking_permitted', True, 'claim upgrade'),
+                ('claims.lcia_status', 'PASS', 'claim upgrade'), ('baseline.direction', 'ppc_lower', 'direction'),
+                ('baseline.ppc.qualifying_water_m3', 0, 'ppc'), ('screen.status', 'not_evaluated', 'domain status'),
+                ('checks.boundary.status', 'mismatch', 'conflicting check'),
+                ('screen.baseline_in_domain', False, 'baseline location'),
+                ('screen.break_even_witness.qualifying_water_m3', 2, 'tie outside domain'),
+                ('checks.operating_electricity_kwh.unit', 'Wh', 'operating_electricity_kwh')]:
+            with self.subTest(key=key):
+                self.mutate(key, value, reason)
+
+    def test_g46_bilingual_rendering_keeps_sources_units_and_limits(self):
+        for zh in (False, True):
+            text = render(self.answer, zh)
+            for token in ('PPC − PC = +0.05 kWh/m³', '0.96 kWh @ 0.8 m³', '0.833333333333 m³ @ 1.0 kWh',
+                          'LCIA NOT_RUN', 'ppc_higher', '禁止实测节能' if zh else 'No measured savings'):
+                self.assertIn(token, text)
+            for key in ('manifest_sha256', 'summary_sha256', 'spec_sha256'):
+                self.assertIn(self.answer['source'][key], text)
+            for side in ('pc', 'ppc'):
+                self.assertIn(self.answer['source'][side]['input_sha256'], text)
+
+    def test_g47_wrong_pin_or_changed_installation_never_runs(self):
+        with self.assertRaisesRegex(ValueError, 'archive digest mismatch'):
+            Caller(self.client.archive, self.client.skill, '0' * 64, self.root / 'bad-pin')
+        copy = self.root / 'altered'
+        shutil.copytree(self.client.skill, copy, copy_function=shutil.copyfile)
+        # A read-only release may also have read-only subdirectories.
+        for path in (copy, *copy.rglob('*')):
+            if path.is_dir():
+                path.chmod(0o755)
+        with (copy / 'scripts/piezolca.py').open('ab') as stream:
+            stream.write(b'\n')
+        with self.assertRaisesRegex(ValueError, 'installation differs'):
+            Caller(self.client.archive, copy, self.client.pin, self.root / 'bad-installation')
+        for name in ('bad-pin', 'bad-installation'):
+            self.assertEqual(files(self.root / name), {})
+
+    def test_g48_input_newline_stops_before_batch_then_new_run(self):
+        folder = self.root / 'retry-inputs'
+        folder.mkdir()
+        for name in ('paired-batch.json', 'paired-batch-pc.json', 'paired-batch-ppc.json'):
+            shutil.copyfile(self.src / name, folder / name)
+        path = folder / 'paired-batch-ppc.json'
+        original = path.read_bytes()
+        path.write_bytes(original + b'\n')
+        manifest = folder / self.manifest.name
+        with self.assertRaisesRegex(ValueError, 'returned 2'):
+            self.client.build('stopped', manifest)
+        self.assertFalse((self.root / 'stopped').exists())
+        self.assertFalse((self.root / 'stopped-run').exists())
+        path.write_bytes(original)
+        restored = self.client.build('retry', manifest)
+        self.assertEqual(files(restored), self.original)
+        self.assertEqual(self.client.screen('restored', manifest, restored, self.spec), self.answer)
+
+    def test_g48_read_failure_preserves_original_and_recovers(self):
+        copy = self.root / 'temporary'
+        shutil.copytree(self.batch, copy)
+        for name, relative in [('missing', 'PC/foreground-report.json'), ('modified', 'summary.json'),
+                               ('newline', 'batch-input.json')]:
+            path = copy / relative
+            raw = path.read_bytes()
+            if name == 'missing':
+                path.unlink()
+            elif name == 'modified':
+                store(path, dict(document(raw), lcia_status='RUN'))
+            else:
+                path.write_bytes(raw + b'\n')
+            before = files(copy)
+            with self.assertRaisesRegex(ValueError, 'returned 1'):
+                self.client.screen(name, self.manifest, copy, self.spec)
+            self.assertFalse((self.root / name).exists())
+            self.assertEqual(files(copy), before)
+            path.write_bytes(raw)
+            self.assertEqual(self.client.screen('after-' + name, self.manifest, copy, self.spec), self.answer)
+        self.assertEqual(files(copy), self.original)
+        with self.assertRaises(FileExistsError):
+            self.client.run('positive', 'doctor')

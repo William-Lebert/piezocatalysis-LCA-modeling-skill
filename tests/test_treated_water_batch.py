@@ -190,7 +190,62 @@ class TreatedWaterBatchTests(unittest.TestCase):
         report = json.loads(evidence.stdout)
         self.assertEqual(report.pop('summary'), json.loads((self.output / 'summary.json').read_bytes()))
         self.assertEqual(report, json.loads(legacy.stdout))
+        self.assertEqual(set(report), {'status', 'manifest_sha256', 'case_count', 'failure_count'})
         self.assertEqual(hashes(self.root), before)
+
+    def test_water_rejects_cycle_mapping_scope_even_with_matching_digest(self):
+        self.create()
+        self.assertEqual(self.cli('batch', 'batch.json', '--output-dir', 'results').returncode, 0)
+        manifest = json.loads(self.manifest.read_bytes())
+        manifest['cases'][0]['mapping_scope'] = 'synthetic'
+        raw = encode(manifest)
+        self.manifest.write_bytes(raw)
+        (self.output / 'batch-input.json').write_bytes(raw)
+        summary_path = self.output / 'summary.json'
+        summary = json.loads(summary_path.read_bytes())
+        summary['manifest_sha256'] = sha256(raw).hexdigest()
+        summary_path.write_bytes(encode(summary))
+        before = hashes(self.root)
+        for args in (('preflight-batch', 'batch.json'), ('batch', 'batch.json', '--output-dir', 'new'),
+                     ('verify-batch', 'results', '--evidence')):
+            with self.subTest(command=args[0]):
+                run = self.cli(*args)
+                self.assertEqual((run.returncode, run.stdout), (1, b''))
+                self.assertIn(b'mapping_scope', run.stderr)
+                self.assertFalse((self.root / 'new').exists())
+                self.assertEqual(hashes(self.root), before)
+
+    def test_digest_drift_keeps_partial_evidence_distinct_from_complete(self):
+        self.create()
+        path = self.root / 'PPC.json'
+        original = path.read_bytes()
+        path.write_bytes(original + b'\n')
+        checked = self.cli('preflight-batch', 'batch.json')
+        self.assertEqual((checked.returncode, checked.stderr), (2, b''))
+        failure = json.loads(checked.stdout)['cases'][1]
+        self.assertEqual(failure['input_sha256'], sha256(path.read_bytes()).hexdigest())
+        self.assertEqual(failure['expected_input_sha256'], sha256(original).hexdigest())
+
+        # Bypass failed preflight only to exercise the legacy partial-result contract.
+        built = self.cli('batch', 'batch.json', '--output-dir', 'results')
+        self.assertEqual((built.returncode, built.stderr), (2, b''))
+        summary = json.loads(built.stdout)
+        self.assertEqual(summary['cases'][1], failure)
+        self.assertIsNone(summary['comparability']['pairs'][0]['ppc_minus_pc_kwh_per_m3'])
+        before = hashes(self.output)
+        expected = {'status': 'complete_with_failures', 'case_count': 2, 'failure_count': 1,
+                    'manifest_sha256': sha256(self.manifest.read_bytes()).hexdigest()}
+        for options in ((), ('--evidence',)):
+            run = self.cli('verify-batch', 'results', *options)
+            self.assertEqual((run.returncode, run.stderr), (2, b''))
+            self.assertEqual(json.loads(run.stdout), {**expected, 'summary': summary} if options else expected)
+        path.write_bytes(original)
+        self.assertEqual(self.cli('preflight-batch', 'batch.json').returncode, 0)
+        self.assertEqual(self.cli('batch', 'batch.json', '--output-dir', 'fresh').returncode, 0)
+        recovered = self.cli('verify-batch', 'fresh', '--evidence')
+        self.assertEqual(recovered.returncode, 0, recovered.stderr)
+        self.assertEqual(json.loads(recovered.stdout)['status'], 'complete')
+        self.assertEqual(hashes(self.output), before)
 
     def test_v2_delivery_cli_reads_each_packaged_file_once(self):
         self.create()

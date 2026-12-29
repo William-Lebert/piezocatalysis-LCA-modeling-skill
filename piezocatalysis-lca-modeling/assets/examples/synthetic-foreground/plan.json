@@ -1,0 +1,16 @@
+{
+  "schema_version": "piezolca.workflow-plan/1",
+  "stages": {
+    "foreground": {
+      "mode": "foreground",
+      "run": "runs/foreground-1",
+      "upstream": [],
+      "inputs": ["case-b.json"],
+      "configuration": [],
+      "tool": "experimental_foreground.py",
+      "context": {},
+      "outputs": ["foreground.json", "inventory.csv"],
+      "review_required": false
+    }
+  }
+}

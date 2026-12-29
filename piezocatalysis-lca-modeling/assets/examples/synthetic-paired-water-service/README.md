@@ -79,3 +79,77 @@ For `observed` pairs, a `scenario` or `proxy` value in terminal net delivery or 
 若声明为 `observed`，终端净交付量、计入的用电量或其功率与时长使用情景值或代理量时，配对差值为 `null`，保留单路线计算与来源。比较明确的情景假设时，两路均声明 `scenario`。批次核验为 `complete` 表示保存产物完整，配对差值仍须满足证据要求。旧批次如保存了此类 `observed` 差值，核验会报告摘要不一致。用原清单和新目录复算可保留旧产物并生成修正结果。
 
 批次 `/2` 的 `summary.json` 保存配对、运行电量分子、合格净交付分母、实际停机点和比较范围。单例 `delivery` 保存带来源的原输入、前景报告、清单、清单元数据和交付文件摘要。被改动的阈值、净交付、报告或配对差值会在只读重建时被发现。单例输入缺失时，批次保留正常案例并返回 2。补回原输入后用原清单和新输出目录复跑。旧批次和旧科研交付仍可按原格式核验。
+
+## S28-03 · Service checks / 同等处理服务核对
+
+The [internal audit](../../../scripts/treated_water_service.py) reads a complete, verified `/2` batch by pair ID. The seven existing CLI operations and their outputs are unchanged. The public input for this check is `paired-batch.json`. Keep its 1 m³ and 0.8 m³ deliveries separate from the earlier 85 mL timing example.
+
+| 证据位置 | 核对方法 |
+| --- | --- |
+| `batch-input.json`、`summary.json`、`cases[].input_sha256` | 固定原始字节摘要，按配对 ID 找到两个案例及各自的运行号。核验覆盖整批，任一案例失败就停止。 |
+| `route.functional_unit`、`route.context` | 保留处理水类型、污染物、质量基准、进水条件、原水和制备批号、终端位置、确认规则、时限及系统边界。浓度按原生规则精确换算。`foreground-report.json` 中的 `service.criterion` 保留原值、单位和来源。 |
+| `route.water_batches[]` | 核对交付前终端样品及实耗时间。等于时限的有效样品可用。反应器停机、拟合终点和未确认水质不能代替合格交付。 |
+| `water_batches[].attempts[].metering` | A13 的每次尝试需明确覆盖 `treatment` 和 `separation`。先用原生计量规则判定重叠及缺测。若删去必需范围，或其他设备名称无法证明这两项覆盖，保留原生记录并标为 `required_scope_unverified`。 |
+| `route.operating_electricity_kwh`、`route.qualifying_water_m3` | 合计返工及失败尝试的用电，每批合格净水仅计一次。按总用电除以正的总合格量复核强度。实录零值保留，未知量留空。 |
+| `comparability.pairs[]`、`lcia_status` | 保留原始问题和许可。新增核对只能收紧资格。制备缺测保持空值。通用背景检查只投影已有字段，缺少数据库或方法时不可据此前景量做环境排名。 |
+
+A13 checks for explicit treatment and separation coverage on each attempt. Keep the native pair for traceability. Use the audited difference only when `operating_difference_permitted` is true. Background suitability, measured savings and environmental rankings require separate evidence. The test below exercises the audit in the source checkout. The screen-pair command below uses this audit.
+
+~~~sh
+python -B -m unittest discover -s tests -p test_treated_water_service.py -v
+~~~
+
+## S28-04 · Operating electricity screening / 运行用电持平与反转
+
+[screen.json](screen.json) 和 [screen-points.json](screen-points.json) 是项目许可下的公开合成情景，均绑定原始 [A13 清单](paired-batch.json)。在源码根目录运行下列命令。用新的输出目录，逐步核对退出码。预检或批次失败时先停下，保留原件。已有完整批次可以直接从核验步骤开始。
+
+Run from the source root with a new output directory. Stop on failed preflight or an incomplete batch. The last two commands independently verify the full batch and emit UTF-8 JSON to stdout. Save a copy outside the batch if needed.
+
+~~~sh
+S=piezocatalysis-lca-modeling/scripts/piezolca.py
+A=piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service
+python3 -B "$S" preflight-batch "$A/paired-batch.json"
+python3 -B "$S" batch "$A/paired-batch.json" --output-dir paired-results
+python3 -B "$S" verify-batch paired-results --evidence
+python3 -B "$S" screen-pair paired-results --spec "$A/screen.json"
+python3 -B "$S" screen-pair paired-results --spec "$A/screen-points.json"
+~~~
+
+| 核对项 / Check | 结果与限制 / Expected evidence |
+| --- | --- |
+| 原始配对 / Baseline | PC 为 1.20/1.00，PPC 为 1.00/0.80。Δ = E/V − I = +0.05 kWh/m³，正号表示 PPC 单位用电较高。I 为 PC 强度，E 和 V 为 PPC 总运行用电和合格净水量。 |
+| 持平 / Break-even | 固定 1.00 kWh 时需 5/6 m³，较原量增加约 33.33 L。固定 0.80 m³ 时需 0.96 kWh，在给定矩形之外。若 I 为零且 E 为零，所有正净量持平。仅一者为零时没有正净量解。 |
+| 闭矩形 / Rectangle | E ∈ [0.98, 1.02] kWh 和 V ∈ [0.78, 0.86] m³。四角范围约为 [−0.060465, +0.107692] kWh/m³。两侧都可达，边界仅触零不算反转。固定任一量时将其上下限写成相同的值。 |
+| 离散点 / Paired points | p1 和 p2 约为 +0.056410 和 +0.014286 kWh/m³。只计算所列点，禁止拼接和插值。即使另给的离散点出现两种方向，也不能据此断言已列持平点。 |
+
+Supply a UTF-8 `piezolca.pair-screen-spec/1` with the selected `pair_id` and the SHA-256 of the original `batch-input.json` bytes. An optional `domain` must use either a closed rectangle with `all_combinations_allowed` set to the JSON boolean `true`, or a nonempty list of paired points with unique IDs. Use finite JSON numbers in kWh and m³, E ≥ 0 and V > 0. Keep the original baseline even outside the domain. A supplied source documents an assumption. Physical feasibility still needs independent evidence.
+
+- 成功审查返回 0。先看顶层 `status` 和 `claims`，再看 `screen.status`。仅 `evaluated` 且允许运行比较时可使用基点差值。`not_comparable` 或 `not_evaluated` 时，差值与持平条件均为空。已声明但缺一侧的配对保留缺项原因。无范围时仅报原量和解析条件，缺少依据时范围不予评价。
+- 规格、摘要、配对 ID 或批次无效返回 1，参数错误返回 2，中断返回 130。失败时丢弃残缺输出。`source` 绑定清单、批次摘要、规格和两侧原始输入的 SHA-256。研究记录不可混用不同假设的报告。
+- `baseline.native_ppc_minus_pc_kwh_per_m3` 保留有资格的原生浮点差值。基点与情景均按总量的十进制表示复核方向，绝对值不超过 10⁻¹² kWh/m³ 记 `numerical_tie`。`break_even_reachable` 按域内是否满足 E = IV 判定。金标复算的绝对和相对容差为 10⁻¹² 与 10⁻⁹。以上数值容差不代表仪器误差。
+- `screen.points` 给出矩形各异角点或全部离散点，`minimum` 和 `maximum` 标明对应组合。`both_signs_reachable` 和 `continuous_reversal` 分别表示两向可达与连续穿越。无依据的范围不能推断稳健性或概率。情景结果不证明实测节能或生命周期优势。制备缺测留空，LCIA 未运行。
+
+## S28-05 · Which record to check first / 先核对哪份记录
+
+沿用上面的 `screen-pair`。先读 `status` 和 `issues`，再读 `recommendation_status`。`recommendations` 按补证目的分级。数字相同表示并列，数组先后没有额外含义。请先调取原始记录，确认无法核实后再安排测量。
+
+| priority | 何时给出建议 | 如何复核 |
+| --- | --- | --- |
+| 1 | `QUALIFICATION_REQUIRED`。处理服务冲突、终点、时限、交付或计量证据不足 | 只提示核对原件，`before` 和 `after` 留空。缺终端样品时，即使电量已知也无法核算每立方米合格水电耗。核实分离后的终端取样时间、质控和浓度。无法核实时按相同条件重新取样，保留原有失败记录。 |
+| 2 | `CONDITIONAL`。原区间同时允许正负差值，核定某个量后全区间严格同向 | 读取 `field`、`fixed_value` 和 `unit`，将该变量上下界都设为已核验基点值，保持另一范围不变。重跑后对照 `after`。 |
+| 3 | `CONDITIONAL`。固定后只缩小给定范围 | 比较 `before` 与 `after`。区间触及零或数值持平不能认定严格同向。 |
+
+**手算**　取 PC 强度 I = 1.20 kWh/m³，PPC 电量 E 和合格净量 V。Δ = E/V − I，表中差值均为 kWh/m³。以下为合成情景，固定值来自已核验的 PPC 路线总量。每行只改一个变量。
+
+| 输入 | 原区间 | 固定 V = 0.80 m³ | 固定 E = 1.00 kWh | 优先核对 |
+| --- | --- | --- | --- | --- |
+| [G33](screen.json) | [−0.060465, +0.107692] | [+0.025, +0.075] | [−0.037209, +0.082051] | 交付台账中的分离、取样及未交付损失 |
+| G34 | [−0.039506, +0.116456] | [−0.025, +0.100] | [+0.034568, +0.065823] | 处理、分离与返工的表计记录 |
+
+复跑 G34 时，另存 [screen.json](screen.json) 的副本，只将 `domain` 内电量和水量分别设为 `[0.94, 1.04]` 和 `[0.79, 0.81]`，来源写 `PL-S28 G34 synthetic bounds`。清单与配对绑定保持原值。若只能确认区间，使用实际区间重跑。例如电量下限为 0.98 时，净量上限必须低于 0.98/1.20 m³ 并留出数值容差，才能保证 Δ 严格为正。
+
+`evidence_ref` 中 `#/…` 指向本报告，`相对文件名#/…` 从已核验批次根目录打开，斜杠后为 JSON 字段或从 0 开始的数组下标。通过 `source` 核对原始输入摘要、配对及运行号。交付内 `artifacts/foreground.json` 保留原件字节。水批和尝试按 ID 关联。以 `formula` 和固定值重算时，核对范围来源、未固定变量和数值容差。换件、修改范围或撤回证据均要重新运行，不沿用上一次的建议。
+
+**适用范围**　仅在明确允许独立组合的矩形内固定某一变量，且该值落在自身给定范围、能缩小区间。未给范围、缺少范围来源、只有[受限组合](screen-points.json)或没有可收窄的变量时，对已合格配对返回 `NOT_EVALUATED` 和空列表。测量成本、预算与误差模型未知，不能据此估计最优投入、统计显著性或环境优劣。
+
+For an ineligible pair, inspect the original service records before requesting new measurements. For an eligible pair, compare the two conditional intervals with the supplied independent rectangle. Priority 2 resolves a sign change and priority 3 narrows the interval. Equal priorities are ties. Keep listed pairs intact. Rerun with actual bounds and the current evidence. No cost or probability model is assumed.

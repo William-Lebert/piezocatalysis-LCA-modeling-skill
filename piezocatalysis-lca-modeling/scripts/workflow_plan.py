@@ -31,14 +31,14 @@ def windows_reserved(name):
     return name.partition('.')[0].partition(':')[0].rstrip(' ').upper() in WINDOWS_RESERVED_NAMES
 
 
-def load_json(path, raw=None):
+def load_json(path, raw=None, *, parse_float=None):
     def unique(pairs):
         data = dict(pairs)
         if len(data) != len(pairs):
             raise ValueError(f'duplicate JSON key in {path}')
         return data
 
-    return json.loads(path.read_bytes() if raw is None else raw, object_pairs_hook=unique)
+    return json.loads(path.read_bytes() if raw is None else raw, object_pairs_hook=unique, parse_float=parse_float)
 
 
 def sha256(path):

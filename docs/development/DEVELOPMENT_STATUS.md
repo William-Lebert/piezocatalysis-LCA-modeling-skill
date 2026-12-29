@@ -2,6 +2,54 @@
 
 [路线图与完整执行计划](ROADMAP.md)
 
+## T-2003 · v2.8.0 本地正式候选
+
+基线 `598942731644e5e6b5d0f9426738e58e7dcee18c`。T-2004 复核了七轮 48 组本地证据和源码包 851 项测试，见[验证范围](../RELEASE_VALIDATION.md)。T-2003 定稿[中英文操作步骤](../../USER_MANUAL_BILINGUAL.md#paired-water)、[工具索引](../../piezocatalysis-lca-modeling/references/tool-index.md)、[迁移和回退](../migration-notes.md)、[平台适用范围](../../platforms/README.md)及双包说明。
+
+操作定义与生成声明使用 `2.8.0` 和 `release_candidate`。核算逻辑、操作契约和既有交付格式保持不变。候选采用提交与 ZIP 摘要定位。正式归档引用仍指 v2.7.0。最终包摘要和实测结果单独记录，外部 CI 与发布待授权。独立调用方只复核公开合成示例。ActiLCA 真实联调、T-902 和 T-905 分别待验。
+
+## S28-07 · v2.8.0 独立调用与来源核验
+
+本地候选，基线 `642f286`。G42–G48 使用[独立调用示例](../../piezocatalysis-lca-modeling/assets/examples/synthetic-capabilities/README.md)从可信 ZIP 和解包目录运行公开命令。两代程序各自生成逐循环和处理水批次。由新版核验旧版原件与新结果，筛查前核对整批，筛查后绑定程序、规格、清单、摘要、案例与运行号。错版、部分失败、错配和超时不复用旧结果。诊断与允许比较的情形分开处理。
+
+[新增 11 项回归](../../tests/test_independent_replay.py)随本机 851 项测试通过。A13 的合成运行差值为 +0.05 kWh/m³，PPC 减 PC。连续假设可跨过持平点，两个离散点均为正。未改变生产程序、能力声明或历史格式。实测节能与环境排名不在许可内。真实 ActiLCA 联调、引擎复算、T-902 和 T-905 均未在本次执行。正式归档仍为 v2.7.0，下一项建议本地复核 v2.8.0 候选。
+
+## S28-06 · v2.8.0 双语任务路由
+
+本地候选，基线 `da19f23`。G37–G41 按[任务路由](../../piezocatalysis-lca-modeling/references/task-routing.md#paired-water-service)与[记录复核](../../piezocatalysis-lca-modeling/references/workflow-portability.md#offline-water-records)选择现有离线入口。仅新建运行前景时写入新目录。清单预检不授予比较资格。单例交付复核不代表整批通过。配对比较和持平核对沿用 `screen-pair` 的独立许可与范围状态。
+
+[中英文请求与证据位置](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/routes.md)共用 A13 资料。[七项回归](../../tests/test_water_routing.py)随本机 840 项测试通过。固定问句的离线重放核对命令、输入、退出码和答案引用。真实模型自然语言选路未测。没有更改命令、声明、科学计算或历史格式。未执行真实 IPC 或跨仓联调。T-902、T-905 待补，正式归档仍为 v2.7.0。下一项 S28-07 待授权。
+
+## S28-05 · v2.8.0 补测建议与证据优先级
+
+本地候选，基线 `74d1787`。G32–G36 在[只读筛查](../../piezocatalysis-lca-modeling/scripts/treated_water_screen.py)内复用整批核验、服务缺口和方向容差。无比较资格时只列原件核对项。明确允许独立组合时，分别把 PPC 电量或合格净量固定在域内基点值，记录前后差值区间、计算式、限制与来源。同级并列，受限离散点不拆分。
+
+[合成样例和复算方法](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)覆盖 G33 先核净量、G34 先核用电。[筛查测试](../../tests/test_treated_water_screen.py)覆盖端点、缺测、计量、撤回依据及恢复。本机全量 833 项通过，含 27 项筛查测试。没有测量成本或误差模型，不给经济最优、实测节能或环境排名结论。未做真实 IPC 或 ActiLCA 联调。T-902、T-905 待补，正式归档仍为 v2.7.0。下一项 S28-06 待授权。
+
+## S28-04 · v2.8.0 运行用电持平与反转
+
+本地开发候选，基线 `b9085f5`。G22–G31 和 G09 使用[处理水样例与手算](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)。[只读筛查](../../piezocatalysis-lca-modeling/scripts/treated_water_screen.py)复用整批核验和同等服务判定。基点与情景分开，显式独立矩形可核对连续穿越，离散点按 ID 逐个核对。两种域都报告原始来源、限制与域内持平依据。合成假设不作为实测节能或环境排名证据。
+
+[操作定义](../../piezocatalysis-lca-modeling/scripts/cli_operations.py)生成八项离线能力。保留旧七项命令与默认 doctor，精确锁定的 v2.7.0 只支持旧命令。[专项回归](../../tests/test_treated_water_screen.py)包括成败恢复、近零、分母和单位、域外根、缺测和原始摘要。下一项 S28-05 待授权，补证建议仍未评估。未联调 ActiLCA。T-902、T-905 继续待补，正式归档沿用 v2.7.0。
+
+## S28-03 · v2.8.0 处理服务可比性
+
+本地开发候选，以 `f3b1810` 为基线。PL-S28/1.0.0 的 G13–G21 复用[公开 PC／PPC 输入和字段核对表](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)。[内部核对](../../piezocatalysis-lca-modeling/scripts/treated_water_service.py)从已核验的完整处理水批次按 ID 选择配对，保留原始摘要、证据来源和原生限制。处理服务投影与通用背景条件分别报告。A13 以总运行电量和合格净量复核强度，PPC 减 PC 为 +0.05 kWh/m³，制备未核算，LCIA 未运行。
+
+[专项回归](../../tests/test_treated_water_service.py)覆盖等值单位、服务冲突、终端样品、计量、零值、缺测、返工与错配。漏报分离计量范围、同批有失败案例时不得采用差值。沿用原生输出和七命令。S28-04 待授权，`screen-pair` 未实现，G09 两项回放仍为 NOT_RUN。T-902、T-905 继续待补，正式归档沿用 v2.7.0。
+
+## S28-02 · v2.8.0 静态能力声明
+
+本地开发候选，以 `e0433d6` 为基线。PL-S28/1.0.0 的 G07–G12 覆盖静态读取、生成一致性、命令回放、拒绝未批准的程序、只读运行和双包核对。七个现有命令与[声明](../../piezocatalysis-lca-modeling/assets/capabilities.json)共用[操作定义](../../piezocatalysis-lca-modeling/scripts/cli_operations.py)。`doctor` 默认离线输出不变。生成和核对方法见[构建说明](../source-archive.md)。
+
+G09 仅覆盖七个现有命令。`screen-pair` 尚未实现，声明不列出该操作，成功与失败回放均为 NOT_RUN。拒绝未知命令只证明当前边界。静态核验样例没有接入 ActiLCA 或真实引擎。T-902、T-905 继续待补，正式归档沿用 v2.7.0。
+
+## S28-01 · v2.8.0 七命令兼容基线
+
+本地候选，范围为 PL-S28/1.0.0 的 G01–G06。以 `0cb78a0` 为开发基线，用 v2.7.0 正式包 `3173b50` 对照[命令输出、退出码与恢复路径](../migration-notes.md)。沿用公开逐循环、PC／PPC、工作流与实验缺测样例。运行 `python -m unittest discover -s tests -v`，专项见 [CLI](../../tests/test_piezolca.py)、[逐循环批次](../../tests/test_foreground_batch.py)及[处理水批次](../../tests/test_treated_water_batch.py)。
+
+本轮仅补回归与说明。旧交付按原件核验，重建时保留真实生成器摘要。预检失败应停止，部分失败批次仅用于诊断。完整性、可比性和科研批准分开判读。既有命令、计算公式、容差和数据格式均未变。S28-02 及后续功能待开发，T-902、T-905 继续待补。未推送或发布。
+
 ## T-803 · v2.7.10 独立脚本隔离调用
 
 基线 `e248b83`。普通模式下 47 个独立脚本均可启动，隔离模式下有 24 个在导入同目录依赖时失败。仅这 24 个入口沿用现有两行启动约定，在直接运行且解释器隔离时加入脚本自身目录。普通导入不改变搜索路径，无需修改嵌入式解释器配置。
