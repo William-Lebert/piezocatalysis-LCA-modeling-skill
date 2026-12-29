@@ -1,3 +1,4 @@
+import { catalystMode } from './catalyst';
 import { sourceAt } from './device-coverage';
 import {
   activeField,
@@ -73,6 +74,16 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
   const changedFields = taskFields('guided').filter(([key]) => {
     if (key === 'effective_uses' || !activeField(key, quick.mode) || !activeField(key, guided.mode))
       return false;
+    if (
+      key === 'catalyst_loading_mg_L' &&
+      catalystMode(audit.mapping) !== catalystMode(foreground.mapping)
+    )
+      return true;
+    if (
+      key === 'fresh_catalyst_g' &&
+      audit.mapping.fresh_catalyst_g.basis !== foreground.mapping.fresh_catalyst_g.basis
+    )
+      return true;
     const a = audit.mapping[key],
       b = foreground.mapping[key];
     const i = audit.input.table.headers.indexOf(a.column);

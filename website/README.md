@@ -128,6 +128,22 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
 3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
 
+### 催化剂投加浓度与同批领用 / Catalyst loading and batch withdrawals
+
+[合成 AQ01–AQ06](tests/fixtures/AQ.csv) · [短缺情景的核算与绘图文件](tests/fixtures/aq/README.md)
+
+1. 导入原表，确认映射后进入 Quick Audit。`catalyst_mg` 是直接称量的干质量。要试用浓度换算，在副本中用 `Catalyst loading (mg·L⁻¹)` 替换这列，依次填入 200、250、150、300、200、250。可用 mg/L、µg/L 或 g/L，也支持 `mg L-1`。原始列名和改名后的单位都会检查。若把浓度选成干质量，请改映射或更正源文件后重新核验。
+2. 核对投加时的实际液体体积。默认采用进水体积，也可映射 `dose_volume_mL` 等独立列。专用体积列缺值时请补齐原记录。AQ02 为 250 mg/L × 2 L = 500 mg。浓度与称量并存时，如浓度为 350 mg/L，页面列出 500 与 700 mg，相差 200 mg。核实后选一个来源，保留原读数。原表的回收量单独核对。
+3. 选择“确认每行独立新领”。B1001 三次合计 400 + 500 + 300 = 1200 mg，刚好用完 1.2 g。将这三行的 `yield_g` 都改成 1.0 后，AQ01、AQ02、AQ03 超量领用合计 200 mg。默认按每行新领试算。如有重复引用或复用，可先标为待核对，或映射实际新领量 `fresh_catalyst_mg`。完全回用填 0，缺测留空。期初库存 `batch_opening_g` 和外来补料 `batch_makeup_g` 填每批总量，同批重复值各计一次。未映射时可用量仅含已提供的来源，请自行确认库存边界。
+4. 两阶段均选电表净值。独立追加搅拌、水泵和每批的 `prep_calciner_Wh`。证据选情景，目标表观去除 96 mg。导回本地审查报告，从 AQ02 进入 Guided LCA。原表与浓度表都应得到 32 mg/次，3 次处理需 0.120 kWh。有效使用 1 次，假定线性缩放，目标制备需 1.5 g ÷ 1.2 g/批 × 0.600 kWh/批 = 0.750 kWh。目标情景的 1.25 批不从实验库存扣除。
+5. 用本地脚本生成前景并导回。短缺情景的映射表和已关联的贡献图会保留警示，连接与用量匹配也需复核领用记录。恢复旧项目时会核对原始文件和任务摘要。历史记录如把浓度当质量，请重新映射并运行任务。
+
+Open the [synthetic AQ table](tests/fixtures/AQ.csv) in Quick Audit. In a copy, replace `catalyst_mg` with `Catalyst loading (mg·L⁻¹)` and enter 200, 250, 150, 300, 200 and 250. Use the actual liquid volume at dosing. The influent volume is the default. Map a separate column such as `dose_volume_mL` if needed. A blank in that column requires review. Check the original units before proceeding. With both sources present, select one if they disagree. Changing AQ02 to 350 mg/L gives 700 mg versus 500 mg weighed.
+
+- Choose confirmed independent charges. B1001 uses 400 + 500 + 300 mg, exactly its 1.2 g yield. A 1.0 g yield in all three rows gives a 200 mg shortfall. By default each row is screened as a fresh charge. For shared or reused material, mark the records pending or map `fresh_catalyst_mg`. Enter 0 for full reuse and leave unknown amounts blank. Optional `batch_opening_g` and `batch_makeup_g` are totals counted once per batch. Check supplies missing from your table.
+- Use net readings plus the independent stirrer, pump and batch calciner. Choose Scenario and target 96 mg apparent removal. Return the local report and open AQ02 in Guided LCA. With one effective use, 250 mg/L × 2 L gives 500 mg per run. Three runs deliver 96 mg using 0.120 kWh for treatment and 1.25 × 0.600 = 0.750 kWh for preparation under linear scaling. This multiplier never enters the actual withdrawal ledger.
+- Import the foreground from the local workflow. A shortfall remains visible in the mapping CSV and linked contribution figures even if the model matches all seven exchanges. Recheck a historical unit conflict against the original table and rerun after correcting the mapping.
+
 ### 制备设备来源与跨阶段读数 / Preparation logs and cross-stage readings
 
 [合成 AP01–AP06](tests/fixtures/AP.csv) · [工作簿和核算记录](tests/fixtures/ap/README.md)

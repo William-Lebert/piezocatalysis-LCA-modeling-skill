@@ -1,0 +1,198 @@
+{
+  "calculated_at_utc": "2026-12-29T06:15:36.130886+00:00",
+  "software": {
+    "name": "openLCA",
+    "version_user_asserted": "2.7.0"
+  },
+  "database": {
+    "name": "VisitorAQ",
+    "version": "1",
+    "system_model": "fictional",
+    "identity_verification": "user_asserted_not_verified"
+  },
+  "functional_unit_user_asserted": "96 mg aqueous apparent removal in AQ02",
+  "target": {
+    "@type": "ProductSystem",
+    "@id": "8d245859-8a0a-49c5-99ca-d8e83af404c1",
+    "name": "AQ02, delivered 96 mg apparent removal"
+  },
+  "impact_method": {
+    "@type": "ImpactMethod",
+    "@id": "61177fee-1003-4649-a711-8793d78970d0",
+    "name": "V screening method (fictional)"
+  },
+  "setup": {
+    "target": {
+      "@type": "ProductSystem",
+      "@id": "8d245859-8a0a-49c5-99ca-d8e83af404c1"
+    },
+    "impactMethod": {
+      "@type": "ImpactMethod",
+      "@id": "61177fee-1003-4649-a711-8793d78970d0"
+    },
+    "amount": 1.0,
+    "unit": {
+      "@type": "Unit",
+      "@id": "15e69c32-da4c-46d7-8ab8-e24eed57981f"
+    },
+    "flowProperty": {
+      "@type": "FlowProperty",
+      "@id": "9954ebc6-5e83-44c8-9548-04d8c7d0a316"
+    }
+  },
+  "unit_label_user_asserted": "service",
+  "result_id": "07d99021-03b5-4efc-9238-49e15af07e28",
+  "impacts": [
+    {
+      "category": {
+        "@type": "ImpactCategory",
+        "@id": "1dd9df6f-8cd8-4d7f-9acd-4e6df2edc7c3",
+        "name": "V marker score",
+        "refUnit": "synthetic points"
+      },
+      "amount": 0.5772,
+      "contributions": [
+        {
+          "techFlow": {
+            "provider": {
+              "@type": "Process",
+              "@id": "76c1be89-d0ac-4664-bc69-471680b4d346",
+              "name": "AQ02 treatment per 96 mg",
+              "processType": "UNIT_PROCESS",
+              "flowType": "PRODUCT_FLOW"
+            },
+            "flow": {
+              "@type": "Flow",
+              "@id": "08471d68-6d3d-4674-953c-5a3b9616149c",
+              "name": "AQ02 service: 96 mg aqueous apparent removal",
+              "flowType": "PRODUCT_FLOW",
+              "refUnit": "service"
+            }
+          },
+          "amount": 0.0
+        },
+        {
+          "techFlow": {
+            "provider": {
+              "@type": "Process",
+              "@id": "fbf61964-81b9-4aff-abaa-08a9a308793a",
+              "name": "Precursor manufacturing V",
+              "processType": "UNIT_PROCESS",
+              "flowType": "PRODUCT_FLOW"
+            },
+            "flow": {
+              "@type": "Flow",
+              "@id": "9e024f4e-fb16-4c85-b6db-e6d60e13ed10",
+              "name": "V precursor",
+              "flowType": "PRODUCT_FLOW",
+              "refUnit": "kg"
+            }
+          },
+          "amount": 0.0288
+        },
+        {
+          "techFlow": {
+            "provider": {
+              "@type": "Process",
+              "@id": "dacd8ff4-76f2-4cf4-a7d9-e22594931f2a",
+              "name": "Electricity supply | V grid",
+              "processType": "UNIT_PROCESS",
+              "flowType": "PRODUCT_FLOW"
+            },
+            "flow": {
+              "@type": "Flow",
+              "@id": "4a98ffa6-e4a9-4d96-b79c-c7bcc9995ef9",
+              "name": "V electricity mix",
+              "flowType": "PRODUCT_FLOW",
+              "refUnit": "kWh"
+            }
+          },
+          "amount": 0.51
+        },
+        {
+          "techFlow": {
+            "provider": {
+              "@type": "Process",
+              "@id": "af43eb22-9ed9-4068-b031-e914d8fafe38",
+              "name": "Tap water production V",
+              "processType": "UNIT_PROCESS",
+              "flowType": "PRODUCT_FLOW"
+            },
+            "flow": {
+              "@type": "Flow",
+              "@id": "5d5afd18-538f-4dcb-bd85-9713afb34422",
+              "name": "V tap water",
+              "flowType": "PRODUCT_FLOW",
+              "refUnit": "L"
+            }
+          },
+          "amount": 0.014400000000000001
+        },
+        {
+          "techFlow": {
+            "provider": {
+              "@type": "Process",
+              "@id": "e63393ce-0198-4180-a91b-be81241b323c",
+              "name": "AQ02 preparation per batch",
+              "processType": "UNIT_PROCESS",
+              "flowType": "PRODUCT_FLOW"
+            },
+            "flow": {
+              "@type": "Flow",
+              "@id": "04931c4d-e40f-40b7-8c39-1ca02422d4d2",
+              "name": "Dry AQ catalyst (internal)",
+              "flowType": "PRODUCT_FLOW",
+              "refUnit": "kg"
+            }
+          },
+          "amount": 0.0
+        },
+        {
+          "techFlow": {
+            "provider": {
+              "@type": "Process",
+              "@id": "3cbcbee2-bc81-49ee-b2eb-30aa5571c502",
+              "name": "Wastewater treatment V",
+              "processType": "UNIT_PROCESS",
+              "flowType": "WASTE_FLOW"
+            },
+            "flow": {
+              "@type": "Flow",
+              "@id": "e78c8ef8-5345-4246-a469-3f2ba8733652",
+              "name": "V effluent for treatment",
+              "flowType": "WASTE_FLOW",
+              "refUnit": "L"
+            }
+          },
+          "amount": 0.024
+        }
+      ],
+      "reconciliation": {
+        "sum": 0.5772,
+        "difference": 0.0,
+        "within_tolerance": true,
+        "relative_tolerance": 1e-06,
+        "absolute_tolerance": 0.0
+      }
+    }
+  ],
+  "warnings": [
+    "Database identity, software and unit labels are user supplied and not independently verified by IPC."
+  ],
+  "total_flows": [
+    {
+      "enviFlow": {
+        "flow": {
+          "@type": "Flow",
+          "@id": "5de2f84e-0c7f-459f-84bf-97300d98079f",
+          "name": "Fictional elementary marker V",
+          "flowType": "ELEMENTARY_FLOW",
+          "refUnit": "kg"
+        },
+        "isInput": false
+      },
+      "amount": 0.5772
+    }
+  ],
+  "foreground_links_sha256": "64ea15bb02dd3b086371545b62582926c20227b109f75dd13952bb96fd6ce425"
+}
