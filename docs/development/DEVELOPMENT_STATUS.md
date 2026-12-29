@@ -2,6 +2,12 @@
 
 [路线图与完整执行计划](ROADMAP.md)
 
+## S28-06 · v2.8.0 双语任务路由
+
+本地候选，基线 `da19f23`。G37–G41 按[任务路由](../../piezocatalysis-lca-modeling/references/task-routing.md#paired-water-service)与[记录复核](../../piezocatalysis-lca-modeling/references/workflow-portability.md#offline-water-records)选择现有离线入口。仅新建运行前景时写入新目录。清单预检不授予比较资格。单例交付复核不代表整批通过。配对比较和持平核对沿用 `screen-pair` 的独立许可与范围状态。
+
+[中英文请求与证据位置](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/routes.md)共用 A13 资料。[七项回归](../../tests/test_water_routing.py)随本机 840 项测试通过。固定问句的离线重放核对命令、输入、退出码和答案引用。真实模型自然语言选路未测。没有更改命令、声明、科学计算或历史格式。未执行真实 IPC 或跨仓联调。T-902、T-905 待补，正式归档仍为 v2.7.0。下一项 S28-07 待授权。
+
 ## S28-05 · v2.8.0 补测建议与证据优先级
 
 本地候选，基线 `74d1787`。G32–G36 在[只读筛查](../../piezocatalysis-lca-modeling/scripts/treated_water_screen.py)内复用整批核验、服务缺口和方向容差。无比较资格时只列原件核对项。明确允许独立组合时，分别把 PPC 电量或合格净量固定在域内基点值，记录前后差值区间、计算式、限制与来源。同级并列，受限离散点不拆分。
