@@ -13,20 +13,25 @@ import {
   pendingDevices,
   type Register,
 } from './device-coverage';
-import { decimalIdentity, jsonText, maxBytes, retainsPrecision, type Cell } from '../io/files';
+import { jsonText, maxBytes, retainsPrecision, type Cell } from '../io/files';
 import type { Table } from '../io/table';
-import {
-  convert,
-  electricity,
-  numeric,
-  removedMass,
-  scale,
-  units,
-  type Unit,
-} from '../science/inventory';
+import { convert, electricity, removedMass, scale, units, type Unit } from '../science/inventory';
 import { t, type Lang, type Pair } from '../site';
+import {
+  decimalQuantity,
+  type Decimal,
+  differenceOf,
+  headerUnit,
+  massIn,
+  missing,
+  numericCell,
+  product,
+  unitConflict,
+} from './table-quantities';
+import { catalystColumn, catalystDose, catalystMode, checkStock, unsafeDoseUnit } from './catalyst';
 import { validateSource } from './handoff';
 
+export { unitConflict } from './table-quantities';
 export type TableTask = 'quick' | 'guided';
 export type TableInput = { table: Table; name: string; fileSha256?: string };
 type Transfer = TableInput & { task: TableTask };
@@ -72,6 +77,11 @@ export const fields = [
   ['power_W', ['Treatment power', '处理功率'], ['W', 'kW']],
   ['time_min', ['Treatment duration', '处理时间'], ['min', 'h']],
   ['catalyst_g', ['Dry catalyst dose', '催化剂干投加量'], mass],
+  ['catalyst_loading_mg_L', ['Catalyst loading', '催化剂投加浓度'], concentrationUnits],
+  ['dose_volume_L', ['Dosing volume', '投加时配液体积'], volume],
+  ['fresh_catalyst_g', ['Fresh withdrawal per run', '每次实际新领量'], mass],
+  ['batch_opening_g', ['Opening stock per batch', '每批期初库存'], mass],
+  ['batch_makeup_g', ['Additional supply per batch', '每批外来补料'], mass],
   ['yield_g', ['Dry yield per batch', '每批干产量'], mass],
   ['precursor_g', ['Precursor per batch', '每批前驱体'], mass],
   ['prep_meter_id', ['Preparation meter ID', '制备电表编号'], []],
@@ -96,34 +106,11 @@ export function taskFields(task: TableTask) {
 export function requiredColumn(key: Key) {
   return ['run', 'volume_L', 'in_mg_L', 'out_mg_L'].includes(key);
 }
-export type Mapping = Record<Key, { column: string; unit: string }>;
-// Only use explicit unit tokens. A column rename does not rescale any observations.
-function headerUnit(header: string) {
-  const suffix = header
-    .trim()
-    .match(
-      /(?:^|[\s_([·-])(mg[/_]L|[µμu]g[/_]L|g[/_]L|mL|L|m[³3]|kg|mg|g|kWh|Wh|MJ|kW|W|min|h)[)\]]?$/,
-    );
-  if (!suffix) {
-    const energy = header.trim().match(/(?:^|[\s_([·-])(kwh|wh)[)\]]?$/i);
-    if (energy) return energy[1].length === 3 ? 'kWh' : 'Wh';
-  }
-  if (!suffix && preparationField(header)) {
-    const token = header.trim().toLowerCase();
-    return ['kWh', 'Wh', 'MJ'].find((unit) => token.endsWith(unit.toLowerCase()));
-  }
-  return suffix?.[1].replace('_', '/').replace(/[uμ]/, 'µ').replace('³', '3');
-}
-
-export function unitConflict(table: Table, { column, unit }: Mapping[Key]) {
-  if (!column || !unit) return;
-  const original = table.originalHeaders?.[table.headers.indexOf(column)];
-  for (const header of [original, column]) {
-    if (!header) continue;
-    const hint = headerUnit(header);
-    if (hint && hint !== unit) return { header, hint };
-  }
-}
+type Selection = { column: string; unit: string };
+export type Mapping = Record<Key, Selection> & {
+  catalyst_loading_mg_L: Selection & { basis?: 'mass' | 'loading' };
+  fresh_catalyst_g: Selection & { basis?: 'fresh' | 'shared' };
+};
 
 const auditAliases: Partial<Record<Key, string[]>> = {
   geography: ['experiment_location', '实验地点'],
@@ -177,8 +164,10 @@ export function channelColumn(table: Table, stem?: string) {
 
 export function defaultMapping(table: Table): Mapping {
   const { headers, originalHeaders } = table;
-  return Object.fromEntries(
+  const mapping = Object.fromEntries(
     fields.map(([key, , units]) => {
+      const catalyst = catalystColumn(table, key);
+      if (catalyst) return [key, catalyst];
       if (key === 'meter_channel') return [key, { column: channelColumn(table), unit: '' }];
       if (key === 'meter_id') {
         const candidates = meterColumns(table);
@@ -225,6 +214,8 @@ export function defaultMapping(table: Table): Mapping {
       return [key, { column, unit: units.find((u) => u === hint) ?? units[0] ?? '' }];
     }),
   ) as Mapping;
+  if (!mapping.catalyst_loading_mg_L.column) mapping.dose_volume_L = { column: '', unit: 'L' };
+  return mapping;
 }
 
 export type EnergyMode = 'difference' | 'meter' | 'average' | 'nameplate';
@@ -391,10 +382,6 @@ export function sourceRows({ input, mapping, row }: Preparation) {
   return rows;
 }
 
-function missing(cell: Cell | undefined) {
-  return cell == null || (typeof cell === 'string' && !cell.trim());
-}
-
 // Only explicit dispositions are translated. A mass or a reuse count cannot establish fate.
 export function destination(value: Cell | undefined) {
   if (missing(value)) return 'unknown';
@@ -421,13 +408,6 @@ export function auditCell(cell: Cell | undefined, key: AuditKey) {
   return missing(cell) ? undefined : cell;
 }
 
-function numericCell(cell: Cell, positive: boolean) {
-  if (typeof cell !== 'number' && typeof cell !== 'string') throw Error('number');
-  const text = String(cell).trim();
-  const value = numeric(text, positive);
-  if (!retainsPrecision(text, value)) throw Error('precision');
-  return value;
-}
 // Reuse is a scenario assumption. A cycle count alone never establishes effective uses.
 export function effectiveUses(table: Table, mapping: Mapping, index: number) {
   const column = table.headers.indexOf(mapping.effective_uses.column);
@@ -453,6 +433,11 @@ export function previewBatch(
 ) {
   if (!mass) return;
   const grams = (key: 'catalyst_g' | 'yield_g' | 'precursor_g') => {
+    if (key === 'catalyst_g' && mapping.catalyst_loading_mg_L.column) {
+      const dose = catalystDose(table, mapping, index);
+      if (dose.mg == null) throw Error('dose');
+      return massIn(dose.mg, 'mg', 'g');
+    }
     const field = mapping[key];
     const amount = numericCell(
       table.rows[index][table.headers.indexOf(field.column)],
@@ -484,52 +469,6 @@ export function previewPrecursor(
   return previewBatch(table, mapping, index, mass, target, uses, 'precursor')?.rows[0].value;
 }
 
-// Align decimal places before subtraction. Rounding each side to a Number first can
-// turn a true zero into a positive denominator, or erase a small reported change.
-function decimalQuantity(
-  value: number | null,
-  unit: string,
-  kind: 'volume' | 'concentration' | 'mass' | 'energy',
-) {
-  const spec = units[unit as Unit];
-  if (value === null || spec?.[0] !== kind) throw Error(kind);
-  const [digits, exponent = '0'] = decimalIdentity(String(value)).split('e');
-  // Supported units differ from L, mg/L, kWh or g by powers of ten.
-  const power = Number(exponent) + Math.log10(spec[1]);
-  const normalized = Number(digits + 'e' + power);
-  if (!Number.isFinite(normalized) || (value !== 0 && normalized === 0)) throw Error('range');
-  return { digits: BigInt(digits), power, normalized };
-}
-
-type Decimal = { digits: bigint; power: number };
-function product(a: Decimal, b: Decimal) {
-  const result = { digits: a.digits * b.digits, power: a.power + b.power };
-  const value = Number(result.digits + 'e' + result.power);
-  if (!Number.isFinite(value) || (result.digits !== 0n && value === 0)) throw Error('range');
-  return result;
-}
-
-function differenceOf(start: Decimal, end: Decimal) {
-  const power = Math.min(start.power, end.power);
-  const delta =
-    start.digits * 10n ** BigInt(start.power - power) -
-    end.digits * 10n ** BigInt(end.power - power);
-  const difference = Number(delta + 'e' + power);
-  if (!Number.isFinite(difference) || (delta !== 0n && difference === 0)) throw Error('range');
-  return difference;
-}
-
-// Shift decimal places once so a typed 185 mg becomes exactly the same JSON number as 0.185 g.
-function massIn(value: number, from: string, to: string) {
-  const { digits, power } = decimalQuantity(value, from, 'mass');
-  const target = units[to as Unit];
-  if (target?.[0] !== 'mass') throw Error('unit');
-  const token = digits + 'e' + (power - Math.log10(target[1]));
-  const converted = Number(token);
-  if (!retainsPrecision(token, converted)) throw Error('precision');
-  return converted;
-}
-
 type Excess = { loaded: number; recovered: number; over: number };
 export function recoveryState(
   table: Table,
@@ -548,13 +487,19 @@ export function recoveryState(
   const row = table.rows[index];
   const { column, unit } = mapping.catalyst_recovered_mg;
   const dose = mapping.catalyst_g;
-  const target = column ? unit : dose.unit;
+  const target = column ? unit : catalystMode(mapping) === 'loading' ? 'mg' : dose.unit;
   const original = auditCell(row[table.headers.indexOf(column)], 'catalyst_recovered_mg');
   const loaded = row[table.headers.indexOf(dose.column)];
   const edit = extra?.recovery?.column === column ? extra.recovery : undefined;
   function excess(value: number) {
-    if (missing(loaded) || dose.column === column) return;
-    const a = convert(String(numericCell(loaded, true)), dose.unit as Unit, 'g');
+    const dosing = catalystMode(mapping) === 'loading';
+    if ((dosing ? mapping.catalyst_loading_mg_L.column : dose.column) === column) return;
+    const mg = dosing ? catalystDose(table, mapping, index).mg : undefined;
+    if (dosing ? mg == null : missing(loaded)) return;
+    const a =
+      mg != null
+        ? massIn(mg, 'mg', 'g')
+        : convert(String(numericCell(loaded, true)), dose.unit as Unit, 'g');
     const b = convert(String(value), target as Unit, 'g');
     // Same dry-gram isclose boundary as cyclic_foreground.py (no additional dosing).
     if (b - a <= Math.max(1e-12, 1e-7 * b)) return;
@@ -1413,7 +1358,7 @@ export function batchReading(
   };
 }
 
-export type SourceFormat = 'current' | 'batches' | 'legacy';
+export type SourceFormat = 'current' | 'beforeDose' | 'batches' | 'legacy';
 type BatchInterval = ReadingInterval & { batch: string; indices: number[]; column: string };
 type BatchRegister = {
   meter: string;
@@ -1630,6 +1575,8 @@ export function reviewBatches(
   lang: Lang,
   provenance: SourceFormat = 'current',
 ) {
+  const catalyst = provenance === 'current' ? checkStock(table, mapping, lang) : undefined;
+  const currentSources = provenance === 'current' || provenance === 'beforeDose';
   const runColumn = table.headers.indexOf(mapping.run.column);
   const batchIndex = table.headers.indexOf(mapping.prep_batch_id.column);
   const meterColumn = table.headers.indexOf(mapping.prep_meter_id.column);
@@ -1694,7 +1641,7 @@ export function reviewBatches(
       identified: boolean,
     ) => {
       if (
-        provenance === 'current' &&
+        currentSources &&
         batch &&
         column &&
         (meter || channel || amount !== undefined || interval)
@@ -1719,7 +1666,7 @@ export function reviewBatches(
       if (
         !added ||
         provenance === 'legacy' ||
-        (!batch && provenance !== 'current') ||
+        (!batch && !currentSources) ||
         !meter ||
         !interval ||
         interval.start.normalized >= interval.end.normalized
@@ -1800,7 +1747,9 @@ export function reviewBatches(
         (!part.meterColumn || !!part.meter) && (!prepDevices[j].channelColumn || !!part.channel),
       );
     }
-    return { ...reading, notes };
+    const stock = catalyst?.get(i);
+    if (stock) notes.push(...stock.notes);
+    return { ...reading, notes, stock };
   });
   for (const { kind, identity, values } of groups.values()) {
     if (values.size < 2) continue;
@@ -1825,11 +1774,7 @@ export function reviewBatches(
   }
   for (const log of sources.values()) reviewSources([...log.values()], rows, run, lang);
   for (const group of registers.values()) reviewBatchRegister(group, rows, lang);
-  if (
-    registers.size &&
-    provenance === 'current' &&
-    (energyMode === 'meter' || energyMode === 'difference')
-  )
+  if (registers.size && currentSources && (energyMode === 'meter' || energyMode === 'difference'))
     reviewStages(table, mapping, devices ?? [], registers, rows, run, lang);
   return rows;
 }
@@ -2153,6 +2098,18 @@ export function makeTaskInput(
   const selected = task === 'quick' && rowIndex === -1 ? table.rows.keys() : [rowIndex];
   if ((mapping.meter_Wh.column || hasReadings(mapping)) && !study.energyMode)
     throw Error(t(lang, ['Select the electricity source.', '请选择处理用电来源。']));
+  if (provenance === 'current') {
+    const key = taskFields(task).find(([k]) => unsafeDoseUnit(table, mapping, k))?.[0];
+    if (key)
+      throw Error(
+        mapping[key].column +
+          ' · ' +
+          t(lang, [
+            'Match the original units. Map catalyst concentration and dry mass separately.',
+            '请按原始单位分别映射催化剂投加浓度与干质量。',
+          ]),
+      );
+  }
   const defaultMode = study.energyMode ?? 'average';
   const modes = selectedModes(defaultMode, rowIndex, table.rows.length, study.mainByRow);
   const legacyCoverage =
@@ -2195,6 +2152,11 @@ export function makeTaskInput(
     if (!modes.some((mode) => activeField(key, mode))) continue;
     const index = indexes[key];
     if (index < 0 && !requiredColumn(key)) continue;
+    if (
+      key === 'dose_volume_L' &&
+      (index === indexes.volume_L || index === indexes.effluent_volume_L)
+    )
+      continue;
     if (index < 0 || used.has(index))
       throw Error(
         t(lang, label) + ' · ' + t(lang, ['Choose a distinct column.', '请选择独立的来源列。']),
@@ -2202,6 +2164,8 @@ export function makeTaskInput(
     used.add(index);
   }
   const batches = legacy ? undefined : reviewBatches(table, mapping, study, sourceLang, provenance);
+  if (!mapping.catalyst_loading_mg_L.basis && batches?.some((b) => b.stock?.conflict))
+    throw Error(t(lang, ['Choose the dry catalyst mass source.', '请选择催化剂干质量来源。']));
   const notes = study.trackMeterReview
     ? treatmentNotes({ input, mapping, row: rowIndex, study, additions }, sourceLang)
     : undefined;
@@ -2359,8 +2323,31 @@ export function makeTaskInput(
             '出水浓度高于进水，请核对浓度与单位。',
           ]),
       );
-    const dose = quantity('catalyst_g', true),
-      dry = quantity('yield_g', true);
+    const dose = quantity('catalyst_g', true);
+    if (mapping.catalyst_loading_mg_L.column) {
+      const reading = catalystDose(table, mapping, index);
+      if (reading.error) throw Error([at, id, t(lang, reading.error)].join(' · '));
+      if (catalystMode(mapping) === 'loading') {
+        dose.unit = 'mg';
+        dose.value = reading.mg ?? null;
+        dose.source = source;
+        if (reading.mg != null && (study.evidence === 'measured' || study.evidence === 'reported'))
+          dose.evidence_class = 'calculated';
+      }
+      dose.source += ' · ' + reading.detail + ' · ' + study.evidence;
+      if (mapping.catalyst_g.column)
+        dose.source +=
+          ' · ' +
+          t(
+            sourceLang,
+            catalystMode(mapping) === 'loading'
+              ? ['loading × volume', '投加浓度 × 配液体积']
+              : ['weighed mass', '直接称量'],
+          );
+      if (reading.weighed != null)
+        dose.source += ' · ' + mapping.catalyst_g.column + ' = ' + reading.weighed + ' mg';
+    }
+    const dry = quantity('yield_g', true);
     function primaryElectricity(reading: BatchReading) {
       const { pair, error, net } = reading;
       if (!pair) {
@@ -2420,6 +2407,7 @@ export function makeTaskInput(
         !reading.pair && reading.identity,
         details && !reading.pair && q.value != null && q.value + ' ' + q.unit,
         ...deviceDetails(batch.parts, study.prepDevices ?? [], sourceLang),
+        batch.stock?.evidence,
         ...batch.notes,
       ];
       return {

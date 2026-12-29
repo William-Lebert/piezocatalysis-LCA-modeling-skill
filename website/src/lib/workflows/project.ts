@@ -1,3 +1,4 @@
+import { catalystFields, unsafeDoseUnit } from './catalyst';
 import { pendingDevices } from './device-coverage';
 import {
   digest,
@@ -155,6 +156,9 @@ function prepareRecord(
   for (const key of ['prep_start_kWh', 'prep_end_kWh'])
     if (!Object.hasOwn(mapping, key)) mapping[key] = { column: '', unit: 'kWh' };
   for (const [key, , units] of fields) {
+    if (catalystFields.some((k) => k === key) && !Object.hasOwn(mapping, key))
+      mapping[key] = { column: '', unit: units[0] };
+
     const field = mapping[key];
     check(
       object(field) &&
@@ -162,6 +166,10 @@ function prepareRecord(
         (!field.column || headers.includes(field.column)),
     );
     check(units.length ? units.some((unit) => unit === field.unit) : field.unit === '');
+    if (key === 'catalyst_loading_mg_L')
+      check(field.basis === undefined || field.basis === 'mass' || field.basis === 'loading');
+    if (key === 'fresh_catalyst_g')
+      check(field.basis === undefined || field.basis === 'shared' || field.basis === 'fresh');
   }
   check(
     object(study) &&
@@ -284,11 +292,21 @@ async function verifiedInput(item: Preparation, task: TableTask, lang: Lang, exp
     (mapping.prep_meter_id.column || mapping.prep_batch_id.column);
   // Recreate earlier annotations only to verify the exact saved digest.
   // Some projects already had material and cross-batch checks, others had neither.
-  const formats: SourceFormat[] = ['current'];
-  if (study.prepDevices && !mapping.prep_meter_channel.column) {
+  const usesDoseFields =
+    catalystFields.some((k) => mapping[k].column) || !!mapping.fresh_catalyst_g.basis;
+  const archivedUnit =
+    !usesDoseFields &&
+    (['catalyst_g', 'catalyst_recovered_mg', 'yield_g'] as const).some((k) =>
+      unsafeDoseUnit(input.table, mapping, k),
+    );
+  const formats: SourceFormat[] = archivedUnit ? ['beforeDose'] : ['current'];
+  // Prior projects have no stock annotations. Accept the earlier text only
+  // on an exact digest match. A newly mapped loading must never be ignored.
+  if (!archivedUnit && !usesDoseFields && mapping.prep_batch_id.column) formats.push('beforeDose');
+  if (!usesDoseFields && study.prepDevices && !mapping.prep_meter_channel.column) {
     formats.push('batches');
     if (mapping.prep_batch_id.column) formats.push('legacy');
-  } else if (legacyNet) formats.push('legacy');
+  } else if (!usesDoseFields && legacyNet) formats.push('legacy');
   for (const format of formats) {
     let raw: string;
     try {

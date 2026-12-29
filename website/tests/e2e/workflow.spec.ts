@@ -1,3 +1,4 @@
+import { aqUpload, aqLoading } from '../aq-fixtures';
 import { apUpload } from '../ap-fixtures';
 import Papa from 'papaparse';
 import { test, expect, type Page } from '@playwright/test';
@@ -4304,6 +4305,198 @@ for (const zh of [true, false]) {
     await expect(form.locator('.preparation-meter')).toBeVisible();
     return { form, alerts: form.locator('.preparation-meter .meter-conflict') };
   }
+
+  for (const short of [false, true])
+    test(
+      lang +
+        ' AQ01–AQ06 · loading and ' +
+        (short ? '200 mg batch overdraw' : 'actual balance at a larger target'),
+      async ({ page }, info) => {
+        const folder = info.outputPath('AQ');
+        await mkdir(folder, { recursive: true });
+        const { form, alerts } = await openBatch(page, 'AQ.csv', aqUpload(short));
+        const field = (name: string) => form.locator('[name=' + name + ']');
+        await expect(form.locator('#source-catalyst_loading_mg_L')).toHaveValue(aqLoading);
+        await expect(form.locator('#unit-catalyst_loading_mg_L')).toHaveValue('mg/L');
+        await expect(form.locator('#source-catalyst_g')).toHaveValue('');
+        await field('energyMode').selectOption('meter');
+        if (short) {
+          await expect(alerts).toContainText(zh ? '可能超量领用' : 'Possible batch overdraw');
+          await field('drawBasis').selectOption('shared');
+          await expect(alerts).toContainText(zh ? '待核对' : 'Check withdrawals');
+          await expect(alerts).not.toContainText('200 mg');
+        } else {
+          await form.locator('#source-catalyst_g').selectOption(aqLoading);
+          await form.locator('#unit-catalyst_g').selectOption('mg');
+          const warning = form.locator('#warning-catalyst_g');
+          await expect(warning).toContainText('mg/L');
+          await expect(warning.locator('..').getByRole('checkbox')).toHaveCount(0);
+          await expect(form.locator('.dose-preview')).toHaveCount(0);
+          await form.locator('#source-catalyst_g').selectOption('');
+        }
+        await field('drawBasis').selectOption('fresh');
+        const message =
+          'B1001 / AQ01, AQ02, AQ03 / 1200 mg > 1000 mg / ' + (zh ? '超出 ' : 'excess ') + '200 mg';
+        for (const name of ['stirrer_Wh', 'pump_Wh']) {
+          await field('deviceColumn').selectOption(name);
+          await field('deviceScope').last().selectOption('add');
+        }
+        await field('prepDeviceColumn').selectOption('prep_calciner_Wh');
+        await field('prepDeviceScope').selectOption('add');
+        await field('source').fill('AQ synthetic records');
+        await field('boundary').fill('Lab preparation and treatment');
+        await field('target').fill('96');
+        await field('evidence').selectOption('scenario');
+        await field('deviceRun').selectOption('1');
+        await page.setViewportSize({ width: 360, height: 800 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          360,
+        );
+        await page.setViewportSize({ width: 1440, height: 900 });
+        async function apply() {
+          await expect(form.locator('.dose-preview')).toContainText('250 mg/L × 2 L = 500 mg');
+          await expect(form.locator('.stock-preview')).toContainText(
+            short ? message : '1200 mg ≤ 1200 mg',
+          );
+          if (short) await expect(alerts).toContainText(message);
+          else await expect(alerts).toHaveCount(0);
+          await expect(form.locator('.prep-target')).toContainText(
+            short ? '0.900 kWh' : '0.750 kWh',
+          );
+          for (const box of await form.getByRole('checkbox').all()) await box.check();
+          await form.locator('[type=submit]').click();
+          await expect(form).toHaveCount(0);
+        }
+        await apply();
+        await save(page, folder, 'campaigns.json', label);
+        const input = join(folder, 'campaigns.json');
+        const record = JSON.parse(await readFile(input, 'utf8')).campaigns[1].record;
+        expect(record.initial_catalyst).toMatchObject({
+          value: 500,
+          unit: 'mg',
+          evidence_class: 'scenario',
+        });
+        expect(record.initial_catalyst.source).toContain('250 mg/L × 2 L = 500 mg');
+        expect(record.cycles[0].catalyst_loaded).toEqual(record.initial_catalyst);
+        expect(record.cycles[0].catalyst_added.value).toBe(0);
+        const report = cli('experimental_quality.py', [input]);
+        const audit = JSON.parse(report);
+        expect(audit.issues).toHaveLength(14);
+        expect(
+          audit.campaigns.map(
+            (r: { campaign: { apparent_removal_mg: number } }) => r.campaign.apparent_removal_mg,
+          ),
+        ).toEqual([28, 32, 38, 27, 45, 16]);
+        await writeFile(join(folder, 'quality.json'), report);
+        const evidence = page.locator('#workflow-evidence');
+        await evidence.setInputFiles(join(folder, 'quality.json'));
+        const run = page.locator('[data-audit-row="1"]');
+        await run.locator('summary').click();
+        if (short) await expect(run.locator('.meter-notes')).toContainText(message);
+        await run.getByRole('button', { name: /Guided LCA/ }).click();
+        await apply();
+        for (const name of ['case.json', 'workflow.json']) await save(page, folder, name, label);
+        cli('workflow_state.py', ['resume', join(folder, 'workflow.json'), 'foreground']);
+        const guided = JSON.parse(await readFile(join(folder, 'case.json'), 'utf8'));
+        expect(guided.treatment.catalyst_dose).toEqual(record.initial_catalyst);
+        const fg = join(folder, 'runs/foreground-1');
+        await evidence.setInputFiles(join(fg, 'workflow-state.json'));
+        await expect(page.locator('details[open] pre')).toContainText('PASS');
+        await page
+          .getByLabel(/从 foreground.json|View amounts from/)
+          .setInputFiles(join(fg, 'foreground.json'));
+        const saveCsv = page.waitForEvent('download');
+        await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
+        const csv = join(folder, 'mapping.csv');
+        await (await saveCsv).saveAs(csv);
+        const rows = Papa.parse<Record<string, string>>(await readFile(csv, 'utf8'), {
+          header: true,
+          skipEmptyLines: true,
+        }).data;
+        expect(rows).toHaveLength(7);
+        const prep = rows.find((r) => r.exchange_key === 'activity:prep-energy');
+        expect(Number(prep?.target_amount)).toBeCloseTo(short ? 0.9 : 0.75, 12);
+        expect(
+          Number(rows.find((r) => r.exchange_key === 'activity:treatment-energy')?.target_amount),
+        ).toBeCloseTo(0.12, 12);
+        if (!short) {
+          expect(prep?.source).not.toContain('1200 mg >');
+          return;
+        }
+        expect(prep?.source).toContain(message);
+        const fixture = 'tests/fixtures/aq';
+        const links = join(fixture, lang, 'system.json');
+        const foreground = join(fg, 'foreground.json');
+        expect(JSON.parse(await readFile(links, 'utf8')).foreground_sha256).toBe(
+          createHash('sha256')
+            .update(await readFile(foreground))
+            .digest('hex'),
+        );
+        await page
+          .getByLabel(/导入本地连接报告|Open the local connection report/)
+          .setInputFiles(links);
+        await expect(page.locator('main')).toContainText(
+          zh ? '用量一致 · 7/7' : 'Quantities matched · 7/7',
+        );
+        await expect(page.locator('.device-warning.meter-notes')).toContainText(message);
+        await page.goto(prefix + 'data/contributions/');
+        const book = page.locator('input[accept=".xlsx"]');
+        await expect(book).toBeEnabled();
+        await book.setInputFiles(join(fixture, 'AQ02-openLCA.xlsx'));
+        const chart = page.locator('svg:has(metadata)');
+        await expect(chart).toContainText('0.5772');
+        await expect(chart).not.toContainText('B1001');
+        const panel = page.locator('.plot-evidence');
+        await panel.locator('summary').click();
+        for (const [i, file] of [foreground, links, join(fixture, lang, 'impact.json')].entries())
+          await panel.locator('input').nth(i).setInputFiles(file);
+        await expect(panel).toHaveAttribute('data-state', 'matched');
+        await checkMeterExports(page, folder, label, 'AQ02', [
+          '7/7',
+          zh ? '同批催化剂超量领用' : 'Batch catalyst overdraw',
+          message,
+        ]);
+      },
+    );
+
+  test(
+    lang + ' AQ01–AQ06 · reconcile competing sources and reject a loading as a dry mass',
+    async ({ page }) => {
+      const csv = aqUpload().replace(aqLoading, aqLoading + ',catalyst_mg');
+      const values = [400, 500, 300, 450, 500, 250];
+      const rows = csv.trimEnd().split('\r\n');
+      rows[2] = rows[2].replace(/,250$/, ',350');
+      const { form, alerts } = await openBatch(
+        page,
+        'AQ-compare.csv',
+        rows.map((r, i) => (i ? r + ',' + values[i - 1] : r)).join('\r\n'),
+      );
+      const field = (name: string) => form.locator('[name=' + name + ']');
+      await field('energyMode').selectOption('meter');
+      await field('deviceRun').selectOption('1');
+      await expect(alerts).toContainText('AQ02 / 500 mg ≠ 700 mg / Δ 200 mg');
+      const choice = field('doseSource');
+      await expect(choice).toHaveValue('');
+      expect(await choice.evaluate((el: HTMLSelectElement) => el.validity.valueMissing)).toBe(true);
+      await choice.selectOption('loading');
+      await expect(alerts).toContainText('1400 mg > 1200 mg');
+      await expect(form.locator('.dose-preview')).toContainText('700 mg');
+      await choice.selectOption('mass');
+      await expect(form.locator('.dose-preview')).toContainText(
+        zh ? '采用干质量 500 mg' : 'Dry mass used 500 mg',
+      );
+      await expect(alerts).not.toContainText('1400 mg');
+      await field('source').fill('AQ measurements');
+      await field('boundary').fill('Lab');
+      await field('target').fill('96');
+      await field('evidence').selectOption('scenario');
+      await form.locator('#source-catalyst_g').selectOption(aqLoading);
+      await form.locator('#unit-catalyst_g').selectOption('mg');
+      for (const box of await form.getByRole('checkbox').all()) await box.check();
+      await form.locator('[type=submit]').click();
+      await expect(form.locator('#unit-catalyst_g')).toBeFocused();
+    },
+  );
 
   test(
     lang + ' AO01–AO06 · screen physical batch intervals once, including 200 Wh partial overlap',

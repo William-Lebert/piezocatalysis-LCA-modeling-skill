@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 催化剂投加浓度与批次领用
+
+Quick Audit 和 Guided LCA 支持用投加浓度与实际配液体积换算干质量，防止把 mg/L、mg·L⁻¹ 或 mg L-1 当成 mg。称量和换算不一致时列出差额并要求选择来源。按批号核对新领量、干产量、期初库存和外来补料。目标情景与复用假设不扣减库存。原始科研字段、核心计算及导出结构不变。
+
+Quick Audit and Guided LCA convert catalyst loading and dosing volume to dry mass, guard against incompatible source units and require a choice when the measurements disagree. Batch checks compare fresh withdrawals with available dry material independently of target scaling. The mapping CSV and linked contribution figures retain unresolved warnings. Existing scientific calculations and export fields are unchanged.
+
 ## Unreleased · 同批制备来源与跨阶段用电核对
 
 同批同设备列的表号、通道或起止区间变化会提示复核。选用电表核算处理用电时，网站按同表读数核对制备和处理阶段的交集，支持映射制备主表通道。Quick Audit、Guided LCA、目标映射和已关联的贡献图保留警示。旧项目按原摘要恢复。用电不自动扣减，科研公式和导出字段不变。

@@ -1,3 +1,4 @@
+import { catalystMode } from './catalyst';
 import { sourceRows, type TableInput, type Mapping, type Preparation } from './table-input';
 import { object } from '../io/files';
 import { t, type Lang, type Pair } from '../site';
@@ -199,7 +200,14 @@ export function linkedAuditRun(
   if (quick.input !== input && (!input.fileSha256 || input.fileSha256 !== quick.input.fileSha256))
     return;
   const table = input.table;
-  for (const key of ['run', 'catalyst_g'] as const) {
+  const basis = catalystMode(mapping);
+  if (basis !== catalystMode(quick.mapping)) return;
+  const keys: (keyof Mapping)[] = ['run'];
+  if (basis === 'loading') {
+    if (!!quick.mapping.dose_volume_L.column !== !!mapping.dose_volume_L.column) return;
+    keys.push('catalyst_loading_mg_L', mapping.dose_volume_L.column ? 'dose_volume_L' : 'volume_L');
+  } else keys.push('catalyst_g');
+  for (const key of keys) {
     const a = quick.mapping[key],
       b = mapping[key];
     if (

@@ -189,6 +189,20 @@ export function mappingWarning(
 
 // Use the existing source field. A warning is advisory; its absence proves nothing.
 export const reviewLabels = {
+  doseUnit: {
+    zh: '催化剂单位冲突，请更正映射并重新核验',
+    en: 'Catalyst unit conflict. Correct the mapping and recheck',
+  },
+  dose: { zh: '催化剂称量与浓度折算不一致', en: 'Weighed dose differs from loading × volume' },
+  withdrawal: { zh: '同批催化剂超量领用', en: 'Batch catalyst overdraw' },
+  withdrawalEstimate: {
+    zh: '同批催化剂可能超量领用（按每行新领试算）',
+    en: 'Possible batch overdraw (fresh charge per row)',
+  },
+  withdrawalReview: {
+    zh: '同批领用待核对，请补充新领量与库存依据',
+    en: 'Check withdrawals and available stock for this batch',
+  },
   conflict: {
     zh: '用电差异（净值 ≠ 起止差 → 采用值）',
     en: 'Electricity conflict (net ≠ difference → used)',

@@ -1251,3 +1251,15 @@ summary {
   align-items: center;
 }
 .device-register select { width: 100%; }
+
+.table-source-fields .dose-basis {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: .45rem;
+  padding-inline-start: .75rem;
+  border-inline-start: 2px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.dose-basis select { width: 100%; }
+.dose-basis button { justify-self: start; }
+.dose-preview, .stock-preview { overflow-wrap: anywhere; }

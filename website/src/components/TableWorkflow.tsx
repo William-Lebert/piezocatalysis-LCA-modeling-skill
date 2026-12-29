@@ -1,3 +1,5 @@
+import { columnUnit } from '../lib/workflows/table-quantities';
+import { catalystDose, catalystMode, unsafeDoseUnit, stockFields } from '../lib/workflows/catalyst';
 import {
   batchColumn,
   reviewLabels,
@@ -140,6 +142,11 @@ export default function TableWorkflow({
   const [replacementError, setReplacementError] = useState(false);
   const { table } = input;
   const [overrides, setOverrides] = useState<Partial<Record<keyof Mapping, boolean>>>({});
+  const [moreStock, setMoreStock] = useState(false);
+  const loading = mapping.catalyst_loading_mg_L;
+  const fresh = mapping.fresh_catalyst_g;
+  const ledger = !!mapping.prep_batch_id.column || stockFields.some((k) => mapping[k].column);
+  const showStock = moreStock || stockFields.some((k) => mapping[k].column);
   const fields = taskFields(task);
   const context = conditionColumns(table);
   const prepWarning = preparationWarning(table, mapping, lang);
@@ -154,6 +161,7 @@ export default function TableWorkflow({
       ),
     [table, mapping, prepSource, prepDevices, devices, mode, lang],
   );
+  const doseConflict = batches.some((b) => b.stock?.conflict);
   const prepReview = useMemo(() => {
     const notes = new Map<string, string[]>();
     let count = 0;
@@ -192,10 +200,16 @@ export default function TableWorkflow({
       !allDevices.some((device) => deviceColumns(device).includes(name)) &&
       !context.some((c) => c.column === name) &&
       !fields.some(
-        ([key]) => modes.some((m) => activeField(key, m)) && mapping[key].column === name,
+        ([key]) =>
+          (key !== 'dose_volume_L' || loading.column) &&
+          modes.some((m) => activeField(key, m)) &&
+          mapping[key].column === name,
       ),
   );
-  const conflict = fields.find(([key]) => !overrides[key] && unitConflict(table, mapping[key]));
+  const conflict = fields.find(
+    ([key]) =>
+      (unsafeDoseUnit(table, mapping, key) || !overrides[key]) && unitConflict(table, mapping[key]),
+  );
   const blocked =
     !!meterIssue ||
     !!conflict ||
@@ -327,6 +341,7 @@ export default function TableWorkflow({
   const origin = effectiveUses(table, mapping, row);
   const uses = editedUses ?? String(origin.value ?? '');
   const batch = batches[selected];
+  const dose = catalystDose(table, mapping, selected);
   const primary = batch.primary;
   const batchDetails = deviceDetails(batch.parts, prepDevices, lang);
   const formatBatch = (n: number) =>
@@ -489,9 +504,22 @@ export default function TableWorkflow({
     }
     if (key === 'meter_id' || key === 'meter_channel') resetScopes();
     if (key === 'run' || key === 'meter_id') setMainByRow({});
-    if (['run', 'catalyst_g', 'effective_uses'].includes(key)) setBasis('');
+    if (
+      [
+        'run',
+        'catalyst_g',
+        'catalyst_loading_mg_L',
+        'dose_volume_L',
+        'volume_L',
+        'effective_uses',
+      ].includes(key)
+    )
+      setBasis('');
     if (key === 'effective_uses') setEditedUses(undefined);
-    setMapping({ ...mapping, [key]: value });
+    const next = { ...mapping, [key]: value };
+    if (key === 'catalyst_loading_mg_L' && !value.column)
+      next.dose_volume_L = { column: '', unit: 'L' };
+    setMapping(next);
   }
   return (
     <form
@@ -603,6 +631,8 @@ export default function TableWorkflow({
         <legend>{tr('Match columns and source units', '匹配来源列和原单位')}</legend>
         <div className="table-source-fields">
           {(task === 'quick' ? allFields : fields).map(([key, label, units]) => {
+            if (key === 'dose_volume_L' && !loading.column) return null;
+            if (stockFields.some((k) => k === key) && !showStock) return null;
             const name =
                 key === 'volume_L' && split ? tr('Influent volume', '进水体积') : t(lang, label),
               current = mapping[key],
@@ -621,18 +651,29 @@ export default function TableWorkflow({
                   aria-describedby={key === prepWarning?.key ? 'prep-warning' : undefined}
                   required={requiredColumn(key)}
                   value={current.column}
-                  onChange={(e) => change(key, { ...current, column: e.target.value })}
+                  onChange={(e) => {
+                    const column = e.target.value;
+                    const hint =
+                      key === 'catalyst_loading_mg_L' ||
+                      key === 'dose_volume_L' ||
+                      stockFields.some((k) => k === key)
+                        ? columnUnit(table, column)
+                        : undefined;
+                    change(key, { column, unit: units.find((u) => u === hint) ?? current.unit });
+                  }}
                 >
                   <option value="">
                     {requiredColumn(key)
                       ? tr('Choose a column', '选择来源列')
-                      : key === 'meter_id'
-                        ? meterColumns(table).length > 1
-                          ? tr('Choose a grouping column', '选择分组列')
-                          : tr('Single meter · no ID column', '单表核查 · 不分组')
-                        : key === 'effluent_volume_L'
-                          ? tr('Same as influent', '与进水相同')
-                          : tr('Not recorded', '未记录')}
+                      : key === 'dose_volume_L'
+                        ? tr('Use influent volume', '采用进水体积')
+                        : key === 'meter_id'
+                          ? meterColumns(table).length > 1
+                            ? tr('Choose a grouping column', '选择分组列')
+                            : tr('Single meter · no ID column', '单表核查 · 不分组')
+                          : key === 'effluent_volume_L'
+                            ? tr('Same as influent', '与进水相同')
+                            : tr('Not recorded', '未记录')}
                   </option>
                   {table.headers.map((h) => (
                     <option key={h}>{h}</option>
@@ -652,6 +693,101 @@ export default function TableWorkflow({
                     ))}
                   </select>
                 )}
+                {key === 'catalyst_loading_mg_L' && loading.column && (
+                  <div className="dose-basis">
+                    <small>
+                      <bdi>
+                        {table.originalHeaders?.[table.headers.indexOf(loading.column)] ??
+                          loading.column}
+                      </bdi>{' '}
+                      ·{' '}
+                      {tr(
+                        'Check the liquid volume at dosing.',
+                        '请确认加入催化剂时的实际配液体积。',
+                      )}
+                    </small>
+                    {mapping.catalyst_g.column && (
+                      <label>
+                        {tr('Source used for dry mass', '干质量采用来源')}
+                        <select
+                          name="doseSource"
+                          required={doseConflict}
+                          value={loading.basis ?? (doseConflict ? '' : catalystMode(mapping))}
+                          onChange={(e) =>
+                            change(key, {
+                              ...loading,
+                              basis: e.target.value === 'loading' ? 'loading' : 'mass',
+                            })
+                          }
+                        >
+                          {doseConflict && (
+                            <option disabled value="">
+                              {tr(
+                                'Choose a source · preview uses weighed mass',
+                                '请选择来源，暂按称量预览',
+                              )}
+                            </option>
+                          )}
+                          <option value="mass">{tr('Weighed mass', '直接称量')}</option>
+                          <option value="loading">
+                            {tr('Loading × volume', '投加浓度 × 配液体积')}
+                          </option>
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                )}
+                {key === 'yield_g' && ledger && (
+                  <div className="dose-basis">
+                    {fresh.column ? (
+                      <small>
+                        {tr('Withdrawals from ', '按实际新领量列核对 ')}
+                        <bdi>{fresh.column}</bdi>
+                      </small>
+                    ) : (
+                      <label>
+                        {tr('Batch withdrawals', '同批实际领用')}
+                        <select
+                          name="drawBasis"
+                          value={fresh.basis ?? 'screen'}
+                          onChange={(e) => {
+                            const basis = e.target.value;
+                            change('fresh_catalyst_g', {
+                              column: '',
+                              unit: fresh.unit,
+                              basis: basis === 'fresh' || basis === 'shared' ? basis : undefined,
+                            });
+                          }}
+                        >
+                          <option value="screen">
+                            {tr('Screen as fresh per row', '按每行新领试算')}
+                          </option>
+                          <option value="fresh">
+                            {tr('Confirmed independent charges', '确认每行独立新领')}
+                          </option>
+                          <option value="shared">
+                            {tr('Shared or reused · pending records', '共享或复用，待补领用记录')}
+                          </option>
+                        </select>
+                      </label>
+                    )}
+                    <small>
+                      {tr(
+                        'Each dry yield, opening stock and additional supply counts once per batch. Only experimental rows count. Report zero for full reuse.',
+                        '干产量、期初库存和外来补料按批各计一次。仅核对原表实验，完全复用时实际新领填 0。',
+                      )}
+                    </small>
+                    {!showStock && (
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => setMoreStock(true)}
+                      >
+                        {tr('Map withdrawals and stock', '映射领用与库存')}
+                      </button>
+                    )}
+                  </div>
+                )}
                 {key === prepWarning?.key && (
                   <div className="unit-warning">
                     <p id="prep-warning" role="alert">
@@ -670,15 +806,24 @@ export default function TableWorkflow({
                       {current.unit}
                       {tr('. Check the original record.', '。请核对原始记录。')}
                     </p>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={!!overrides[key]}
-                        onChange={(e) => setOverrides({ ...overrides, [key]: e.target.checked })}
-                      />{' '}
-                      {tr('I verified the source and will use ', '我已核对原始记录，仍使用 ')}
-                      {current.unit}
-                    </label>
+                    {unsafeDoseUnit(table, mapping, key) ? (
+                      <p>
+                        {tr(
+                          'Match the original unit. Map dry mass, loading and volume separately.',
+                          '请按原始单位分别映射干质量、投加浓度和体积。',
+                        )}
+                      </p>
+                    ) : (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!overrides[key]}
+                          onChange={(e) => setOverrides({ ...overrides, [key]: e.target.checked })}
+                        />{' '}
+                        {tr('I verified the source and will use ', '我已核对原始记录，仍使用 ')}
+                        {current.unit}
+                      </label>
+                    )}
                   </div>
                 )}
               </div>
@@ -700,7 +845,8 @@ export default function TableWorkflow({
           )}
         </small>
       </fieldset>
-      {(mapping.prep_batch_id.column ||
+      {(prepReview.count > 0 ||
+        mapping.prep_batch_id.column ||
         hasPrepReadings ||
         mapping.prep_kWh.column ||
         prepDevices.length > 0 ||
@@ -761,6 +907,11 @@ export default function TableWorkflow({
                       {![
                         reviewLabels.batch,
                         reviewLabels.batchSource,
+                        reviewLabels.doseUnit,
+                        reviewLabels.withdrawal,
+                        reviewLabels.withdrawalEstimate,
+                        reviewLabels.withdrawalReview,
+                        reviewLabels.dose,
                         reviewLabels.yield_g,
                         reviewLabels.precursor_g,
                         reviewLabels.wash_L,
@@ -1272,6 +1423,30 @@ export default function TableWorkflow({
           </p>
         ) : (
           <>
+            {loading.column && (
+              <p className="dose-preview">
+                {tr('Catalyst loading', '催化剂投加浓度')} ·{' '}
+                <strong>
+                  {dose.error
+                    ? t(lang, dose.error)
+                    : (dose.equation ?? tr('Not recorded', '未记录'))}
+                </strong>
+                {dose.mg != null && (
+                  <>
+                    {' '}
+                    · {tr('Dry mass used', '采用干质量')} {dose.mg} mg
+                  </>
+                )}
+              </p>
+            )}
+            {batch.stock?.balance && (
+              <p className="stock-preview">
+                {fresh.column || fresh.basis === 'fresh'
+                  ? tr('Withdrawn / available', '实际领用 / 可用量')
+                  : tr('Per-row screen / available', '每行新领试算 / 可用量')}{' '}
+                · {batch.stock.balance}
+              </p>
+            )}
             <p>
               {tr('Apparent removal', '表观去除量')} ·{' '}
               {interval ? (
@@ -1845,23 +2020,31 @@ export default function TableWorkflow({
               mapping.time_min,
             ],
             censored.length > 0 && [mapping.in_mg_L, mapping.out_mg_L],
-            mapping.volume_L.column,
+            loading.column && !mapping.dose_volume_L.column
+              ? mapping.volume_L
+              : mapping.volume_L.column,
+            mapping.yield_g,
+            mapping.catalyst_g,
+            loading,
+            mapping.dose_volume_L,
+            ...stockFields.map((k) => mapping[k]),
             mapping.effluent_volume_L.column,
-            task === 'quick' && mapping.catalyst_g,
             task === 'quick' && auditFields.map(([key]) => mapping[key]),
             task === 'guided' && [mapping.effective_uses.column, uses],
           ])}
           type="checkbox"
           required
         />{' '}
+        {loading.column &&
+          tr('I checked the dosing volume and dry mass source. ', '已核对配液体积和干质量来源。 ')}
         {(mapping.meter_channel.column ||
           mapping.prep_meter_channel.column ||
           allDevices.some((d) => d.channelColumn)) &&
           tr('I checked the meter IDs and independent channels. ', '已核实电表编号和各独立通道。 ')}
         {prepReview.count > 0 &&
           tr(
-            'I checked the preparation readings and the selected source. ',
-            '已核对制备读数和选用的来源。 ',
+            'I checked the batch records and the selected source. ',
+            '已核对制备批次记录和选用的来源。 ',
           )}
         {registerIssues.length > 0 &&
           tr(

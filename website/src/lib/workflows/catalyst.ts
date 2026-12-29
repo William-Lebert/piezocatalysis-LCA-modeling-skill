@@ -1,0 +1,319 @@
+import type { Table } from '../io/table';
+import { retainsPrecision } from '../io/files';
+import { units, type Unit } from '../science/inventory';
+import { t, type Lang, type Pair } from '../site';
+import { meterNote } from './device-coverage';
+import type { Mapping } from './table-input';
+import {
+  decimalQuantity,
+  headerUnit,
+  massIn,
+  missing,
+  numericCell,
+  product,
+} from './table-quantities';
+
+// Only infer a role from a single, explicitly named column. A pollutant
+// concentration or recovered mass must never become the initial charge.
+const roles = {
+  catalyst_loading_mg_L:
+    /^(?:catalyst(?:[ _-](?:dose|loading|concentration))?|催化剂(?:投加浓度|投加量|浓度))(?=[\s_([·-]+(?:[μµu]?g|mg)(?:\s|[·⋅*/_L]))/i,
+  dose_volume_L:
+    /^(?:dose_volume|dosing_volume|配液体积|投加时配液体积)(?=[\s_([·-]+(?:mL|L|m[³3])[)\]]?$)/i,
+  fresh_catalyst_g:
+    /^(?:fresh_catalyst|catalyst_withdrawal|实际新领量|新领量)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
+  batch_opening_g: /^(?:batch_opening|期初库存)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
+  batch_makeup_g: /^(?:batch_makeup|外来补料)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
+};
+export const stockFields = ['fresh_catalyst_g', 'batch_opening_g', 'batch_makeup_g'] as const;
+export const catalystFields = Object.keys(roles) as (keyof typeof roles)[];
+export function catalystColumn(table: Table, key: keyof Mapping) {
+  if (!Object.hasOwn(roles, key)) return;
+  const pattern = roles[key as keyof typeof roles];
+  const dimension =
+    key === 'catalyst_loading_mg_L' ? 'concentration' : key === 'dose_volume_L' ? 'volume' : 'mass';
+  const fallback = {
+    column: '',
+    unit: dimension === 'concentration' ? 'mg/L' : dimension === 'volume' ? 'L' : 'g',
+  };
+  let result: typeof fallback | undefined;
+  for (const [i, column] of table.headers.entries()) {
+    for (const name of [column, table.originalHeaders?.[i]]) {
+      if (!name || !pattern.test(name.trim().normalize('NFKC'))) continue;
+      const unit = headerUnit(name);
+      if (!unit || units[unit as Unit]?.[0] !== dimension) continue;
+      if (result) return fallback;
+      result = { column, unit };
+      break;
+    }
+  }
+  return result ?? fallback;
+}
+
+// A renamed header is not a unit conversion. Check both names and do
+// not let the ordinary same-dimension override turn a loading into a mass.
+export function unsafeDoseUnit(table: Table, mapping: Mapping, key: keyof Mapping) {
+  const strict =
+    catalystFields.some((k) => key === k) ||
+    (key === 'volume_L' && mapping.catalyst_loading_mg_L.column && !mapping.dose_volume_L.column);
+  if (!strict && key !== 'catalyst_g' && key !== 'catalyst_recovered_mg' && key !== 'yield_g')
+    return false;
+  const { column, unit } = mapping[key];
+  if (!column) return false;
+  const original = table.originalHeaders?.[table.headers.indexOf(column)];
+  return [original, column].some((name) => {
+    const hint = name && headerUnit(name);
+    return (
+      !!hint && hint !== unit && (strict || units[hint as Unit]?.[0] !== units[unit as Unit]?.[0])
+    );
+  });
+}
+export function catalystMode(m: Mapping) {
+  return m.catalyst_loading_mg_L.column &&
+    (!m.catalyst_g.column || m.catalyst_loading_mg_L.basis === 'loading')
+    ? 'loading'
+    : 'mass';
+}
+function value(table: Table, i: number, field: Mapping[keyof Mapping]) {
+  return table.rows[i]?.[table.headers.indexOf(field.column)];
+}
+function milligrams(table: Table, i: number, field: Mapping[keyof Mapping], positive = false) {
+  const raw = value(table, i, field);
+  return raw == null || missing(raw)
+    ? undefined
+    : massIn(numericCell(raw, positive), field.unit, 'mg');
+}
+type Dose = {
+  mg?: number;
+  weighed?: number;
+  calculated?: number;
+  equation?: string;
+  detail?: string;
+  error?: Pair;
+};
+export function catalystDose(table: Table, mapping: Mapping, i: number): Dose {
+  const loading = mapping.catalyst_loading_mg_L;
+  const volume = mapping.dose_volume_L.column ? mapping.dose_volume_L : mapping.volume_L;
+  const original = (field: Mapping[keyof Mapping]) =>
+    table.originalHeaders?.[table.headers.indexOf(field.column)] ?? field.column;
+  try {
+    const weighed = milligrams(table, i, mapping.catalyst_g, true);
+    if (!loading.column) return { mg: weighed, weighed };
+    const raw = value(table, i, loading);
+    const byLoading = catalystMode(mapping) === 'loading';
+    if (raw == null || missing(raw))
+      return { mg: byLoading ? undefined : weighed, weighed, detail: original(loading) + ' = —' };
+    const v = value(table, i, volume);
+    if (v == null || missing(v))
+      return { error: ['Enter the actual dosing volume.', '请补充实际配液体积。'] };
+    const concentration = decimalQuantity(numericCell(raw, true), loading.unit, 'concentration');
+    const litres = decimalQuantity(numericCell(v, true), volume.unit, 'volume');
+    const amount = product(concentration, litres);
+    const token = amount.digits + 'e' + amount.power;
+    const calculated = Number(token);
+    if (!retainsPrecision(token, calculated)) throw Error('precision');
+    const equation =
+      concentration.normalized + ' mg/L × ' + litres.normalized + ' L = ' + calculated + ' mg';
+    const detail =
+      original(loading) +
+      ' = ' +
+      String(raw) +
+      ' ' +
+      loading.unit +
+      ' · ' +
+      original(volume) +
+      ' = ' +
+      String(v) +
+      ' ' +
+      volume.unit +
+      ' · ' +
+      equation;
+    return { mg: byLoading ? calculated : weighed, weighed, calculated, equation, detail };
+  } catch {
+    return {
+      error: [
+        'Check the dry dose, loading, dosing volume and numerical precision.',
+        '请核对干投加量、投加浓度、配液体积及数值精度。',
+      ],
+    };
+  }
+}
+
+type StockReview = { notes: string[]; balance?: string; conflict?: boolean; evidence?: string };
+const show = (n: number) => Number(n.toPrecision(12)) + ' mg';
+const clean = (s: string) => s.replaceAll(' · ', ' / ');
+export function checkStock(table: Table, m: Mapping, lang: Lang) {
+  const reviews = new Map<number, StockReview>();
+  const groups = new Map<string, number[]>();
+  const run = (i: number) => String(value(table, i, m.run) ?? '').trim();
+  const shown = (i: number) => clean(run(i) || '#' + (i + 1));
+  const review = (i: number) => {
+    let item = reviews.get(i);
+    if (!item) {
+      item = { notes: [] };
+      reviews.set(i, item);
+    }
+    return item;
+  };
+  // Old, digest-verified projects may have treated a concentration as a dry
+  // mass. Preserve the archived bytes, but never use them to clear a balance.
+  const unsafe = (['catalyst_g', 'yield_g', 'volume_L', ...catalystFields] as const).find((k) =>
+    unsafeDoseUnit(table, m, k),
+  );
+  if (unsafe) {
+    const column = m[unsafe].column;
+    const original = table.originalHeaders?.[table.headers.indexOf(column)] ?? column;
+    for (const i of table.rows.keys())
+      review(i).notes.push(meterNote('doseUnit', clean(original) + ' / ' + m[unsafe].unit, lang));
+    return reviews;
+  }
+  const fresh = m.fresh_catalyst_g;
+  for (const i of table.rows.keys()) {
+    if (m.catalyst_loading_mg_L.column && m.catalyst_g.column) {
+      const { weighed, calculated, mg } = catalystDose(table, m, i);
+      if (mg != null && weighed != null && calculated != null && weighed !== calculated) {
+        review(i).conflict = true;
+        review(i).notes.push(
+          meterNote(
+            'dose',
+            shown(i) +
+              ' / ' +
+              show(weighed) +
+              ' ≠ ' +
+              show(calculated) +
+              ' / Δ ' +
+              show(Math.abs(weighed - calculated)) +
+              ' / ' +
+              (m.catalyst_loading_mg_L.basis
+                ? t(lang, ['used ', '采用 '])
+                : t(lang, ['preview ', '预览 '])) +
+              show(mg),
+            lang,
+          ),
+        );
+      }
+    }
+    const batch = String(value(table, i, m.prep_batch_id) ?? '').trim();
+    if (!(fresh.column || m.catalyst_g.column || m.catalyst_loading_mg_L.column)) continue;
+    if (!batch) {
+      // No silent pooling of unrelated rows with absent batch IDs.
+      if (m.prep_batch_id.column && (fresh.column || fresh.basis)) {
+        review(i).notes.push(
+          meterNote(
+            'withdrawalReview',
+            shown(i) + ' / ' + t(lang, ['missing batch ID', '批号缺失']),
+            lang,
+          ),
+        );
+      }
+      continue;
+    }
+    const rows = groups.get(batch) ?? [];
+    rows.push(i);
+    groups.set(batch, rows);
+  }
+  const ledgerColumns = stockFields
+    .filter((k) => m[k].column)
+    .map(
+      (k) =>
+        (table.originalHeaders?.[table.headers.indexOf(m[k].column)] ?? m[k].column) +
+        ' (' +
+        m[k].unit +
+        ')',
+    );
+  // Each batch has one yield, one opening balance and one external supply
+  // total. Only actual runs enter the ledger. Never multiply by the service
+  // target, divide by a scenario's effective uses or infer reuse from recovery.
+  for (const [batch, rows] of groups) {
+    const names = rows.slice(0, 6).map(shown).join(', ') + (rows.length > 6 ? ' …' : '');
+    const label = clean(batch) + ' / ' + names;
+    const warn = (message: string) => {
+      for (const i of rows) review(i).notes.push(message);
+    };
+    const uncertain = () => warn(meterNote('withdrawalReview', label, lang));
+    const basis = fresh.column ? 'recorded' : (fresh.basis ?? 'screen');
+    if (basis === 'shared' || !m.yield_g.column) {
+      uncertain();
+      continue;
+    }
+    const perBatch = (field: Mapping[keyof Mapping], positive = false) => {
+      if (!field.column) return 0;
+      const totals = new Set(rows.map((i) => milligrams(table, i, field, positive)));
+      if (!positive) totals.delete(undefined);
+      return totals.size === 1 ? [...totals][0] : undefined;
+    };
+    try {
+      const produced = perBatch(m.yield_g, true);
+      const opening = perBatch(m.batch_opening_g),
+        makeup = perBatch(m.batch_makeup_g);
+      const ids = new Set(rows.map(run));
+      if (
+        produced == null ||
+        opening == null ||
+        makeup == null ||
+        ids.has('') ||
+        ids.size !== rows.length
+      ) {
+        if (
+          produced != null ||
+          fresh.column ||
+          basis !== 'screen' ||
+          rows.some((i) => missing(value(table, i, m.yield_g)))
+        )
+          uncertain();
+        continue;
+      }
+      const draws = rows.map((i) =>
+        fresh.column ? milligrams(table, i, fresh) : catalystDose(table, m, i).mg,
+      );
+      if (!draws.every((n): n is number => n != null)) {
+        uncertain();
+        continue;
+      }
+      // Shift base-10 values to one common exponent; 0.1 + 0.2 must balance 0.3.
+      const all = [produced, opening, makeup, ...draws].map((n) =>
+        decimalQuantity(n, 'mg', 'mass'),
+      );
+      const p = all.reduce((v, x) => Math.min(v, x.power), all[0].power);
+      const values = all.map((x) => x.digits * 10n ** BigInt(x.power - p));
+      const total = (v: bigint[]) => v.reduce((a, b) => a + b, 0n);
+      const available = total(values.slice(0, 3)),
+        used = total(values.slice(3));
+      const mg = (v: bigint) => {
+        const n = Number(v + 'e' + (p + 3));
+        if (!Number.isFinite(n)) throw Error('range');
+        return show(n);
+      };
+      const detail = label + ' / ' + mg(used) + (used > available ? ' > ' : ' ≤ ') + mg(available);
+      const inputs =
+        m.batch_opening_g.column || m.batch_makeup_g.column
+          ? ' (' + show(produced) + ' + ' + show(opening) + ' + ' + show(makeup) + ')'
+          : '';
+      const caption =
+        detail +
+        inputs +
+        ' / ' +
+        (used > available
+          ? t(lang, ['excess ', '超出 ']) + mg(used - available)
+          : t(lang, ['remaining ', '结余 ']) + mg(available - used));
+      for (const [j, i] of rows.entries()) {
+        const entry = review(i);
+        entry.balance = caption;
+        if (ledgerColumns.length) {
+          entry.evidence = [
+            ...ledgerColumns,
+            (basis === 'screen'
+              ? t(lang, ['Estimated withdrawal ', '本行新领试算 '])
+              : t(lang, ['Withdrawal ', '本行新领量 '])) + show(draws[j]),
+            caption,
+          ].join(' · ');
+        }
+      }
+      if (used > available)
+        warn(meterNote(basis === 'screen' ? 'withdrawalEstimate' : 'withdrawal', caption, lang));
+    } catch {
+      uncertain();
+    }
+  }
+  return reviews;
+}
