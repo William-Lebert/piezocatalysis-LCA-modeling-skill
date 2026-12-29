@@ -104,6 +104,23 @@ class ForegroundBatchTests(unittest.TestCase):
                 self.assertEqual(verification.returncode, 0, verification.stderr)
                 self.assertEqual(json.loads(verification.stdout)['status'], 'hashes_match')
 
+    def test_cycle_mapping_scope_survives_preflight_and_evidence_replay(self):
+        shutil.copyfile(EXAMPLE / 'constant.json', self.root / 'input.json')
+        case = self.case('control', 'input.json')
+        manifest = self.write_batch([{**case, 'mapping_scope': 'synthetic'}])
+        checked = self.run_cli('piezolca.py', 'preflight-batch', manifest)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertEqual(json.loads(checked.stdout)['schema_version'], 'piezolca.foreground-batch-preflight/1')
+        batch = self.run_cli('piezolca.py', 'batch', manifest, '--output-dir', 'results')
+        self.assertEqual(batch.returncode, 0, batch.stderr)
+        self.assertEqual((self.root / 'results/batch-input.json').read_bytes(), manifest.read_bytes())
+        replay = self.run_cli('piezolca.py', 'verify-batch', 'results', '--evidence')
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+        report = json.loads(replay.stdout)
+        self.assertNotIn('schema_version', report)
+        self.assertEqual(report['summary']['schema_version'], 'piezolca.foreground-batch-result/1')
+        self.assertEqual(report['summary'], json.loads(batch.stdout))
+
     def test_bad_digest_and_bad_foreground_leave_other_cases_runnable(self):
         shutil.copyfile(EXAMPLE / 'constant.json', self.root / 'valid.json')
         (self.root / 'invalid.json').write_text('{"not": "a foreground"}', encoding='utf-8')
@@ -688,6 +705,9 @@ class ForegroundBatchTests(unittest.TestCase):
                     self.assertIn(str(summary), stderr.getvalue())
                     self.assertEqual(list(failed.iterdir()), [summary])
                     self.assertEqual(summary.read_bytes(), b'{')
+                    check = self.run_cli('piezolca.py', 'verify-batch', failed, '--evidence')
+                    self.assertEqual((check.returncode, check.stdout), (1, b''))
+                    self.assertIn(b'summary.json', check.stderr)
                     refused = self.run_cli('piezolca.py', 'batch', manifest, '--output-dir', failed)
                     self.assertEqual(refused.returncode, 1, refused.stderr)
                     self.assertEqual(list(failed.iterdir()), [summary])

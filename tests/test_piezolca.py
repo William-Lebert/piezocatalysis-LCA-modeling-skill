@@ -35,6 +35,29 @@ class PiezolcaTests(unittest.TestCase):
             self.assertEqual(self.run_cli(command, '--help').returncode, 0)
         self.assertEqual(self.run_cli('run').returncode, 2)
 
+    def test_usage_errors_and_input_errors_have_distinct_exit_codes_without_json(self):
+        for args in (('doctor', '--workspace', 'missing'), ('plan', 'missing'),
+                     ('preflight-batch', 'missing'), ('batch', 'missing', '--output-dir', 'new'),
+                     ('verify-batch', 'missing', '--evidence'), ('verify-delivery', 'missing'),
+                     ('review',)):
+            with self.subTest(command=args[0]):
+                usage = self.run_cli(*args, '--unknown-option')
+                self.assertEqual((usage.returncode, usage.stdout), (2, b''))
+                self.assertIn(b'--unknown-option', usage.stderr)
+                self.assertEqual(set(self.root.iterdir()), self.original_files)
+
+                invalid = self.run_cli(*args)
+                self.assertEqual((invalid.returncode, invalid.stdout), (1, b''))
+                self.assertTrue(invalid.stderr.startswith(b'ERROR: '), invalid.stderr)
+                self.assertEqual(set(self.root.iterdir()), self.original_files)
+
+    def test_batch_requires_an_explicit_output_directory(self):
+        manifest = SKILL / 'assets/examples/synthetic-cycles/batch.json'
+        run = self.run_cli('batch', manifest)
+        self.assertEqual((run.returncode, run.stdout), (2, b''))
+        self.assertIn(b'--output-dir', run.stderr)
+        self.assertEqual(set(self.root.iterdir()), self.original_files)
+
     def test_standalone_scripts_start_in_isolation(self):
         scripts = [p for p in sorted(SCRIPTS.glob('*.py'))
                    if '__main__' in p.read_text(encoding='utf-8')]
@@ -133,6 +156,32 @@ class PiezolcaTests(unittest.TestCase):
             self.assertEqual(delivery['status'], 'hashes_match')
         self.assertEqual(invoke('review', '--experiments', campaigns)['status'], 'REVIEW_REQUIRED')
 
+    def test_blocked_calculation_keeps_the_independent_review_sections(self):
+        campaigns = SKILL / 'assets/examples/synthetic-quality/synthetic-campaigns.json'
+        args = ('review', '--experiments', campaigns)
+        offline = self.run_cli(*args)
+        self.assertEqual((offline.returncode, offline.stderr), (0, b''))
+        report = json.loads(offline.stdout)
+        self.assertEqual(report['schema_version'], 'piezolca.research-review/1')
+        self.assertEqual(report['status'], 'REVIEW_REQUIRED')
+        self.assertEqual(report['sections']['experiments']['recorded_qualifiers'],
+                         {'exact': 76, 'missing': 1, 'below_loq': 1})
+        for name in ('calculation', 'providers', 'factors'):
+            self.assertEqual(report['sections'][name], {'status': 'NOT_EVALUATED'})
+
+        blocked = self.run_cli(*args, '--calculation', 'missing.json')
+        self.assertEqual((blocked.returncode, blocked.stderr), (2, b''))
+        result = json.loads(blocked.stdout)
+        self.assertEqual(result['status'], 'BLOCKED')
+        failure = result['sections']['calculation']
+        self.assertEqual(failure['status'], 'BLOCKED')
+        self.assertIn('missing.json', failure['reason'])
+        self.assertTrue(failure['action'])
+        self.assertEqual(result['inputs_sha256'], report['inputs_sha256'])
+        for name in ('experiments', 'providers', 'factors'):
+            self.assertEqual(result['sections'][name], report['sections'][name])
+        self.assertEqual(set(self.root.iterdir()), self.original_files)
+
     def test_plan_matches_existing_cli_before_and_after_resume(self):
         filename = self.write_plan()
         pending = self.run_cli('plan', str(self.root / filename))
@@ -152,6 +201,12 @@ class PiezolcaTests(unittest.TestCase):
         legacy = self.run_cli('plan', filename, script='workflow_state.py')
         self.assertEqual((ready.returncode, ready.stdout), (legacy.returncode, legacy.stdout))
         self.assertEqual(ready.returncode, 0, ready.stderr)
+        for run in (pending, ready):
+            report = json.loads(run.stdout)
+            self.assertEqual(run.stderr, b'')
+            self.assertNotIn('schema_version', report)
+            self.assertEqual(report['scientific_review'], 'NOT_EVALUATED')
+        self.assertEqual(json.loads(ready.stdout)['stages']['foreground']['status'], 'PASS')
 
     def test_bad_manifest_keeps_the_legacy_error_exit_and_message(self):
         (self.root / 'invalid.json').write_text('{}', encoding='utf-8')

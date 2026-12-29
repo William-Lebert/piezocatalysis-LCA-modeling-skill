@@ -1,5 +1,30 @@
 # Migration notes / 迁移说明
 
+## v2.7.0 → v2.8.0 开发基线 · S28-01 / CLI compatibility baseline
+
+对照正式包 `v2.7.0`（`3173b50`）与维护基线 `0cb78a0`。在独立目录运行
+`python /path/to/piezolca.py COMMAND --help` 查看参数。下表针对已有七个命令。
+仅 `batch` 创建结果目录。先检查退出码和输出通道，再读相应命令的 JSON 字段。
+
+Compare the v2.7.0 release with the maintenance baseline above. Only `batch` creates a result
+directory. Capture stdout and stderr separately. Check the command-specific status even on exit 0.
+
+| 入口 / Command | 默认行为与输出 / Defaults and output | 判读 / Interpretation |
+| --- | --- | --- |
+| `doctor` | 离线静态检查，`piezolca.doctor/1`。可同时给出 `--openlca-app`、`--workspace`、`--database`。 | 默认 0，未查环境为 `NOT_EVALUATED`。参数不全 1，静态阻断 2。No IPC probe. |
+| `plan MANIFEST` | 只读 `stages`、`scientific_review`，顶层无版本号。 | 全部阶段通过 0，待办、失效或阻断 2。文件核对通过仍可为 `NOT_EVALUATED`。No stage execution or approval. |
+| `preflight-batch MANIFEST` | 核对清单及输入字节。两种清单都返回 `piezolca.foreground-batch-preflight/1`。 | 0 再继续。缺件或摘要漂移 2，保留逐例原因。Stop on failed preflight. |
+| `batch MANIFEST --output-dir NEW` | 仅写新目录，保留 `batch-input.json`、逐例交付及 `summary.json`。逐循环结果为 `piezolca.foreground-batch-result/1`，处理水为 `/2`。 | 成功 0，含失败记录 2，已有目录 1。部分失败保留 `batch-failures.json`。Use a fresh directory for retries. |
+| `verify-batch DIR [--evidence]` | 默认仅 `status`、`manifest_sha256`、`case_count`、`failure_count`。显式加选项才返回 `summary`，版本在其中。 | 0 且 `complete` 表示完整。2 且 `complete_with_failures` 仅供诊断。损坏可返回 1 且无 JSON。Integrity is separate from comparability. |
+| `verify-delivery DIR` | 从 `delivery-manifest.json` 分派，返回 `status`、`verified_files` 和 `note`。 | 0 且 `hashes_match` 表示所查文件摘要相符，缺件或被替换返回 1。No scientific approval. |
+| `review` | 至少给 `--experiments` 或 `--calculation`。默认离线，返回 `piezolca.research-review/1`，保留总状态及实验、计算、供应方、因子四个分项。 | 0 仍为 `REVIEW_REQUIRED`。指定的计算文件缺失可返回 2 和 `BLOCKED`，其他分项仍保留。See [review options](../piezocatalysis-lca-modeling/references/research-review.md). |
+
+**错误与恢复 / Errors and recovery**
+
+- 不支持的参数返回 2，帮助性错误写入 stderr。输入或文件错误可返回 1 和 `ERROR:`。两者 stdout 均可为空，不能用空对象补齐。Argument errors and structured diagnostics can share exit 2.
+- 批次在写入阶段捕获中断时返回 130。强制终止可能留下 `.summary.json.pending`。保留原目录，仅在 `verify-batch` 核验正式摘要后读取结果。恢复原件后，沿用原清单预检并换新目录重跑。Never promote a pending file by hand.
+- 逐循环清单的 `cases[].mapping_scope` 不能移入处理水清单。复核旧交付时保留旧摘要。若 `plan` 因工具变更返回 `STALE`，按[工作流记录](../piezocatalysis-lca-modeling/references/workflow-portability.md)核对依赖与审查请求，另选新运行目录。A changed generator can invalidate a workflow stage while its saved delivery still verifies.
+
 ## v2.6.0 → v2.7.0
 
 现有 `/1` 和 `/2` 批次及单例交付沿用原格式。新增 `review` 生成独立的 `piezolca.research-review/1` 报告，不改写输入、复算结果或旧交付。保留旧环境和只读原件，在新目录[解压并校验](source-archive.md)。
