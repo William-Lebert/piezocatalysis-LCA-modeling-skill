@@ -2,6 +2,12 @@
 
 [路线图与完整执行计划](ROADMAP.md)
 
+## S28-05 · v2.8.0 补测建议与证据优先级
+
+本地候选，基线 `74d1787`。G32–G36 在[只读筛查](../../piezocatalysis-lca-modeling/scripts/treated_water_screen.py)内复用整批核验、服务缺口和方向容差。无比较资格时只列原件核对项。明确允许独立组合时，分别把 PPC 电量或合格净量固定在域内基点值，记录前后差值区间、计算式、限制与来源。同级并列，受限离散点不拆分。
+
+[合成样例和复算方法](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)覆盖 G33 先核净量、G34 先核用电。[筛查测试](../../tests/test_treated_water_screen.py)覆盖端点、缺测、计量、撤回依据及恢复。本机全量 833 项通过，含 27 项筛查测试。没有测量成本或误差模型，不给经济最优、实测节能或环境排名结论。未做真实 IPC 或 ActiLCA 联调。T-902、T-905 待补，正式归档仍为 v2.7.0。下一项 S28-06 待授权。
+
 ## S28-04 · v2.8.0 运行用电持平与反转
 
 本地开发候选，基线 `b9085f5`。G22–G31 和 G09 使用[处理水样例与手算](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)。[只读筛查](../../piezocatalysis-lca-modeling/scripts/treated_water_screen.py)复用整批核验和同等服务判定。基点与情景分开，显式独立矩形可核对连续穿越，离散点按 ID 逐个核对。两种域都报告原始来源、限制与域内持平依据。合成假设不作为实测节能或环境排名证据。

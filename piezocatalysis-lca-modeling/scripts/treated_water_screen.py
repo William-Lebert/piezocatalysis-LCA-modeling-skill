@@ -10,6 +10,7 @@ from audit_and_scale_inventory import number
 from cli_operations import CAPABILITIES
 from cycle_service_review import present
 from treated_water_accounting import index_records, required_text
+from treated_water_delivery import INPUT_ARTIFACT
 from treated_water_service import audit_pair
 from workflow_plan import fields, load_json
 
@@ -96,6 +97,10 @@ def _read_spec(raw):
     return spec, points
 
 
+def _difference(energy, water, intensity):
+    return energy / water - intensity
+
+
 def _direction(delta):
     if abs(delta) <= TOLERANCE:
         return 'numerical_tie'
@@ -123,14 +128,57 @@ def _roots(intensity, energy, water):
     }
 
 
+def _interval(low, high):
+    left, right = _direction(low), _direction(high)
+    return {'delta_min_kwh_per_m3': _result_number(low), 'delta_max_kwh_per_m3': _result_number(high),
+            'both_signs_reachable': left == 'ppc_lower' and right == 'ppc_higher',
+            'direction': left if left == right else 'unresolved'}
+
+
+def _measurement_checks(source, points, intensity, energy, water, before):
+    """Condition an independent rectangle on one verified PPC total at a time."""
+    _, e0, v0 = points[0]
+    _, e1, v1 = points[-1]
+    refs = ['#/source', '#/screen/domain', '#/screen/domain/source',
+            '#/screen/direction_tolerance_kwh_per_m3', '#/screen/break_even/pc_intensity_kwh_per_m3',
+            f'#/baseline/pc/{ENERGY}', f'#/baseline/pc/{WATER}']
+    refs.extend(_input_ref(source, side, key) for side in ('pc', 'ppc')
+                for key in ('water_batches', 'terminal_deliveries'))
+    for field, value, start, end, unit, action in [
+        (WATER, water, v0, v1, 'm3', 'Check net delivery records for separation, sampling and undelivered losses.'),
+        (ENERGY, energy, e0, e1, 'kWh', 'Check the original meter totals for treatment, separation and rework.'),
+    ]:
+        if start == end or not start <= value <= end:
+            continue
+        if field == WATER:
+            low, high = (e0, water), (e1, water)
+        else:
+            low, high = (energy, v1), (energy, v0)
+        after = _interval(_difference(*low, intensity), _difference(*high, intensity))
+        if after == before:
+            continue
+        resolves = before['both_signs_reachable'] and after['direction'] in ('ppc_lower', 'ppc_higher')
+        yield {
+            'priority': 2 if resolves else 3, 'field': field, 'side': 'ppc',
+            'reason': 'resolves_direction' if resolves else 'narrows_interval',
+            'evidence_ref': [*refs, f'#/baseline/ppc/{field}'], 'proposed_check': action,
+            'formula': 'E/V - I (kWh/m3), E = PPC operating kWh, V = PPC qualifying m3, '
+                       'I = PC operating kWh / PC qualifying m3',
+            'fixed_value': _result_number(value), 'unit': unit, 'before': before, 'after': after,
+            'limitations': 'Assumes the PPC total is confirmed exactly at baseline and the other interval '
+                           'remains independent. Re-screen actual bounds. Costs and measurement error unknown.',
+        }
+
+
 def _evaluate_range(screen, points, intensity, energy, water):
     """Only a rectangle permits a continuous solution. A list admits exactly its own rows."""
     rectangle = screen['kind'] == 'rectangle'
-    deltas = [e / v - intensity for _, e, v in points]
+    deltas = [_difference(e, v, intensity) for _, e, v in points]
     rows = [_point(*p, delta) for p, delta in zip(points, deltas, strict=True)]
     low, high = min(deltas), max(deltas)
     minimum, maximum = rows[deltas.index(low)], rows[deltas.index(high)]
-    both = low < -TOLERANCE and high > TOLERANCE
+    interval = _interval(low, high)
+    both = interval['both_signs_reachable']
     roots = screen['break_even']
     if rectangle:
         _, e0, v0 = points[0]
@@ -155,6 +203,77 @@ def _evaluate_range(screen, points, intensity, energy, water):
                   delta_min_kwh_per_m3=minimum[DELTA], delta_max_kwh_per_m3=maximum[DELTA],
                   both_signs_reachable=both, continuous_reversal=rectangle and both,
                   break_even_reachable=witness is not None, break_even_witness=witness)
+    return interval
+
+
+def _input_ref(source, side, key):
+    """The delivery retains the verified input bytes, even for renamed cases."""
+    return f"{source[side]['id']}/delivery/{INPUT_ARTIFACT}#/{key}"
+
+
+WATER_CHECKS = {
+    'terminal_quality_undetermined': ('terminal_sample', 'Check the terminal sample record, time and QC after '
+                                       'separation. If unavailable, repeat sampling under the same conditions.'),
+    'terminal_criterion_not_met': ('terminal_sample', 'Verify the terminal result against the criterion. '
+                                   'Retain the failed attempt.'),
+    'terminal_record_missing': (WATER, 'Retrieve the final delivery record linked to the last attempt.'),
+    'delivery_status_unknown': (WATER, 'Check whether the batch was delivered and confirm its final net volume.'),
+    'net_delivery_unmeasured': (WATER, 'Retrieve or measure the final net volume after separation and sampling.'),
+    'confirmed_not_delivered': (WATER, 'Verify the non-delivery record. Keep zero delivery and its operating burden.'),
+}
+
+
+def _eligibility_checks(audit):
+    """Keep native issue indices. A missing denominator alone is not a broken meter."""
+    checks, source = audit['checks'], audit['source']
+    for index, issue in enumerate(audit['issues']):
+        field, reason = issue['field'], issue['status']
+        side = field if field in ('pc', 'ppc') else 'pair'
+        refs = ['#/source', f'#/issues/{index}']
+
+        def request(name, cause, action, *paths):
+            return {'priority': 1, 'field': name, 'side': side, 'reason': cause,
+                    'evidence_ref': [*refs, *paths], 'proposed_check': action,
+                    'before': None, 'after': None,
+                    'limitations': 'Service eligibility unresolved. No credible numerical counterfactual. '
+                                   'Recheck the full pair before screening.'}
+
+        if reason == 'missing_pair_member':
+            yield request('pair_id', reason, 'Check the original pair assignment and supply the missing route.',
+                          'batch-input.json#/pairs')
+        elif reason in ('qualifying_water_unknown', 'zero_qualifying_water'):
+            for i, batch in enumerate(checks['water_batches'][side]):
+                # A confirmed zero in another batch cannot explain an unknown total.
+                if batch[WATER] != checks[WATER][side]:
+                    continue
+                cause = batch['terminal_reason']
+                path = f'#/checks/water_batches/{side}/{i}/terminal_reason'
+                name, action = WATER_CHECKS[cause]
+                yield request(name, cause, action, path, _input_ref(source, side, 'terminal_deliveries'))
+        elif reason in ('operating_electricity_incomplete', 'required_scope_unverified',
+                        'observed_meter_evidence_unverified'):
+            if (reason == 'operating_electricity_incomplete'
+                    and checks['operating_metering_status'][side] == 'complete'
+                    and checks[ENERGY][side] is not None):
+                continue
+            yield request(ENERGY, reason, 'Check original treatment and separation meter records, coverage, '
+                          'overlap and rework for each attempt.', f'#/checks/metering/{side}',
+                          _input_ref(source, side, 'water_batches'))
+        elif side != 'pair':
+            delivery = reason == 'observed_delivery_evidence_unverified'
+            action = ('Verify measured net volumes against the terminal delivery log.' if delivery else
+                      'Check original terminal measurements and elapsed times against the observation window.')
+            yield request(WATER if delivery else 'terminal_sample', reason, action,
+                          f'#/checks/water_batches/{side}', '#/checks/observation_window_min',
+                          _input_ref(source, side, 'terminal_deliveries'))
+        else:
+            top_level = ('mode', 'run_id', 'boundary', 'preparation_batch_id', 'influent_stock_id')
+            key = field if field in top_level else 'service'
+            action = ('Retrieve original terminal sample records. Fitted endpoints cannot establish delivery.'
+                      if reason == 'fitted_endpoint_only' else
+                      f'Check {field} in both original records. Require equivalent service and distinct runs.')
+            yield request(field, reason, action, f'#/checks/{field}',
+                          _input_ref(source, 'pc', key), _input_ref(source, 'ppc', key))
 
 
 def _comparison(audit, domain, points):
@@ -175,25 +294,29 @@ def _comparison(audit, domain, points):
         'scope': 'Conditional operating scenarios only. Physical feasibility is not verified.',
     }
     if not audit['operating_difference_permitted']:
-        return baseline, screen
+        return baseline, screen, list(_eligibility_checks(audit))
     pc, ppc = baseline['pc'], baseline['ppc']
     intensity = _quantity(pc[ENERGY], ENERGY) / _quantity(pc[WATER], WATER)
     energy, water = _quantity(ppc[ENERGY], ENERGY), _quantity(ppc[WATER], WATER)
     # Use the same unrounded ratio for a baseline and the identical scenario point.
-    delta = energy / water - intensity
+    delta = _difference(energy, water, intensity)
     baseline[DELTA] = _result_number(delta)
     if not isclose(baseline[DELTA], audit[DELTA], abs_tol=1e-12, rel_tol=1e-9):
         raise ValueError('paired difference conflicts with verified route totals')
     baseline['direction'] = _direction(delta)
     screen['break_even'] = _roots(intensity, energy, water)
+    recommendations = []
     if domain is None:
         screen.update(status='not_requested', reason='no_domain')
     elif (not present(domain.get('source')) or
           domain['source'].strip().casefold() in {'unknown', 'n/a', 'unspecified', '未说明', '未知'}):
         screen['reason'] = 'domain_source_unverified'
     else:
-        _evaluate_range(screen, points, intensity, energy, water)
-    return baseline, screen
+        before = _evaluate_range(screen, points, intensity, energy, water)
+        if screen['kind'] == 'rectangle':
+            checks = _measurement_checks(audit['source'], points, intensity, energy, water, before)
+            recommendations = sorted(checks, key=lambda row: row['priority'])
+    return baseline, screen, recommendations
 
 
 def screen_pair(directory, spec_path):
@@ -205,14 +328,17 @@ def screen_pair(directory, spec_path):
     source = {**audit['source'], 'spec_sha256': sha256(raw).hexdigest()}
     native = audit['native_pair']
     allowed = audit['operating_difference_permitted']
-    baseline, screen = _comparison(audit, spec.get('domain'), points)
+    baseline, screen, recommendations = _comparison(audit, spec.get('domain'), points)
+    advice = 'NOT_EVALUATED'
+    if recommendations:
+        advice = 'CONDITIONAL' if allowed else 'QUALIFICATION_REQUIRED'
     return {
         'schema_version': OPERATION['output'],
         'producer': {'operation': OPERATION['id'], 'software_version': CAPABILITIES['software_version']},
         'status': 'evaluated' if allowed else audit['status'], 'source': source,
         'native_status': native['status'], 'checks': audit['checks'], 'issues': audit['issues'],
         'background': audit['background'], 'baseline': baseline, 'screen': screen,
-        'recommendations': [], 'recommendation_status': 'NOT_EVALUATED',
+        'recommendations': recommendations, 'recommendation_status': advice,
         'claims': {'operating_difference_permitted': allowed, 'evidence_scope': native['evidence_scope'],
                    'measured_savings_claim_permitted': False, 'environmental_ranking_permitted': False,
                    'lcia_status': audit['lcia_status']},

@@ -127,4 +127,29 @@ Supply a UTF-8 `piezolca.pair-screen-spec/1` with the selected `pair_id` and the
 - 成功审查返回 0。先看顶层 `status` 和 `claims`，再看 `screen.status`。仅 `evaluated` 且允许运行比较时可使用基点差值。`not_comparable` 或 `not_evaluated` 时，差值与持平条件均为空。已声明但缺一侧的配对保留缺项原因。无范围时仅报原量和解析条件，缺少依据时范围不予评价。
 - 规格、摘要、配对 ID 或批次无效返回 1，参数错误返回 2，中断返回 130。失败时丢弃残缺输出。`source` 绑定清单、批次摘要、规格和两侧原始输入的 SHA-256。研究记录不可混用不同假设的报告。
 - `baseline.native_ppc_minus_pc_kwh_per_m3` 保留有资格的原生浮点差值。基点与情景均按总量的十进制表示复核方向，绝对值不超过 10⁻¹² kWh/m³ 记 `numerical_tie`。`break_even_reachable` 按域内是否满足 E = IV 判定。金标复算的绝对和相对容差为 10⁻¹² 与 10⁻⁹。以上数值容差不代表仪器误差。
-- `screen.points` 给出矩形各异角点或全部离散点，`minimum` 和 `maximum` 标明对应组合。`both_signs_reachable` 和 `continuous_reversal` 分别表示两向可达与连续穿越。无依据的范围不能推断稳健性或概率。情景结果不证明实测节能或生命周期优势。制备缺测留空，LCIA 未运行，补证建议尚未评估。
+- `screen.points` 给出矩形各异角点或全部离散点，`minimum` 和 `maximum` 标明对应组合。`both_signs_reachable` 和 `continuous_reversal` 分别表示两向可达与连续穿越。无依据的范围不能推断稳健性或概率。情景结果不证明实测节能或生命周期优势。制备缺测留空，LCIA 未运行。
+
+## S28-05 · Which record to check first / 先核对哪份记录
+
+沿用上面的 `screen-pair`。先读 `status` 和 `issues`，再读 `recommendation_status`。`recommendations` 按补证目的分级。数字相同表示并列，数组先后没有额外含义。请先调取原始记录，确认无法核实后再安排测量。
+
+| priority | 何时给出建议 | 如何复核 |
+| --- | --- | --- |
+| 1 | `QUALIFICATION_REQUIRED`。处理服务冲突、终点、时限、交付或计量证据不足 | 只提示核对原件，`before` 和 `after` 留空。缺终端样品时，即使电量已知也无法核算每立方米合格水电耗。核实分离后的终端取样时间、质控和浓度。无法核实时按相同条件重新取样，保留原有失败记录。 |
+| 2 | `CONDITIONAL`。原区间同时允许正负差值，核定某个量后全区间严格同向 | 读取 `field`、`fixed_value` 和 `unit`，将该变量上下界都设为已核验基点值，保持另一范围不变。重跑后对照 `after`。 |
+| 3 | `CONDITIONAL`。固定后只缩小给定范围 | 比较 `before` 与 `after`。区间触及零或数值持平不能认定严格同向。 |
+
+**手算**　取 PC 强度 I = 1.20 kWh/m³，PPC 电量 E 和合格净量 V。Δ = E/V − I，表中差值均为 kWh/m³。以下为合成情景，固定值来自已核验的 PPC 路线总量。每行只改一个变量。
+
+| 输入 | 原区间 | 固定 V = 0.80 m³ | 固定 E = 1.00 kWh | 优先核对 |
+| --- | --- | --- | --- | --- |
+| [G33](screen.json) | [−0.060465, +0.107692] | [+0.025, +0.075] | [−0.037209, +0.082051] | 交付台账中的分离、取样及未交付损失 |
+| G34 | [−0.039506, +0.116456] | [−0.025, +0.100] | [+0.034568, +0.065823] | 处理、分离与返工的表计记录 |
+
+复跑 G34 时，另存 [screen.json](screen.json) 的副本，只将 `domain` 内电量和水量分别设为 `[0.94, 1.04]` 和 `[0.79, 0.81]`，来源写 `PL-S28 G34 synthetic bounds`。清单与配对绑定保持原值。若只能确认区间，使用实际区间重跑。例如电量下限为 0.98 时，净量上限必须低于 0.98/1.20 m³ 并留出数值容差，才能保证 Δ 严格为正。
+
+`evidence_ref` 中 `#/…` 指向本报告，`相对文件名#/…` 从已核验批次根目录打开，斜杠后为 JSON 字段或从 0 开始的数组下标。通过 `source` 核对原始输入摘要、配对及运行号。交付内 `artifacts/foreground.json` 保留原件字节。水批和尝试按 ID 关联。以 `formula` 和固定值重算时，核对范围来源、未固定变量和数值容差。换件、修改范围或撤回证据均要重新运行，不沿用上一次的建议。
+
+**适用范围**　仅在明确允许独立组合的矩形内固定某一变量，且该值落在自身给定范围、能缩小区间。未给范围、缺少范围来源、只有[受限组合](screen-points.json)或没有可收窄的变量时，对已合格配对返回 `NOT_EVALUATED` 和空列表。测量成本、预算与误差模型未知，不能据此估计最优投入、统计显著性或环境优劣。
+
+For an ineligible pair, inspect the original service records before requesting new measurements. For an eligible pair, compare the two conditional intervals with the supplied independent rectangle. Priority 2 resolves a sign change and priority 3 narrows the interval. Equal priorities are ties. Keep listed pairs intact. Rerun with actual bounds and the current evidence. No cost or probability model is assumed.

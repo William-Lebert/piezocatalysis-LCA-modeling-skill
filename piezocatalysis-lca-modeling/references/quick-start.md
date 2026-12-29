@@ -41,7 +41,7 @@ An external caller can read [assets/capabilities.json](../assets/capabilities.js
 - `output` 列出原生格式，`schema_path` 为版本字段位置。`null` 表示顶层无版本字段，按命令核对 `required_fields`。`verify-batch --evidence` 才有 `summary.schema_version`。Read native fields without adding a version to older reports.
 - `exit_codes` 解释分命令结果，`errors` 解释通用错误。退出 2 要分辨结构化结果和 stderr 用法错误。可用[只读计划](../assets/examples/synthetic-foreground/plan.json)复现 `PENDING`，只在副本中执行后续阶段。A valid delivery can still require review.
 - 读写和依赖标志适用于默认离线路径。只有 `batch` 写新结果目录。`review` 的实时分项另需授权数据库与运行中的本机 IPC，遵守数据许可。Live checks have separate [requirements](research-review.md).
-- `examples` 为样例输入。`verify-batch` 使用 `batch` 生成的结果目录，`verify-delivery` 使用其中的 `PC/delivery`。先用[配对清单](../assets/examples/synthetic-paired-water-service/paired-batch.json)预检，失败即停止。Use [screen-pair](../assets/examples/synthetic-paired-water-service/README.md) with a complete treated-water batch and a bound specification. The result separates operating eligibility, range evaluation and claim limits. The v2.7.0 release cannot run this operation.
+- `examples` 为样例输入。`verify-batch` 使用 `batch` 生成的结果目录，`verify-delivery` 使用其中的 `PC/delivery`。先用[配对清单](../assets/examples/synthetic-paired-water-service/paired-batch.json)预检，失败即停止。Use [screen-pair](../assets/examples/synthetic-paired-water-service/README.md) with a complete treated-water batch and a bound specification. The result separates operating eligibility, range evaluation and claim limits. Check `recommendations` against the original records. Equal priorities are ties. 补证建议仅针对本次配对和情景，依据变化后重新核验。 The v2.7.0 release cannot run this operation.
 
 ## Case library / 案例库
 
