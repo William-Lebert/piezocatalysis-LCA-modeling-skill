@@ -1,8 +1,19 @@
 # Portable stage records / 可迁移阶段记录
 
-Use `workflow_state.py plan` before reuse. A plan declares a dependency graph, and each selected run has its own immutable state record. `plan` reports reasons and actions. `status` reports the same checks without suggested actions. Both are read-only with respect to the project. Exit codes are 0 for all declared checks passing, 2 for pending, stale, blocked or failed stages, and 1 for invalid invocations or manifests.
+For a portable workflow manifest, use `workflow_state.py plan` before reuse. A plan declares a dependency graph, and each selected run has its own immutable state record. `plan` reports reasons and actions. `status` reports the same checks without suggested actions. Both are read-only with respect to the project. Exit codes are 0 for all declared checks passing, 2 for pending, stale, blocked or failed stages, and 1 for invalid invocations or manifests.
 
 用 `plan` 查看需要重跑的阶段及原因，用 `status` 复核。两者只读取项目。文件内容或引用路径改变会使相关阶段失效，下游随之阻断。独立分支继续按各自记录验证。项目目录整体搬移时，相对路径和文件内容保持一致即可验证。显式绝对路径外部输入需要在新环境继续可读。
+
+## Offline water records
+
+**已有记录如何复核**　按文件内容识别输入。[配对处理水示例](../assets/examples/synthetic-paired-water-service/routes.md)无需另建阶段图。若研究另有 `piezolca.workflow-plan/1`，用 `plan` 报告依赖和审批状态。计划不能代替批次或单例核验，复核请求不触发 `resume`。
+
+1. Check the approved package and [capabilities](../assets/capabilities.json) as in [offline discovery](quick-start.md). Use local argument lists for supported operations. An older package without `screen-pair` can still verify its own artifacts. Report unsupported comparisons and stop.
+2. Keep command arguments, package version, raw stdout and stderr, exit code and input hashes outside the original directory. A `preflight-batch` failure stops a proposed build. Exit 2 with a partial `batch` or `verify-batch` report allows diagnostics only. Preserve failed cases. Use a fresh directory for an authorized retry.
+3. For `verify-batch --evidence` check `summary.schema_version`, `manifest_sha256`, `failure_count` and each case ID and input digest. Link `summary.comparability.pairs` by ID. For a single `verify-delivery` keep its manifest and `verified_files` with the returned status. A hash match has no signature or review authority.
+4. For `screen-pair` match `source` to the manifest, summary, specification and both original inputs. Cite pair and run IDs, the relevant JSON fields and units. Keep `claims` with the answer. On failure, truncation or mismatch, retain diagnostic evidence and discard dependent conclusions.
+
+原始批次用清单、摘要和逐例输入的字节摘要定位。筛查另核规格、配对号及两侧运行号。先核对退出码和实际返回格式，再按[请求类型](task-routing.md#paired-water-service)解释资格与限制。见到退出 2 先区分有诊断 JSON 的失败和无结果的参数错误。中断、无效输出或摘要不符时停下，保留原因与原件。
 
 ## Try it with a fictional foreground / 合成前景示例
 

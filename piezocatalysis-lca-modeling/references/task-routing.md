@@ -2,6 +2,29 @@
 
 Choose the smallest route matching the request. Preserve raw inputs and choose new output paths. A request for only one operation can use its existing script directly. The stage record below is optional and records only files the agent actually lists: it is not an orchestrator, a mandatory questionnaire, or automatic scientific approval.
 
+## Paired water service
+
+**处理水配对**　先辨认是原始清单、已有批次、单例交付，还是工作流计划。只运行对应行。材料不足时说明需要哪份已有记录。用户只要求核验时，缺件也不能改为新建批次。
+See [five bilingual requests, commands and cited answers](../assets/examples/synthetic-paired-water-service/routes.md). Use the [installed CLI contract](../assets/capabilities.json) and [evidence rules](workflow-portability.md#offline-water-records). Keep the original files intact.
+
+| Intent / 意图 | Minimum evidence and route | Stop / 到此为止 |
+| --- | --- | --- |
+| G37 · 查缺 / Evidence gaps | For a manifest use `preflight-batch`. Inspect the supplied records for obvious omissions, leaving unverified service claims open. For saved results use `verify-batch DIR --evidence` and inspect the selected pair, terminal samples, meter coverage and net volumes. | 预检只核文件与摘要。另查已有原件的缺项，未核验的资格留待复核。已有批次按 ID 报告冲突、缺项和待人工核实的原件。No new run, ranking or scientific sign-off. |
+| G38 · 只算前景 / Foreground only | Check the `/2` manifest and source files with `preflight-batch`. Only on success run `batch` in a new directory, then `verify-batch DIR --evidence`. | 逐例给运行电量、合格净水量、强度和未算项。未知量留空。Report individual flows only. No background calculation. |
+| G39 · 哪个更省电 / Operating comparison | Use `screen-pair DIR --spec FILE` with an existing complete `/2` batch and a bound pair ID. Omit `domain` for a baseline comparison. The command checks the whole batch internally. | 只答相同服务下允许的 PPC 减 PC 差值和方向。保留符号、单位、基准量与依据。Report conflicting criteria instead of choosing a winner. |
+| G40 · 持平与反转 / Break-even | Same verified comparison. Include only supplied bounds with their provenance or intact paired points. Read `screen.status` separately. | 区分解析持平、域内可达与现场可行。缺范围或来源不报稳健性。No interpolation between listed points or extrapolation to field performance. |
+| G41 · 只复核 / Verify only | `verify-delivery DIR` for one delivery, `verify-batch DIR` for the entire batch. Include `--evidence` only if its verified summary is needed. | 只报告所核范围、原生状态与失败原因。允许核验内部重建，不组包、不覆盖、不重跑。No assembly, resume or replacement run. |
+
+For G39 and G40 require `status=evaluated` and `claims.operating_difference_permitted=true`.
+Use `checks` to identify the pollutant, mass basis, threshold, matrix, observation window, boundary and qualification.
+For `not_comparable` or `not_evaluated`, cite `issues` and the affected side. Withhold differences, roots and rankings.
+Do not infer a broken meter from a missing denominator. Retain documented zeros and censoring.
+Use `recommendations[].evidence_ref` for follow-up only within its stated scope.
+
+比较规格绑定 `pair_id` 和原始 `batch-input.json` 字节的 SHA-256。已有单例交付不能替代完整配对批次。
+仅有清单时先说明缺什么。未获准计算前景，不自动运行 G38。记录冲突或证据撤回后，不沿用上次答案。
+以下通用 LCA 路径仅在请求涉及相应工作时使用。运行电耗不等于生命周期影响。
+
 ## Quick Audit / 快速审查
 
 For an experiment CSV, a parameter JSON, an LCI or model specification, inspect what is actually supplied. Use `validate_inventory.py` for a compatible inventory, `validate_model_spec.py` for its structural subset, `evidence_chain.py` for explicitly linked normalized CSV and cycle foreground, `experimental_quality.py` for cycle observations, and `piezocatalysis_checks.py` or `domain_review.py` for relevant declarations. Use `uncertainty_readiness.py` when an uncertainty inventory exists. Report units, sources and evidence, FU and boundary, energy and materials, catalyst losses, uncertainty gaps and blocking items; label anything without inputs as `NOT_EVALUATED`. Do not infer an LCIA result.
@@ -39,7 +62,7 @@ Finish the analysis through the reporting stage when evidence is incomplete. Use
 
 Report statistical confidence intervals only when the data and inference justify their interpretation. For other numerical ranges, label the basis as a measurement bound, a detection-limit bound, a simulation percentile conditional on declared distributions, or a sensitivity range from named scenarios. Keep unquantified uncertainty visible when evidence cannot support a range. Give an evidence-based confidence judgment for each principal claim, stating the main gaps and whether tested assumptions change it. Numerical reproducibility checks apply to the specified model and setup. Scientific review covers its applicability to the claimed outcome.
 
-Before comparing systems, run `scenario_comparability.py` on the declared contexts. Incompatible functional units block rankings and charts that present the scenarios as comparable. Report individual results on their declared bases. Matching contexts still require human review before a scientific ranking.
+Before comparing systems across study contexts, run `scenario_comparability.py` on the declared contexts. Incompatible functional units block rankings and charts that present the scenarios as comparable. Report individual results on their declared bases. Matching contexts still require human review before a scientific ranking.
 
 For `apparent_pollutant_removal` or `treatment_service`, use the documented pollutant name in each case. If any case includes `pollutant`, all cases need a matching non-placeholder declaration. The check compares the names as text. Confirm the chemical identity and mass basis from the study records. If every case omits the field, the standalone report marks pollutant identity as unchecked and keeps the legacy context decision.
 
@@ -47,7 +70,7 @@ For optional help extracting literature, prioritizing measurements or screening 
 
 ## Research Delivery / 科研交付
 
-For organizing existing records use `research_delivery.py assemble` and `verify`; see `assets/examples/synthetic-delivery/README.md`. Assembly requires the existing foreground, inventory and inventory manifest. If one is missing, report the assembly as blocked and request the existing file. Preserve missing optional materials as gaps, including missing LCIA. Assembly and replay may rebuild offline checks from saved inputs. Do not start an LCA engine or generate replacement results during delivery. Hash verification covers file integrity. Keep pending scientific review visible.
+For verification alone, use the read-only delivery or batch check above. For an explicit request to assemble existing cyclic or H₂O₂ records use `research_delivery.py assemble` and `verify` as shown in `assets/examples/synthetic-delivery/README.md`. Assembly requires the existing foreground, inventory and inventory manifest. If one is missing, report the assembly as blocked and request the existing file. Preserve missing optional materials as gaps, including missing LCIA. Assembly and replay may rebuild offline checks from saved inputs. Do not start an LCA engine or generate replacement results during delivery. Hash verification covers file integrity. Keep pending scientific review visible.
 
 ## Single Tool / 单工具调用
 

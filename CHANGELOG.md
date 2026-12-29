@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.8.0 — 发布候选 / Release candidate
+
+### 自 v2.7.0 以来 / Since v2.7.0
+
+- 新增只读 `screen-pair`。核对完整处理水批次、配对服务、终端样品和电表覆盖后，按每立方米合格净交付水报告 PPC 减 PC 的运行用电差。证据不足时保留已知分项和补证线索。
+- 给出持平条件。按明确允许的组合检查反转，保留离散点的配对关系。补测建议可追溯到原件和条件范围。
+- 从统一操作定义生成离线能力声明。原七条命令保留既有接口。提供双语任务示例、独立调用回放、源码包与可安装的 Skill 包。
+- 纳入下列维护修复，涵盖布尔与数值类型、交换编号、隔离解释器和历史交付核验。
+
+The read-only `screen-pair` command checks a complete water batch and the evidence for the selected pair. It reports PPC minus PC operating electricity per qualifying cubic metre, identifies missing records and tests break-even conditions under declared assumptions. Discrete observations stay paired.
+
+The new capability file describes eight offline operations. The original seven keep their interfaces. Both packages include bilingual routes and an independent replay example. The maintenance fixes below cover type checks, exchange IDs, isolated Python and saved deliveries.
+
+[适用范围与合成对照 / Scope and synthetic checks](docs/RELEASE_VALIDATION.md) · [迁移与回退 / Migration and rollback](docs/migration-notes.md)
+
 ## 2.7.10 — 2026-12-28
 
 - 修复剩余 24 个独立脚本在隔离模式下找不到同目录模块的问题。全部 47 个入口可直接查看帮助，无需修改嵌入式 Python 配置。历史交付继续按原摘要核验。

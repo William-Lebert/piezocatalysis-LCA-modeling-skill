@@ -1,0 +1,466 @@
+{
+  "schema_version": "piezolca.capabilities/1",
+  "product": "piezocatalysis-lca-modeling",
+  "software_version": "2.8.0",
+  "release_stage": "release_candidate",
+  "entrypoint": "scripts/piezolca.py",
+  "python": ">=3.11,<3.13",
+  "dependencies": [],
+  "default_mode": "offline",
+  "requires_licensed_data": false,
+  "verification_example": "assets/examples/synthetic-capabilities/inspect_package.py",
+  "errors": {
+    "1": "Input or file error on stderr, no result JSON.",
+    "2": "With empty stdout, argument error on stderr. With JSON, see the operation.",
+    "signal": "No usable report. Preserve any output and verify it before reuse."
+  },
+  "operations": [
+    {
+      "id": "doctor",
+      "help": "report offline capabilities and optional openLCA prerequisites",
+      "arguments": [
+        {
+          "name": "--openlca-app",
+          "type": "path",
+          "required": false,
+          "default": null,
+          "help": "path to the installed macOS openLCA app"
+        },
+        {
+          "name": "--workspace",
+          "type": "path",
+          "required": false,
+          "default": null,
+          "help": "existing openLCA workspace"
+        },
+        {
+          "name": "--database",
+          "type": "string",
+          "required": false,
+          "default": null,
+          "help": "existing database name within the workspace"
+        }
+      ],
+      "read_only": true,
+      "requires_new_directory": false,
+      "requires_engine": false,
+      "input": [],
+      "output": "piezolca.doctor/1",
+      "schema_path": "schema_version",
+      "required_fields": [
+        "schema_version",
+        "python",
+        "platform",
+        "architecture",
+        "workflow_plan",
+        "capabilities",
+        "guarded_openlca_preflight",
+        "scope"
+      ],
+      "modes": {
+        "offline": {
+          "guarded_openlca_preflight.status": "NOT_EVALUATED"
+        },
+        "static_check": {
+          "all_of": [
+            "--openlca-app",
+            "--workspace",
+            "--database"
+          ],
+          "requires_engine": false,
+          "requires_authorized_workspace": true
+        }
+      },
+      "exit_codes": {
+        "0": "NOT_EVALUATED or PASS. No IPC or identity check.",
+        "2": "BLOCKED"
+      },
+      "examples": []
+    },
+    {
+      "id": "plan",
+      "help": "report which stages need review or rerunning",
+      "arguments": [
+        {
+          "name": "manifest",
+          "type": "path",
+          "required": true,
+          "default": null,
+          "help": "portable workflow manifest"
+        }
+      ],
+      "read_only": true,
+      "requires_new_directory": false,
+      "requires_engine": false,
+      "input": [
+        "piezolca.workflow-plan/1"
+      ],
+      "output": null,
+      "schema_path": null,
+      "required_fields": [
+        "stages",
+        "scientific_review",
+        "scope"
+      ],
+      "stage_statuses": [
+        "PASS",
+        "PENDING",
+        "STALE",
+        "BLOCKED",
+        "FAILED"
+      ],
+      "exit_codes": {
+        "0": "All stages PASS. Scientific review remains NOT_EVALUATED.",
+        "2": "Inspect stages by name for status, reasons and action."
+      },
+      "examples": [
+        "assets/examples/synthetic-foreground/plan.json"
+      ]
+    },
+    {
+      "id": "batch",
+      "help": "build a local batch of cyclic or treated-water foregrounds",
+      "arguments": [
+        {
+          "name": "manifest",
+          "type": "path",
+          "required": true,
+          "default": null,
+          "help": "foreground batch manifest"
+        },
+        {
+          "name": "--output-dir",
+          "type": "path",
+          "required": true,
+          "default": null,
+          "help": "new directory for batch results"
+        }
+      ],
+      "read_only": false,
+      "requires_new_directory": true,
+      "requires_engine": false,
+      "writes_under": "--output-dir",
+      "input": [
+        "piezolca.foreground-batch/1",
+        "piezolca.foreground-batch/2"
+      ],
+      "output": [
+        "piezolca.foreground-batch-result/1",
+        "piezolca.foreground-batch-result/2"
+      ],
+      "schema_path": "schema_version",
+      "required_fields": [
+        "schema_version",
+        "manifest_sha256",
+        "lcia_status",
+        "failure_count",
+        "cases",
+        "comparability"
+      ],
+      "exit_codes": {
+        "0": "No failed cases. Check comparability separately. LCIA NOT_RUN.",
+        "2": "Partial results for diagnostics only. Keep failures and reasons.",
+        "130": "Interrupted. Check for a verified summary, retry in a new directory."
+      },
+      "examples": [
+        "assets/examples/synthetic-cycles/batch.json",
+        "assets/examples/synthetic-paired-water-service/paired-batch.json"
+      ]
+    },
+    {
+      "id": "preflight-batch",
+      "help": "check a batch manifest and input digests without writing",
+      "arguments": [
+        {
+          "name": "manifest",
+          "type": "path",
+          "required": true,
+          "default": null,
+          "help": "foreground batch manifest"
+        }
+      ],
+      "read_only": true,
+      "requires_new_directory": false,
+      "requires_engine": false,
+      "input": [
+        "piezolca.foreground-batch/1",
+        "piezolca.foreground-batch/2"
+      ],
+      "output": "piezolca.foreground-batch-preflight/1",
+      "schema_path": "schema_version",
+      "required_fields": [
+        "schema_version",
+        "manifest_sha256",
+        "case_count",
+        "failure_count",
+        "cases"
+      ],
+      "exit_codes": {
+        "0": "Declared inputs match. No calculation or comparability assessment.",
+        "2": "Stop before batch. Inspect failed cases and input digests."
+      },
+      "examples": [
+        "assets/examples/synthetic-cycles/batch.json",
+        "assets/examples/synthetic-paired-water-service/paired-batch.json"
+      ]
+    },
+    {
+      "id": "verify-batch",
+      "help": "check a saved foreground batch without writing files",
+      "arguments": [
+        {
+          "name": "directory",
+          "type": "path",
+          "required": true,
+          "default": null,
+          "help": "existing batch output directory"
+        },
+        {
+          "name": "--evidence",
+          "type": "flag",
+          "required": false,
+          "default": false,
+          "help": "include the verified batch summary"
+        }
+      ],
+      "read_only": true,
+      "requires_new_directory": false,
+      "requires_engine": false,
+      "input": [
+        "piezolca.foreground-batch-result/1",
+        "piezolca.foreground-batch-result/2"
+      ],
+      "input_file": "summary.json",
+      "output": null,
+      "schema_path": null,
+      "required_fields": [
+        "status",
+        "manifest_sha256",
+        "case_count",
+        "failure_count"
+      ],
+      "modes": {
+        "--evidence": {
+          "additional_fields": [
+            "summary"
+          ],
+          "schema_path": "summary.schema_version",
+          "output": [
+            "piezolca.foreground-batch-result/1",
+            "piezolca.foreground-batch-result/2"
+          ]
+        }
+      },
+      "exit_codes": {
+        "0": "complete",
+        "2": "complete_with_failures"
+      },
+      "example_from": "batch",
+      "examples": [
+        "assets/examples/synthetic-paired-water-service/paired-batch.json"
+      ]
+    },
+    {
+      "id": "verify-delivery",
+      "help": "verify a saved single-case research delivery",
+      "arguments": [
+        {
+          "name": "directory",
+          "type": "path",
+          "required": true,
+          "default": null,
+          "help": "existing delivery directory"
+        }
+      ],
+      "read_only": true,
+      "requires_new_directory": false,
+      "requires_engine": false,
+      "input": [
+        "piezolca.research-delivery/1",
+        "piezolca.research-delivery/2"
+      ],
+      "input_file": "delivery-manifest.json",
+      "output": null,
+      "schema_path": null,
+      "required_fields": [
+        "status",
+        "verified_files",
+        "note"
+      ],
+      "exit_codes": {
+        "0": "hashes_match. No signature or scientific approval."
+      },
+      "example_from": "batch/PC/delivery",
+      "examples": [
+        "assets/examples/synthetic-paired-water-service/paired-batch.json"
+      ]
+    },
+    {
+      "id": "review",
+      "help": "diagnose research evidence without recalculating",
+      "arguments": [
+        {
+          "name": "--experiments",
+          "type": "path",
+          "required": false,
+          "default": null,
+          "help": "experimental_quality campaign JSON"
+        },
+        {
+          "name": "--calculation",
+          "type": "path",
+          "required": false,
+          "default": null,
+          "help": "saved openlca_readonly calculation JSON"
+        },
+        {
+          "name": "--port",
+          "type": "integer",
+          "required": false,
+          "default": null,
+          "help": "existing local IPC server for live checks only"
+        },
+        {
+          "name": "--foreground-mapping",
+          "type": "path",
+          "required": false,
+          "default": null,
+          "help": "CSV used for the saved calculation"
+        },
+        {
+          "name": "--flow-id",
+          "type": "string",
+          "required": false,
+          "default": null,
+          "repeatable": true,
+          "help": "flow UUID for factor checks, repeatable"
+        }
+      ],
+      "read_only": true,
+      "requires_new_directory": false,
+      "requires_engine": false,
+      "input": [
+        "experimental_quality campaign JSON",
+        "openlca_readonly calculation JSON"
+      ],
+      "output": "piezolca.research-review/1",
+      "schema_path": "schema_version",
+      "required_fields": [
+        "schema_version",
+        "inputs_sha256",
+        "status",
+        "sections",
+        "scope"
+      ],
+      "sections": [
+        "experiments",
+        "calculation",
+        "providers",
+        "factors"
+      ],
+      "section_statuses": [
+        "NOT_EVALUATED",
+        "PASS",
+        "REVIEW_REQUIRED",
+        "BLOCKED"
+      ],
+      "modes": {
+        "offline": {
+          "any_of": [
+            "--experiments",
+            "--calculation"
+          ],
+          "requires_engine": false,
+          "forbidden": [
+            "--port",
+            "--foreground-mapping",
+            "--flow-id"
+          ]
+        },
+        "live": {
+          "all_of": [
+            "--calculation",
+            "--port"
+          ],
+          "any_of": [
+            "--foreground-mapping",
+            "--flow-id"
+          ],
+          "requires_engine": true,
+          "engine": "openLCA localhost IPC",
+          "requires_authorized_database": true,
+          "providers": "Original foreground mapping CSV with saved link digest.",
+          "factors": "Flow UUIDs and saved total flows."
+        }
+      },
+      "exit_codes": {
+        "0": "REVIEW_REQUIRED",
+        "2": "BLOCKED"
+      },
+      "examples": [
+        "assets/examples/synthetic-quality/synthetic-campaigns.json"
+      ]
+    },
+    {
+      "id": "screen-pair",
+      "help": "verify one PC/PPC pair and screen operating electricity per qualifying cubic metre",
+      "arguments": [
+        {
+          "name": "directory",
+          "type": "path",
+          "required": true,
+          "default": null,
+          "help": "complete treated-water batch directory"
+        },
+        {
+          "name": "--spec",
+          "type": "path",
+          "required": true,
+          "default": null,
+          "help": "bound pair specification with optional PPC domain"
+        }
+      ],
+      "read_only": true,
+      "requires_new_directory": false,
+      "requires_engine": false,
+      "input": [
+        "piezolca.foreground-batch-result/2",
+        "piezolca.pair-screen-spec/1"
+      ],
+      "output": "piezolca.pair-screen-result/1",
+      "schema_path": "schema_version",
+      "required_fields": [
+        "schema_version",
+        "producer",
+        "status",
+        "source",
+        "checks",
+        "issues",
+        "baseline",
+        "screen",
+        "recommendations",
+        "claims"
+      ],
+      "statuses": [
+        "evaluated",
+        "not_comparable",
+        "not_evaluated"
+      ],
+      "domain_kinds": [
+        "rectangle",
+        "paired_points"
+      ],
+      "exit_codes": {
+        "0": "Check status and claims first. Range status is independent.",
+        "1": "Invalid specification, binding, batch or calculation. No report.",
+        "2": "Invalid CLI arguments. No report.",
+        "130": "Interrupted. Discard partial output."
+      },
+      "examples": [
+        "assets/examples/synthetic-paired-water-service/paired-batch.json",
+        "assets/examples/synthetic-paired-water-service/screen.json",
+        "assets/examples/synthetic-paired-water-service/screen-points.json"
+      ]
+    }
+  ]
+}
