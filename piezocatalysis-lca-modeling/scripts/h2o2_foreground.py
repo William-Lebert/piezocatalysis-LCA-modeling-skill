@@ -2,6 +2,10 @@
 """Build a traceable per-functional-unit foreground for piezocatalytic H2O2."""
 import argparse,csv,hashlib,io,json,math,sys
 from pathlib import Path
+
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from audit_and_scale_inventory import UNITS,scaled_product,unit_factor
 from cyclic_foreground import activity
 from experimental_foreground import CANONICAL,CSV_FIELDS,quantity,units_for

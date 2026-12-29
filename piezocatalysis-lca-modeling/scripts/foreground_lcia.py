@@ -10,6 +10,9 @@ import statistics
 import sys
 from types import SimpleNamespace
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from evidence_chain import read_json
 from foreground_uncertainty import RANDOM_ALGORITHM, REPORT_SCHEMA
 from impact_checks import valid_impact_unit

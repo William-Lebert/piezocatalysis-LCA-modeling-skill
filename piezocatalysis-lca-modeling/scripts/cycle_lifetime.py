@@ -9,6 +9,9 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from cycle_scenario_compare import activity_rows
 from cycle_service_review import removal_criterion
 from cyclic_foreground import TERMINAL_CATALYST_ACTIVITY

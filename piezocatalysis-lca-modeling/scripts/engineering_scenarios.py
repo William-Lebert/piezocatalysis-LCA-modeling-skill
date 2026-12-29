@@ -6,6 +6,10 @@ import json
 import math
 import sys
 from pathlib import Path
+
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from cyclic_foreground import build
 from engineering_scale import apply_scale_up, prepare_recalculation, recalculate
 from foreground_lcia import database_digest

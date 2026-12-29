@@ -35,6 +35,17 @@ class PiezolcaTests(unittest.TestCase):
             self.assertEqual(self.run_cli(command, '--help').returncode, 0)
         self.assertEqual(self.run_cli('run').returncode, 2)
 
+    def test_standalone_scripts_start_in_isolation(self):
+        scripts = [p for p in sorted(SCRIPTS.glob('*.py'))
+                   if '__main__' in p.read_text(encoding='utf-8')]
+        self.assertGreaterEqual(len(scripts), 47)
+        for script in scripts:
+            with self.subTest(script=script.name):
+                result = self.run_cli('--help', script=script.name, isolated=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(b'--help', result.stdout)
+        self.assertEqual(set(self.root.iterdir()), self.original_files)
+
     def test_doctor_supports_offline_use_and_does_not_probe_unspecified_openlca(self):
         run = self.run_cli('doctor')
         self.assertEqual(run.returncode, 0, run.stderr)

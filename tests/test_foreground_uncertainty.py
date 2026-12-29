@@ -145,10 +145,12 @@ class ForegroundSamplingTests(unittest.TestCase):
     def test_cli_records_digests_and_preserves_failed_attempts_in_output(self):
         paths={'register':HERE/'foreground-register.json','model':EXAMPLES/'synthetic-cycles/constant.json',
                'plan':HERE/'foreground-sampling-plan.json'}
-        command=[sys.executable,str(SCRIPT),str(paths['register']),'--model',str(paths['model']),
-                 '--plan',str(paths['plan'])]
-        a,b=(subprocess.run(command,capture_output=True) for _ in range(2))
-        self.assertEqual((a.returncode,a.stderr),(2,b''))
+        args = [str(SCRIPT), str(paths['register']), '--model', str(paths['model']),
+                '--plan', str(paths['plan'])]
+        a = subprocess.run([sys.executable, *args], capture_output=True)
+        b = subprocess.run([sys.executable, '-I', *args], capture_output=True)
+        for result in (a, b):
+            self.assertEqual((result.returncode, result.stderr), (2, b''))
         self.assertEqual(a.stdout,b.stdout)
         result=json.loads(a.stdout)
         self.assertEqual(result['input_sha256'],{name:hashlib.sha256(p.read_bytes()).hexdigest() for name,p in paths.items()})

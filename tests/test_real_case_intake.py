@@ -25,7 +25,7 @@ class RealCaseIntakeTests(unittest.TestCase):
         shutil.copytree(SKILL / 'assets/examples/synthetic-intake', self.example)
 
     def data(self, name):
-        return json.loads((self.path / 'output' / name).read_text())
+        return json.loads((self.path / 'output' / name).read_bytes())
 
     def csv_rows(self, path):
         with path.open(newline='', encoding='utf-8') as stream:
@@ -44,9 +44,11 @@ class RealCaseIntakeTests(unittest.TestCase):
 
     def test_exact_import_and_existing_audit_replay(self):
         output = self.path / 'output'
-        completed = subprocess.run([sys.executable, str(SCRIPTS / 'real_case_intake.py'),
+        # -I ignores PYTHONUTF8, so make the pipe encoding explicit on Windows.
+        python = [sys.executable, '-I', '-X', 'utf8']
+        completed = subprocess.run([*python, str(SCRIPTS / 'real_case_intake.py'),
                                     str(self.example / 'exact-intake.json'), '--output-dir', str(output)],
-                                   capture_output=True, text=True)
+                                   capture_output=True)
         self.assertEqual(completed.returncode, 0, completed.stderr)
         summary = json.loads(completed.stdout)
         self.assertEqual(summary['status'], 'review_required')
@@ -77,19 +79,28 @@ class RealCaseIntakeTests(unittest.TestCase):
         self.assertEqual(trace['direct_input_pointers'], [quantity_link['target']])
         self.assertEqual(trace['unlinked_input_pointers'], [])
         self.assertEqual(trace['functional_unit_allocation_factor'], 2)
+        inlet = next(row for row in evidence['links'] if row['target'] == '/cycles/0/influent_concentration')
+        self.assertEqual((inlet['source_unit'], inlet['target_unit'], inlet['target_value_or_limit']),
+                         ('µg/L', 'mg/L', 20))
         sample_link = next(row for row in evidence['links'] if row['target'] == '/cycles/0/effluent_concentration')
         self.assertEqual(sample_link['sample_user_asserted']['sample_id'], 'effluent-1')
         self.assertIn('/cycles/1/effluent_volume', evidence['inventory_traces'][0]['allocation_input_pointers'])
-        command = [sys.executable, str(SCRIPTS / 'evidence_chain.py'), str(output / 'evidence.json'),
+        command = [*python, str(SCRIPTS / 'evidence_chain.py'), str(output / 'evidence.json'),
                    '--foreground', str(output / 'foreground.json'), '--inventory', str(output / 'inventory.csv'),
                    '--manifest', str(output / 'inventory.csv.manifest.json')]
-        replay = subprocess.run(command, capture_output=True, text=True)
+        replay = subprocess.run(command, capture_output=True)
         self.assertEqual(replay.returncode, 0, replay.stderr)
         self.assertEqual(json.loads(replay.stdout)['links'], evidence['links'])
-        (self.example / 'meter-log.csv').write_text('changed\n')
-        changed = subprocess.run(command, capture_output=True, text=True)
+        meter = self.example / 'meter-log.csv'
+        original = meter.read_bytes()
+        meter.write_text('changed\n')
+        changed = subprocess.run(command, capture_output=True)
         self.assertEqual(changed.returncode, 1)
-        self.assertIn('original source SHA-256 mismatch', changed.stderr)
+        self.assertIn(b'original source SHA-256 mismatch', changed.stderr)
+        meter.write_bytes(original)
+        recovered = subprocess.run(command, capture_output=True)
+        self.assertEqual(recovered.returncode, 0, recovered.stderr)
+        self.assertEqual(recovered.stdout, replay.stdout)
 
     def test_inventory_matches_independent_mass_and_energy_anchors(self):
         # Hand calculations from the fictional source records, in docs and the example README.
