@@ -10,6 +10,9 @@ import re
 import sys
 from pathlib import Path
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from audit_and_scale_inventory import csv_rows, unit_factor
 from mapping_coverage import (
     consumer_exchange, ident, link_ref_id, process_links_by_exchange, read_entity,

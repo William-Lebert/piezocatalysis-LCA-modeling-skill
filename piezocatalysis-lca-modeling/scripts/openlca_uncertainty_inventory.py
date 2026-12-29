@@ -4,6 +4,10 @@ import argparse
 from contextlib import ExitStack
 import hashlib,json,sys
 from pathlib import Path
+
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from mapping_coverage import ident,read_entity
 from openlca_readonly import Client, IPCError, valid_uuid
 

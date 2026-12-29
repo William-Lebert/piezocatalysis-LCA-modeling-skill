@@ -9,6 +9,9 @@ import json
 from pathlib import Path
 import sys
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from impact_checks import valid_impact_unit
 from mapping_coverage import (
     canonical_flow_id, category_ref_id, factor_status, factors_by_flow, ident, read_entity,

@@ -10,6 +10,9 @@ import random
 import statistics
 import sys
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from evidence_chain import read_json
 from foreground_lcia import match_sample_ledger
 from sensitivity_report import num, obj, text

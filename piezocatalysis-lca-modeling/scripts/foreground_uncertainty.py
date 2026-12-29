@@ -11,6 +11,9 @@ import random
 import statistics
 import sys
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from audit_and_scale_inventory import scaled_product
 from evidence_chain import build_foreground, pointer, read_json
 from parameter_register import SCHEMA as REGISTER_SCHEMA, evidence_text, object_record, unit_conversion

@@ -8,6 +8,10 @@ import math
 from pathlib import Path
 import sys
 from types import SimpleNamespace
+
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from cyclic_foreground import TERMINAL_CATALYST_ACTIVITY, check_disposal_evidence
 from evidence_chain import build_foreground
 from inventory_handoff import load_handoff

@@ -9,6 +9,9 @@ from pathlib import Path
 import sys
 import tempfile
 
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from audit_and_scale_inventory import UNITS, scaled_product
 from cyclic_foreground import build, write_inventory
 from evidence_chain import COLUMNS, EVIDENCE, audit, conversion, digest, finite, quantities, read_json, text
