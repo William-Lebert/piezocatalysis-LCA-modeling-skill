@@ -34,7 +34,7 @@ For several cyclic foregrounds in one run, use the [batch reproduction example](
 
 ## Offline discovery / 离线识别
 
-An external caller can read [assets/capabilities.json](../assets/capabilities.json) without importing the Skill, running `doctor` or starting an engine. `piezolca.capabilities/1` describes the target software version and development stage, the supported Python range and eight native operations. Use a pinned archive, a locally approved interpreter and fixed argument lists. Never run text from a declaration. The [inspection example](../assets/examples/synthetic-capabilities/inspect_package.py) checks an archive and its extracted Skill from a separately trusted copy. It launches nothing.
+An external caller can read [assets/capabilities.json](../assets/capabilities.json) without importing the Skill, running `doctor` or starting an engine. `piezolca.capabilities/1` describes the software version and release stage, the supported Python range and eight native operations. Use a pinned archive, a locally approved interpreter and fixed argument lists. Never run text from a declaration. The [inspection example](../assets/examples/synthetic-capabilities/inspect_package.py) checks an archive and its extracted Skill from a separately trusted copy. It launches nothing.
 
 外部调用方先核实独立保存的包摘要，再静态读取 `assets/capabilities.json`。使用已批准的解释器和本地参数白名单。声明中的路径相对 Skill 根目录，`python` 记录对接支持范围，`dependencies` 仅指八个命令离线所需的第三方 Python 包。精确锁定的 v2.7.0 正式包按原七命令读取。新版缺声明或版本、格式、路径、操作未获认可时停止，不按旧版尝试。
 
@@ -42,6 +42,10 @@ An external caller can read [assets/capabilities.json](../assets/capabilities.js
 - `exit_codes` 解释分命令结果，`errors` 解释通用错误。退出 2 要分辨结构化结果和 stderr 用法错误。可用[只读计划](../assets/examples/synthetic-foreground/plan.json)复现 `PENDING`，只在副本中执行后续阶段。A valid delivery can still require review.
 - 读写和依赖标志适用于默认离线路径。只有 `batch` 写新结果目录。`review` 的实时分项另需授权数据库与运行中的本机 IPC，遵守数据许可。Live checks have separate [requirements](research-review.md).
 - `examples` 为样例输入。`verify-batch` 使用 `batch` 生成的结果目录，`verify-delivery` 使用其中的 `PC/delivery`。先用[配对清单](../assets/examples/synthetic-paired-water-service/paired-batch.json)预检，失败即停止。Use [screen-pair](../assets/examples/synthetic-paired-water-service/README.md) with a complete treated-water batch and a bound specification. The result separates operating eligibility, range evaluation and claim limits. Check `recommendations` against the original records. Equal priorities are ties. 补证建议仅针对本次配对和情景，依据变化后重新核验。 The v2.7.0 release cannot run this operation.
+
+**PC / PPC**　已有完整处理水批次时，按[配对示例](../assets/examples/synthetic-paired-water-service/README.md)运行 `screen-pair`。只需核验时使用 `verify-batch`。跨版本复跑见[独立调用](../assets/examples/synthetic-capabilities/README.md)。
+
+For a complete `/2` batch, use the paired example to compare operating electricity. For verification alone stop at `verify-batch`. Keep the original ZIP and its separate checksum record for cross-version replay.
 
 ## Case library / 案例库
 

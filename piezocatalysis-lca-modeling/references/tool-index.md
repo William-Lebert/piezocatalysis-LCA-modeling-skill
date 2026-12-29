@@ -20,11 +20,24 @@ python scripts/piezolca.py plan "/path/to/study/workflow.json"
 
 两条命令均为只读入口，输出 JSON。`doctor` 默认报告当前 Python、平台和后端声明能力。三项 openLCA 参数都指定时，核对原 app 签名和已有关闭的 Derby 数据库。`plan` 查看相对路径、依赖和人工审批，产出与旧入口一致。既有运行和恢复命令仍可直接使用。
 
-Exit codes are 0 for the completed check or valid plan, 2 for blocked prerequisites, pending work or CLI syntax errors, and 1 for invalid input files or an incomplete configuration. A passing diagnosis covers static checks. The CLI does not connect to IPC, clone a database, run LCIA or give scientific approval.
+Exit codes are 0 for the completed check or valid plan, 2 for blocked prerequisites, pending work or CLI syntax errors, and 1 for invalid input files or an incomplete configuration. A passing diagnosis covers static checks. Neither `doctor` nor `plan` connects to IPC, clones a database, runs LCIA or gives scientific approval.
 
-[`piezolca.py review`](research-review.md) checks experiment records, saved totals and optional live links and factors. / 核验实验、已有计算、选定供应方与因子，保留每项未决问题。
+## Evidence and batch operations / 证据与批次操作
 
-`piezolca.py batch MANIFEST --output-dir NEW_DIR` runs declared cyclic foregrounds offline and writes inventories, verified deliveries and a summary into a fresh directory. / `batch` 按声明的输入摘要逐例运行，写出清单、已校验交付和批次摘要。[合成示例与退出码](../assets/examples/synthetic-cycles/README.md#批次复验--batch-reproduction)
+Use `python scripts/piezolca.py` followed by an operation below. Only `batch` creates a directory. 默认离线，只有 `batch` 写入新目录。[全部八项操作 / All eight operations](../assets/capabilities.json)
+
+| Operation / 操作 | Input and result / 输入与判读 |
+| --- | --- |
+| [`review`](research-review.md) | Check experiment records or saved calculations. Optional live checks require a separate connection. 核验实验或已有计算。退出 0 仍需人审。 |
+| `preflight-batch MANIFEST` | Check case files and digests. 缺件或摘要漂移先停止，预检不判断处理水是否达标。 |
+| `batch MANIFEST --output-dir NEW_DIR` | Build [cyclic](../assets/examples/synthetic-cycles/README.md#批次复验--batch-reproduction) or [treated-water](../assets/examples/synthetic-paired-water-service/README.md) foregrounds. 只在预检通过且获准新建时运行。保留逐例失败原因。 |
+| `verify-batch DIR [--evidence]` | Verify the whole batch. Add `--evidence` to read the checked summary. 核验完整性，含失败记录的批次只供诊断。 |
+| `verify-delivery DIR` | Verify one delivery, e.g. `paired-results/PC/delivery`. 仅核对选定交付，不能替代整批核验。 |
+| `screen-pair DIR --spec FILE` | Read a complete `/2` batch and a [bound specification](../assets/examples/synthetic-paired-water-service/screen-base.json). 只读核对同等服务、用电差、持平条件及补测依据。 |
+
+For screening, exit 0 still requires a check of `status` and `claims`. Evaluate the range separately. 退出 1、2、130 分别表示筛查失败、命令用法错误或中断，均不采纳结果。见[五类请求 / Five requests](../assets/examples/synthetic-paired-water-service/routes.md)和[独立调用 / Independent replay](../assets/examples/synthetic-capabilities/README.md)。
+
+## Workflow tools / 分阶段工具
 
 | Workflow / 工作阶段 | Main CLI / 主要入口 | Evidence and outputs / 输入与产出 |
 | --- | --- | --- |

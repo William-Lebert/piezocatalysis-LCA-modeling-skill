@@ -2,6 +2,12 @@
 
 [路线图与完整执行计划](ROADMAP.md)
 
+## T-2003 · v2.8.0 本地正式候选
+
+基线 `598942731644e5e6b5d0f9426738e58e7dcee18c`。T-2004 复核了七轮 48 组本地证据和源码包 851 项测试，见[验证范围](../RELEASE_VALIDATION.md)。T-2003 定稿[中英文操作步骤](../../USER_MANUAL_BILINGUAL.md#paired-water)、[工具索引](../../piezocatalysis-lca-modeling/references/tool-index.md)、[迁移和回退](../migration-notes.md)、[平台适用范围](../../platforms/README.md)及双包说明。
+
+操作定义与生成声明使用 `2.8.0` 和 `release_candidate`。核算逻辑、操作契约和既有交付格式保持不变。候选采用提交与 ZIP 摘要定位。正式归档引用仍指 v2.7.0。最终包摘要和实测结果单独记录，外部 CI 与发布待授权。独立调用方只复核公开合成示例。ActiLCA 真实联调、T-902 和 T-905 分别待验。
+
 ## S28-07 · v2.8.0 独立调用与来源核验
 
 本地候选，基线 `642f286`。G42–G48 使用[独立调用示例](../../piezocatalysis-lca-modeling/assets/examples/synthetic-capabilities/README.md)从可信 ZIP 和解包目录运行公开命令。两代程序各自生成逐循环和处理水批次。由新版核验旧版原件与新结果，筛查前核对整批，筛查后绑定程序、规格、清单、摘要、案例与运行号。错版、部分失败、错配和超时不复用旧结果。诊断与允许比较的情形分开处理。

@@ -30,6 +30,9 @@ Use the [water-service routes](references/task-routing.md#paired-water-service) 
 Only a new foreground request calls `batch`. For an existing batch, `screen-pair` verifies the evidence
 before comparing operating electricity. Verification alone ends at `verify-delivery` or `verify-batch`.
 Check the [offline capabilities](assets/capabilities.json) for the installed version.
+Use a signed operating difference only when `status` is `evaluated` and `claims.operating_difference_permitted` is true.
+Read `screen.status` separately before discussing a range. Cite the original evidence for any suggested measurement.
+The [independent example](assets/examples/synthetic-capabilities/README.md) checks synthetic cases through the public CLI. Live ActiLCA integration requires separate verification.
 A successful command grants no scientific approval.
 
 同等处理服务下，先区分查缺、运行前景、单位电耗比较、持平条件和仅复核。按所给资料选择最短路径。

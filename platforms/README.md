@@ -2,6 +2,22 @@
 
 Use the same Skill source and public synthetic cases across platforms. 各平台共用 Skill 源码与公开合成案例。 [Windows 指南](windows/README.md) · [macOS 指南](macos/README.md)
 
+## v2.8.0 · 离线配对筛查 / Offline pair screening
+
+[能力文件](../piezocatalysis-lca-modeling/assets/capabilities.json)声明八个默认离线操作使用 Python 3.11 或 3.12 和标准库。绘图测试需要单独的依赖。平台证据按提交记录，安装包不含网站、引擎和背景库。
+
+The [CLI contract](../piezocatalysis-lca-modeling/assets/capabilities.json) targets Python 3.11 and 3.12 for offline calls. Plotting tests have extra dependencies. Scope each result to its commit and runtime.
+
+| 环境 / Environment | 已有证据或待验内容 / Evidence and limits |
+| --- | --- |
+| macOS 27.3 arm64 · CPython 3.11.15 | `5989427` 本地源码包 851 项通过。两个包从独立目录回放 A13 和旧版流程。Local replay covers files and processes, including recovery. |
+| Windows、macOS · Python 3.11 | 发布候选 CI 待同提交核对。Windows hosted CI and the Windows ARM64 embeddable interpreter are separate checks. |
+| Linux · Python 3.11 / 3.12 | 两项核心 CI 待验。Report optional plotting skips separately on each runner. |
+| 网站 / Website | 网站 CI 另验。The science fixture check alone cannot establish browser support or deployment. |
+| 引擎与外部调用 / Engines and callers | A13 无需 IPC。既有 openLCA 2.7.0 实测见下方原提交。No new engine, Brightway, SimaPro or live ActiLCA integration claim. |
+
+[复验范围 / Validation](../docs/RELEASE_VALIDATION.md) · [解包与检查 / Package checks](../docs/source-archive.md) · [迁移和回退 / Migration and rollback](../docs/migration-notes.md)
+
 ## v2.7.0 · 核验与实际引擎 / Review and live engine
 
 [功能提交 3df1211](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/commit/3df121163d13d2c134af573b61fc6e1d34ff7449) · [核心 CI / Core CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/51735302522) · [网站 CI / Website CI](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/51735302532)

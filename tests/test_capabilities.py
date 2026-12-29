@@ -24,7 +24,7 @@ class CapabilityTests(unittest.TestCase):
     def test_static_discovery_without_importing_skill_or_loading_site(self):
         code = """import json, pathlib, sys
 data = json.loads(pathlib.Path(sys.argv[1]).read_bytes())
-print(json.dumps([data['product'], data['software_version'], data['entrypoint'],
+print(json.dumps([data['product'], data['software_version'], data['release_stage'], data['entrypoint'],
                   [op['id'] for op in data['operations'] if not op['requires_engine']]]))
 """
         with tempfile.TemporaryDirectory() as directory:
@@ -32,7 +32,7 @@ print(json.dumps([data['product'], data['software_version'], data['entrypoint'],
                                  cwd=directory, capture_output=True)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(json.loads(run.stdout), [
-                SKILL.name, '2.8.0', 'scripts/piezolca.py',
+                SKILL.name, '2.8.0', 'release_candidate', 'scripts/piezolca.py',
                 ['doctor', 'plan', 'batch', 'preflight-batch', 'verify-batch', 'verify-delivery', 'review',
                  'screen-pair']])
             self.assertEqual(list(Path(directory).iterdir()), [])

@@ -20,6 +20,10 @@ For the source ZIP, use [the extraction and verification steps](docs/source-arch
 
 源码 ZIP 请按[解压和校验步骤](docs/source-archive.md)操作。工作台位于同一 Git 版本的 `website/`。模型核验和引擎调用由本地 Skill 执行。
 
+**v2.8.0 CLI**　从可信记录核对 ZIP 摘要，使用 Python 3.11 或 3.12。在含 `SKILL.md` 的目录静态读取 [`assets/capabilities.json`](piezocatalysis-lca-modeling/assets/capabilities.json)。核对 `software_version`、`release_stage`、`entrypoint` 和所需操作。下方[配对示例](#paired-water)无需模型、数据库或 openLCA。
+
+Verify the ZIP digest against a trusted record. With Python 3.11 or 3.12, read the capability file in the Skill directory and check the approved version, release stage, entry point and operation. The [paired example](#paired-water) runs offline with the standard library. Use the [migration guide](docs/migration-notes.md) for older packages.
+
 ## 3. Recommended input package / 推荐输入资料
 
 Prepare the following before modeling:
@@ -232,6 +236,49 @@ Sensitivity component totals use a relative tolerance of `1e-9` and no fixed abs
 
 敏感性组成项核对使用 `1e-9` 相对容差，openLCA 贡献核对使用 `1e-6` 相对容差，均不使用固定绝对容差；总量为零时分项和须精确为零。接近零的舍入和抵消可能需要更高精度的数据及人工复核。
 
+<a id="paired-water"></a>
+
+### 8.1 从总电量到单位电耗 / From meter totals to electricity per cubic metre
+
+**A13 是可手算的合成对照。** 在 130 分钟观察窗内，两条路线均需在分离后、交付前取终端样品，核对四环素 3 mg/L 的共同判据。汇总边界内各次处理、分离和返工的运行用电。每批合格水只计一次净交付量。
+
+**A13 is a synthetic example.** Both routes use the same tetracycline criterion of 3 mg/L and a 130-minute window. Check the terminal sample after separation and before delivery. Include in-boundary electricity for all attempts, including rework. Count each qualifying delivery once.
+
+| 路线 / Route | 运行电量 / Electricity | 合格净交付 / Net qualifying water | 强度 / Intensity |
+| --- | ---: | ---: | ---: |
+| 光催化 / PC | 1.20 kWh | 1.00 m³ | 1.20 kWh/m³ |
+| 压电光催化 / PPC | 1.00 kWh | 0.80 m³ | 1.25 kWh/m³ |
+
+**PPC − PC = +0.05 kWh/m³**。PPC 总电量较少，净交付量也较小，每立方米运行用电反而较高。PPC uses less electricity in total but delivers less water, so its electricity use per qualifying cubic metre is higher.
+
+**运行 / Run**　从含 `SKILL.md` 的目录逐条运行，非零即停。示例在旁边创建全新的 `a13-results`。已有批次从第三行开始，替换路径并使用该批次自己的规格。只要求核验时到第三行即止。
+
+Run one line at a time from the Skill directory. Stop on a nonzero exit. Use a fresh sibling directory for a new batch. For an existing batch, start at line three and substitute its directory and bound specification. Stop after verification if no comparison was requested.
+
+~~~sh
+python -B -X utf8 scripts/piezolca.py preflight-batch assets/examples/synthetic-paired-water-service/paired-batch.json
+python -B -X utf8 scripts/piezolca.py batch assets/examples/synthetic-paired-water-service/paired-batch.json --output-dir ../a13-results
+python -B -X utf8 scripts/piezolca.py verify-batch ../a13-results --evidence
+python -B -X utf8 scripts/piezolca.py screen-pair ../a13-results --spec assets/examples/synthetic-paired-water-service/screen.json
+~~~
+
+**自己的批次 / Your batch**　先核实污染物及其质量基准、进水、水质判据、确认规则、观察窗、计量边界和证据来源。按[无范围规格](piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/screen-base.json)另存副本，`pair_id` 取自清单的 `pairs[].id`。`manifest_sha256` 使用经核验的 `batch-input.json` 原始字节摘要。保留原件，不把合成范围套给真实运行。
+
+Check the pollutant and mass basis, influent, endpoint, confirmation rule, observation window, metering boundary and evidence sources. Copy the baseline specification outside the batch. Use the selected pair ID and the verified digest of the exact manifest bytes. Omit `domain` unless you can document the assumptions. Match the returned `source` to the manifest, summary, specification, both run IDs and original inputs before reuse.
+
+| 读哪个字段 / Field | 判读 / Interpretation |
+| --- | --- |
+| `status` 与 `claims` | 仅在 `evaluated` 且 `operating_difference_permitted=true` 时读差值。Use the signed difference only when both checks pass. Exit 0 alone does not authorize a comparison. |
+| `not_comparable` / `not_evaluated` | 前者检查服务冲突，后者追查证据缺口。保留已知量，差值为 `null`。Inspect `issues` for conflicts or missing evidence. Never replace an unavailable difference with zero. |
+| `screen.status` | 仅 `evaluated` 时解释给定范围。未请求范围仍可有合格基点。Interpret a range only when evaluated. A baseline alone cannot establish robustness. |
+| `recommendation_status` 与 `recommendations` | 先查资格和原件，再看固定某一量能否改变差值范围。同级并列。Follow `evidence_ref` to the record. Compare `before` and `after` only for supported scenarios. Equal priorities are ties. |
+
+**怎样读反转 / Reading a reversal**　PPC 固定 1.00 kWh 时持平需 5/6 m³。固定 0.80 m³ 时需 0.96 kWh，低于示例矩形下界。在该矩形中先查净交付台账，把净量固定为 0.80 m³ 后，差值区间缩为 [+0.025, +0.075] kWh/m³。将最后一行的规格换成 `screen-points.json` 时只核对列出的两个点。
+
+At 1.00 kWh, PPC breaks even at 5/6 m³. At 0.80 m³ it would need 0.96 kWh, below the supplied range. The rectangle permits both signs. Checking net volume first would narrow the difference to [+0.025, +0.075] kWh/m³ if 0.80 m³ is confirmed. With `screen-points.json` both listed differences are positive. Do not interpolate between those points.
+
+这些范围来自情景假设，不表示统计置信区间。制备用电未评价，LCIA 未运行，不能据此宣称实测节能或环境优势。These are conditional scenarios. They establish neither a confidence interval nor a measured saving or environmental ranking. Preparation is unassessed and LCIA was not run. [手算与证据定位 / Calculations and sources](piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)
+
 ## 9. Definition of done / 完成标准
 
 For each delivered claim, record the functional unit, boundary, evidence, providers, software versions, absolute results and known exclusions that apply. A conditional delivery can proceed with documented gaps when the calculation is supported. Label scenario ranges, statistical intervals and unquantified uncertainty according to their evidence. Use the [real-case protocol](docs/real-case-validation-protocol.md) for data access and independent review.
@@ -255,6 +302,12 @@ Replacement sensitivity contributions must state their own `replacement_source` 
 敏感性分析中的替代贡献必须单独填写 `replacement_source` 和 `replacement_evidence_class`，以便分别追溯情景与基准证据；旧版 `replace` 输入需要补充该字段。
 
 ## 11. Task modes and recovery / 任务模式与恢复
+
+**配对恢复 / Pair recovery**　缺件时恢复原始字节，预检通过后换新目录重建。若已有完整批次仅规格错配，核准正确规格后直接重做只读筛查，保留原回包。筛查退出 1、2、130 分别表示输入或核算失败、命令用法错误、中断。均不使用残缺输出。
+
+For a missing input, restore the original bytes and pass preflight before rebuilding in a fresh directory. For a wrong specification on an intact batch, repeat only the read-only screen with the approved file. Preserve prior evidence. Discard partial results after input or calculation errors (1), bad arguments (2) or interruption (130).
+
+[五类双语请求 / Five bilingual requests](piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/routes.md) · [独立回放 / Independent replay](piezocatalysis-lca-modeling/assets/examples/synthetic-capabilities/README.md)
 
 - **Quick Audit / 快速审查**: inspect only the supplied experiment, inventory, model, or mapping. Identify missing units, evidence, functional unit, boundary, energy, catalyst fate and uncertainty; do not fabricate impacts.
 - **Guided LCA / 引导建模**: define scope, audit evidence, build the foreground, review mapping, check the existing software model and calculate only when prerequisites are met. Scientific and provider decisions need human review.
