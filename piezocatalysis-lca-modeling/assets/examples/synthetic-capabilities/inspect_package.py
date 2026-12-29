@@ -10,7 +10,8 @@ PRODUCT = 'piezocatalysis-lca-modeling'
 ENTRY = 'scripts/piezolca.py'
 RELEASE_270 = '76143d6a44e7b0d0ee01ca79304004d170ded49fa24c697361e0a1337817c583'
 # Frozen v2.7.0 compatibility table and this consumer's independent permission boundary.
-OFFLINE = {'doctor', 'plan', 'preflight-batch', 'batch', 'verify-batch', 'verify-delivery', 'review'}
+LEGACY = {'doctor', 'plan', 'preflight-batch', 'batch', 'verify-batch', 'verify-delivery', 'review'}
+OFFLINE = LEGACY | {'screen-pair'}
 
 
 def _unique(pairs):
@@ -25,7 +26,8 @@ def inspect_package(archive, skill, *, version, archive_sha256, operation):
     raw = Path(archive).read_bytes()
     if sha256(raw).hexdigest() != archive_sha256:
         raise ValueError('archive digest mismatch')
-    if version not in ('2.7.0', '2.8.0') or operation not in OFFLINE:
+    allowed = LEGACY if version == '2.7.0' else OFFLINE
+    if version not in ('2.7.0', '2.8.0') or operation not in allowed:
         raise ValueError('unapproved version or operation')
     if version == '2.7.0' and archive_sha256 != RELEASE_270:
         raise ValueError('unrecognized legacy release')
@@ -68,6 +70,11 @@ def inspect_package(archive, skill, *, version, archive_sha256, operation):
             or {op['id'] for op in operations} != OFFLINE):
         raise ValueError('missing, duplicate or unknown operation')
     selected = next(op for op in operations if op['id'] == operation)
+    if operation == 'screen-pair' and (
+            selected.get('input') != ['piezolca.foreground-batch-result/2', 'piezolca.pair-screen-spec/1']
+            or selected.get('output') != 'piezolca.pair-screen-result/1'
+            or selected.get('schema_path') != 'schema_version'):
+        raise ValueError('unexpected screen-pair format')
     writes = operation == 'batch'
     read_only = not writes
     if (selected.get('requires_engine') is not False

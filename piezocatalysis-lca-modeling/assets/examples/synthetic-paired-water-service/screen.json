@@ -1,0 +1,18 @@
+{
+  "schema_version": "piezolca.pair-screen-spec/1",
+  "manifest_sha256": "2a86776c6f96304877cfff41169ad66b675a40a30fa96b82d5745fda35c3e95d",
+  "pair_id": "pair-1",
+  "domain": {
+    "kind": "rectangle",
+    "operating_electricity_kwh": [
+      0.98,
+      1.02
+    ],
+    "qualifying_water_m3": [
+      0.78,
+      0.86
+    ],
+    "all_combinations_allowed": true,
+    "source": "A13 illustrative bounds, discussion 01"
+  }
+}

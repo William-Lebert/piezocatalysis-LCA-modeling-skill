@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,7 +33,8 @@ print(json.dumps([data['product'], data['software_version'], data['entrypoint'],
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(json.loads(run.stdout), [
                 SKILL.name, '2.8.0', 'scripts/piezolca.py',
-                ['doctor', 'plan', 'batch', 'preflight-batch', 'verify-batch', 'verify-delivery', 'review']])
+                ['doctor', 'plan', 'batch', 'preflight-batch', 'verify-batch', 'verify-delivery', 'review',
+                 'screen-pair']])
             self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_regeneration_and_parser_parameters_match(self):
@@ -78,7 +80,7 @@ print(json.dumps([data['product'], data['software_version'], data['entrypoint'],
         self.assertEqual(plan['scientific_review'], 'NOT_EVALUATED')
         self.assertNotIn('schema_version', plan)
 
-    def test_declaration_does_not_add_a_query_command_or_enable_screening(self):
+    def test_no_query_command_and_screening_requires_explicit_arguments(self):
         for request in ('capabilities', 'screen-pair'):
             with self.subTest(request=request):
                 result = subprocess.run([sys.executable, '-B', '-I', str(SKILL / 'scripts/piezolca.py'), request],
@@ -112,6 +114,22 @@ class ConsumerTests(unittest.TestCase):
     def inspect(self, digest, version='2.8.0', operation='doctor'):
         return inspect_package(self.archive, self.skill, version=version,
                                archive_sha256=digest, operation=operation)
+
+    def test_screening_requires_current_declaration_and_read_only_policy(self):
+        digest = self.pack(self.data)
+        self.assertEqual(self.inspect(digest, operation='screen-pair'), self.entry)
+        op = next(o for o in self.data['operations'] if o['id'] == 'screen-pair')
+        self.assertEqual(op['input'], ['piezolca.foreground-batch-result/2', 'piezolca.pair-screen-spec/1'])
+        self.assertEqual(op['output'], 'piezolca.pair-screen-result/1')
+        with patch.dict(op, output='piezolca.pair-screen-result/99'):
+            with self.assertRaisesRegex(ValueError, 'screen-pair format'):
+                self.inspect(self.pack(self.data), operation='screen-pair')
+        op['read_only'] = False
+        with self.assertRaisesRegex(ValueError, 'offline policy'):
+            self.inspect(self.pack(self.data), operation='screen-pair')
+        self.data['operations'].remove(op)
+        with self.assertRaisesRegex(ValueError, 'missing'):
+            self.inspect(self.pack(self.data), operation='screen-pair')
 
     def test_consumer_stops_on_tampering_and_recovers(self):
         digest = self.pack(self.data)
@@ -150,6 +168,7 @@ class ConsumerTests(unittest.TestCase):
             self.inspect(digest)
         with self.assertRaisesRegex(ValueError, 'unrecognized legacy'):
             self.inspect(digest, version='2.7.0')
-        for choice in ({'version': '9.9.9'}, {'operation': 'screen-pair'}):
+        for choice in ({'version': '9.9.9'}, {'operation': 'unknown'},
+                       {'operation': 'screen-pair', 'version': '2.7.0'}):
             with self.assertRaisesRegex(ValueError, 'unapproved'):
                 self.inspect(digest, **choice)

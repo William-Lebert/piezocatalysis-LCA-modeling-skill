@@ -1,0 +1,21 @@
+{
+  "schema_version": "piezolca.pair-screen-spec/1",
+  "manifest_sha256": "2a86776c6f96304877cfff41169ad66b675a40a30fa96b82d5745fda35c3e95d",
+  "pair_id": "pair-1",
+  "domain": {
+    "kind": "paired_points",
+    "points": [
+      {
+        "id": "p1",
+        "operating_electricity_kwh": 0.98,
+        "qualifying_water_m3": 0.78
+      },
+      {
+        "id": "p2",
+        "operating_electricity_kwh": 1.02,
+        "qualifying_water_m3": 0.84
+      }
+    ],
+    "source": "A13 paired counterexample, discussion 01"
+  }
+}

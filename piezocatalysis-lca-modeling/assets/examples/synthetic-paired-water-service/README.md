@@ -93,8 +93,38 @@ The [internal audit](../../../scripts/treated_water_service.py) reads a complete
 | `route.operating_electricity_kwh`、`route.qualifying_water_m3` | 合计返工及失败尝试的用电，每批合格净水仅计一次。按总用电除以正的总合格量复核强度。实录零值保留，未知量留空。 |
 | `comparability.pairs[]`、`lcia_status` | 保留原始问题和许可。新增核对只能收紧资格。制备缺测保持空值。通用背景检查只投影已有字段，缺少数据库或方法时不可据此前景量做环境排名。 |
 
-A13 checks for explicit treatment and separation coverage on each attempt. Keep the native pair for traceability. Use the audited difference only when `operating_difference_permitted` is true. Background suitability, measured savings and environmental rankings require separate evidence. The test below exercises the audit in the source checkout. No new command is exposed.
+A13 checks for explicit treatment and separation coverage on each attempt. Keep the native pair for traceability. Use the audited difference only when `operating_difference_permitted` is true. Background suitability, measured savings and environmental rankings require separate evidence. The test below exercises the audit in the source checkout. The screen-pair command below uses this audit.
 
 ~~~sh
 python -B -m unittest discover -s tests -p test_treated_water_service.py -v
 ~~~
+
+## S28-04 · Operating electricity screening / 运行用电持平与反转
+
+[screen.json](screen.json) 和 [screen-points.json](screen-points.json) 是项目许可下的公开合成情景，均绑定原始 [A13 清单](paired-batch.json)。在源码根目录运行下列命令。用新的输出目录，逐步核对退出码。预检或批次失败时先停下，保留原件。已有完整批次可以直接从核验步骤开始。
+
+Run from the source root with a new output directory. Stop on failed preflight or an incomplete batch. The last two commands independently verify the full batch and emit UTF-8 JSON to stdout. Save a copy outside the batch if needed.
+
+~~~sh
+S=piezocatalysis-lca-modeling/scripts/piezolca.py
+A=piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service
+python3 -B "$S" preflight-batch "$A/paired-batch.json"
+python3 -B "$S" batch "$A/paired-batch.json" --output-dir paired-results
+python3 -B "$S" verify-batch paired-results --evidence
+python3 -B "$S" screen-pair paired-results --spec "$A/screen.json"
+python3 -B "$S" screen-pair paired-results --spec "$A/screen-points.json"
+~~~
+
+| 核对项 / Check | 结果与限制 / Expected evidence |
+| --- | --- |
+| 原始配对 / Baseline | PC 为 1.20/1.00，PPC 为 1.00/0.80。Δ = E/V − I = +0.05 kWh/m³，正号表示 PPC 单位用电较高。I 为 PC 强度，E 和 V 为 PPC 总运行用电和合格净水量。 |
+| 持平 / Break-even | 固定 1.00 kWh 时需 5/6 m³，较原量增加约 33.33 L。固定 0.80 m³ 时需 0.96 kWh，在给定矩形之外。若 I 为零且 E 为零，所有正净量持平。仅一者为零时没有正净量解。 |
+| 闭矩形 / Rectangle | E ∈ [0.98, 1.02] kWh 和 V ∈ [0.78, 0.86] m³。四角范围约为 [−0.060465, +0.107692] kWh/m³。两侧都可达，边界仅触零不算反转。固定任一量时将其上下限写成相同的值。 |
+| 离散点 / Paired points | p1 和 p2 约为 +0.056410 和 +0.014286 kWh/m³。只计算所列点，禁止拼接和插值。即使另给的离散点出现两种方向，也不能据此断言已列持平点。 |
+
+Supply a UTF-8 `piezolca.pair-screen-spec/1` with the selected `pair_id` and the SHA-256 of the original `batch-input.json` bytes. An optional `domain` must use either a closed rectangle with `all_combinations_allowed` set to the JSON boolean `true`, or a nonempty list of paired points with unique IDs. Use finite JSON numbers in kWh and m³, E ≥ 0 and V > 0. Keep the original baseline even outside the domain. A supplied source documents an assumption. Physical feasibility still needs independent evidence.
+
+- 成功审查返回 0。先看顶层 `status` 和 `claims`，再看 `screen.status`。仅 `evaluated` 且允许运行比较时可使用基点差值。`not_comparable` 或 `not_evaluated` 时，差值与持平条件均为空。已声明但缺一侧的配对保留缺项原因。无范围时仅报原量和解析条件，缺少依据时范围不予评价。
+- 规格、摘要、配对 ID 或批次无效返回 1，参数错误返回 2，中断返回 130。失败时丢弃残缺输出。`source` 绑定清单、批次摘要、规格和两侧原始输入的 SHA-256。研究记录不可混用不同假设的报告。
+- `baseline.native_ppc_minus_pc_kwh_per_m3` 保留有资格的原生浮点差值。基点与情景均按总量的十进制表示复核方向，绝对值不超过 10⁻¹² kWh/m³ 记 `numerical_tie`。`break_even_reachable` 按域内是否满足 E = IV 判定。金标复算的绝对和相对容差为 10⁻¹² 与 10⁻⁹。以上数值容差不代表仪器误差。
+- `screen.points` 给出矩形各异角点或全部离散点，`minimum` 和 `maximum` 标明对应组合。`both_signs_reachable` 和 `continuous_reversal` 分别表示两向可达与连续穿越。无依据的范围不能推断稳健性或概率。情景结果不证明实测节能或生命周期优势。制备缺测留空，LCIA 未运行，补证建议尚未评估。

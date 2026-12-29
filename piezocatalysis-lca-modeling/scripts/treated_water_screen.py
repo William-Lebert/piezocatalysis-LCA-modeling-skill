@@ -1,0 +1,219 @@
+"""Read-only, conditional PPC electricity screening against a verified PC service."""
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
+from hashlib import sha256
+from itertools import product
+from math import isclose
+import re
+
+from audit_and_scale_inventory import number
+from cli_operations import CAPABILITIES
+from cycle_service_review import present
+from treated_water_accounting import index_records, required_text
+from treated_water_service import audit_pair
+from workflow_plan import fields, load_json
+
+OPERATION = next(op for op in CAPABILITIES['operations'] if op['id'] == 'screen-pair')
+ENERGY = 'operating_electricity_kwh'
+WATER = 'qualifying_water_m3'
+INTENSITY = 'operating_electricity_kwh_per_m3'
+DELTA = 'ppc_minus_pc_kwh_per_m3'
+TOLERANCE = Fraction(1, 10**12)  # kWh/m³, for direction only
+
+
+def _quantity(value, field):
+    if type(value) not in (float, int):
+        raise ValueError(f'{field}: expected a JSON number')
+    number(value, field, positive=field == WATER)
+    # Compare decimal inputs as ratios, including exact contact with a closed boundary.
+    return Fraction(str(value))
+
+
+def _result_number(value):
+    try:
+        result = float(value)
+    except OverflowError:
+        raise ValueError('screen result exceeds numeric range') from None
+    if result == 0 and value:
+        raise ValueError('screen result underflow')
+    return result
+
+
+def _screen_float(token):
+    # A tiny nonzero electricity input must never become a supported measured zero.
+    value = float(token)
+    if value == 0:
+        try:
+            if Decimal(token):
+                raise ValueError('screen input underflow')
+        except InvalidOperation:
+            raise ValueError('invalid decimal exponent') from None
+    return value
+
+
+def _read_spec(raw):
+    spec = load_json('screen specification', raw.decode('utf-8-sig'), parse_float=_screen_float)
+    if not isinstance(spec, dict):
+        raise ValueError('expected a screen specification object')
+    required = 'schema_version manifest_sha256 pair_id'
+    fields(spec, required + (' domain' if 'domain' in spec else ''), 'screen specification')
+    if spec['schema_version'] != OPERATION['input'][1]:
+        raise ValueError('unsupported pair screen specification version')
+    required_text(spec, 'pair_id', 'screen specification')
+    if not re.fullmatch('[0-9a-f]{64}', required_text(spec, 'manifest_sha256', 'screen specification')):
+        raise ValueError('invalid manifest_sha256')
+    if 'domain' not in spec:
+        return spec, []
+    domain = spec['domain']
+    if not isinstance(domain, dict):
+        raise ValueError('domain must be an object')
+    source = ' source' if 'source' in domain else ''
+    if source and not isinstance(domain['source'], str):
+        raise ValueError('domain source must be text')
+    if domain.get('kind') == 'rectangle':
+        fields(domain, f'kind {ENERGY} {WATER} all_combinations_allowed' + source, 'rectangle')
+        if domain['all_combinations_allowed'] is not True:
+            raise ValueError('rectangle requires explicit permission for all combinations')
+        bounds = []
+        for field in (ENERGY, WATER):
+            limits = domain[field]
+            if not isinstance(limits, list) or len(limits) != 2:
+                raise ValueError(f'{field}: expected [lower, upper]')
+            lo, hi = (_quantity(v, field) for v in limits)
+            if lo > hi:
+                raise ValueError(f'{field}: reversed interval')
+            bounds.append((lo, hi) if lo != hi else (lo,))
+        return spec, [(None, e, v) for e, v in product(*bounds)]
+    if domain.get('kind') != 'paired_points':
+        raise ValueError('unsupported domain kind')
+    fields(domain, 'kind points' + source, 'paired_points')
+    points = []
+    for label, point in index_records(domain['points'], 'id').items():
+        fields(point, f'id {ENERGY} {WATER}', 'paired point')
+        points.append((label, _quantity(point[ENERGY], ENERGY), _quantity(point[WATER], WATER)))
+    if not points:
+        raise ValueError('expected at least one paired point')
+    return spec, points
+
+
+def _direction(delta):
+    if abs(delta) <= TOLERANCE:
+        return 'numerical_tie'
+    return 'ppc_higher' if delta > 0 else 'ppc_lower'
+
+
+def _point(label, energy, water, delta):
+    result = {ENERGY: _result_number(energy), WATER: _result_number(water),
+              DELTA: _result_number(delta), 'direction': _direction(delta)}
+    if label is not None:
+        result['id'] = label
+    return result
+
+
+def _roots(intensity, energy, water):
+    """Algebraic roots at the original PPC coordinates. No domain is assumed."""
+    volume = energy / intensity if intensity else None
+    return {
+        'equation': 'E = I * V', 'pc_intensity_kwh_per_m3': _result_number(intensity),
+        'at_baseline_water': {ENERGY: _result_number(intensity * water), 'in_domain': None},
+        'at_baseline_electricity': {
+            'solution': 'unique' if volume else ('none' if energy or intensity else 'all_positive_volumes'),
+            WATER: _result_number(volume) if volume else None, 'in_domain': None,
+        },
+    }
+
+
+def _evaluate_range(screen, points, intensity, energy, water):
+    """Only a rectangle permits a continuous solution. A list admits exactly its own rows."""
+    rectangle = screen['kind'] == 'rectangle'
+    deltas = [e / v - intensity for _, e, v in points]
+    rows = [_point(*p, delta) for p, delta in zip(points, deltas, strict=True)]
+    low, high = min(deltas), max(deltas)
+    minimum, maximum = rows[deltas.index(low)], rows[deltas.index(high)]
+    both = low < -TOLERANCE and high > TOLERANCE
+    roots = screen['break_even']
+    if rectangle:
+        _, e0, v0 = points[0]
+        _, e1, v1 = points[-1]
+        inside = e0 <= energy <= e1 and v0 <= water <= v1
+        roots['at_baseline_water']['in_domain'] = v0 <= water <= v1 and e0 <= intensity * water <= e1
+        roots['at_baseline_electricity']['in_domain'] = (e0 <= energy <= e1
+                                                        and intensity * v0 <= energy <= intensity * v1)
+        witness = None
+        if low <= 0 <= high:
+            # First allowed point on E = IV, including I = 0 and boundary-only contact.
+            v = max(v0, e0 / intensity) if intensity else v0
+            witness = _point(None, intensity * v, v, 0)
+    else:
+        inside = any(e == energy and v == water for _, e, v in points)
+        ties = [(row, e, v) for row, (_, e, v), d in zip(rows, points, deltas, strict=True) if d == 0]
+        witness = ties[0][0] if ties else None
+        roots['at_baseline_water']['in_domain'] = any(v == water for _, _, v in ties)
+        roots['at_baseline_electricity']['in_domain'] = any(e == energy for _, e, _ in ties)
+    screen.update(status='evaluated', reason=None, baseline_in_domain=inside, points=rows,
+                  minimum=minimum, maximum=maximum,
+                  delta_min_kwh_per_m3=minimum[DELTA], delta_max_kwh_per_m3=maximum[DELTA],
+                  both_signs_reachable=both, continuous_reversal=rectangle and both,
+                  break_even_reachable=witness is not None, break_even_witness=witness)
+
+
+def _comparison(audit, domain, points):
+    baseline = {DELTA: None, 'direction': None, 'native_ppc_minus_pc_kwh_per_m3': audit[DELTA]}
+    for side in ('pc', 'ppc'):
+        baseline[side] = None if audit['source'][side] is None else {
+            name: audit['checks'][name][side] for name in
+            ('mode', 'evidence_scope', ENERGY, WATER, INTENSITY, 'preparation_electricity_kwh_per_m3')
+        }
+    screen = {
+        'kind': domain['kind'] if domain else None, 'domain': domain,
+        'status': 'not_evaluated', 'reason': 'service_not_eligible',
+        'direction_tolerance_kwh_per_m3': float(TOLERANCE),
+        'baseline_in_domain': None, 'break_even': None, 'break_even_reachable': None,
+        'break_even_witness': None, 'points': [], 'minimum': None, 'maximum': None,
+        'delta_min_kwh_per_m3': None, 'delta_max_kwh_per_m3': None,
+        'both_signs_reachable': None, 'continuous_reversal': None,
+        'scope': 'Conditional operating scenarios only. Physical feasibility is not verified.',
+    }
+    if not audit['operating_difference_permitted']:
+        return baseline, screen
+    pc, ppc = baseline['pc'], baseline['ppc']
+    intensity = _quantity(pc[ENERGY], ENERGY) / _quantity(pc[WATER], WATER)
+    energy, water = _quantity(ppc[ENERGY], ENERGY), _quantity(ppc[WATER], WATER)
+    # Use the same unrounded ratio for a baseline and the identical scenario point.
+    delta = energy / water - intensity
+    baseline[DELTA] = _result_number(delta)
+    if not isclose(baseline[DELTA], audit[DELTA], abs_tol=1e-12, rel_tol=1e-9):
+        raise ValueError('paired difference conflicts with verified route totals')
+    baseline['direction'] = _direction(delta)
+    screen['break_even'] = _roots(intensity, energy, water)
+    if domain is None:
+        screen.update(status='not_requested', reason='no_domain')
+    elif (not present(domain.get('source')) or
+          domain['source'].strip().casefold() in {'unknown', 'n/a', 'unspecified', '未说明', '未知'}):
+        screen['reason'] = 'domain_source_unverified'
+    else:
+        _evaluate_range(screen, points, intensity, energy, water)
+    return baseline, screen
+
+
+def screen_pair(directory, spec_path):
+    """Bind the specification and verified batch to the same bytes used for the decision."""
+    raw = spec_path.read_bytes()
+    spec, points = _read_spec(raw)
+    audit = audit_pair(directory, spec['pair_id'], expected_manifest_sha256=spec['manifest_sha256'],
+                       allow_missing_member=True)
+    source = {**audit['source'], 'spec_sha256': sha256(raw).hexdigest()}
+    native = audit['native_pair']
+    allowed = audit['operating_difference_permitted']
+    baseline, screen = _comparison(audit, spec.get('domain'), points)
+    return {
+        'schema_version': OPERATION['output'],
+        'producer': {'operation': OPERATION['id'], 'software_version': CAPABILITIES['software_version']},
+        'status': 'evaluated' if allowed else audit['status'], 'source': source,
+        'native_status': native['status'], 'checks': audit['checks'], 'issues': audit['issues'],
+        'background': audit['background'], 'baseline': baseline, 'screen': screen,
+        'recommendations': [], 'recommendation_status': 'NOT_EVALUATED',
+        'claims': {'operating_difference_permitted': allowed, 'evidence_scope': native['evidence_scope'],
+                   'measured_savings_claim_permitted': False, 'environmental_ranking_permitted': False,
+                   'lcia_status': audit['lcia_status']},
+    }

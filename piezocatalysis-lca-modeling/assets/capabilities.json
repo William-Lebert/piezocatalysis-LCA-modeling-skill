@@ -400,6 +400,67 @@
       "examples": [
         "assets/examples/synthetic-quality/synthetic-campaigns.json"
       ]
+    },
+    {
+      "id": "screen-pair",
+      "help": "verify one PC/PPC pair and screen operating electricity per qualifying cubic metre",
+      "arguments": [
+        {
+          "name": "directory",
+          "type": "path",
+          "required": true,
+          "default": null,
+          "help": "complete treated-water batch directory"
+        },
+        {
+          "name": "--spec",
+          "type": "path",
+          "required": true,
+          "default": null,
+          "help": "bound pair specification with optional PPC domain"
+        }
+      ],
+      "read_only": true,
+      "requires_new_directory": false,
+      "requires_engine": false,
+      "input": [
+        "piezolca.foreground-batch-result/2",
+        "piezolca.pair-screen-spec/1"
+      ],
+      "output": "piezolca.pair-screen-result/1",
+      "schema_path": "schema_version",
+      "required_fields": [
+        "schema_version",
+        "producer",
+        "status",
+        "source",
+        "checks",
+        "issues",
+        "baseline",
+        "screen",
+        "recommendations",
+        "claims"
+      ],
+      "statuses": [
+        "evaluated",
+        "not_comparable",
+        "not_evaluated"
+      ],
+      "domain_kinds": [
+        "rectangle",
+        "paired_points"
+      ],
+      "exit_codes": {
+        "0": "Check status and claims first. Range status is independent.",
+        "1": "Invalid specification, binding, batch or calculation. No report.",
+        "2": "Invalid CLI arguments. No report.",
+        "130": "Interrupted. Discard partial output."
+      },
+      "examples": [
+        "assets/examples/synthetic-paired-water-service/paired-batch.json",
+        "assets/examples/synthetic-paired-water-service/screen.json",
+        "assets/examples/synthetic-paired-water-service/screen-points.json"
+      ]
     }
   ]
 }

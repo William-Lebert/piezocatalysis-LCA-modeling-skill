@@ -15,7 +15,7 @@ import treated_water_delivery
 from treated_water_service import audit_pair
 
 
-class ServiceTests(unittest.TestCase):
+class PairFixture(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -39,6 +39,8 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(rc, code, summary)
         return output
 
+
+class ServiceTests(PairFixture):
     def check(self, name, status, *, delta=None, reason=None, field=None):
         output = self.batch(name)
         before = hashes(output)

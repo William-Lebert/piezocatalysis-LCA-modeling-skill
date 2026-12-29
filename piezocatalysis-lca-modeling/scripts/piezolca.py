@@ -98,6 +98,22 @@ def main():
             else:
                 result = verify(directory, recorded=manifest)
             code = 0
+        elif args.command == 'screen-pair':
+            from treated_water_screen import screen_pair
+            try:
+                report = screen_pair(args.directory, args.spec)
+                text = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
+                # A redirected JSON report must be UTF-8 regardless of the terminal encoding.
+                if hasattr(sys.stdout, 'buffer'):
+                    sys.stdout.buffer.write((text + '\n').encode('utf-8'))
+                else:
+                    print(text)
+                return 0
+            except KeyboardInterrupt:
+                print('ERROR: screen-pair interrupted', file=sys.stderr)
+                return 130
+            except (RecursionError, OverflowError) as exc:
+                raise ValueError(f'invalid screen input or numeric range: {exc}') from exc
         elif args.command == 'batch':
             from foreground_batch import run_batch
             try:

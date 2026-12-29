@@ -8,7 +8,7 @@
 
 ## 当前路径
 
-v2.8.0 规划聚焦同等处理服务下的用电比较与证据核验。S28-01 以 v2.7.0 正式包和维护基线 `0cb78a0` 固定[七命令兼容约定](../migration-notes.md)。S28-02 从同一份操作定义生成[静态能力声明](../../piezocatalysis-lca-modeling/assets/capabilities.json)，只列已实现的七个命令。`screen-pair` 的回放待功能实现后补验。S28-03 沿用原生配对结论，增加[处理服务核对表](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)。后续按任务书分别核对用电持平与反转、补证建议、双语路由和独立调用。
+v2.8.0 规划聚焦同等处理服务下的用电比较与证据核验。S28-01 以 v2.7.0 正式包和维护基线 `0cb78a0` 固定[七命令兼容约定](../migration-notes.md)。S28-02 从同一份操作定义生成[静态能力声明](../../piezocatalysis-lca-modeling/assets/capabilities.json)，保留原七个命令的离线调用约定。S28-03 沿用原生配对结论，增加[处理服务核对表](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)。S28-04 通过只读 [screen-pair](../../piezocatalysis-lca-modeling/scripts/treated_water_screen.py) 核对运行用电、持平与反转，并补齐 G09 回放。补证建议、双语路由与独立调用分别留给后续任务。
 
 本仓维护 Skill、计算脚本、示例和现有网站。网站功能不在 S28 范围内。PiezoLCA 先独立验证版本包与本地 CLI。跨仓真实联调和仿真按独立 ActiLCA 计划另行验收。
 

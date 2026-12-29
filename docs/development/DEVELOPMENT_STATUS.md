@@ -2,6 +2,12 @@
 
 [路线图与完整执行计划](ROADMAP.md)
 
+## S28-04 · v2.8.0 运行用电持平与反转
+
+本地开发候选，基线 `b9085f5`。G22–G31 和 G09 使用[处理水样例与手算](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)。[只读筛查](../../piezocatalysis-lca-modeling/scripts/treated_water_screen.py)复用整批核验和同等服务判定。基点与情景分开，显式独立矩形可核对连续穿越，离散点按 ID 逐个核对。两种域都报告原始来源、限制与域内持平依据。合成假设不作为实测节能或环境排名证据。
+
+[操作定义](../../piezocatalysis-lca-modeling/scripts/cli_operations.py)生成八项离线能力。保留旧七项命令与默认 doctor，精确锁定的 v2.7.0 只支持旧命令。[专项回归](../../tests/test_treated_water_screen.py)包括成败恢复、近零、分母和单位、域外根、缺测和原始摘要。下一项 S28-05 待授权，补证建议仍未评估。未联调 ActiLCA。T-902、T-905 继续待补，正式归档沿用 v2.7.0。
+
 ## S28-03 · v2.8.0 处理服务可比性
 
 本地开发候选，以 `f3b1810` 为基线。PL-S28/1.0.0 的 G13–G21 复用[公开 PC／PPC 输入和字段核对表](../../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/README.md)。[内部核对](../../piezocatalysis-lca-modeling/scripts/treated_water_service.py)从已核验的完整处理水批次按 ID 选择配对，保留原始摘要、证据来源和原生限制。处理服务投影与通用背景条件分别报告。A13 以总运行电量和合格净量复核强度，PPC 减 PC 为 +0.05 kWh/m³，制备未核算，LCIA 未运行。
