@@ -4445,6 +4445,10 @@ for (const zh of [true, false]) {
       await field('deviceRun').selectOption('1');
       await pick.selectOption('loading');
       await expect(choice).toHaveValue('auto');
+      await page.setViewportSize({ width: 360, height: 800 });
+      await expect(pick.locator('option:checked')).toHaveText(
+        zh ? '360 mg · 换算' : '360 mg · Calculated',
+      );
       await expect(form.locator('.dose-used')).toContainText('360 mg');
       await choice.selectOption('mass');
       await expect(form.locator('.dose-used')).toContainText('360 mg');

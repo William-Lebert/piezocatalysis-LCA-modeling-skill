@@ -1297,4 +1297,5 @@ summary {
   border-inline-start: 3px solid var(--accent);
 }
 .dose-preview select { display: block; width: 100%; max-width: 32rem; }
+.dose-preview strong, .dose-difference span { display: inline-block; max-width: 100%; }
 .dose-difference { color: var(--alert); }

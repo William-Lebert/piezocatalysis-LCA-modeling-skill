@@ -107,11 +107,14 @@ export function DosePreview({
           {difference && (
             <p className="dose-difference">
               {zh ? '配液体积与进水体积不同' : 'Dosing and influent volumes differ'} ·{' '}
-              {difference.doseL} L ≠ {difference.influentL} L
+              <span>
+                {difference.doseL} L ≠ {difference.influentL} L
+              </span>
               {difference.atInfluent != null && (
                 <>
                   {' '}
-                  · {zh ? '若改用进水体积' : 'With influent volume'} {difference.atInfluent} mg
+                  · {zh ? '若改用进水体积' : 'With influent volume'}{' '}
+                  <span>{difference.atInfluent} mg</span>
                 </>
               )}
             </p>
@@ -134,10 +137,10 @@ export function DosePreview({
                       : 'Table default'}
                 </option>
                 <option value="mass" disabled={weighed == null}>
-                  {massLabel} · {weighed == null ? '—' : weighed + ' mg'}
+                  {weighed == null ? '—' : weighed + ' mg'} · {zh ? '称量' : 'Weighed'}
                 </option>
                 <option value="loading" disabled={calculated == null}>
-                  {loadingLabel} · {calculated == null ? '—' : calculated + ' mg'}
+                  {calculated == null ? '—' : calculated + ' mg'} · {zh ? '换算' : 'Calculated'}
                 </option>
               </select>
             </label>
