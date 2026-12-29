@@ -76,7 +76,8 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
       return false;
     if (
       key === 'catalyst_loading_mg_L' &&
-      catalystMode(audit.mapping) !== catalystMode(foreground.mapping)
+      catalystMode(audit.input.table, audit.mapping, row) !==
+        catalystMode(foreground.input.table, foreground.mapping, row)
     )
       return true;
     if (

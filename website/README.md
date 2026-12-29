@@ -128,6 +128,21 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
 3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
 
+### 配液体积与逐次投加量 / Dosing volume and dry mass by run
+
+1. 把[合成 AR01–AR06](tests/fixtures/AR.csv)导入数据工作台，确认列映射后进入 Quick Audit。奇数行记录称量，偶数行记录浓度。逐行匹配应得到 **400、360、420、300、300、270 mg**。两项都缺测时保留空值。两项都有且不一致时，在计算预览选择“本次投加量来源”，或给双来源记录指定默认值。单次选择优先。更换相关列或单位后需重新确认。
+2. 在副本中把 `dose_volume_mL` 改为 `Dosing volume (mL)` 或 `V_dose_mL`。有多个候选列或列名未标明单位时，请明确选择并核对原单位。点击提示定位 AR02。先用 1.8 L 分散催化剂，按此体积定义的 200 mg/L 对应干质量 360 mg。另加 0.2 L 后处理 2 L 水。若浓度按进水体积定义才使用 400 mg。水相表观去除量仍为 2 L × (25 − 10) mg/L = 30 mg。
+3. 来源填写合成实验，证据选情景，目标表观去除 90 mg。主表和制备表选净值，独立追加搅拌、水泵及每批煅烧炉。导回质量报告，从 AR02 进入 Guided LCA。3 次处理用电 0.120 kWh。有效使用 1 次并假定线性缩放时，制备需 3 × 0.360 g ÷ 1.2 g/批 × 0.600 kWh/批 = **0.540 kWh**。核对前景和目标映射表。AR04–AR06 的复用记录需单独核查。
+
+Import the [synthetic AR table](tests/fixtures/AR.csv) and confirm the column mapping. Odd rows have a weighed dry mass and even rows have a loading. Quick Audit should export **400, 360, 420, 300, 300 and 270 mg**. A single available reading is used directly. If both are missing, the dose stays blank. If the readings disagree, choose a source in the run preview or set a preference for rows with both readings. Run selections take precedence. Recheck after remapping columns or units.
+
+In a copy, rename `dose_volume_mL` to `Dosing volume (mL)` or `V_dose_mL`. Resolve ambiguous columns and check the units. Follow the volume notice to AR02. The loading refers to 1.8 L at dosing, giving 200 mg/L × 1.8 L = 360 mg. The other 0.2 L is added later. Using the full 2 L would give 400 mg. The treated volume is 2 L and apparent removal is 30 mg per run.
+
+Choose Scenario and target 90 mg. Use both net meters and add the independent stirrer, pump and batch calciner. Return the local report, open AR02 in Guided LCA and check the mapping CSV. Three runs require 0.120 kWh for treatment. With one effective use and linear scaling, preparation uses 3 × 0.360 g ÷ 1.2 g per batch × 0.600 kWh per batch = **0.540 kWh**. Verify reuse in AR04–AR06 separately.
+
+旧项目按原有整列选择与摘要恢复。要改用逐行匹配，请重新核对映射、应用输入并重跑本地程序。
+Older projects retain their saved column choice and input hash. To adopt per-run matching, review the mapping, apply the input and rerun the local workflow.
+
 ### 催化剂投加浓度与同批领用 / Catalyst loading and batch withdrawals
 
 [合成 AQ01–AQ06](tests/fixtures/AQ.csv) · [短缺情景的核算与绘图文件](tests/fixtures/aq/README.md)
