@@ -135,6 +135,7 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 1. 在数据工作台确认映射并进入 Quick Audit。处理用电选净值，搅拌和水泵按次独立追加。制备选每批净值，独立追加 `prep_calciner_Wh`。目标为表观去除 108 mg，证据选“情景”。AP02 单次去除 36 mg，三次处理需 0.108 kWh，一批制备需 0.570 kWh。
 2. 在副本中只改 AP02 的制备表号为 `LAB-012`、净值为 690 Wh、结束读数为 51.890 kWh。B901 的 AP01、AP03 仍记录 `LAB-12` 和 390 Wh。核查按批号和设备列先找出不同来源，保留两种表号。即使净值相等，起止区间不同也需核对。
 3. 另取原表副本，把 B901 三行制备结束读数改为 51.620 kWh，净值改为 420 Wh。处理 AP02 使用同一表号，51.590–51.620 kWh 全段重叠 30 Wh。改用 51.605 kWh 和 405 Wh 时交集为 15 Wh。相邻区间无交集。
+   - 单选复核时，从原表重新开始。只把 AP01 的制备结束读数改为 51.605 kWh、净值改为 405 Wh，取消制备批号映射后选 AP02。使用净值或起止差值时都应看到 AP01 与 AP02 重叠 15 Wh。AP02 制备仍为 0.570 kWh，处理仍为 0.108 kWh。改选 AP03 时提示消失。
 4. 处理选用电表时，核对两阶段的主表及独立追加设备。多通道请映射 `prep_meter_channel`、`meter_channel` 和分表通道列。未映射通道时按表号保守提示。映射后通道为空的行单列待核查。每段读数显示一组重叠对照，重复引用同一批次不会累加。交集按原始读数计算，不能直接从目标用电扣除。请复核电表归零、换表、分段加热和分摊记录。
 5. 导回审查报告，从 AP02 继续 Guided LCA。核对目标映射 CSV 的制备用电来源。导入匹配的前景、连接和核算文件后，贡献图及 PNG、SVG 保留警示。旧项目恢复后会根据原表重新检查，原始任务和报告保持原摘要。要把新提示写入旧任务，请重新应用映射并运行本地流程。
 
@@ -142,6 +143,7 @@ Use the [synthetic AP table](tests/fixtures/AP.csv) in Quick Audit. Select net r
 
 - In a copy, change the AP02 preparation meter ID to `LAB-012`, net use to 690 Wh and final reading to 51.890 kWh. Check the two B901 records for 390 Wh on `LAB-12`. A change in meter, channel or register interval for one device column requires review even at equal consumption. IDs are never merged automatically.
 - In a fresh copy, end all three B901 preparation records at 51.620 kWh and set their net use to 420 Wh. The AP02 treatment interval overlaps by 30 Wh. Using 51.605 kWh and 405 Wh instead gives 15 Wh. Adjacent readings do not overlap.
+- Starting from the original table, change only AP01 to 51.605 kWh and 405 Wh. Clear the preparation batch ID mapping and select AP02. Both net and difference modes flag a 15 Wh overlap with AP01. AP02 still uses 0.570 kWh for preparation and 0.108 kWh for treatment. Selecting AP03 clears the warning.
 - With metered treatment, the review covers primary meters and independently added devices. Map `prep_meter_channel`, `meter_channel` and device channels for independent registers. Unmapped channels leave a possible match by ID. A blank mapped channel is flagged and skipped. Each affected interval shows one comparison. Check resets, meter changes and allocation against the original log. Overlap is measured before scaling. No energy is deducted.
 - Continue from AP02 to Guided LCA. Inspect the preparation source in the target mapping CSV and the linked contribution plot using the [matching files](tests/fixtures/ap/README.md). Restoring older projects checks the table again without rewriting saved inputs. Reapply and rerun to include new notes in the foreground and exports.
 

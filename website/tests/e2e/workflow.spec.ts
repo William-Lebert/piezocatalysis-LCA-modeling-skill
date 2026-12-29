@@ -4329,6 +4329,27 @@ for (const zh of [true, false]) {
   const stage = zh ? '制备与处理跨阶段读数重叠' : 'Preparation and treatment overlap';
   const source = zh ? '同批制备设备来源不一致' : 'Preparation source differs within batch';
   test(
+    lang + ' AP02 · single run retains the 15 Wh overlap with AP01 without batch IDs',
+    async ({ page }) => {
+      const { form, alerts } = await openBatch(page, 'single.csv', apUpload('firstOnly'));
+      const run = form.getByLabel(zh ? '使用记录' : 'Records to use');
+      const mode = form.locator('[name=energyMode]');
+      await form.locator('#source-prep_batch_id').selectOption('');
+      await run.selectOption('1');
+      await mode.selectOption('meter');
+      await expect(alerts).toContainText(stage);
+      await expect(alerts).toContainText(/LAB-12.*AP01.*AP02.*15 Wh.*51.59–51.605 kWh/);
+      await run.selectOption('2');
+      await expect(alerts).toHaveCount(0);
+      await run.selectOption('1');
+      await mode.selectOption('average');
+      await expect(alerts).toHaveCount(0);
+      await mode.selectOption('difference');
+      await expect(alerts).toContainText(/AP01.*AP02.*15 Wh/);
+    },
+  );
+
+  test(
     lang + ' AP01–AP06 · adjacent readings, distinct meters and independent channels',
     async ({ page }) => {
       for (const variant of ['normal', 'separate'] as const) {
