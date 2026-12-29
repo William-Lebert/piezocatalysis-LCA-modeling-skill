@@ -2,6 +2,14 @@
 
 [路线图与完整执行计划](ROADMAP.md)
 
+## T-2003 · v2.8.0 正式版定稿 · 2026-12-30
+
+基线 `14deefc55e141d21e6efd9367848de9765e95f3e` 已整合网站 PR #52、#53，基线本机 851 项测试通过。[五项 CI](../RELEASE_VALIDATION.md)按原提交记录。由 `cli_operations.py` 生成的能力声明使用 `2.8.0` 和 `release`。八个离线操作、科研计算和历史交付格式保持不变。
+
+[本版引用](../../CITATION.cff)沿用 Pu, Xiaoyu 为唯一作者，Gu, Jing 在 Zenodo 元数据中保留相关贡献者身份。v2.8.0 版本 DOI 待确认。冻结提交和两个 ZIP 的 SHA-256 见包外清单。发布日变更时同步日期并重新验收。
+
+范围限科研软件和已验证合成案例。独立调用只覆盖文件与进程契约。T-902、T-905 和 ActiLCA 真实联调待补。下一步为 T-802，在新提交上复验五项 CI。推送、主线晋级与公开发布待授权。
+
 ## T-2003 · v2.8.0 本地正式候选
 
 基线 `598942731644e5e6b5d0f9426738e58e7dcee18c`。T-2004 复核了七轮 48 组本地证据和源码包 851 项测试，见[验证范围](../RELEASE_VALIDATION.md)。T-2003 定稿[中英文操作步骤](../../USER_MANUAL_BILINGUAL.md#paired-water)、[工具索引](../../piezocatalysis-lca-modeling/references/tool-index.md)、[迁移和回退](../migration-notes.md)、[平台适用范围](../../platforms/README.md)及双包说明。

@@ -6,7 +6,7 @@
 
 An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and piezo-photocatalytic systems. It supports evidence review, foreground inventory, background mapping, scenario recalculation and reproducible reporting.
 
-**v2.8.0 发布候选 / Release candidate** · [验证范围 / Validation](docs/RELEASE_VALIDATION.md) · [从 v2.7.0 升级与回退 / Upgrade and rollback](docs/migration-notes.md)
+**v2.8.0 · 2026-12-30** · [验证范围 / Validation](docs/RELEASE_VALIDATION.md) · [从 v2.7.0 升级与回退 / Upgrade and rollback](docs/migration-notes.md)
 
 [PC 与 PPC 合成示例](USER_MANUAL_BILINGUAL.md#paired-water)按每立方米合格净交付水比较运行用电，检查什么条件会改变结论，并指出应先核实的记录。
 
@@ -29,12 +29,16 @@ An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and p
 
 双语科研工作台源码位于 Git 仓库的 `website/`。查阅网站记录中的相对链接请使用同提交 Git 工作树。 / Workbench files and links in its development log require the matching Git checkout. [网站验收 / Website status](docs/development/WEB_DEVELOPMENT_STATUS.md)
 
-使用未归档的候选时，请记录版本、完整提交和使用的 ZIP 的 SHA-256。下方版本 DOI 和 `CITATION.cff` 仅适用于所列归档。
+## 软件引用 / Software citation
 
-For an unarchived candidate, record its version, full commit and the SHA-256 of the ZIP used. The version DOI and `CITATION.cff` refer only to the archive named below.
+Pu, X. (2026). *Piezocatalysis LCA Modeling Skill (v2.8.0)* [Computer software]. [GitHub](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill) · [机器可读引用 / Citation metadata](CITATION.cff)
+
+在获得 v2.8.0 专属 DOI 前，请附完整提交号和所用 ZIP 的 SHA-256。
+
+Until a version DOI is available for v2.8.0, include the full commit and the SHA-256 of the ZIP you used.
 
 ## 正式归档引用 / Archived software citation
 
 Pu, X. (2026). *Piezocatalysis LCA Modeling Skill (v2.7.0)* [Computer software]. Zenodo. [版本 DOI / Version DOI](https://doi.org/10.5281/zenodo.25625835)
 
-[历次归档（概念 DOI） / Archived versions (concept DOI)](https://doi.org/10.5281/zenodo.23813629) · [机器可读引用 / Citation metadata](CITATION.cff)
+[历次归档（概念 DOI） / Archived versions (concept DOI)](https://doi.org/10.5281/zenodo.23813629)

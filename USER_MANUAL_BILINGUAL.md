@@ -20,9 +20,9 @@ For the source ZIP, use [the extraction and verification steps](docs/source-arch
 
 源码 ZIP 请按[解压和校验步骤](docs/source-archive.md)操作。工作台位于同一 Git 版本的 `website/`。模型核验和引擎调用由本地 Skill 执行。
 
-**v2.8.0 CLI**　从可信记录核对 ZIP 摘要，使用 Python 3.11 或 3.12。在含 `SKILL.md` 的目录静态读取 [`assets/capabilities.json`](piezocatalysis-lca-modeling/assets/capabilities.json)。核对 `software_version`、`release_stage`、`entrypoint` 和所需操作。下方[配对示例](#paired-water)无需模型、数据库或 openLCA。
+**v2.8.0 CLI**　从可信记录核对 ZIP 摘要，使用 Python 3.11 或 3.12。在含 `SKILL.md` 的目录静态读取 [`assets/capabilities.json`](piezocatalysis-lca-modeling/assets/capabilities.json)。确认 `software_version` 为 `2.8.0`、`release_stage` 为 `release`，再核对 `entrypoint` 和所需操作。下方[配对示例](#paired-water)无需模型、数据库或 openLCA。
 
-Verify the ZIP digest against a trusted record. With Python 3.11 or 3.12, read the capability file in the Skill directory and check the approved version, release stage, entry point and operation. The [paired example](#paired-water) runs offline with the standard library. Use the [migration guide](docs/migration-notes.md) for older packages.
+Verify the ZIP digest against a trusted record. With Python 3.11 or 3.12, read the capability file in the Skill directory and check for version `2.8.0`, stage `release`, the entry point and the required operation. The [paired example](#paired-water) runs offline with the standard library. Use the [migration guide](docs/migration-notes.md) for older packages.
 
 ## 3. Recommended input package / 推荐输入资料
 
@@ -287,9 +287,9 @@ For each delivered claim, record the functional unit, boundary, evidence, provid
 
 ## 10. Public release / 公开发布
 
-The standard distributable contains the MIT software, documentation, templates and synthetic cases. Release real-case material only within explicit data permissions and relevant database or method licenses. Cite the [formal archive listed in the README](README.md#正式归档引用--archived-software-citation).
+The standard distributable contains the MIT software, documentation, templates and synthetic cases. Release real-case material only within explicit data permissions and relevant database or method licenses. Use the [citation for the version you ran](README.md#软件引用--software-citation) and record the full commit and ZIP digest.
 
-标准分发包包含 MIT 许可的软件、文档、模板和合成案例。真实资料仅在明确授权且符合数据库和方法许可时发布。软件引用参见 [README 中的正式归档](README.md#正式归档引用--archived-software-citation)。
+标准分发包包含 MIT 许可的软件、文档、模板和合成案例。真实资料仅在明确授权且符合数据库和方法许可时发布。按[实际使用的版本引用](README.md#软件引用--software-citation)，记录完整提交号与 ZIP 摘要。
 
 ## Optional advanced-engine evaluation / 可选高级引擎评估
 

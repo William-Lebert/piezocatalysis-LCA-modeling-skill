@@ -41,9 +41,9 @@ Record the source commit, input SHA-256 values, commands, Python and engine vers
 python tests/integration_synthetic_cycle_workflow.py --case constant
 ```
 
-Use the [formal software citation](../../CITATION.cff) for the published version and identify the actual candidate commit separately. For restricted cases, share only licensed artifacts, public procedures and authorized summaries. Document the frozen functional unit, the evidence for scenario assumptions and who reviewed each scientific claim.
+Use the [software citation](../../CITATION.cff) from the version you ran. Record its full commit and ZIP digest. Use a version DOI only for its corresponding archive. For restricted cases, share only licensed artifacts, public procedures and authorized summaries. Document the frozen functional unit, the evidence for scenario assumptions and who reviewed each scientific claim.
 
-使用[正式软件引用](../../CITATION.cff)，若稿件使用开发候选，另列实际提交。受限案例只共享获准产物、公开程序及许可范围内的摘要。记录冻结功能单位、情景设定依据及审核人。
+使用实际运行版本附带的[软件引用](../../CITATION.cff)，记录完整提交和 ZIP 摘要。版本 DOI 只用于对应归档。受限案例只共享获准产物、公开程序及许可范围内的摘要。记录冻结功能单位、情景设定依据及审核人。
 
 ## Maintenance / 维护
 

@@ -2,7 +2,7 @@
 
 ## v2.8.0 · 同等处理服务下的运行用电 / Electricity for matched treatment services
 
-**本地正式候选 / Local release candidate**　范围限科研软件、工作流和已验证的公开合成案例。按每立方米合格净交付水比较光催化（PC）与压电光催化（PPC）。用户输入的完整性、计量质量和边界决定结果适用性。
+**v2.8.0 · 2026-12-30**　范围限科研软件、工作流和已验证的公开合成案例。按每立方米合格净交付水比较光催化（PC）与压电光催化（PPC）。用户输入的完整性、计量质量和边界决定结果适用性。
 
 Scope covers research software and the specified public synthetic examples. Compare operating electricity per qualifying cubic metre only after checking the treatment service, delivery evidence and meter coverage.
 
@@ -16,7 +16,9 @@ Scope covers research software and the specified public synthetic examples. Comp
 
 **证据归属 / Evidence by revision**　七轮本地验收到 `5989427` 共 48 组，前六轮 41 组，末轮 7 组。G09 成败回放补齐后仅计一次。基线源码包通过 851 项测试。独立调用覆盖 12 组对照及 50 项离线拒收变体。复验命令见[手册](../USER_MANUAL_BILINGUAL.md#paired-water)和[双包构建](source-archive.md)。本次定稿的完整提交和制品摘要以各自包外清单为准。
 
-The 48 groups are cumulative local evidence through `5989427`. The [five bilingual routes](../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/routes.md) use fixed requests. For this candidate, match each ZIP to its own external manifest. Run `python -B -m unittest discover -s tests -v` from the extracted source root and [replay the two versions](migration-notes.md).
+The 48 groups are cumulative local evidence through `5989427`. The [five bilingual routes](../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/routes.md) use fixed requests. Match each ZIP to its own external manifest. Run `python -B -m unittest discover -s tests -v` from the extracted source root and [replay the two versions](migration-notes.md).
+
+**CI 基线 / CI baseline**　[14deefc](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/commit/14deefc55e141d21e6efd9367848de9765e95f3e) 的[四项跨平台作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/52558536211)和[网站作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/52558536063)通过。正式版更改了版本标记和引用，需按最终提交单独验收。These runs cover the integration baseline. Verify all five jobs again on the exact release commit.
 
 **未验证 / Outside this evidence**　固定问句不验证真实模型路由，独立调用不代表 ActiLCA 真实跨仓联调。未新增实际引擎复算。真实案例同批原件和两项签审（T-902）及第三方复验（T-905）待补。禁止据此宣称实测节能或环境优劣。
 

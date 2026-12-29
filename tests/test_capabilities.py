@@ -32,7 +32,7 @@ print(json.dumps([data['product'], data['software_version'], data['release_stage
                                  cwd=directory, capture_output=True)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(json.loads(run.stdout), [
-                SKILL.name, '2.8.0', 'release_candidate', 'scripts/piezolca.py',
+                SKILL.name, '2.8.0', 'release', 'scripts/piezolca.py',
                 ['doctor', 'plan', 'batch', 'preflight-batch', 'verify-batch', 'verify-delivery', 'review',
                  'screen-pair']])
             self.assertEqual(list(Path(directory).iterdir()), [])

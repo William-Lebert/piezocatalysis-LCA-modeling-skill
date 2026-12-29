@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.8.0 — 发布候选 / Release candidate
+## 2.8.0 — 2026-12-30
 
 ### 自 v2.7.0 以来 / Since v2.7.0
 

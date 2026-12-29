@@ -1,6 +1,6 @@
 # A13 独立回放 / Independent replay
 
-用已核准的 v2.7.0 原始源码 ZIP 与 v2.8.0 候选练习跨版本读取。只用随项目提供的 MIT 合成数据，限 3 mg/L 的处理水示例。此程序验证公开文件和命令。真实 ActiLCA 适配、实验、LCIA 和独立科研复核另验。
+用已核准的 v2.7.0 原始源码 ZIP 与 v2.8.0 分发包练习跨版本读取。只用随项目提供的 MIT 合成数据，限 3 mg/L 的处理水示例。此程序验证公开文件和命令。真实 ActiLCA 适配、实验、LCIA 和独立科研复核另验。
 
 This standard-library example checks two pinned local programs against known answers. It uses the public synthetic fixtures under the project license. It neither imports the process model nor requires a service. Its fixed assertions cover A13, not arbitrary studies.
 
@@ -8,7 +8,7 @@ This standard-library example checks two pinned local programs against known ans
 
 在执行前从可信的交付记录核对两份 ZIP 和调用方。把本目录的三个 Python 文件复制到独立位置，指定解包内含 `SKILL.md` 的目录。使用已批准的 Python 3.11 或 3.12，输出路径必须全新且位于安装目录之外。旧版只支持原七条命令，缺少新能力时不回退到别的程序。
 
-Verify the ZIPs and the caller against independent records before execution. Use a trusted copy of the three adjacent scripts. Set the variables below to absolute paths, except for the candidate digest. The expected digest comes from the approval record. The selected ZIP alone cannot establish trust.
+Verify the ZIPs and the caller against independent records before execution. Use a trusted copy of the three adjacent scripts. Set the variables below to absolute paths, except for the v2.8.0 ZIP digest. The expected digest comes from the approval record. The selected ZIP alone cannot establish trust.
 
 ```sh
 python -I -B -S -X utf8 "$CALLER/replay_a13.py" \

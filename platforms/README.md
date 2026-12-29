@@ -8,12 +8,14 @@ Use the same Skill source and public synthetic cases across platforms. 各平台
 
 The [CLI contract](../piezocatalysis-lca-modeling/assets/capabilities.json) targets Python 3.11 and 3.12 for offline calls. Plotting tests have extra dependencies. Scope each result to its commit and runtime.
 
+[基线 CI](../docs/RELEASE_VALIDATION.md) 的结果仅适用于所列提交。Run all five jobs again on the final commit.
+
 | 环境 / Environment | 已有证据或待验内容 / Evidence and limits |
 | --- | --- |
 | macOS 27.3 arm64 · CPython 3.11.15 | `5989427` 本地源码包 851 项通过。两个包从独立目录回放 A13 和旧版流程。Local replay covers files and processes, including recovery. |
-| Windows、macOS · Python 3.11 | 发布候选 CI 待同提交核对。Windows hosted CI and the Windows ARM64 embeddable interpreter are separate checks. |
-| Linux · Python 3.11 / 3.12 | 两项核心 CI 待验。Report optional plotting skips separately on each runner. |
-| 网站 / Website | 网站 CI 另验。The science fixture check alone cannot establish browser support or deployment. |
+| Windows、macOS · Python 3.11 | `14deefc` 各通过 849 项，跳过 2 项。Windows hosted CI and the Windows ARM64 embeddable interpreter are separate checks. |
+| Linux · Python 3.11 / 3.12 | `14deefc` 各通过 841 项，跳过 10 项，含 8 项绘图测试。Each Linux run skipped eight optional plotting tests and two scanner checks. |
+| 网站 / Website | `14deefc` 通过 293 项单测、59 项科研核对、5 项 Pages 检查及两组浏览器回归（170 和 510 项）。These checks cover the workbench in CI. Deployment is separate. |
 | 引擎与外部调用 / Engines and callers | A13 无需 IPC。既有 openLCA 2.7.0 实测见下方原提交。No new engine, Brightway, SimaPro or live ActiLCA integration claim. |
 
 [复验范围 / Validation](../docs/RELEASE_VALIDATION.md) · [解包与检查 / Package checks](../docs/source-archive.md) · [迁移和回退 / Migration and rollback](../docs/migration-notes.md)

@@ -4,7 +4,11 @@ import unittest
 from pathlib import Path
 
 
-# Pin the DOI assigned to this archive, even when the changelog has newer work.
+RELEASE_VERSION = "2.8.0"
+RELEASE_DATE = "2026-12-30"
+REPOSITORY = "https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill"
+
+# Keep the last assigned version DOI separate until this release has its own.
 ARCHIVED_VERSION = "2.7.0"
 ARCHIVED_DATE = "2026-12-25"
 VERSION_DOI = "10.5281/zenodo.25625835"
@@ -43,7 +47,12 @@ class ZenodoMetadataTests(unittest.TestCase):
         self.assertNotIn("version", metadata)
         self.assertNotIn("doi", metadata)
 
-    def assert_archived_citation(self, citation, metadata, readme, changelog):
+    def citation_section(self, readme, title):
+        sections = re.findall(rf"^## {re.escape(title)}[ \t]*\n(.*?)(?=^## |\Z)", readme, re.M | re.S)
+        self.assertEqual(len(sections), 1, f"README section {title}")
+        return sections[0]
+
+    def assert_citations(self, citation, metadata, readme, changelog):
         for cff_key, zenodo_key in (("title", "title"), ("type", "upload_type"), ("license", "license")):
             cited = self.cff_scalar(citation, cff_key)
             deposited = metadata[zenodo_key]
@@ -63,26 +72,31 @@ class ZenodoMetadataTests(unittest.TestCase):
         self.assertEqual(orcid, creator["orcid"], "ORCID")
         self.assertEqual(orcid, "0009-0002-3687-7560", "archived ORCID")
 
-        self.assertEqual(self.cff_scalar(citation, "version"), ARCHIVED_VERSION, "archive version")
-        self.assertEqual(self.cff_scalar(citation, "date-released"), ARCHIVED_DATE, "archive date")
-        self.assertEqual(self.cff_scalar(citation, "doi"), VERSION_DOI, "version DOI")
-        heading = re.escape(ARCHIVED_VERSION)
-        self.assertEqual(
-            re.findall(rf"^## {heading} — (.+)$", changelog, re.M),
-            [ARCHIVED_DATE],
-            "archived CHANGELOG entry",
-        )
+        self.assertEqual(self.cff_scalar(citation, "version"), RELEASE_VERSION, "release version")
+        self.assertEqual(self.cff_scalar(citation, "date-released"), RELEASE_DATE, "release date")
+        self.assertEqual(self.cff_scalar(citation, "repository-code"), REPOSITORY, "release repository")
+        self.assertNotRegex(citation, r"(?m)^doi\s*:", "unconfirmed version DOI")
+        for version, date in ((RELEASE_VERSION, RELEASE_DATE), (ARCHIVED_VERSION, ARCHIVED_DATE)):
+            self.assertEqual(
+                re.findall(rf"^## {re.escape(version)} — (.+)$", changelog, re.M),
+                [date],
+                f"CHANGELOG entry for {version}",
+            )
 
-        sections = re.findall(
-            r"^## 正式归档引用 / Archived software citation[ \t]*\n(.*?)(?=^## |\Z)",
-            readme,
-            re.M | re.S,
-        )
-        self.assertEqual(len(sections), 1, "README archived citation section")
-        doi_links = re.findall(r"\]\(https://doi\.org/([^)\s]+)\)", sections[0])
+        current = self.citation_section(readme, "软件引用 / Software citation")
+        self.assertIn(f"**v{RELEASE_VERSION} · {RELEASE_DATE}**", readme, "README release date")
+        self.assertIn(f"(v{RELEASE_VERSION})* [Computer software]. [GitHub]({REPOSITORY})", current,
+                      "README release reference")
+        self.assertIn("](CITATION.cff)", current)
+        self.assertNotIn("10.5281/zenodo.", current, "README unconfirmed DOI")
+
+        archived = self.citation_section(readme, "正式归档引用 / Archived software citation")
+        self.assertNotIn("](CITATION.cff)", archived)
+        heading = re.escape(ARCHIVED_VERSION)
+        doi_links = re.findall(r"\]\(https://doi\.org/([^)\s]+)\)", archived)
         self.assertCountEqual(doi_links, [VERSION_DOI, CONCEPT_DOI], "README DOI links")
         self.assertRegex(
-            sections[0],
+            archived,
             rf"(?m)^\S[^\n]*\(v{heading}\)[^\n]*\]\(https://doi\.org/{re.escape(VERSION_DOI)}\)",
             "README archive version and version DOI must be cited together",
         )
@@ -96,36 +110,39 @@ class ZenodoMetadataTests(unittest.TestCase):
         self.assert_zenodo_roles(self.metadata)
 
     def test_archived_fields_match(self):
-        self.assert_archived_citation(self.citation, self.metadata, self.readme, self.changelog)
+        self.assert_citations(self.citation, self.metadata, self.readme, self.changelog)
 
     def test_development_entries_can_precede_archive(self):
         historical = self.changelog.removeprefix("# Changelog\n\n")
         for newer in ("## Unreleased", "## 2.2.1 — 2026-12-04"):
             with self.subTest(heading=newer):
                 changelog = f"# Changelog\n\n{newer}\n\n- Development entry.\n\n{historical}"
-                self.assert_archived_citation(self.citation, self.metadata, self.readme, changelog)
+                self.assert_citations(self.citation, self.metadata, self.readme, changelog)
 
     def test_wrong_or_missing_archive_reference_is_rejected(self):
+        for doi in (VERSION_DOI, CONCEPT_DOI, "10.5281/zenodo.0", ""):
+            with self.subTest(doi=doi), self.assertRaisesRegex(AssertionError, "unconfirmed version DOI"):
+                self.assert_citations(self.citation + f"doi: {doi}\n", self.metadata, self.readme, self.changelog)
         cases = (
-            (self.citation.replace(VERSION_DOI, "10.5281/zenodo.0"),
-             self.readme.replace(VERSION_DOI, "10.5281/zenodo.0"), self.changelog, "version DOI"),
-            (self.citation.replace(VERSION_DOI, CONCEPT_DOI), self.readme, self.changelog, "version DOI"),
-            (self.citation.replace(f"doi: {VERSION_DOI}\n", ""), self.readme, self.changelog, "field doi"),
-            (self.citation + "doi:\n", self.readme, self.changelog, "field doi"),
-            (self.citation.replace(f"version: {ARCHIVED_VERSION}", "version: 2.0.1"),
-             self.readme, self.changelog, "archive version"),
-            (self.citation, self.readme.replace(f"(v{ARCHIVED_VERSION})", "(v1.9.1)"),
-             self.changelog, "README archive version"),
-            (self.citation.replace(ARCHIVED_DATE, "2026-11-28"), self.readme,
-             self.changelog, "archive date"),
-            (self.citation, self.readme.replace(VERSION_DOI, CONCEPT_DOI),
-             self.changelog, "README DOI links"),
-            (self.citation, self.readme, self.changelog.replace(ARCHIVED_DATE, "2026-11-28"),
-             "archived CHANGELOG entry"),
+            ("citation", RELEASE_VERSION, ARCHIVED_VERSION, "release version"),
+            ("citation", RELEASE_DATE, ARCHIVED_DATE, "release date"),
+            ("citation", REPOSITORY, "https://example.org", "release repository"),
+            ("readme", RELEASE_DATE, ARCHIVED_DATE, "README release date"),
+            ("readme", f"(v{RELEASE_VERSION})", f"(v{ARCHIVED_VERSION})", "README release reference"),
+            ("readme", "](CITATION.cff)", f"](CITATION.cff) {VERSION_DOI}", "README unconfirmed DOI"),
+            ("readme", f"(v{ARCHIVED_VERSION})", "(v1.9.1)", "README archive version"),
+            ("readme", VERSION_DOI, CONCEPT_DOI, "README DOI links"),
+            ("readme", VERSION_DOI, "", "README DOI links"),
+            ("changelog", RELEASE_DATE, ARCHIVED_DATE, "CHANGELOG entry"),
+            ("changelog", ARCHIVED_DATE, "2026-11-28", "CHANGELOG entry"),
         )
-        for citation, readme, changelog, error in cases:
-            with self.subTest(error=error), self.assertRaisesRegex(AssertionError, error):
-                self.assert_archived_citation(citation, self.metadata, readme, changelog)
+        for field, original, replacement, error in cases:
+            with self.subTest(field=field, value=replacement):
+                inputs = dict(citation=self.citation, readme=self.readme, changelog=self.changelog)
+                self.assertIn(original, inputs[field])
+                inputs[field] = inputs[field].replace(original, replacement)
+                with self.assertRaisesRegex(AssertionError, error):
+                    self.assert_citations(metadata=self.metadata, **inputs)
 
     def test_comparable_zenodo_fields_cannot_drift(self):
         for key, value, error in (
@@ -135,14 +152,14 @@ class ZenodoMetadataTests(unittest.TestCase):
         ):
             with self.subTest(field=key), self.assertRaisesRegex(AssertionError, error):
                 metadata = {**self.metadata, key: value}
-                self.assert_archived_citation(self.citation, metadata, self.readme, self.changelog)
+                self.assert_citations(self.citation, metadata, self.readme, self.changelog)
 
     def test_orcid_and_author_list_drift_are_rejected(self):
         wrong_orcid = self.citation.replace("0009-0002-3687-7560", "0000-0000-0000-0000")
         extra_author = self.citation.replace("license:", '  - family-names: "Gu"\nlicense:', 1)
         for citation, error in ((wrong_orcid, "ORCID"), (extra_author, "sole author")):
             with self.subTest(error=error), self.assertRaisesRegex(AssertionError, error):
-                self.assert_archived_citation(citation, self.metadata, self.readme, self.changelog)
+                self.assert_citations(citation, self.metadata, self.readme, self.changelog)
 
     def test_fixed_zenodo_version_and_doi_are_rejected(self):
         for field, value in (("version", ARCHIVED_VERSION), ("doi", VERSION_DOI)):

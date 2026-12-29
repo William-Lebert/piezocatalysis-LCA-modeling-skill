@@ -4,7 +4,7 @@ CAPABILITIES = {
     'schema_version': 'piezolca.capabilities/1',
     'product': 'piezocatalysis-lca-modeling',
     'software_version': '2.8.0',
-    'release_stage': 'release_candidate',
+    'release_stage': 'release',
     'entrypoint': 'scripts/piezolca.py',
     'python': '>=3.11,<3.13',
     'dependencies': [],

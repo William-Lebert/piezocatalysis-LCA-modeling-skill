@@ -20,9 +20,9 @@ cmp ../source-a/source-manifest.sha256.json ../source-b/source-manifest.sha256.j
 
 ## 能力声明与安装包 / Capabilities and installation
 
-构建工具与调用环境分开核对。v2.8.0 的八个离线操作声明支持 Python 3.11 和 3.12。先从包外清单确认完整提交，`software_version` 指软件版本，`release_stage` 标识阶段。`release_candidate` 表示候选，不代表已归档。
+构建工具与调用环境分开核对。v2.8.0 的八个离线操作声明支持 Python 3.11 和 3.12。先从包外清单确认完整提交，`software_version` 指软件版本，`release_stage` 为 `release` 时表示程序按正式版定稿。实际归档以公开记录为准。
 
-The eight offline operations target Python 3.11 and 3.12. Check the full commit and ZIP digest separately from the software version and release stage. A release candidate carries no claim of publication.
+The eight offline operations target Python 3.11 and 3.12. Check the full commit and ZIP digest separately from the software version and release stage. The `release` stage identifies finalized software. Check the public record separately for archive status.
 
 修改[操作定义](../piezocatalysis-lca-modeling/scripts/cli_operations.py)后，用以下命令生成[能力文件](../piezocatalysis-lca-modeling/assets/capabilities.json)。将两者一起复核并提交，再按已固定的同一提交分别构建。打包时只解析该提交的数据字面量，不执行目标版本的脚本。缺声明、内容漂移或缺声明引用的样例会使构建失败。历史提交保留原布局。
 
