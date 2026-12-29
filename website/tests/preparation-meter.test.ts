@@ -1,3 +1,4 @@
+import { apUpload } from './ap-fixtures';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { digest, jsonText } from '../src/lib/io/files';
@@ -543,7 +544,12 @@ test('AN02 · single-run handoff checks the whole batch and carries both reading
   );
   expect(localized).toMatch(/同批.*B701.*600 Wh.*900 Wh/);
   t.rows[1][t.headers.indexOf('prep_meter_id')] = 'OTHER';
-  expect(meterNotes(e, 'en').size).toBe(0);
+  // The new source review must still find AN02. The different meter
+  // excludes the previous cross-batch overlap, not the within-batch check.
+  const changed = meterNotes(e, 'en').get(1);
+  expect(changed).toHaveLength(1);
+  expect(changed?.[0]).toMatch(/B701.*600 Wh.*OVEN-19.*900 Wh.*OTHER/);
+  expect(changed?.[0]).not.toContain('B702');
   t.rows[1][t.headers.indexOf('prep_meter_id')] = 'OVEN-19';
   t.rows[1][t.headers.indexOf('prep_batch_id')] = '';
   expect(meterNotes(e, 'en').get(1)?.join(' ') ?? '').not.toContain('B701');
@@ -604,6 +610,7 @@ test('AN · mixed-unit devices share a batch but keep separate net, register and
   expect(main.value).toBe(0.06);
   table.rows[1][table.headers.indexOf('dryer_meter_id')] = 'DRY-4';
   expect(quantities(e).prep.source).not.toContain('Preparation batch conflict');
+  expect(quantities(e).prep.source).toMatch(/Preparation source differs.*DRY-3.*DRY-4/);
   table.rows[1][table.headers.indexOf('prep_batch_id')] = '';
   expect(quantities(e).prep.source).toContain('Missing batch ID');
 });
@@ -659,7 +666,9 @@ test('AO · batch materials compare equivalent units and keep measured zero dist
   set(1, 'prep_meter_id', 'DRY-08');
   const checks = notes();
   expect([...checks.keys()]).toEqual([0, 1, 2]);
-  expect(checks.get(1)).toHaveLength(3);
+  // The three material conflicts and a separate meter ID change at equal energy.
+  expect(checks.get(1)).toHaveLength(4);
+  expect(checks.get(1)?.join(' ')).toMatch(/Preparation source differs.*DRY-8.*DRY-08/);
   const { prep, main } = quantities(e);
   expect(prep.value).toBe(0.8);
   expect(main.value).toBe(0.045);
@@ -806,4 +815,224 @@ test('AO · restore pre-review projects exactly, recheck the original table and 
     expect(meterNotes(project.prepared.guided, 'zh').get(1)?.join(' ')).toContain(warning);
     await expect(load(aoCsv)).rejects.toThrow('sourceChanged');
   }
+});
+
+const apCsv = readFileSync('tests/fixtures/AP.csv', 'utf8');
+function ap(text = apCsv) {
+  const ctx = ao(text);
+  const { e } = ctx;
+  e.input.name = 'AP.csv';
+  Object.assign(e.study, {
+    source: 'AP synthetic preparation records',
+    boundary: 'Lab preparation and treatment',
+    target: 108,
+    uses: 1,
+    prepSource: 'net',
+  });
+  function oven(end: string, wh: string, meter = 'LAB-12', rows = [0, 1, 2]) {
+    for (const i of rows) {
+      ctx.set(i, 'prep_end_kWh', end);
+      ctx.set(i, 'prep_Wh', wh);
+      ctx.set(i, 'prep_meter_id', meter);
+    }
+  }
+  return { ...ctx, oven };
+}
+
+test('AP · batch and device identify the log even if the meter number changes', () => {
+  const { e, notes, oven, set } = ap();
+  expect(notes().size).toBe(0);
+  oven('51.890', '690', 'LAB-012', [1]);
+  const all = notes();
+  expect([...all.keys()]).toEqual([0, 1, 2]);
+  for (const messages of all.values()) {
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatch(/B901.*prep_Wh.*AP01, AP03.*390 Wh.*LAB-12.*AP02.*690 Wh.*LAB-012/);
+  }
+  const { main, prep } = quantities(e);
+  expect(main.value).toBe(0.036);
+  expect(prep.value).toBe(0.87);
+  const zh = mappingMeterNote(
+    { rows: [{ key: 'activity:prep-energy', source: prep.source }] },
+    'zh',
+  );
+  expect(zh).toMatch(/同批制备设备来源.*390 Wh.*690 Wh/);
+  expect(zh).not.toContain('跨阶段');
+  oven('51.590', '390', 'LAB-012', [1]);
+  expect(notes().get(1)?.[0]).toMatch(/LAB-12.*LAB-012/);
+  oven('49.590', '390', 'LAB-12', [1]);
+  set(1, 'prep_start_kWh', '49.200');
+  expect(notes().get(1)?.[0]).toMatch(/51.2–51.59 kWh.*49.2–49.59 kWh/);
+  set(1, 'prep_start_kWh', '51.20');
+  oven('51.59', '390', 'LAB-12', [1]);
+  expect(notes().size).toBe(0);
+});
+
+test.each([
+  ['51.620', '420', '30 Wh', 0.6],
+  ['51.605', '405', '15 Wh', 0.585],
+] as const)(
+  'AP · compare the original registers before scaling, through %s kWh',
+  (end, amount, overlap, total) => {
+    const { e, notes, oven } = ap();
+    oven(end, amount);
+    const all = notes();
+    expect([...all.keys()]).toEqual([0, 1, 2]);
+    for (const messages of all.values()) {
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatch(/LAB-12.*B901.*AP02/);
+      expect(messages[0]).toContain(overlap);
+      expect(messages[0]).toContain('51.59–' + Number(end) + ' kWh');
+    }
+    for (const mode of ['meter', 'difference'] as const) {
+      e.study.energyMode = mode;
+      const { main, prep } = quantities(e);
+      expect(main.value).toBe(0.036);
+      expect(prep.value).toBe(total);
+      expect(prep.source).toContain(overlap);
+    }
+    e.study.energyMode = 'average';
+    expect(notes().size).toBe(0);
+    e.study.energyMode = 'meter';
+    oven(end, amount, 'LAB-17');
+    expect(notes().size).toBe(0);
+  },
+);
+
+test('AP · independent channels, missing IDs, adjacent and zero intervals never establish an overlap', () => {
+  const { e, notes, oven, set } = ap();
+  const t = e.input.table;
+  t.headers.push('prep_meter_channel', 'meter_channel');
+  for (const row of t.rows) row.push('A', 'B');
+  e.mapping = defaultMapping(t);
+  oven('51.620', '420');
+  expect(notes().size).toBe(0);
+  set(1, 'meter_channel', 'A');
+  expect(notes().get(0)?.[0]).toContain('LAB-12 / A / B901');
+  set(1, 'prep_meter_channel', 'C');
+  expect(notes().get(1)?.join(' ')).toMatch(/Preparation source differs.*LAB-12 \/ A.*LAB-12 \/ C/);
+  set(1, 'meter_channel', '');
+  expect(notes().get(1)?.join(' ')).not.toContain('treatment overlap');
+  set(1, 'prep_meter_channel', 'A');
+  set(1, 'meter_channel', 'A');
+  set(1, 'meter_id', '');
+  expect(notes().get(1)?.join(' ')).toContain('Missing meter ID');
+  expect(notes().has(0)).toBe(false);
+  set(1, 'meter_id', 'LAB-12');
+  set(1, 'meter_end_kWh', '51.590');
+  set(1, 'meter_Wh', '0');
+  expect(notes().size).toBe(0);
+  set(1, 'meter_end_kWh', '51.620');
+  set(1, 'meter_Wh', '30');
+  oven('51.590', '390');
+  expect(notes().size).toBe(0);
+});
+
+test('AP · check a separate preparation device against a treatment device on a different row, respecting scope and units', () => {
+  const { e, notes, set } = ap();
+  const table = e.input.table;
+  table.headers.push(
+    'prep_calciner_start_kWh',
+    'prep_calciner_end_Wh',
+    'calc_meter_id',
+    'calc_channel',
+  );
+  for (const [i, row] of table.rows.entries()) {
+    // Pump AP05 is on P-8, channel pump, 4.560–4.562 kWh.
+    if (i < 3) row.push('4.560', '4562', 'P-8', 'pump');
+    else row.push('7.0', '7220', 'P-8', 'pump');
+    if (i < 3) set(i, 'prep_calciner_Wh', '2');
+  }
+  const calciner = e.study.prepDevices?.[0];
+  const pump = e.study.devices?.find((device) => device.column === 'pump_Wh');
+  const group = deviceGroups(table, e.mapping).find((g) => g.name === 'prep_calciner');
+  if (!calciner || !pump || !group) throw Error('missing AP device');
+  calciner.meterColumn = 'calc_meter_id';
+  calciner.channelColumn = 'calc_channel';
+  calciner.register = registerFor(group);
+  const matched = notes();
+  expect([...matched.keys()]).toEqual([0, 1, 2, 4]);
+  expect(matched.get(4)).toEqual(matched.get(0));
+  expect(matched.get(4)?.[0]).toMatch(/P-8.*pump.*B901.*prep_calciner_Wh.*AP05.*pump_Wh.*2 Wh/);
+  e.row = 4;
+  expect(quantities(e).prep.source).toMatch(/B901.*AP05.*2 Wh/);
+  pump.byRow = { 4: 'outside' };
+  expect(notes().size).toBe(0);
+  pump.byRow = { 4: 'included' };
+  expect(notes().size).toBe(0);
+  pump.byRow = { 4: 'separate' };
+  expect(notes().size).toBe(4);
+  calciner.scope = 'outside';
+  expect(notes().size).toBe(0);
+});
+
+test('AP · replay published projects byte-for-byte, rescreen locally and require the original file', async () => {
+  for (const [file, expected, warning] of [
+    [
+      'code.csv',
+      '51bf81ddd53ebb8ffe08730cf4b3a225c57ed0c0c2986b855376cf38db73b49a',
+      '同批制备设备来源',
+    ],
+    [
+      'late.csv',
+      '02000e63deeff6148d204e5e7c10dc8e1fdfa96dac656fc4d8ffd2ccb6de0006',
+      '跨阶段读数重叠',
+    ],
+  ]) {
+    const text = apUpload(file === 'code.csv' ? 'code' : 'late');
+    const { e } = ap(text);
+    e.input.name = file;
+    e.input.fileSha256 = await digest(text);
+    const before = makeTaskInput(
+      e.input,
+      'guided',
+      1,
+      e.mapping,
+      e.study,
+      'en',
+      'en',
+      undefined,
+      'batches',
+    );
+    expect(await digest(before)).toBe(expected);
+    expect(raw(e)).not.toBe(before);
+    const saved = await saveProject(
+      {
+        active: 'guided',
+        prepared: { guided: e },
+        drafts: { guided: before },
+        reports: {},
+        review: false,
+      },
+      'fd7cfc8db1ee75efe642283be3d9d32755e17bfc',
+    );
+    const old = JSON.parse(saved);
+    delete old.project.records.guided.mapping.prep_meter_channel;
+    old.sha256 = await digest(JSON.stringify(old.project));
+    const load = (csv: string) =>
+      restoreProject(new File([JSON.stringify(old)], 'project.json'), new File([csv], file), 'zh');
+    const reopened = await load(text);
+    expect(reopened.drafts.guided).toBe(before);
+    if (!reopened.prepared.guided) throw Error('missing AP project');
+    expect(meterNotes(reopened.prepared.guided, 'zh').get(1)?.join(' ')).toContain(warning);
+    await expect(load(apCsv)).rejects.toThrow('sourceChanged');
+  }
+});
+
+test('AP · a long interval on another channel cannot mask a nested cross-stage conflict', () => {
+  const { e, notes, oven, set } = ap();
+  const t = e.input.table;
+  t.headers.push('制备电表通道编号', 'meter_channel');
+  for (const [i, row] of t.rows.entries()) row.push(i < 3 ? 'A' : 'B', 'A');
+  e.mapping = defaultMapping(t);
+  expect(e.mapping.prep_meter_channel.column).toBe('制备电表通道编号');
+  oven('51.605', '405');
+  oven('52.000', '1000', 'LAB-12', [3, 4, 5]);
+  for (const i of [3, 4, 5]) set(i, 'prep_start_kWh', '51.000');
+  const results = notes();
+  expect([...results.keys()]).toEqual([0, 1, 2]);
+  expect(results.get(1)).toHaveLength(1);
+  expect(results.get(1)?.[0]).toMatch(/LAB-12.*A.*B901.*AP02.*15 Wh/);
+  e.mapping.prep_batch_id.column = '';
+  expect(notes().get(0)?.[0]).toMatch(/AP01.*AP02.*15 Wh/);
 });

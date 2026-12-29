@@ -75,6 +75,7 @@ export const fields = [
   ['yield_g', ['Dry yield per batch', '每批干产量'], mass],
   ['precursor_g', ['Precursor per batch', '每批前驱体'], mass],
   ['prep_meter_id', ['Preparation meter ID', '制备电表编号'], []],
+  ['prep_meter_channel', ['Preparation meter channel', '制备电表通道编号'], []],
   ['prep_batch_id', ['Preparation batch ID', '制备批次编号'], []],
   ['prep_start_kWh', ['Initial preparation meter reading', '制备电表起始读数'], ['kWh', 'Wh']],
   ['prep_end_kWh', ['Final preparation meter reading', '制备电表结束读数'], ['kWh', 'Wh']],
@@ -793,7 +794,7 @@ export function preparationReading(
           '净值缺测，请核对选用的来源。',
         ] as Pair)
       : undefined);
-  const identity = [mapping.prep_meter_id, mapping.prep_batch_id]
+  const identity = [mapping.prep_meter_id, mapping.prep_meter_channel, mapping.prep_batch_id]
     .flatMap(({ column }) => {
       const value = table.rows[index][table.headers.indexOf(column)];
       return missing(value) ? [] : [column + ' = ' + String(value).trim()];
@@ -1385,7 +1386,7 @@ export function batchReading(
   const total = devices.length
     ? deviceTotal(
         table,
-        { ...mapping, meter_id: mapping.prep_meter_id, meter_channel: { column: '', unit: '' } },
+        { ...mapping, meter_id: mapping.prep_meter_id, meter_channel: mapping.prep_meter_channel },
         index,
         devices,
         base,
@@ -1412,16 +1413,159 @@ export function batchReading(
   };
 }
 
-type BatchInterval = ReadingInterval & { batch: string; indices: number[] };
-type BatchRegister = { label: string; windows: Map<string, BatchInterval> };
+export type SourceFormat = 'current' | 'batches' | 'legacy';
+type BatchInterval = ReadingInterval & { batch: string; indices: number[]; column: string };
+type BatchRegister = {
+  meter: string;
+  channel: string;
+  label: string;
+  windows: Map<string, BatchInterval>;
+};
+
+type BatchSource = {
+  batch: string;
+  column: string;
+  meter: string;
+  channel: string;
+  amount?: number;
+  interval?: ReadingInterval;
+  indices: number[];
+};
+type ReviewRow = { notes: string[] };
+function reviewSources(
+  log: BatchSource[],
+  rows: ReviewRow[],
+  run: (i: number) => string,
+  lang: Lang,
+) {
+  if (log.length < 2) return;
+  const first = log[0];
+  // Entries already group equal amounts on identical registers and endpoints.
+  // Unequal amounts on one register have their own existing batch warning.
+  const amounts = new Set<number>();
+  const changed = log.some(({ meter, channel, amount, interval }) => {
+    if (meter !== first.meter || channel !== first.channel) return true;
+    if (amount === undefined || !interval) return false;
+    if (amounts.has(amount)) return true;
+    amounts.add(amount);
+    return false;
+  });
+  if (!changed) return;
+  const examples = log.slice(0, 4).map(({ meter, channel, amount, interval, indices }) => {
+    const ids = indices.slice(0, 4).map(run).join(', ') + (indices.length > 4 ? ' …' : '');
+    const reading = interval && interval.start.normalized + '–' + interval.end.normalized + ' kWh';
+    const origin = [meter, channel, reading].filter(Boolean).join(' / ');
+    const value = amount === undefined ? '—' : wh(amount);
+    return ids + ' = ' + value + (origin ? ' (' + origin + ')' : '');
+  });
+  const detail = [
+    first.batch,
+    first.column,
+    examples.join(' ≠ ') + (log.length > 4 ? ' …' : ''),
+  ].join(' / ');
+  const note = meterNote('batchSource', detail.replaceAll(' · ', ' / '), lang);
+  for (const entry of log) for (const i of entry.indices) rows[i].notes.push(note);
+}
+
+type StageInterval = ReadingInterval & {
+  channel: string;
+  column: string;
+  id: string;
+  indices: number[];
+};
+
+// For each interval, look among opposite-stage starts before its end. The largest
+// compatible end gives a witness even for nested windows. Sweep both ways so that
+// every affected run gets a warning without expanding the batch into run pairs.
+function stageWitnesses(
+  selected: StageInterval[],
+  opposite: StageInterval[],
+  report: (a: StageInterval, b: StageInterval) => void,
+) {
+  selected.sort((a, b) => a.end.normalized - b.end.normalized);
+  opposite.sort((a, b) => a.start.normalized - b.start.normalized);
+  const furthest = new Map<string, StageInterval>();
+  const later = (a?: StageInterval, b?: StageInterval) =>
+    !a || (b && b.end.normalized > a.end.normalized) ? b : a;
+  let any: StageInterval | undefined;
+  let next = 0;
+  for (const current of selected) {
+    while (next < opposite.length && opposite[next].start.normalized < current.end.normalized) {
+      const other = opposite[next++];
+      any = later(any, other);
+      const prev = furthest.get(other.channel);
+      if (!prev || other.end.normalized > prev.end.normalized) furthest.set(other.channel, other);
+    }
+    // An unmapped channel is not evidence that the readings are independent.
+    const match = current.channel ? later(furthest.get(current.channel), furthest.get('')) : any;
+    if (match && match.end.normalized > current.start.normalized) report(current, match);
+  }
+}
+
+function reviewStages(
+  table: Table,
+  mapping: Mapping,
+  devices: Device[],
+  registers: Map<string, BatchRegister>,
+  rows: ReviewRow[],
+  run: (i: number) => string,
+  lang: Lang,
+) {
+  const meters = new Map<string, { prep: StageInterval[]; treatment: StageInterval[] }>();
+  for (const { meter, channel, windows } of registers.values()) {
+    const group = meters.get(meter) ?? { prep: [], treatment: [] };
+    for (const item of windows.values())
+      group.prep.push({ ...item, channel, id: item.batch || run(item.indices[0]) });
+    meters.set(meter, group);
+  }
+  for (const device of [undefined, ...devices]) {
+    const groups = meterReview(table, mapping, device)?.groups;
+    if (!groups) continue;
+    for (const intervals of groups.values()) {
+      const group = meters.get(intervals[0].meter);
+      if (!group) continue;
+      for (const item of intervals) {
+        const scope = device && scopeAt(device, item.index);
+        if (device && scope !== 'add' && scope !== 'separate') continue;
+        group.treatment.push({
+          ...item,
+          column: device?.column ?? mapping.meter_start_kWh.column,
+          id: run(item.index),
+          indices: [item.index],
+        });
+      }
+    }
+  }
+  for (const [meter, { prep, treatment }] of meters) {
+    if (!treatment.length) continue;
+    function warn(a: StageInterval, b: StageInterval, indices: number[]) {
+      const lo = a.start.normalized > b.start.normalized ? a.start : b.start;
+      const hi = a.end.normalized < b.end.normalized ? a.end : b.end;
+      const detail = [
+        meter,
+        a.channel === b.channel ? a.channel : (a.channel || '?') + ' ↔ ' + (b.channel || '?'),
+        a.id + ' (' + a.column + ') ↔ ' + b.id + ' (' + b.column + ')',
+        wh(differenceOf(hi, lo)),
+        lo.normalized + '–' + hi.normalized + ' kWh',
+      ]
+        .filter(Boolean)
+        .join(' / ')
+        .replaceAll(' · ', ' / ');
+      const note = meterNote('stageOverlap', detail, lang);
+      for (const i of indices) if (!rows[i].notes.includes(note)) rows[i].notes.push(note);
+    }
+    stageWitnesses(prep, treatment, (a, b) => warn(a, b, a.indices));
+    stageWitnesses(treatment, prep, (b, a) => warn(a, b, b.indices));
+  }
+}
 
 // Each interval needs at most one witness. Prefer an exact copy. For a partial
 // overlap, compare the nearest later batch and the longest earlier interval
 // from a different batch, including when a batch has conflicting records.
 function reviewBatchRegister(register: BatchRegister, rows: { notes: string[] }[], lang: Lang) {
-  const windows = Array.from(register.windows.values()).sort(
-    (a, b) => a.start.normalized - b.start.normalized || b.end.normalized - a.end.normalized,
-  );
+  const windows = Array.from(register.windows.values())
+    .filter((w) => w.batch)
+    .sort((a, b) => a.start.normalized - b.start.normalized || b.end.normalized - a.end.normalized);
   const same = (a: BatchInterval, b?: BatchInterval) =>
     b && a.start.normalized === b.start.normalized && a.end.normalized === b.end.normalized;
   let longest: BatchInterval | undefined;
@@ -1477,26 +1621,35 @@ type BatchField = (typeof batchMaterials)[number] | 'batch';
 export function reviewBatches(
   table: Table,
   mapping: Mapping,
-  source: ReadingSource | undefined,
-  devices: Device[],
+  {
+    prepSource,
+    prepDevices = [],
+    devices,
+    energyMode,
+  }: Pick<Study, 'prepSource' | 'prepDevices' | 'devices' | 'energyMode'>,
   lang: Lang,
-  provenance: 'current' | 'legacy' = 'current',
+  provenance: SourceFormat = 'current',
 ) {
   const runColumn = table.headers.indexOf(mapping.run.column);
   const batchIndex = table.headers.indexOf(mapping.prep_batch_id.column);
   const meterColumn = table.headers.indexOf(mapping.prep_meter_id.column);
+  const channelColumn = table.headers.indexOf(mapping.prep_meter_channel.column);
   const groups = new Map<
     string,
     { kind: BatchField; identity: string; values: Map<number, number[]> }
   >();
   const registers = new Map<string, BatchRegister>();
+  const sources = new Map<string, Map<string, BatchSource>>();
   const run = (i: number) => String(table.rows[i][runColumn] ?? '').trim() || String(i + 1);
   const rows = table.rows.map((row, i) => {
-    const reading = batchReading(table, mapping, i, source, devices);
+    const reading = batchReading(table, mapping, i, prepSource, prepDevices);
     const { primary, parts } = reading;
     const notes: string[] = [];
     const batch = String(row[batchIndex] ?? '').trim();
     const meter = String(row[meterColumn] ?? '').trim();
+    const channel = String(row[channelColumn] ?? '').trim();
+    if (channelColumn >= 0 && !channel && primary.kWh !== undefined)
+      notes.push(meterNote('channel', mapping.prep_meter_channel.column, lang));
     if (batchIndex >= 0 && !batch && (primary.kWh !== undefined || parts.some((p) => p.added)))
       notes.push(
         meterNote(
@@ -1529,10 +1682,44 @@ export function reviewBatches(
       }
       indexes.push(i);
     };
-    const register = (meter: string, channel: string, interval?: ReadingInterval) => {
+    const deviceLog = (
+      {
+        column,
+        kWh: amount,
+        meter,
+        channel,
+        interval,
+        added,
+      }: Pick<DeviceReading, 'column' | 'kWh' | 'meter' | 'channel' | 'interval' | 'added'>,
+      identified: boolean,
+    ) => {
       if (
+        provenance === 'current' &&
+        batch &&
+        column &&
+        (meter || channel || amount !== undefined || interval)
+      ) {
+        // A mistyped meter ID must not split the log for a single device role.
+        const role = JSON.stringify([batch, column]);
+        const log = sources.get(role) ?? new Map<string, BatchSource>();
+        const key = JSON.stringify([
+          meter,
+          channel,
+          amount,
+          interval?.start.normalized,
+          interval?.end.normalized,
+        ]);
+        const match = log.get(key);
+        if (match) match.indices.push(i);
+        else log.set(key, { batch, column, meter, channel, amount, interval, indices: [i] });
+        sources.set(role, log);
+      }
+      if (!identified) return;
+      observe('batch', column, amount, meter, channel);
+      if (
+        !added ||
         provenance === 'legacy' ||
-        !batch ||
+        (!batch && provenance !== 'current') ||
         !meter ||
         !interval ||
         interval.start.normalized >= interval.end.normalized
@@ -1541,16 +1728,21 @@ export function reviewBatches(
       const key = JSON.stringify([meter, channel]);
       let group = registers.get(key);
       if (!group) {
-        group = { label: [meter, channel].filter(Boolean).join(' / '), windows: new Map() };
+        group = {
+          meter,
+          channel,
+          label: [meter, channel].filter(Boolean).join(' / '),
+          windows: new Map(),
+        };
         registers.set(key, group);
       }
       // A preparation can be referenced by multiple runs, in any order.
-      const id = JSON.stringify([batch, interval.start.normalized, interval.end.normalized]);
+      const id = JSON.stringify([batch || i, interval.start.normalized, interval.end.normalized]);
       const window = group.windows.get(id);
       if (window) window.indices.push(i);
-      else group.windows.set(id, { ...interval, batch, indices: [i] });
+      else group.windows.set(id, { ...interval, batch, column, indices: [i] });
     };
-    if (batch && provenance === 'current') {
+    if (batch && provenance !== 'legacy') {
       for (const key of batchMaterials) {
         const { column, unit } = mapping[key];
         const cell = row[table.headers.indexOf(column)];
@@ -1567,14 +1759,17 @@ export function reviewBatches(
         }
       }
     }
-    if (meterColumn < 0 || meter)
-      observe(
-        'batch',
-        mapping.prep_kWh.column || mapping.prep_start_kWh.column,
-        primary.kWh,
+    deviceLog(
+      {
+        column: mapping.prep_kWh.column || mapping.prep_start_kWh.column,
+        kWh: primary.kWh,
         meter,
-      );
-    register(meter, '', primary.pair?.interval);
+        channel,
+        interval: primary.pair?.interval,
+        added: true,
+      },
+      (meterColumn < 0 || !!meter) && (channelColumn < 0 || !!channel),
+    );
     for (const [j, part] of parts.entries()) {
       if (part.scope === 'outside') continue;
       const label = [part.label, part.meter, part.channel]
@@ -1582,7 +1777,8 @@ export function reviewBatches(
         .join(' / ')
         .replaceAll(' · ', ' / ');
       if (part.meterColumn && !part.meter) notes.push(meterNote('id', label, lang));
-      if (devices[j].channelColumn && !part.channel) notes.push(meterNote('channel', label, lang));
+      if (prepDevices[j].channelColumn && !part.channel)
+        notes.push(meterNote('channel', label, lang));
       if (part.comparison && part.kWh !== undefined)
         notes.push(
           meterNote(
@@ -1599,10 +1795,10 @@ export function reviewBatches(
         );
       if (part.pairError || part.kWh === undefined)
         notes.push(meterNote('prepReading', label, lang));
-      if ((!part.meterColumn || part.meter) && (!devices[j].channelColumn || part.channel)) {
-        observe('batch', part.column, part.kWh, part.meter, part.channel);
-        if (part.added) register(part.meter, part.channel, part.interval);
-      }
+      deviceLog(
+        part,
+        (!part.meterColumn || !!part.meter) && (!prepDevices[j].channelColumn || !!part.channel),
+      );
     }
     return { ...reading, notes };
   });
@@ -1627,7 +1823,14 @@ export function reviewBatches(
     const note = meterNote(kind, text, lang);
     for (const indices of values.values()) for (const i of indices) rows[i].notes.push(note);
   }
+  for (const log of sources.values()) reviewSources([...log.values()], rows, run, lang);
   for (const group of registers.values()) reviewBatchRegister(group, rows, lang);
+  if (
+    registers.size &&
+    provenance === 'current' &&
+    (energyMode === 'meter' || energyMode === 'difference')
+  )
+    reviewStages(table, mapping, devices ?? [], registers, rows, run, lang);
   return rows;
 }
 
@@ -1844,7 +2047,7 @@ export function meterNotes(entry: MeterEntry, lang: Lang) {
     row,
     study,
   } = entry;
-  const batches = reviewBatches(table, mapping, study.prepSource, study.prepDevices ?? [], lang);
+  const batches = reviewBatches(table, mapping, study, lang);
   const id = table.headers.indexOf(mapping.run.column);
   for (const i of row === -1 ? table.rows.keys() : [row]) {
     const { primary, notes: extra } = batches[i];
@@ -1942,7 +2145,7 @@ export function makeTaskInput(
   // Keep the source annotations of the applied input independent of the current UI.
   sourceLang: Lang = lang,
   additions?: Additions,
-  provenance: 'current' | 'legacy' = 'current',
+  provenance: SourceFormat = 'current',
 ) {
   if (!(study.target > 0) || (task === 'guided' && !(study.production > 0)))
     throw Error(t(lang, ['Target quantities must be positive.', '目标量必须大于零。']));
@@ -1998,16 +2201,7 @@ export function makeTaskInput(
       );
     used.add(index);
   }
-  const batches = legacy
-    ? undefined
-    : reviewBatches(
-        table,
-        mapping,
-        study.prepSource,
-        study.prepDevices ?? [],
-        sourceLang,
-        provenance,
-      );
+  const batches = legacy ? undefined : reviewBatches(table, mapping, study, sourceLang, provenance);
   const notes = study.trackMeterReview
     ? treatmentNotes({ input, mapping, row: rowIndex, study, additions }, sourceLang)
     : undefined;

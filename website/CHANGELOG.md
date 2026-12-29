@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 同批制备来源与跨阶段用电核对
+
+同批同设备列的表号、通道或起止区间变化会提示复核。选用电表核算处理用电时，网站按同表读数核对制备和处理阶段的交集，支持映射制备主表通道。Quick Audit、Guided LCA、目标映射和已关联的贡献图保留警示。旧项目按原摘要恢复。用电不自动扣减，科研公式和导出字段不变。
+
+Quick Audit and Guided LCA flag inconsistent meter sources within a preparation batch and overlapping preparation and treatment readings. Map the preparation meter channel when using independent registers. Target mappings and linked contribution figures retain the warnings. Earlier projects keep their original input hashes. Calculations and export fields are unchanged.
+
 ## Unreleased · 同批物料与制备电表跨批核验
 
 Quick Audit 和 Guided LCA 按批号核对干产量、前驱体和洗水，按制备电表及通道查找跨批重复和重叠区间。单选实验也会查全表。关联前景的贡献图及导出保留警示。旧项目按原始文件和任务摘要恢复，重新应用时写入新提示。未改计算公式及科研 JSON、映射 CSV 的字段。

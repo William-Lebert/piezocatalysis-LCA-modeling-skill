@@ -220,8 +220,8 @@ export function sourceLabel(source: PlotSource, lang: 'en' | 'zh') {
   return (
     (source.status === 'matched'
       ? zh
-        ? '来源相符 · 背景连接 '
-        : 'Sources agree · background links '
+        ? '核算文件相符 · 背景连接 '
+        : 'Calculation files agree · background links '
       : zh
         ? '背景连接不完整 '
         : 'Incomplete background links ') +

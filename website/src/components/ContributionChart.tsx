@@ -30,7 +30,10 @@ export function wrapReview(text: string, limit: number) {
     const lines = wrap(note, limit);
     const detail = note.indexOf(' · ');
     if (lines.length === 1 || detail < 1) return lines;
-    return [...wrap(note.slice(0, detail), limit), ...wrap(note.slice(detail), limit)];
+    const values = note.slice(detail);
+    // Keep the run, meter ID and register interval together when comparing sources.
+    const parts = wrap(values, limit).length > 1 ? values.split(/(?= ≠ )/) : [values];
+    return [...wrap(note.slice(0, detail), limit), ...parts.flatMap((v) => wrap(v, limit))];
   });
 }
 export function displayNumber(n: number, lang: Lang) {
