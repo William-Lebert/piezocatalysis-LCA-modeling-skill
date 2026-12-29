@@ -1,5 +1,11 @@
 # 网站开发验收与交接
 
+## WEB-201 / WEB-501 · PR #49 批次核验复审
+
+2026-12-29，[PR #49](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/pull/49) 的 `7accbb3` 已包含主线 `d5bfbb7`。原分支的[跨平台测试](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/52339098553)与[网站检查](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/52339098418)共五项通过。首次 macOS 未取得运行器，第二次通过。PR 临时合并提交 `f528c82` 的五项检查另行核对。
+
+以 AO 合成表和固定种子 37 生成 2,000 组六行记录，逐对核对同一电表的跨批区间。526 行完全重复，5,531 行部分重叠，5,943 行无跨批提示，均与工作台一致。用 `d5bfbb7` 生成的 24 份双语快审和引导建模项目均按原字节恢复，替换批号的原件均被拒绝。这些检查仅覆盖软件行为，未部署网站。
+
 ## WEB-201 / WEB-501 · 同批物料与制备电表跨批核验
 
 2026-12-28 UTC，`codex/web-batch-integrity` 从远端 main `b9d0f778e1d9627d0e4758b8ac186704c2ddd654` 新建独立工作树。macOS arm64、Python 3.11.15、Node 24.23.0。基线核心 775 项、网站 241 项通过。仅授权本地提交。
