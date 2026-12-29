@@ -200,8 +200,8 @@ export function linkedAuditRun(
   if (quick.input !== input && (!input.fileSha256 || input.fileSha256 !== quick.input.fileSha256))
     return;
   const table = input.table;
-  const basis = catalystMode(mapping);
-  if (basis !== catalystMode(quick.mapping)) return;
+  const basis = catalystMode(table, mapping, row);
+  if (basis !== catalystMode(quick.input.table, quick.mapping, row)) return;
   const keys: (keyof Mapping)[] = ['run'];
   if (basis === 'loading') {
     if (!!quick.mapping.dose_volume_L.column !== !!mapping.dose_volume_L.column) return;

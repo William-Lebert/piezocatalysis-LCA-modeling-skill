@@ -32,6 +32,7 @@ import {
   catalystColumn,
   catalystDose,
   catalystMode,
+  type DoseSource,
   checkStock,
   hasDoseConflict,
   type StockReview,
@@ -116,7 +117,7 @@ export function requiredColumn(key: Key) {
 }
 type Selection = { column: string; unit: string };
 export type Mapping = Record<Key, Selection> & {
-  catalyst_loading_mg_L: Selection & { basis?: 'mass' | 'loading' };
+  catalyst_loading_mg_L: Selection & { basis?: DoseSource; byRow?: Record<number, DoseSource> };
   fresh_catalyst_g: Selection & { basis?: 'fresh' | 'shared' };
 };
 
@@ -223,6 +224,7 @@ export function defaultMapping(table: Table): Mapping {
     }),
   ) as Mapping;
   if (!mapping.catalyst_loading_mg_L.column) mapping.dose_volume_L = { column: '', unit: 'L' };
+  else if (mapping.catalyst_g.column) mapping.catalyst_loading_mg_L.byRow = {};
   return mapping;
 }
 
@@ -495,12 +497,12 @@ export function recoveryState(
   const row = table.rows[index];
   const { column, unit } = mapping.catalyst_recovered_mg;
   const dose = mapping.catalyst_g;
-  const target = column ? unit : catalystMode(mapping) === 'loading' ? 'mg' : dose.unit;
+  const dosing = catalystMode(table, mapping, index) === 'loading';
+  const target = column ? unit : dosing ? 'mg' : dose.unit;
   const original = auditCell(row[table.headers.indexOf(column)], 'catalyst_recovered_mg');
   const loaded = row[table.headers.indexOf(dose.column)];
   const edit = extra?.recovery?.column === column ? extra.recovery : undefined;
   function excess(value: number) {
-    const dosing = catalystMode(mapping) === 'loading';
     if ((dosing ? mapping.catalyst_loading_mg_L.column : dose.column) === column) return;
     const mg = dosing ? catalystDose(table, mapping, index).mg : undefined;
     if (dosing ? mg == null : missing(loaded)) return;
@@ -2194,8 +2196,10 @@ export function makeTaskInput(
     used.add(index);
   }
   const stock =
-    !legacy && provenance === 'current' ? checkStock(table, mapping, sourceLang) : undefined;
-  if (stock && !mapping.catalyst_loading_mg_L.basis && hasDoseConflict(stock))
+    (!legacy || mapping.catalyst_loading_mg_L.byRow) && provenance === 'current'
+      ? checkStock(table, mapping, sourceLang)
+      : undefined;
+  if (stock && hasDoseConflict(stock))
     throw Error(t(lang, ['Choose the dry catalyst mass source.', '请选择催化剂干质量来源。']));
   const batches = legacy
     ? undefined
@@ -2361,7 +2365,8 @@ export function makeTaskInput(
     if (mapping.catalyst_loading_mg_L.column) {
       const reading = catalystDose(table, mapping, index);
       if (reading.error) throw Error([at, id, t(lang, reading.error)].join(' · '));
-      if (catalystMode(mapping) === 'loading') {
+      const byLoading = catalystMode(table, mapping, index) === 'loading';
+      if (byLoading) {
         dose.unit = 'mg';
         dose.value = reading.mg ?? null;
         dose.source = source;
@@ -2374,9 +2379,7 @@ export function makeTaskInput(
           ' · ' +
           t(
             sourceLang,
-            catalystMode(mapping) === 'loading'
-              ? ['loading × volume', '投加浓度 × 配液体积']
-              : ['weighed mass', '直接称量'],
+            byLoading ? ['loading × volume', '投加浓度 × 配液体积'] : ['weighed mass', '直接称量'],
           );
       if (reading.weighed != null)
         dose.source += ' · ' + mapping.catalyst_g.column + ' = ' + reading.weighed + ' mg';

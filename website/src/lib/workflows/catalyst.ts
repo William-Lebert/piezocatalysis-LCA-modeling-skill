@@ -5,7 +5,9 @@ import { t, type Lang, type Pair } from '../site';
 import { meterNote } from './device-coverage';
 import type { Mapping } from './table-input';
 import {
+  type Decimal,
   decimalQuantity,
+  differenceOf,
   headerUnit,
   massIn,
   missing,
@@ -19,7 +21,7 @@ const roles = {
   catalyst_loading_mg_L:
     /^(?:catalyst(?:[ _-](?:dose|loading|concentration))?|催化剂(?:投加浓度|投加量|浓度))(?=[\s_([·-]+(?:[μµu]?g|mg)(?:\s|[·⋅*/_L]))/i,
   dose_volume_L:
-    /^(?:dose_volume|dosing_volume|配液体积|投加时配液体积)(?=[\s_([·-]+(?:mL|L|m[³3])[)\]]?$)/i,
+    /^(?:(?:catalyst[\s_-]+)?dos(?:e|ing)[\s_-]+volume|v[\s_-]*dose|(?:催化剂)?(?:投加时)?配液体积)(?=$|[\s_([·-]+(?:mL|L|m3)[)\]]?$)/i,
   fresh_catalyst_g:
     /^(?:fresh_catalyst|catalyst_withdrawal|实际新领量|新领量)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
   batch_opening_g: /^(?:batch_opening|期初库存)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
@@ -68,14 +70,30 @@ export function unsafeDoseUnit(table: Table, mapping: Mapping, key: keyof Mappin
     );
   });
 }
-export function catalystMode(m: Mapping) {
-  return m.catalyst_loading_mg_L.column &&
-    (!m.catalyst_g.column || m.catalyst_loading_mg_L.basis === 'loading')
-    ? 'loading'
-    : 'mass';
+export function hasDosingColumn(table: Table) {
+  return table.headers.some((h, i) =>
+    [h, table.originalHeaders?.[i]].some(
+      (name) => name && roles.dose_volume_L.test(name.trim().normalize('NFKC')),
+    ),
+  );
 }
 function value(table: Table, i: number, field: Mapping[keyof Mapping]) {
   return table.rows[i]?.[table.headers.indexOf(field.column)];
+}
+export type DoseSource = 'mass' | 'loading';
+export function catalystMode(table: Table, m: Mapping, i: number): DoseSource {
+  const loading = m.catalyst_loading_mg_L;
+  if (!loading.column) return 'mass';
+  if (!m.catalyst_g.column) return 'loading';
+  // An empty overrides map enables per-run matching. Older saved mappings
+  // without one must reproduce the original column-wide choice and digest.
+  if (loading.byRow) {
+    const weighed = !missing(value(table, i, m.catalyst_g));
+    const concentration = !missing(value(table, i, loading));
+    if (weighed !== concentration) return weighed ? 'mass' : 'loading';
+    if (loading.byRow[i]) return loading.byRow[i];
+  }
+  return loading.basis ?? 'mass';
 }
 function milligrams(table: Table, i: number, field: Mapping[keyof Mapping], positive = false) {
   const raw = value(table, i, field);
@@ -89,8 +107,16 @@ type Dose = {
   calculated?: number;
   equation?: string;
   detail?: string;
+  difference?: { doseL: number; influentL: number; deltaL: number; atInfluent?: number };
   error?: Pair;
 };
+function dryMass(concentration: Decimal, litres: Decimal) {
+  const amount = product(concentration, litres);
+  const token = amount.digits + 'e' + amount.power;
+  const calculated = Number(token);
+  if (!retainsPrecision(token, calculated)) throw Error('precision');
+  return calculated;
+}
 export function catalystDose(table: Table, mapping: Mapping, i: number): Dose {
   const loading = mapping.catalyst_loading_mg_L;
   const volume = mapping.dose_volume_L.column ? mapping.dose_volume_L : mapping.volume_L;
@@ -100,7 +126,7 @@ export function catalystDose(table: Table, mapping: Mapping, i: number): Dose {
     const weighed = milligrams(table, i, mapping.catalyst_g, true);
     if (!loading.column) return { mg: weighed, weighed };
     const raw = value(table, i, loading);
-    const byLoading = catalystMode(mapping) === 'loading';
+    const byLoading = catalystMode(table, mapping, i) === 'loading';
     if (raw == null || missing(raw))
       return { mg: byLoading ? undefined : weighed, weighed, detail: original(loading) + ' = —' };
     const v = value(table, i, volume);
@@ -108,10 +134,7 @@ export function catalystDose(table: Table, mapping: Mapping, i: number): Dose {
       return { error: ['Enter the actual dosing volume.', '请补充实际配液体积。'] };
     const concentration = decimalQuantity(numericCell(raw, true), loading.unit, 'concentration');
     const litres = decimalQuantity(numericCell(v, true), volume.unit, 'volume');
-    const amount = product(concentration, litres);
-    const token = amount.digits + 'e' + amount.power;
-    const calculated = Number(token);
-    if (!retainsPrecision(token, calculated)) throw Error('precision');
+    const calculated = dryMass(concentration, litres);
     const equation =
       concentration.normalized + ' mg/L × ' + litres.normalized + ' L = ' + calculated + ' mg';
     const detail =
@@ -128,7 +151,33 @@ export function catalystDose(table: Table, mapping: Mapping, i: number): Dose {
       volume.unit +
       ' · ' +
       equation;
-    return { mg: byLoading ? calculated : weighed, weighed, calculated, equation, detail };
+    const dose: Dose = {
+      mg: byLoading ? calculated : weighed,
+      weighed,
+      calculated,
+      equation,
+      detail,
+    };
+    // Compare in litres. The counterfactual is for review only and cannot
+    // change a valid dose, the water balance or the exported evidence.
+    if (volume.column !== mapping.volume_L.column) {
+      try {
+        const inlet = decimalQuantity(
+          numericCell(value(table, i, mapping.volume_L), true),
+          mapping.volume_L.unit,
+          'volume',
+        );
+        const deltaL = Math.abs(differenceOf(inlet, litres));
+        if (deltaL) {
+          dose.difference = { doseL: litres.normalized, influentL: inlet.normalized, deltaL };
+          dose.difference.atInfluent = dryMass(concentration, inlet);
+        }
+      } catch {
+        // Water preflight checks the inlet. If only the alternative product
+        // exceeds supported precision, still display the volume difference.
+      }
+    }
+    return dose;
   } catch {
     return {
       error: [
@@ -142,12 +191,14 @@ export function catalystDose(table: Table, mapping: Mapping, i: number): Dose {
 export type StockReview = {
   notes: string[];
   balance?: string;
-  conflict?: boolean;
+  unresolvedDose?: boolean;
+  difference?: Dose['difference'];
+  missingDose?: boolean;
   evidence?: string;
 };
-// One source is chosen for the whole column, even when reviewing one meter row.
+// Check every row, including when a single run is selected for review.
 export function hasDoseConflict(stock: ReadonlyMap<number, StockReview>) {
-  for (const entry of stock.values()) if (entry.conflict) return true;
+  for (const entry of stock.values()) if (entry.unresolvedDose) return true;
   return false;
 }
 const show = (n: number) => Number(n.toPrecision(12)) + ' mg';
@@ -177,15 +228,17 @@ export function checkStock(table: Table, m: Mapping, lang: Lang) {
       review(i).notes.push(meterNote('doseUnit', clean(original) + ' / ' + m[unsafe].unit, lang));
     return reviews;
   }
-  // Without a batch ID only a comparison of two dose sources needs the rows.
-  const compareDose = m.catalyst_loading_mg_L.column && m.catalyst_g.column;
-  if (!m.prep_batch_id.column && !compareDose) return reviews;
+  const loading = m.catalyst_loading_mg_L;
+  if (!m.prep_batch_id.column && !loading.column) return reviews;
   const fresh = m.fresh_catalyst_g;
   for (const i of table.rows.keys()) {
-    if (compareDose) {
-      const { weighed, calculated, mg } = catalystDose(table, m, i);
+    if (loading.column) {
+      const { weighed, calculated, mg, difference, error } = catalystDose(table, m, i);
+      if (difference) review(i).difference = difference;
+      if (mg == null && !error) review(i).missingDose = true;
       if (mg != null && weighed != null && calculated != null && weighed !== calculated) {
-        review(i).conflict = true;
+        const resolved = loading.byRow?.[i] ?? loading.basis;
+        if (!resolved) review(i).unresolvedDose = true;
         review(i).notes.push(
           meterNote(
             'dose',
@@ -197,9 +250,7 @@ export function checkStock(table: Table, m: Mapping, lang: Lang) {
               ' / Δ ' +
               show(Math.abs(weighed - calculated)) +
               ' / ' +
-              (m.catalyst_loading_mg_L.basis
-                ? t(lang, ['used ', '采用 '])
-                : t(lang, ['preview ', '预览 '])) +
+              (resolved ? t(lang, ['used ', '采用 ']) : t(lang, ['preview ', '预览 '])) +
               show(mg),
             lang,
           ),

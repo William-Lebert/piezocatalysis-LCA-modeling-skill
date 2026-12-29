@@ -1,7 +1,6 @@
 import { columnUnit } from '../lib/workflows/table-quantities';
 import {
-  catalystDose,
-  catalystMode,
+  hasDosingColumn,
   checkStock,
   hasDoseConflict,
   unsafeDoseUnit,
@@ -17,6 +16,7 @@ import {
 } from '../lib/workflows/device-coverage';
 import DeviceCoverage from './DeviceCoverage';
 import CatalystReview from './CatalystReview';
+import { DosePreview, DoseReview } from './DoseReview';
 import { linkedAuditRun } from '../lib/workflows/audit';
 import MeterContinuity from './MeterContinuity';
 import { targetElectricity } from '../lib/workflows/plan-checks';
@@ -152,6 +152,8 @@ export default function TableWorkflow({
   const [overrides, setOverrides] = useState<Partial<Record<keyof Mapping, boolean>>>({});
   const [moreStock, setMoreStock] = useState(false);
   const loading = mapping.catalyst_loading_mg_L;
+  const requireVolume = !!loading.column && hasDosingColumn(table);
+  const pendingVolume = requireVolume && !mapping.dose_volume_L.column;
   const fresh = mapping.fresh_catalyst_g;
   const ledger = !!mapping.prep_batch_id.column || stockFields.some((k) => mapping[k].column);
   const showStock = moreStock || stockFields.some((k) => mapping[k].column);
@@ -350,7 +352,6 @@ export default function TableWorkflow({
   const origin = effectiveUses(table, mapping, row);
   const uses = editedUses ?? String(origin.value ?? '');
   const batch = batches[selected];
-  const dose = catalystDose(table, mapping, selected);
   const primary = batch.primary;
   const batchDetails = deviceDetails(batch.parts, prepDevices, lang);
   const formatBatch = (n: number) =>
@@ -360,11 +361,11 @@ export default function TableWorkflow({
   const batchUses =
     task === 'quick' ? String(effectiveUses(table, mapping, selected).value ?? '') : uses;
   const scaledPrep =
-    !blocked && !prepWarning && !batchIssue && !unequal && batch.kWh !== undefined
+    !blocked && !pendingVolume && !prepWarning && !batchIssue && !unequal && batch.kWh !== undefined
       ? previewBatch(table, mapping, selected, water?.mass, target, batchUses, batch.kWh)
       : undefined;
   const precursor =
-    task === 'guided' && !blocked && !unequal
+    task === 'guided' && !blocked && !pendingVolume && !unequal
       ? previewPrecursor(table, mapping, row, water?.mass, target, uses)
       : undefined;
   const recovery = recoveryState(table, mapping, selected, additions.get(selected));
@@ -502,6 +503,11 @@ export default function TableWorkflow({
   }
   const display = (n: number) => Number(n.toPrecision(10));
   const grams = (n: number) => (n > 0 && n < 0.001 ? display(n) : n.toFixed(3));
+  function setDoseSources(selection: Mapping['catalyst_loading_mg_L']) {
+    setError('');
+    setBasis('');
+    setMapping({ ...mapping, catalyst_loading_mg_L: selection });
+  }
   function change(key: keyof Mapping, value: Mapping[keyof Mapping]) {
     setOverrides({ ...overrides, [key]: false });
     setError('');
@@ -528,6 +534,12 @@ export default function TableWorkflow({
     const next = { ...mapping, [key]: value };
     if (key === 'catalyst_loading_mg_L' && !value.column)
       next.dose_volume_L = { column: '', unit: 'L' };
+    if (['run', 'catalyst_g', 'catalyst_loading_mg_L', 'dose_volume_L', 'volume_L'].includes(key)) {
+      // A choice belongs to the original source columns and units.
+      const { column, unit } = next.catalyst_loading_mg_L;
+      next.catalyst_loading_mg_L =
+        column && next.catalyst_g.column ? { column, unit, byRow: {} } : { column, unit };
+    }
     setMapping(next);
   }
   return (
@@ -656,9 +668,19 @@ export default function TableWorkflow({
                 </label>
                 <select
                   id={'source-' + key}
-                  aria-invalid={key === prepWarning?.key ? true : undefined}
-                  aria-describedby={key === prepWarning?.key ? 'prep-warning' : undefined}
-                  required={requiredColumn(key)}
+                  aria-invalid={
+                    key === prepWarning?.key ||
+                    (key === 'dose_volume_L' && pendingVolume) ||
+                    undefined
+                  }
+                  aria-describedby={
+                    key === prepWarning?.key
+                      ? 'prep-warning'
+                      : key === 'dose_volume_L' && pendingVolume
+                        ? 'dose-volume-needed'
+                        : undefined
+                  }
+                  required={requiredColumn(key) || (key === 'dose_volume_L' && requireVolume)}
                   value={current.column}
                   onChange={(e) => {
                     const column = e.target.value;
@@ -672,7 +694,7 @@ export default function TableWorkflow({
                   }}
                 >
                   <option value="">
-                    {requiredColumn(key)
+                    {requiredColumn(key) || (key === 'dose_volume_L' && requireVolume)
                       ? tr('Choose a column', '选择来源列')
                       : key === 'dose_volume_L'
                         ? tr('Use influent volume', '采用进水体积')
@@ -717,15 +739,23 @@ export default function TableWorkflow({
                     </small>
                     {mapping.catalyst_g.column && (
                       <label>
-                        {tr('Source used for dry mass', '干质量采用来源')}
+                        {tr('Default when both sources are recorded', '两种来源均有记录时默认采用')}
                         <select
                           name="doseSource"
                           required={doseConflict}
-                          value={loading.basis ?? (doseConflict ? '' : catalystMode(mapping))}
+                          value={
+                            loading.basis ?? (doseConflict ? '' : loading.byRow ? 'auto' : 'mass')
+                          }
                           onChange={(e) =>
-                            change(key, {
+                            setDoseSources({
                               ...loading,
-                              basis: e.target.value === 'loading' ? 'loading' : 'mass',
+                              byRow: loading.byRow ?? {},
+                              basis:
+                                e.target.value === 'auto'
+                                  ? undefined
+                                  : e.target.value === 'loading'
+                                    ? 'loading'
+                                    : 'mass',
                             })
                           }
                         >
@@ -737,15 +767,56 @@ export default function TableWorkflow({
                               )}
                             </option>
                           )}
+                          <option value="auto">
+                            {tr('Match per run · review disagreements', '逐行匹配，差异逐项确认')}
+                          </option>
                           <option value="mass">{tr('Weighed mass', '直接称量')}</option>
                           <option value="loading">
                             {tr('Loading × volume', '投加浓度 × 配液体积')}
                           </option>
                         </select>
+                        <small>
+                          {loading.byRow
+                            ? tr(
+                                'Single readings are used directly. Choose exceptions in the run preview.',
+                                '仅有一项记录时直接采用。可在计算预览中单独指定每次实验的来源。',
+                              )
+                            : tr(
+                                'Saved column-wide choice. Select per-run matching to use mixed records.',
+                                '沿用旧项目的整列选择。混合记录可改为逐行匹配。',
+                              )}
+                        </small>
                       </label>
                     )}
                   </div>
                 )}
+                {key === 'dose_volume_L' &&
+                  (pendingVolume ? (
+                    <p className="unit-warning" id="dose-volume-needed" role="alert">
+                      {tr(
+                        'Select the actual dosing volume column. To use the influent, select its column explicitly.',
+                        '请选择实际配液体积列。如按进水体积配制，请明确选择进水体积列。',
+                      )}
+                    </p>
+                  ) : (
+                    !conflict && (
+                      <DoseReview
+                        table={table}
+                        mapping={mapping}
+                        lang={lang}
+                        stock={stock}
+                        row={row}
+                        inspect={(i) => {
+                          setInspect(i);
+                          requestAnimationFrame(() =>
+                            document
+                              .querySelector<HTMLElement>('.table-workflow .run-preview')
+                              ?.focus(),
+                          );
+                        }}
+                      />
+                    )
+                  ))}
                 {key === 'yield_g' && ledger && (
                   <div className="dose-basis">
                     {fresh.column ? (
@@ -1351,15 +1422,16 @@ export default function TableWorkflow({
         </section>
       )}
       {row === -1 &&
-        (devices.length > 0 ||
+        (loading.column ||
+          devices.length > 0 ||
           canSelectMain ||
           hasPrepReadings ||
           prepDevices.length > 0 ||
           mapping.prep_batch_id.column) && (
           <label>
             {tr(
-              'Preview one run and edit its coverage and reading source (all rows remain selected)',
-              '预览并调整单次计量范围与读数来源（仍使用全部行）',
+              'Preview one run and edit its sources (all rows remain selected)',
+              '预览并调整单次实验的来源（仍使用全部行）',
             )}
             <select
               name="deviceRun"
@@ -1432,21 +1504,20 @@ export default function TableWorkflow({
           </p>
         ) : (
           <>
-            {loading.column && (
-              <p className="dose-preview">
-                {tr('Catalyst loading', '催化剂投加浓度')} ·{' '}
-                <strong>
-                  {dose.error
-                    ? t(lang, dose.error)
-                    : (dose.equation ?? tr('Not recorded', '未记录'))}
-                </strong>
-                {dose.mg != null && (
-                  <>
-                    {' '}
-                    · {tr('Dry mass used', '采用干质量')} {dose.mg} mg
-                  </>
-                )}
-              </p>
+            {loading.column && !pendingVolume && (
+              <DosePreview
+                table={table}
+                mapping={mapping}
+                lang={lang}
+                index={selected}
+                run={String(id ?? '')}
+                change={(source) => {
+                  const byRow = { ...loading.byRow };
+                  if (source) byRow[selected] = source;
+                  else delete byRow[selected];
+                  setDoseSources({ ...loading, byRow });
+                }}
+              />
             )}
             {batch.stock?.balance && (
               <p className="stock-preview">
@@ -2029,9 +2100,7 @@ export default function TableWorkflow({
               mapping.time_min,
             ],
             censored.length > 0 && [mapping.in_mg_L, mapping.out_mg_L],
-            loading.column && !mapping.dose_volume_L.column
-              ? mapping.volume_L
-              : mapping.volume_L.column,
+            loading.column ? mapping.volume_L : mapping.volume_L.column,
             mapping.yield_g,
             mapping.catalyst_g,
             loading,

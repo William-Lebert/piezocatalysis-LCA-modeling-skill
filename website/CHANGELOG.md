@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 配液体积与逐次投加量
+
+识别英文配液体积列和原始表头，按实验提示配液与进水体积的差异。Quick Audit 和 Guided LCA 逐行采用有效的称量或浓度记录，支持单独选择来源。预览、领用、回收核对与导出使用同一选择，保留缺测、原始单位和历史项目摘要。
+
+Quick Audit and Guided LCA recognize more dosing volume headers and flag differences from the influent volume. Each run can use weighed dry mass or loading at dosing. The preview, withdrawal and recovery checks and task exports use the same choice. Missing values, source units and saved project hashes are preserved.
+
 ## Unreleased · 催化剂投加浓度与批次领用
 
 Quick Audit 和 Guided LCA 支持用投加浓度与实际配液体积换算干质量，防止把 mg/L、mg·L⁻¹ 或 mg L-1 当成 mg。称量和换算不一致时列出差额并要求选择来源。按批号核对新领量、干产量、期初库存和外来补料。目标情景与复用假设不扣减库存。原始科研字段、核心计算及导出结构不变。

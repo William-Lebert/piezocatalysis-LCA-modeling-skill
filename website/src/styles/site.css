@@ -1263,3 +1263,38 @@ summary {
 .dose-basis select { width: 100%; }
 .dose-basis button { justify-self: start; }
 .dose-preview, .stock-preview { overflow-wrap: anywhere; }
+.dose-check {
+  grid-column: 1 / -1;
+  border-inline-start: 3px solid var(--alert);
+  background: var(--wash);
+  padding: .65rem .8rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.dose-check ul {
+  max-height: 14rem;
+  overflow: auto;
+  margin: .25rem 0 0;
+  padding: 0;
+}
+.dose-check li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .65rem;
+  padding: .25rem;
+}
+.dose-check button {
+  background: var(--panel);
+  color: var(--accent);
+  padding: .35rem .6rem;
+  overflow-wrap: anywhere;
+}
+.dose-preview {
+  background: var(--panel);
+  padding: .55rem .85rem;
+  margin-block: .75rem;
+  border-inline-start: 3px solid var(--accent);
+}
+.dose-preview select { display: block; width: 100%; max-width: 32rem; }
+.dose-difference { color: var(--alert); }

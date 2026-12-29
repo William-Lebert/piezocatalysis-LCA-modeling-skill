@@ -202,6 +202,11 @@ function prepareRecord(
           typeof choice === 'string' &&
           allowed(choice),
       ));
+  const loading = (mapping as Mapping).catalyst_loading_mg_L;
+  if (loading.byRow !== undefined) {
+    check(loading.column && (mapping as Mapping).catalyst_g.column);
+    check(validOverrides(loading.byRow, (v) => v === 'mass' || v === 'loading'));
+  }
   for (const group of [devices, prepDevices])
     if (group !== undefined)
       check(
