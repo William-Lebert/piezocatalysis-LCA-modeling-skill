@@ -1,7 +1,7 @@
 import { columnUnit } from '../lib/workflows/table-quantities';
 import {
   hasDosingColumn,
-  checkStock,
+  reuseFields,
   hasDoseConflict,
   unsafeDoseUnit,
   stockFields,
@@ -15,6 +15,7 @@ import {
   type ReadingSource,
 } from '../lib/workflows/device-coverage';
 import DeviceCoverage from './DeviceCoverage';
+import { ChargeSummary, ReuseReview } from './ReuseReview';
 import CatalystReview from './CatalystReview';
 import { DosePreview, DoseReview } from './DoseReview';
 import { linkedAuditRun } from '../lib/workflows/audit';
@@ -53,6 +54,7 @@ import {
   batchDeviceWarning,
   canCompareStages,
   reviewBatches,
+  reviewMaterials,
   deviceDetails,
   preparationNote,
   previewBatch,
@@ -155,9 +157,11 @@ export default function TableWorkflow({
   const requireVolume = !!loading.column && hasDosingColumn(table);
   const pendingVolume = requireVolume && !mapping.dose_volume_L.column;
   const fresh = mapping.fresh_catalyst_g;
-  const ledger = !!mapping.prep_batch_id.column || stockFields.some((k) => mapping[k].column);
-  const showStock = moreStock || stockFields.some((k) => mapping[k].column);
-  const fields = taskFields(task);
+  const tracking = reuseFields.some((k) => mapping[k].column);
+  const ledger =
+    !!mapping.prep_batch_id.column || tracking || stockFields.some((k) => mapping[k].column);
+  const showStock = moreStock || tracking || stockFields.some((k) => mapping[k].column);
+  const fields = taskFields(task, mapping);
   const context = conditionColumns(table);
   const prepWarning = preparationWarning(table, mapping, lang);
   const batchIssue = batchDeviceWarning(table, mapping, prepDevices, devices, lang);
@@ -167,7 +171,10 @@ export default function TableWorkflow({
   );
   // Keep the full review cached when switching runs that share batch or meter checks.
   const batchRow = mapping.prep_batch_id.column || canCompareStages(mapping, batchStudy) ? -1 : row;
-  const stock = useMemo(() => checkStock(table, mapping, lang), [table, mapping, lang]);
+  const stock = useMemo(
+    () => reviewMaterials(table, mapping, lang, additions),
+    [table, mapping, lang, additions],
+  );
   const doseConflict = useMemo(() => hasDoseConflict(stock), [stock]);
   const batches = useMemo(
     () => reviewBatches(table, mapping, batchStudy, lang, 'current', batchRow, stock),
@@ -180,7 +187,10 @@ export default function TableWorkflow({
     const idColumn = table.headers.indexOf(mapping.run.column);
     for (const i of row === -1 ? table.rows.keys() : [row]) {
       const reading = batches[i];
-      const warnings = [preparationNote('', reading.primary, lang), ...reading.notes];
+      const warnings = [
+        preparationNote('', reading.primary, lang),
+        ...reading.notes.filter((note) => !reading.stock?.charge?.warnings.includes(note)),
+      ];
       if (reading.error) {
         invalid = true;
         if (!reading.primary.error) warnings.push(t(lang, reading.error));
@@ -248,6 +258,12 @@ export default function TableWorkflow({
     requestAnimationFrame(() => document.getElementById('add-catalyst_recovered_mg')?.focus());
   }
   const selected = row === -1 ? Math.max(0, inspect) : row;
+  function inspectRun(i: number) {
+    setInspect(i);
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>('.table-workflow .run-preview')?.focus(),
+    );
+  }
   const selectedMode = energyAt(mode, selected, sources);
   const auditRun = useMemo(
     () => (task === 'guided' ? linkedAuditRun(auditReport, quick, input, mapping, row) : undefined),
@@ -358,8 +374,8 @@ export default function TableWorkflow({
     prepDevices.length && Number.isInteger(Number((n * 1000).toPrecision(12)))
       ? n.toFixed(3)
       : display(n);
-  const batchUses =
-    task === 'quick' ? String(effectiveUses(table, mapping, selected).value ?? '') : uses;
+  const scenario = task === 'quick' ? effectiveUses(table, mapping, selected) : origin;
+  const batchUses = task === 'quick' ? String(scenario.value ?? '') : uses;
   const scaledPrep =
     !blocked && !pendingVolume && !prepWarning && !batchIssue && !unequal && batch.kWh !== undefined
       ? previewBatch(table, mapping, selected, water?.mass, target, batchUses, batch.kWh)
@@ -653,7 +669,7 @@ export default function TableWorkflow({
         <div className="table-source-fields">
           {(task === 'quick' ? allFields : fields).map(([key, label, units]) => {
             if (key === 'dose_volume_L' && !loading.column) return null;
-            if (stockFields.some((k) => k === key) && !showStock) return null;
+            if ([...stockFields, ...reuseFields].some((k) => k === key) && !showStock) return null;
             const name =
                 key === 'volume_L' && split ? tr('Influent volume', '进水体积') : t(lang, label),
               current = mapping[key],
@@ -663,7 +679,13 @@ export default function TableWorkflow({
                 <label htmlFor={'source-' + key}>
                   {name}
                   {task === 'quick' && key === 'effective_uses' && (
-                    <small> · {tr('Guided LCA only', '仅 Guided LCA')}</small>
+                    <small>
+                      {' '}
+                      ·{' '}
+                      {tracking || fresh.column
+                        ? tr('Scenario preview and Guided LCA', '情景预览与 Guided LCA')
+                        : tr('Guided LCA only', '仅 Guided LCA')}
+                    </small>
                   )}
                 </label>
                 <select
@@ -687,6 +709,7 @@ export default function TableWorkflow({
                     const hint =
                       key === 'catalyst_loading_mg_L' ||
                       key === 'dose_volume_L' ||
+                      key === 'reused_dry_mg' ||
                       stockFields.some((k) => k === key)
                         ? columnUnit(table, column)
                         : undefined;
@@ -806,23 +829,36 @@ export default function TableWorkflow({
                         lang={lang}
                         stock={stock}
                         row={row}
-                        inspect={(i) => {
-                          setInspect(i);
-                          requestAnimationFrame(() =>
-                            document
-                              .querySelector<HTMLElement>('.table-workflow .run-preview')
-                              ?.focus(),
-                          );
-                        }}
+                        inspect={inspectRun}
                       />
                     )
                   ))}
+                {key === 'yield_g' && !ledger && !showStock && (
+                  <button className="secondary" type="button" onClick={() => setMoreStock(true)}>
+                    {tr('Map withdrawals and reuse', '映射新领量与复用记录')}
+                  </button>
+                )}
+                {key === 'reused_dry_mg' && (
+                  <small>
+                    {tr(
+                      'Use one source run ID per row. Enter 0 for measured zero and leave missing mass blank.',
+                      '每行填写一个复用来源实验编号。实测为零填 0，缺测留空。',
+                    )}
+                  </small>
+                )}
                 {key === 'yield_g' && ledger && (
                   <div className="dose-basis">
                     {fresh.column ? (
                       <small>
                         {tr('Withdrawals from ', '按实际新领量列核对 ')}
                         <bdi>{fresh.column}</bdi>
+                      </small>
+                    ) : tracking ? (
+                      <small>
+                        {tr(
+                          'Map the fresh withdrawals to check stock. Reused material does not count as a new withdrawal.',
+                          '请映射实际新领量以核对库存。复用料不计入新领。',
+                        )}
                       </small>
                     ) : (
                       <label>
@@ -925,6 +961,9 @@ export default function TableWorkflow({
           )}
         </small>
       </fieldset>
+      {tracking && !conflict && !pendingVolume && (
+        <ReuseReview lang={lang} stock={stock} row={row} inspect={inspectRun} />
+      )}
       {(prepReview.count > 0 ||
         mapping.prep_batch_id.column ||
         hasPrepReadings ||
@@ -1317,10 +1356,15 @@ export default function TableWorkflow({
           {unused.join(' · ')}
           {task === 'quick' && unused.includes(mapping.effective_uses.column) && (
             <small>
-              {tr(
-                'Effective uses are checked separately in Guided LCA.',
-                '有效使用次数在 Guided LCA 中单独核对。',
-              )}
+              {tracking || fresh.column
+                ? tr(
+                    'Effective uses inform the preview and Guided LCA. Quick Audit checks the full dose.',
+                    '有效使用次数用于预览和 Guided LCA。Quick Audit 按完整投加量审查。',
+                  )
+                : tr(
+                    'Effective uses are checked separately in Guided LCA.',
+                    '有效使用次数在 Guided LCA 中单独核对。',
+                  )}
             </small>
           )}
         </p>
@@ -1517,6 +1561,15 @@ export default function TableWorkflow({
                   else delete byRow[selected];
                   setDoseSources({ ...loading, byRow });
                 }}
+              />
+            )}
+            {!pendingVolume && (
+              <ChargeSummary
+                preview
+                lang={lang}
+                charge={batch.stock?.charge}
+                uses={Number(batchUses)}
+                fallback={scenario.kind === 'default' && (task === 'quick' || editedUses == null)}
               />
             )}
             {batch.stock?.balance && (
@@ -2106,6 +2159,13 @@ export default function TableWorkflow({
             loading,
             mapping.dose_volume_L,
             ...stockFields.map((k) => mapping[k]),
+            ...reuseFields.map((k) => mapping[k]),
+            tracking && [
+              mapping.run,
+              mapping.catalyst_recovered_mg,
+              mapping.final_recovered_destination,
+              Array.from(additions),
+            ],
             mapping.effluent_volume_L.column,
             task === 'quick' && auditFields.map(([key]) => mapping[key]),
             task === 'guided' && [mapping.effective_uses.column, uses],
@@ -2119,6 +2179,8 @@ export default function TableWorkflow({
           mapping.prep_meter_channel.column ||
           allDevices.some((d) => d.channelColumn)) &&
           tr('I checked the meter IDs and independent channels. ', '已核实电表编号和各独立通道。 ')}
+        {tracking &&
+          tr('I checked the dry mass sources and reuse records. ', '已核对干质量来源与复用记录。 ')}
         {prepReview.count > 0 &&
           tr(
             'I checked the batch records and the selected source. ',

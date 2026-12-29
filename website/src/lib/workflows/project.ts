@@ -157,7 +157,7 @@ function prepareRecord(
     if (!Object.hasOwn(mapping, key)) mapping[key] = { column: '', unit: 'kWh' };
   for (const [key, , units] of fields) {
     if (catalystFields.some((k) => k === key) && !Object.hasOwn(mapping, key))
-      mapping[key] = { column: '', unit: units[0] };
+      mapping[key] = { column: '', unit: units[0] ?? '' };
 
     const field = mapping[key];
     check(

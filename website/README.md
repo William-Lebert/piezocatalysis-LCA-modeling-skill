@@ -128,6 +128,22 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
 3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
 
+### 催化剂跨实验复用 / Catalyst reuse across runs
+
+1. 从[合成表 AS01–AS06](tests/fixtures/AS.csv)进入工作台，确认映射并打开 Quick Audit。`fresh_catalyst_mg` 记录本次实际新领，`reused_from_run` 指向一个唯一来源实验，`reused_dry_mg` 是从该来源实际投入的干质量。可用 mg、g 或 kg。实测为零填 `0`，缺测留空。AS06 新领 0 mg，复用 200 mg。支持一个来源拆给多个实验。混合多个来源时请逐笔另记并人工核对。
+2. 按实验编号关联原表，行顺序不限。已映射批号时来源和去向须同批。核对来源回收量与去向，已处置、缺测、重复编号或循环引用均需复核。假设本次新领全部投用且无其他投入，比较新领量加复用量与投加量。按回收来源合计实际分配，库存只扣实际新领，情景和目标量均不参与扣减。
+3. AS02 的 40 mg 新领与来自 AS01 的 280 mg 复用合计 320 mg，与 200 mg/L × 1.6 L 一致。有效使用 4 次，每次情景分摊 80 mg。单次回收 240 mg，另有 80 mg 未核清，两项数值相同但含义不同。请勿把单次审查报告的 `fresh_catalyst_g` 汇总为实际新领量。回收去向、复用和分摊依据仍需独立核验。
+4. 选择情景，填写来源和制备、处理边界。用主表和制备表净值，独立追加搅拌、水泵和每批煅烧炉。目标 96 mg 表观去除量。导回本地质量报告，从 AS02 继续 Guided LCA。处理 3 次，按线性缩放分摊干催化剂 0.24 g，制备用电 0.096 kWh，处理用电 0.120 kWh。核对前景与目标映射表。提示写入已有来源文本，科学数据字段保持兼容。
+5. 在副本中把 AS03 来源改为 AS01，再把 AS04 复用量改成 140 mg。点击提示定位 AS01、AS02、AS03 共用回收量超出 220 mg，以及 AS04 少记的 40 mg。另取原表，将 AS02、AS03 都指向 AS01，分别填新领与复用 180 + 140、140 + 160 mg，合计复用 300 mg，应无超量或投入差额。旧项目按保存时的映射和摘要恢复。要启用新增核对，请重新确认来源与质量列并重新生成报告。
+
+Import the [synthetic AS table](tests/fixtures/AS.csv), confirm the mapping and open Quick Audit. Record actual fresh withdrawals in `fresh_catalyst_mg`, a single source experiment ID in `reused_from_run` and the dry mass transferred in `reused_dry_mg`. Use mg, g or kg. AS06 withdraws 0 mg and reuses 200 mg. Leave unmeasured masses blank. A single source may supply several runs. Check mixtures of multiple sources separately. Match unique IDs regardless of row order and check the batch if mapped. Review missing, disposed or circular sources. Compare fresh plus reused mass with the dose when all withdrawals are charged and there are no other inputs.
+
+AS02 uses 40 mg fresh and 280 mg from AS01. The 320 mg dose at four effective uses allocates 80 mg per run. The 240 mg recovered leaves 80 mg unaccounted, a separate observation. Only actual withdrawals reduce stock. Quick Audit treats each campaign independently. Do not sum its `fresh_catalyst_g` as withdrawals. Independently verify recovery, reuse and allocation assumptions.
+
+Select Scenario, describe the source and boundary, use both net meters and add independent stirring, pumping and the batch calciner. Set 96 mg apparent removal. Return the local audit report and take AS02 to Guided LCA. With linear scaling, three treatments allocate 0.24 g dry catalyst, 0.096 kWh preparation and 0.120 kWh treatment. Check the foreground and mapping CSV. Advisories use existing source text. Earlier projects reproduce their saved mappings. Remap the new fields and regenerate reports to enable the new checks.
+
+In a copy, point AS03 to AS01 and change AS04 reuse to 140 mg. Follow the notices to the 220 mg overrun and the 40 mg shortfall. In another copy give AS02 and AS03 the same source AS01 with fresh and reused amounts of 180 + 140 and 140 + 160 mg. The split uses all 300 mg recovered without triggering either warning.
+
 ### 配液体积与逐次投加量 / Dosing volume and dry mass by run
 
 1. 把[合成 AR01–AR06](tests/fixtures/AR.csv)导入数据工作台，确认列映射后进入 Quick Audit。奇数行记录称量，偶数行记录浓度。逐行匹配应得到 **400、360、420、300、300、270 mg**。两项都缺测时保留空值。两项都有且不一致时，在计算预览选择“本次投加量来源”，或给双来源记录指定默认值。单次选择优先。更换相关列或单位后需重新确认。

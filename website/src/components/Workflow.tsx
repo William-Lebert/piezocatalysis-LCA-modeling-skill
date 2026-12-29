@@ -1,4 +1,5 @@
 import { coverageNote, pendingDevices, sourceAt } from '../lib/workflows/device-coverage';
+import { ChargeSummary } from './ReuseReview';
 import CatalystReview from './CatalystReview';
 import MeterContinuity from './MeterContinuity';
 import { linkedAuditRun } from '../lib/workflows/audit';
@@ -17,6 +18,7 @@ import { readTable } from '../lib/io/table';
 import {
   takeTable,
   meterNotes,
+  reviewMaterials,
   rowScopes,
   scopeAt,
   reuseBases,
@@ -123,7 +125,10 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
     : undefined;
   const active = path !== 'batch' ? prepared[path] : undefined;
   const pending = active ? pendingDevices(active.input.table, active.mapping, [...(active.study.devices??[]),...(active.study.prepDevices??[])]) : [];
-  const readings = useMemo(() => active ? meterNotes(active,lang) : undefined,[active,lang]);
+  const materials = useMemo(() => active
+    ? reviewMaterials(active.input.table, active.mapping, lang, active.additions)
+    : undefined, [active,lang]);
+  const readings = useMemo(() => active ? meterNotes(active,lang,materials) : undefined,[active,lang,materials]);
   const affectedTasks = (['quick', 'guided'] as const).filter(
     (task) =>
       (drafts[task] !== '' && drafts[task] !== templates[task]) ||
@@ -297,9 +302,14 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
       {!preparing && active && (
         <MeterContinuity devices={active.study.devices} lang={lang} table={active.input.table} mapping={active.mapping} row={active.row} />
       )}
+      {!preparing && path === 'guided' && active && (
+        <ChargeSummary lang={lang} uses={active.study.uses} charge={materials?.get(active.row)?.charge} />
+      )}
       {!preparing && readings && readings.size > 0 && (
         <div className="meter-continuity meter-notes" role="alert">
-          <strong>{tr('Check batch and meter records before interpreting results','解释结果前请核对批次和电表记录')}</strong>
+          <strong>{active && (active.mapping.reused_from_run.column || active.mapping.reused_dry_mg.column)
+            ? tr('Check batch, reuse and meter records before interpreting results', '解释结果前请核对批次、复用和电表记录')
+            : tr('Check batch and meter records before interpreting results','解释结果前请核对批次和电表记录')}</strong>
           <ul>{Array.from(new Set(Array.from(readings.values()).flat()), (note) => <li key={note}>{note}</li>)}</ul>
         </div>
       )}
@@ -648,6 +658,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
               lang={lang}
               prepared={prepared.quick}
               readings={readings}
+              materials={materials}
               onEdit={(input, row, trigger) => {
                 auditTrigger.current = trigger;
                 prepare(input, 'quick', row);

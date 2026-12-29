@@ -194,6 +194,18 @@ export const reviewLabels = {
     en: 'Catalyst unit conflict. Correct the mapping and recheck',
   },
   dose: { zh: '催化剂称量与浓度折算不一致', en: 'Weighed dose differs from loading × volume' },
+  reuseOver: { zh: '复用量超出回收量', en: 'Reuse exceeds recovery' },
+  reuseBalance: {
+    zh: '投入差额，核对新领量与复用量',
+    en: 'Dose discrepancy. Check fresh and reused mass',
+  },
+  reuseSource: {
+    zh: '复用来源缺失、重复或批次不符',
+    en: 'Missing, ambiguous or cross-batch reuse source',
+  },
+  reuseDisposed: { zh: '复用来源已标为处置', en: 'Reuse source marked disposed' },
+  reuseCycle: { zh: '复用来源循环引用', en: 'Circular reuse reference' },
+  reusePending: { zh: '复用记录待核对', en: 'Check reuse records' },
   withdrawal: { zh: '同批催化剂超量领用', en: 'Batch catalyst overdraw' },
   withdrawalEstimate: {
     zh: '同批催化剂可能超量领用（按每行新领试算）',
