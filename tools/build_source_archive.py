@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Build and audit a local source ZIP from a committed Git snapshot."""
+"""Build and audit a source or installable Skill ZIP from a committed Git snapshot."""
 
 import argparse
+import ast
 import ctypes
 import errno
 import hashlib
@@ -22,6 +23,8 @@ SKILL = "piezocatalysis-lca-modeling"
 PREFIX = SKILL + "-skill/"
 ZIP_NAME = PREFIX.rstrip("/") + "-source.zip"
 MANIFEST_NAME = "source-manifest.sha256.json"
+CAPABILITIES = "assets/capabilities.json"
+REGISTRY = "scripts/cli_operations.py"
 GUARD_DIR = f"{SKILL}/scripts/openlca_guard/"
 GUARD_JAR = GUARD_DIR + "localhost-agent.jar"
 ROOT_FILES = {
@@ -45,6 +48,7 @@ SOURCE_PATHS = (
     rf"{SKILL}/references/[^/]+\.md",
     rf"{SKILL}/scripts/(?:openlca_guard/)?[^/]+\.py",
     rf"{SKILL}/scripts/openlca_guard/(?:README\.md|[^/]+\.java|localhost-agent\.jar)",
+    re.escape(f"{SKILL}/{CAPABILITIES}"),
     rf"{SKILL}/assets/templates/[^/]+\.template\.(?:csv|json|md)",
     rf"{SKILL}/assets/examples/synthetic-[a-z0-9-]+/(?:[^/]+\.(?:csv|json|md|py)|requirements[^/]*\.txt)",
 )
@@ -112,15 +116,54 @@ def check_guard(content, source, classes):
             raise ValueError("guard JAR contains unexpected members")
 
 
-def check_archive(path, tree, git_format, unpacked):
+def capability_bytes(skill):
+    """Read only the literal registry. Never execute a script from the selected Git ref."""
+    statements = ast.parse((skill / REGISTRY).read_bytes()).body
+    if (len(statements) != 1 or not isinstance(statements[0], ast.Assign)
+            or [getattr(t, "id", None) for t in statements[0].targets] != ["CAPABILITIES"]):
+        raise ValueError("expected a single literal CAPABILITIES registry")
+    data = ast.literal_eval(statements[0].value)
+    if data["product"] != SKILL or data["entrypoint"] != "scripts/piezolca.py":
+        raise ValueError("unexpected CLI identity or entrypoint")
+    operations = data["operations"]
+    if not operations or len({op["id"] for op in operations}) != len(operations):
+        raise ValueError("missing or duplicate operation")
+    examples = {path for op in operations for path in op["examples"]}
+    for name in [data["entrypoint"], data["verification_example"], *sorted(examples)]:
+        check_path(f"{SKILL}/{name}")
+        if not (skill / name).is_file():
+            raise ValueError(f"missing capability resource: {name}")
+    return (json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
+
+
+def check_capabilities(skill):
+    # Historical snapshots predate the registry and have no declaration.
+    cli = skill / "scripts/piezolca.py"
+    if not (skill / REGISTRY).exists() and not (skill / CAPABILITIES).exists():
+        if not cli.exists() or b"from cli_operations import" not in cli.read_bytes():
+            return
+    if (skill / CAPABILITIES).read_bytes() != capability_bytes(skill):
+        raise ValueError("stale capabilities.json, regenerate it from the CLI registry")
+
+
+def write_capabilities(skill):
+    data = capability_bytes(skill)
+    target = skill / CAPABILITIES
+    with tempfile.TemporaryDirectory(dir=target.parent) as temporary:
+        path = Path(temporary) / target.name
+        path.write_bytes(data)
+        path.replace(target)
+
+
+def check_archive(path, tree, git_format, unpacked, prefix=PREFIX):
     checksums = {}
     with zipfile.ZipFile(path) as archive:
         classes = {Path(name).stem for name in tree if name.startswith(GUARD_DIR) and name.endswith(".java")}
         for member in archive.infolist():
             if member.is_dir():
                 continue
-            name = member.filename.removeprefix(PREFIX)
-            if name == member.filename or name not in tree or name in checksums:
+            name = member.filename.removeprefix(prefix)
+            if not member.filename.startswith(prefix) or name not in tree or name in checksums:
                 raise ValueError(f"unexpected or duplicate ZIP member: {member.filename!r}")
             content = archive.read(member)
             header = f"blob {len(content)}\0".encode("ascii")
@@ -129,7 +172,7 @@ def check_archive(path, tree, git_format, unpacked):
             if blob.hexdigest() != tree[name]:
                 raise ValueError(f"ZIP bytes differ from Git: {name!r}")
             if name == GUARD_JAR:
-                launcher = archive.read(PREFIX + f"{SKILL}/scripts/openlca_local_launch.py")
+                launcher = archive.read(prefix + f"{SKILL}/scripts/openlca_local_launch.py")
                 check_guard(content, launcher, classes)
             else:
                 text = content.decode("utf-8")
@@ -143,6 +186,7 @@ def check_archive(path, tree, git_format, unpacked):
             checksums[name] = hashlib.sha256(content).hexdigest()
     if checksums.keys() != tree.keys():
         raise ValueError("ZIP is missing committed files: " + ", ".join(sorted(tree.keys() - checksums.keys())))
+    check_capabilities(unpacked / SKILL)
     return checksums
 
 
@@ -183,9 +227,13 @@ def publish_package(package, output):
         raise OSError(error, os.strerror(error), output)
 
 
-def build(repo, ref, output):
+def build(repo, ref, output, *, skill_only=False):
     commit = git(repo, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode("ascii").strip()
     tree = source_tree(repo, commit)
+    prefix, zip_name, manifest_name = PREFIX, ZIP_NAME, MANIFEST_NAME
+    if skill_only:
+        tree = {k: v for k, v in tree.items() if k.startswith(SKILL + "/") or k in ("LICENSE", "NOTICE.md")}
+        prefix, zip_name, manifest_name = "", SKILL + ".zip", "skill-manifest.sha256.json"
     git_format = git(repo, "rev-parse", "--show-object-format").decode("ascii").strip()
     if os.path.lexists(output):
         raise FileExistsError("output directory already exists")
@@ -193,22 +241,22 @@ def build(repo, ref, output):
         stage = Path(directory)
         package = stage / "package"
         package.mkdir()
-        archive = package / ZIP_NAME
+        archive = package / zip_name
         # Archive text bytes consistently even when the local Git setup prefers CRLF.
         # Preserve the historical archive invocation for pre-website commits.
         roots = sorted({name.split("/", 1)[0] for name in tree})
-        paths = ["--", *roots] if git(repo, "ls-tree", commit, "website") else []
+        paths = ["--", *roots] if skill_only or git(repo, "ls-tree", commit, "website") else []
         git(repo, "-c", "core.autocrlf=false", "-c", "core.eol=lf",
-            "archive", "--format=zip", "-6", f"--prefix={PREFIX}", f"--output={archive}", commit, *paths)
-        checksums = check_archive(archive, tree, git_format, stage / "source")
+            "archive", "--format=zip", "-6", f"--prefix={prefix}", f"--output={archive}", commit, *paths)
+        checksums = check_archive(archive, tree, git_format, stage / "source", prefix)
         scan_secrets(stage / "source", stage)
         manifest = {
             "commit": commit,
-            "archive": ZIP_NAME,
+            "archive": zip_name,
             "archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
             "files": checksums,
         }
-        with (package / MANIFEST_NAME).open("x", encoding="utf-8", newline="\n") as stream:
+        with (package / manifest_name).open("x", encoding="utf-8", newline="\n") as stream:
             json.dump(manifest, stream, ensure_ascii=False, indent=2, sort_keys=True)
             stream.write("\n")
         try:
@@ -220,15 +268,24 @@ def build(repo, ref, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ref", default="HEAD", help="committed Git ref to package (default HEAD)")
-    parser.add_argument("--output", type=Path, required=True, help="new output directory with an existing parent")
+    parser.add_argument("--ref", help="committed Git ref to package (default HEAD)")
+    parser.add_argument("--skill", action="store_true", help="package just the installable Skill and license notices")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--output", type=Path, help="new output directory with an existing parent")
+    action.add_argument("--write-capabilities", action="store_true", help="regenerate the working tree declaration")
     args = parser.parse_args()
     try:
-        manifest = build(ROOT, args.ref, args.output.absolute())
+        if args.write_capabilities:
+            if args.skill or args.ref is not None:
+                parser.error("--write-capabilities uses the working tree, not an archive or ref")
+            write_capabilities(ROOT / SKILL)
+            return 0
+        ref = args.ref if args.ref is not None else "HEAD"
+        manifest = build(ROOT, ref, args.output.absolute(), skill_only=args.skill)
     except subprocess.CalledProcessError as exc:
         print(f"ERROR: Git failed while preparing the source archive (exit {exc.returncode})", file=sys.stderr)
         return 1
-    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, TypeError, KeyError, SyntaxError, zipfile.BadZipFile) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     print(f"PASS: {len(manifest['files'])} audited source files, SHA-256 {manifest['archive_sha256']}")

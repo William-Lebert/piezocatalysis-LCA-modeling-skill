@@ -11,6 +11,7 @@ if __name__ == '__main__' and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from backend_contract import capability_report
+from cli_operations import CAPABILITIES
 from openlca_local_launch import validate_inputs
 from workflow_plan import plan_report
 
@@ -45,31 +46,29 @@ def doctor(app, workspace, database):
     return report, 2 if preflight['status'] == 'BLOCKED' else 0
 
 
-def main():
+def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    inspect = commands.add_parser('doctor', help='report offline capabilities and optional openLCA prerequisites')
-    inspect.add_argument('--openlca-app', type=Path, help='path to the installed macOS openLCA app')
-    inspect.add_argument('--workspace', type=Path, help='existing openLCA workspace')
-    inspect.add_argument('--database', help='existing database name within the workspace')
-    plan = commands.add_parser('plan', help='report which stages need review or rerunning')
-    plan.add_argument('manifest', type=Path, help='portable workflow manifest')
-    batch = commands.add_parser('batch', help='build a local batch of cyclic or treated-water foregrounds')
-    batch.add_argument('manifest', type=Path, help='foreground batch manifest')
-    batch.add_argument('--output-dir', type=Path, required=True, help='new directory for batch results')
-    preflight = commands.add_parser('preflight-batch', help='check a batch manifest and input digests without writing')
-    preflight.add_argument('manifest', type=Path, help='foreground batch manifest')
-    verification = commands.add_parser('verify-batch', help='check a saved foreground batch without writing files')
-    verification.add_argument('directory', type=Path, help='existing batch output directory')
-    verification.add_argument('--evidence', action='store_true', help='include the verified batch summary')
-    delivery = commands.add_parser('verify-delivery', help='verify a saved single-case research delivery')
-    delivery.add_argument('directory', type=Path, help='existing delivery directory')
-    review = commands.add_parser('review', help='diagnose research evidence without recalculating')
-    review.add_argument('--experiments', type=Path, help='experimental_quality campaign JSON')
-    review.add_argument('--calculation', type=Path, help='saved openlca_readonly calculation JSON')
-    review.add_argument('--port', type=int, help='existing local IPC server for live checks only')
-    review.add_argument('--foreground-mapping', type=Path, help='CSV used for the saved calculation')
-    review.add_argument('--flow-id', action='append', help='flow UUID for factor checks, repeatable')
+    types = {'path': Path, 'integer': int, 'string': None}
+    for op in CAPABILITIES['operations']:
+        command = commands.add_parser(op['id'], help=op['help'])
+        for arg in op['arguments']:
+            name = arg['name']
+            kwargs = {'help': arg['help'], 'default': arg['default']}
+            if name.startswith('--'):
+                kwargs['required'] = arg['required']
+            if arg['type'] == 'flag':
+                kwargs['action'] = 'store_true'
+            else:
+                kwargs['type'] = types[arg['type']]
+                if arg.get('repeatable'):
+                    kwargs['action'] = 'append'
+            command.add_argument(name, **kwargs)
+    return parser
+
+
+def main():
+    parser = build_parser()
     args = parser.parse_args()
 
     try:
@@ -99,13 +98,15 @@ def main():
             else:
                 result = verify(directory, recorded=manifest)
             code = 0
-        else:
+        elif args.command == 'batch':
             from foreground_batch import run_batch
             try:
                 result, code = run_batch(args.manifest, args.output_dir)
             except KeyboardInterrupt as exc:
                 print(f'ERROR: {str(exc) or "batch interrupted"}', file=sys.stderr)
                 return 130
+        else:
+            parser.error('unsupported command')
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=args.command != 'review'))
         return code
     except (OSError, ValueError, TypeError, KeyError) as exc:

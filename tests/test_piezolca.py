@@ -18,7 +18,7 @@ class PiezolcaTests(unittest.TestCase):
         self.root = Path(temp.name) / 'study with spaces'
         self.root.mkdir()
         # A launcher must never resolve bundled dependencies from the working directory.
-        for name in ('backend_contract', 'evidence_chain', 'workflow_plan', 'impact_checks'):
+        for name in ('backend_contract', 'evidence_chain', 'workflow_plan', 'impact_checks', 'cli_operations'):
             (self.root / (name + '.py')).write_text("raise AssertionError('wrong import')", encoding='utf-8')
         self.original_files = set(self.root.iterdir())
 
@@ -142,7 +142,21 @@ class PiezolcaTests(unittest.TestCase):
         examples = SKILL / 'assets/examples'
         manifest = examples / 'synthetic-paired-water-service/paired-batch.json'
         campaigns = examples / 'synthetic-quality/synthetic-campaigns.json'
-        invoke = self.isolated_json
+        declaration = json.loads((SKILL / 'assets/capabilities.json').read_bytes())
+        operations = {op['id']: op for op in declaration['operations']}
+
+        def invoke(command, *args, code=0):
+            report = self.isolated_json(command, *args, code=code)
+            operation = operations[command]
+            self.assertIn(str(code), operation['exit_codes'])
+            self.assertTrue(set(operation['required_fields']) <= report.keys())
+            if operation['schema_path'] is None:
+                self.assertNotIn('schema_version', report)
+            else:
+                expected = operation['output']
+                self.assertIn(report[operation['schema_path']], expected if isinstance(expected, list) else [expected])
+            return report
+
         self.assertEqual(invoke('doctor')['guarded_openlca_preflight']['status'], 'NOT_EVALUATED')
         plan = invoke('plan', self.write_plan(), code=2)
         self.assertEqual(plan['stages']['foreground']['status'], 'PENDING')

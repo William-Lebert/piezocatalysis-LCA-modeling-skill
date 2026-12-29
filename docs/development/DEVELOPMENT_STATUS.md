@@ -2,6 +2,12 @@
 
 [路线图与完整执行计划](ROADMAP.md)
 
+## S28-02 · v2.8.0 静态能力声明
+
+本地开发候选，以 `e0433d6` 为基线。PL-S28/1.0.0 的 G07–G12 覆盖静态读取、生成一致性、命令回放、拒绝未批准的程序、只读运行和双包核对。七个现有命令与[声明](../../piezocatalysis-lca-modeling/assets/capabilities.json)共用[操作定义](../../piezocatalysis-lca-modeling/scripts/cli_operations.py)。`doctor` 默认离线输出不变。生成和核对方法见[构建说明](../source-archive.md)。
+
+G09 仅覆盖七个现有命令。`screen-pair` 尚未实现，声明不列出该操作，成功与失败回放均为 NOT_RUN。拒绝未知命令只证明当前边界。静态核验样例没有接入 ActiLCA 或真实引擎。T-902、T-905 继续待补，正式归档沿用 v2.7.0。
+
 ## S28-01 · v2.8.0 七命令兼容基线
 
 本地候选，范围为 PL-S28/1.0.0 的 G01–G06。以 `0cb78a0` 为开发基线，用 v2.7.0 正式包 `3173b50` 对照[命令输出、退出码与恢复路径](../migration-notes.md)。沿用公开逐循环、PC／PPC、工作流与实验缺测样例。运行 `python -m unittest discover -s tests -v`，专项见 [CLI](../../tests/test_piezolca.py)、[逐循环批次](../../tests/test_foreground_batch.py)及[处理水批次](../../tests/test_treated_water_batch.py)。

@@ -74,6 +74,65 @@ class SourceArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(FileExistsError, "already exists"):
             builder.build(self.repo, "HEAD", first)
 
+    def install_registry(self):
+        path = f"{builder.SKILL}/{builder.CAPABILITIES}"
+        data = json.loads((ROOT / path).read_bytes())
+        resources = {name for op in data["operations"] for name in op["examples"]}
+        for name in {builder.REGISTRY, data["entrypoint"], data["verification_example"], *resources}:
+            src = f"{builder.SKILL}/{name}"
+            self.write(src, (ROOT / src).read_bytes())
+        self.write(path, (ROOT / path).read_bytes())
+        self.commit()
+        return self.repo / path
+
+    def test_skill_archive_uses_audited_commit_and_preserves_license_notices(self):
+        declaration = self.install_registry()
+        declaration.write_text("uncommitted", encoding="utf-8")
+        self.write(f"{builder.SKILL}/assets/local.json", b"not tracked")
+        with patch.object(builder, "scan_secrets") as scan:
+            source = builder.build(self.repo, "HEAD", self.root / "source")
+            install = builder.build(self.repo, "HEAD", self.root / "skill", skill_only=True)
+        self.assertEqual(scan.call_count, 2)
+        self.assertEqual(install["commit"], source["commit"])
+        expected = {p: d for p, d in source["files"].items()
+                    if p.startswith(builder.SKILL + "/") or p in {"LICENSE", "NOTICE.md"}}
+        self.assertEqual(install["files"], expected)
+        self.assertNotIn(f"{builder.SKILL}/assets/local.json", expected)
+        with zipfile.ZipFile(self.root / "skill" / install["archive"]) as archive:
+            self.assertEqual(archive.read(f"{builder.SKILL}/{builder.CAPABILITIES}"),
+                             (ROOT / builder.SKILL / builder.CAPABILITIES).read_bytes())
+            self.assertEqual({p for p in archive.namelist() if not p.endswith("/")}, set(expected))
+
+    def test_changed_declaration_or_missing_example_cannot_be_packaged(self):
+        declaration = self.install_registry()
+        raw = declaration.read_bytes()
+        for problem in ("removed operation", "wrong format", "missing declaration", "missing example"):
+            with self.subTest(problem=problem):
+                data = json.loads(raw)
+                if problem == "missing declaration":
+                    declaration.unlink()
+                elif problem == "missing example":
+                    declaration.write_bytes(raw)
+                    (self.repo / builder.SKILL / data["operations"][-1]["examples"][0]).unlink()
+                else:
+                    if problem == "removed operation":
+                        data["operations"].pop()
+                    else:
+                        data["operations"][0]["output"] = "piezolca.doctor/99"
+                    declaration.write_bytes((json.dumps(data, indent=2) + "\n").encode())
+                self.commit()
+                output = self.root / "package"
+                for skill in (False, True):
+                    with self.assertRaises((ValueError, FileNotFoundError)):
+                        builder.build(self.repo, "HEAD", output, skill_only=skill)
+                    self.assertFalse(output.exists())
+
+    def test_capabilities_is_the_only_additional_asset_path(self):
+        builder.check_path(f"{builder.SKILL}/assets/capabilities.json")
+        for suffix in ("capabilities2.json", "capabilities.json.bak", "private.json", "capabilities/json"):
+            with self.assertRaises(ValueError):
+                builder.check_path(f"{builder.SKILL}/assets/{suffix}")
+
     def test_website_tree_is_excluded_from_core_package(self):
         self.write("website/package.json", b"{}")
         self.write("website/dist/index.html", b"site build")

@@ -18,6 +18,24 @@ cmp ../source-a/source-manifest.sha256.json ../source-b/source-manifest.sha256.j
 
 `source-manifest.sha256.json` 在 ZIP 之外，记录提交、ZIP 的 SHA-256 及每个文件的相对路径和 SHA-256。清单不包含自身。优先比较两个目录中清单的文件摘要。ZIP 文件是否逐字节一致以当次实测为准，跨 Git 或压缩实现版本不作保证。
 
+## 能力声明与安装包 / Capabilities and installation
+
+在 v2.8.0 开发树中修改[操作定义](../piezocatalysis-lca-modeling/scripts/cli_operations.py)后，用以下命令生成[能力文件](../piezocatalysis-lca-modeling/assets/capabilities.json)。将两者一起复核并提交，再按已固定的同一提交分别构建。打包时只解析该提交的数据字面量，不执行目标版本的脚本。缺声明、内容漂移或缺声明引用的样例会使构建失败。历史提交保留原布局。
+
+Regenerate from the registry in the working tree, review the change and commit both files together. Build each archive from the same pinned commit in a fresh directory. Use the --skill option for a separate installation ZIP and checksum manifest.
+
+~~~sh
+python -B tools/build_source_archive.py --write-capabilities
+python -B -m unittest discover -s tests -p test_capabilities.py -v
+# After committing the reviewed registry and generated declaration
+python -B tools/build_source_archive.py --ref HEAD --output ../source
+python -B tools/build_source_archive.py --ref HEAD --skill --output ../install
+~~~
+
+`--skill` 复用源码包的路径、Git 字节、守护 JAR、私有路径及 Gitleaks 检查。`piezocatalysis-lca-modeling.zip` 保留可直接复制的 Skill 目录，另附 `LICENSE` 和 `NOTICE.md`，包外为 `skill-manifest.sha256.json`。参照下方源码包核对方法，安装包应从解压根目录比对，不加源码包的外层目录。先从独立可信记录确认 ZIP 摘要，清单和版本自报不能单独证明来源。
+
+The installation archive contains the Skill directory and both license notices at the ZIP root. Verify its external `skill-manifest.sha256.json` against the unpacked root. Check the ZIP digest against a trusted record first. See [offline discovery](../piezocatalysis-lca-modeling/references/quick-start.md) for operating limits.
+
 ## macOS extraction / macOS 解压
 
 Use a fresh destination and keep the ZIP and its external `source-manifest.sha256.json` together. The ZIP excludes the workbench source. For the workbench, check out `website/` at the commit recorded in the manifest.
