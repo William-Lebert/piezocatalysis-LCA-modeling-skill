@@ -2,6 +2,12 @@
 
 [路线图与完整执行计划](ROADMAP.md)
 
+## S28-07 · v2.8.0 独立调用与来源核验
+
+本地候选，基线 `642f286`。G42–G48 使用[独立调用示例](../../piezocatalysis-lca-modeling/assets/examples/synthetic-capabilities/README.md)从可信 ZIP 和解包目录运行公开命令。两代程序各自生成逐循环和处理水批次。由新版核验旧版原件与新结果，筛查前核对整批，筛查后绑定程序、规格、清单、摘要、案例与运行号。错版、部分失败、错配和超时不复用旧结果。诊断与允许比较的情形分开处理。
+
+[新增 11 项回归](../../tests/test_independent_replay.py)随本机 851 项测试通过。A13 的合成运行差值为 +0.05 kWh/m³，PPC 减 PC。连续假设可跨过持平点，两个离散点均为正。未改变生产程序、能力声明或历史格式。实测节能与环境排名不在许可内。真实 ActiLCA 联调、引擎复算、T-902 和 T-905 均未在本次执行。正式归档仍为 v2.7.0，下一项建议本地复核 v2.8.0 候选。
+
 ## S28-06 · v2.8.0 双语任务路由
 
 本地候选，基线 `da19f23`。G37–G41 按[任务路由](../../piezocatalysis-lca-modeling/references/task-routing.md#paired-water-service)与[记录复核](../../piezocatalysis-lca-modeling/references/workflow-portability.md#offline-water-records)选择现有离线入口。仅新建运行前景时写入新目录。清单预检不授予比较资格。单例交付复核不代表整批通过。配对比较和持平核对沿用 `screen-pair` 的独立许可与范围状态。
