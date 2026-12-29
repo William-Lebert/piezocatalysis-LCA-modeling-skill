@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 跨实验复用与催化剂干质量
+
+按来源实验编号汇总回收料的实际分配，定位超量复用和投入差额。计算预览、Quick Audit 与 Guided LCA 分列显示实际新领、投加和每次情景分摊。保留实测零值、缺测和已有任务格式。原项目按保存时的映射恢复。
+
+Trace reused dry catalyst by source run, check split recoveries and flag a mismatch between recorded inputs and the dose. The preview, Quick Audit and Guided LCA distinguish actual withdrawals, full doses and per-run scenario allocations. Measured zeros, missing values, task formats and saved mappings are preserved.
+
 ## Unreleased · 配液体积与逐次投加量
 
 识别英文配液体积列和原始表头，按实验提示配液与进水体积的差异。Quick Audit 和 Guided LCA 逐行采用有效的称量或浓度记录，支持单独选择来源。预览、领用、回收核对与导出使用同一选择，保留缺测、原始单位和历史项目摘要。

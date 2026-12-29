@@ -71,7 +71,7 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
   if (!quick.id || quick.id !== guided.id) return;
 
   // Compare the underlying column positions, not localized header aliases.
-  const changedFields = taskFields('guided').filter(([key]) => {
+  const changedFields = taskFields('guided', foreground.mapping).filter(([key]) => {
     if (key === 'effective_uses' || !activeField(key, quick.mode) || !activeField(key, guided.mode))
       return false;
     if (

@@ -52,6 +52,10 @@ export default function CatalystReview({ run, lang }: { run?: AuditRun; lang: La
             <strong>
               {tr('Unaccounted', '未核清')} {fmt(b.unaccounted)}
             </strong>{' '}
+            {b.dose !== null && b.recovered !== null && b.unaccounted !== null &&
+              b.dose - b.recovered === b.unaccounted && (
+                <span>· {tr('Dose − recovered', '投加量减回收量')} · {fmt(b.dose)} − {fmt(b.recovered)} </span>
+              )}
             · {tr('Do not assign this difference to emissions.', '不可将差量推定为排放。')}
           </p>
         </>
