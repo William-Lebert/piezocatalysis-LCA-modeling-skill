@@ -1,0 +1,92 @@
+{
+  "schema_version": "piezolca.foreground-links/1",
+  "foreground_sha256": "1b96b7aff36b96ad6c7aad35827574f3059c10835aca1ada17cf892e481383a3",
+  "system_uuid": "78331beb-27b7-4018-890f-be6ae6926fff",
+  "system_name": "AP02, delivered 108 mg apparent removal",
+  "exchanges": [
+    {
+      "exchange_key": "activity:precursor",
+      "status": "linked",
+      "selected_provider": "Precursor manufacturing V",
+      "actual_providers": [
+        "Precursor manufacturing V"
+      ],
+      "waste_output": false,
+      "model_amount": 2.9999999999999996,
+      "model_unit": "g"
+    },
+    {
+      "exchange_key": "activity:prep-energy",
+      "status": "linked",
+      "selected_provider": "Electricity supply | V grid",
+      "actual_providers": [
+        "Electricity supply | V grid"
+      ],
+      "waste_output": false,
+      "model_amount": 0.5849999999999999,
+      "model_unit": "kWh"
+    },
+    {
+      "exchange_key": "activity:wash",
+      "status": "linked",
+      "selected_provider": "Tap water production V",
+      "actual_providers": [
+        "Tap water production V"
+      ],
+      "waste_output": false,
+      "model_amount": 0.7499999999999999,
+      "model_unit": "L"
+    },
+    {
+      "exchange_key": "activity:treatment-energy",
+      "status": "linked",
+      "selected_provider": "Electricity supply | V grid",
+      "actual_providers": [
+        "Electricity supply | V grid"
+      ],
+      "waste_output": false,
+      "model_amount": 0.10799999999999998,
+      "model_unit": "kWh"
+    },
+    {
+      "exchange_key": "activity:feed",
+      "status": "linked",
+      "selected_provider": "Tap water production V",
+      "actual_providers": [
+        "Tap water production V"
+      ],
+      "waste_output": false,
+      "model_amount": 4.5,
+      "model_unit": "L"
+    },
+    {
+      "exchange_key": "activity:effluent",
+      "status": "linked",
+      "selected_provider": "Wastewater treatment V",
+      "actual_providers": [
+        "Wastewater treatment V"
+      ],
+      "waste_output": true,
+      "model_amount": 4.5,
+      "model_unit": "L"
+    },
+    {
+      "exchange_key": "internal:dry-catalyst",
+      "status": "linked",
+      "selected_provider": "AP02 preparation per batch",
+      "actual_providers": [
+        "AP02 preparation per batch"
+      ],
+      "waste_output": false,
+      "model_amount": 1.7999999999999998,
+      "model_unit": "g"
+    }
+  ],
+  "model_reference": {
+    "amount": 1.0,
+    "unit": "service",
+    "unit_uuid": "90908cfa-1345-4645-935d-c398901e9282",
+    "property_uuid": "84c3f2a5-e8d1-4ae5-8f0c-a1cb3eb405ef"
+  },
+  "model_snapshot_sha256": "99213000c73584d3ddef65c3841e4a617670c250efb218cc625d7b3913bb02e9"
+}

@@ -22,6 +22,12 @@ export function preparationField(name?: string) {
   const header = name?.trim();
   if (!header) return;
   if (/^(?:prep(?:aration)?_meter_id|制备电表编号)$/i.test(header)) return 'prep_meter_id';
+  if (
+    /^(?:prep(?:aration)?_(?:meter_)?channel(?:_id)?|制备(?:电表|主表)?通道(?:编号)?)$/i.test(
+      header,
+    )
+  )
+    return 'prep_meter_channel';
   if (/^(?:prep(?:aration)?_batch_id|制备批次(?:编号)?)$/i.test(header)) return 'prep_batch_id';
   const match = header.match(
     /^(?:prep(?:aration)?(?:[ _-]meter)?|制备(?:电表|用电)?)[ _-]?(?:(start|initial|起始(?:读数)?|期初|end|final|结束(?:读数)?|期末|net|净用电)[ _-]?)?(kWh|Wh|MJ)$/i,
@@ -192,6 +198,11 @@ export const reviewLabels = {
     en: 'Preparation conflict per batch (net ≠ difference → used)',
   },
   batch: { zh: '同批制备用电冲突', en: 'Preparation batch conflict' },
+  batchSource: { zh: '同批制备设备来源不一致', en: 'Preparation source differs within batch' },
+  stageOverlap: {
+    zh: '制备与处理跨阶段读数重叠（请核对是否重复计量）',
+    en: 'Preparation and treatment overlap (check for double counting)',
+  },
   yield_g: { zh: '同批干产量冲突', en: 'Batch dry yield conflict' },
   precursor_g: { zh: '同批前驱体用量冲突', en: 'Batch precursor conflict' },
   wash_L: { zh: '同批洗水用量冲突', en: 'Batch wash water conflict' },

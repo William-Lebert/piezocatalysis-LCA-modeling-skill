@@ -42,6 +42,7 @@ import {
   preparationWarning,
   preparationSource,
   batchDeviceWarning,
+  canCompareStages,
   reviewBatches,
   deviceDetails,
   preparationNote,
@@ -144,11 +145,15 @@ export default function TableWorkflow({
   const context = conditionColumns(table);
   const prepWarning = preparationWarning(table, mapping, lang);
   const batchIssue = batchDeviceWarning(table, mapping, prepDevices, devices, lang);
-  // Reuse the full review when switching between runs with batch IDs mapped.
-  const batchRow = mapping.prep_batch_id.column ? -1 : row;
+  const batchStudy = useMemo(
+    () => ({ prepSource, prepDevices, devices, energyMode: mode || undefined }),
+    [prepSource, prepDevices, devices, mode],
+  );
+  // Keep the full review cached when switching runs that share batch or meter checks.
+  const batchRow = mapping.prep_batch_id.column || canCompareStages(mapping, batchStudy) ? -1 : row;
   const batches = useMemo(
-    () => reviewBatches(table, mapping, prepSource, prepDevices, lang, 'current', batchRow),
-    [table, mapping, prepSource, prepDevices, lang, batchRow],
+    () => reviewBatches(table, mapping, batchStudy, lang, 'current', batchRow),
+    [table, mapping, batchStudy, lang, batchRow],
   );
   const prepReview = useMemo(() => {
     const notes = new Map<string, string[]>();
@@ -706,8 +711,8 @@ export default function TableWorkflow({
             <legend>{tr('Preparation records per batch', '每批制备记录')}</legend>
             <p>
               {tr(
-                'Use one ID per batch. Compare dry yield, precursor and wash water within a batch. Check repeated or overlapping intervals across batches on the same meter. Verify shared loads and resets against the log.',
-                '共用一批催化剂的实验请填写相同批号。按批核对干产量、前驱体和洗水，按表号核对跨批重复或重叠的读数。共用设备或电表归零时，请查阅原始记录。制备用电不追加到每次处理。',
+                'Use one ID per batch. Check dry yield, precursor, wash water and each device log. Map independent channels on shared meters. For overlaps across batches or between preparation and treatment, verify resets, meter changes and allocation. No electricity is deducted.',
+                '同批实验请填相同批号，核对干产量、前驱体、洗水和各设备的原始读数。共用电表请映射独立通道。跨批或跨阶段读数重叠时，请核实换表、归零和分摊记录。系统不自动扣减用电。',
               )}
             </p>
             {canSelectPrep && (
@@ -756,6 +761,7 @@ export default function TableWorkflow({
                     <li key={note}>
                       {![
                         reviewLabels.batch,
+                        reviewLabels.batchSource,
                         reviewLabels.yield_g,
                         reviewLabels.precursor_g,
                         reviewLabels.wash_L,
@@ -1822,6 +1828,7 @@ export default function TableWorkflow({
             prepSource,
             prepDevices,
             mapping.prep_meter_id,
+            mapping.prep_meter_channel,
             mapping.prep_batch_id,
             mapping.prep_kWh,
             mapping.prep_start_kWh,
@@ -1848,7 +1855,9 @@ export default function TableWorkflow({
           type="checkbox"
           required
         />{' '}
-        {(mapping.meter_channel.column || devices.some((d) => d.channelColumn)) &&
+        {(mapping.meter_channel.column ||
+          mapping.prep_meter_channel.column ||
+          allDevices.some((d) => d.channelColumn)) &&
           tr('I checked the meter IDs and independent channels. ', '已核实电表编号和各独立通道。 ')}
         {prepReview.count > 0 &&
           tr(

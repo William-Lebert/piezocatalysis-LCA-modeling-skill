@@ -28,6 +28,7 @@ import {
   type Mapping,
   type MainSources,
   type Preparation,
+  type SourceFormat,
   type TableTask,
 } from './table-input';
 
@@ -149,7 +150,7 @@ function prepareRecord(
   }
   if (!Object.hasOwn(mapping, 'meter_channel')) mapping.meter_channel = { column: '', unit: '' };
   // Keep the inputs of version 1 projects unchanged until the user remaps them.
-  for (const key of ['prep_batch_id', 'prep_meter_id'])
+  for (const key of ['prep_batch_id', 'prep_meter_id', 'prep_meter_channel'])
     if (!Object.hasOwn(mapping, key)) mapping[key] = { column: '', unit: '' };
   for (const key of ['prep_start_kWh', 'prep_end_kWh'])
     if (!Object.hasOwn(mapping, key)) mapping[key] = { column: '', unit: 'kWh' };
@@ -281,18 +282,20 @@ async function verifiedInput(item: Preparation, task: TableTask, lang: Lang, exp
     !mapping.prep_end_kWh.column &&
     study.prepSource !== 'difference' &&
     (mapping.prep_meter_id.column || mapping.prep_batch_id.column);
-  // Pre-review projects contain the original batch readings but no material or
-  // cross-batch annotations. Only accept the exact saved input digest.
-  const legacyBatch = study.prepDevices !== undefined && mapping.prep_batch_id.column;
-  const retry = legacyNet || legacyBatch;
-  const formats = retry ? (['current', 'legacy'] as const) : (['current'] as const);
+  // Recreate earlier annotations only to verify the exact saved digest.
+  // Some projects already had material and cross-batch checks, others had neither.
+  const formats: SourceFormat[] = ['current'];
+  if (study.prepDevices && !mapping.prep_meter_channel.column) {
+    formats.push('batches');
+    if (mapping.prep_batch_id.column) formats.push('legacy');
+  } else if (legacyNet) formats.push('legacy');
   for (const format of formats) {
     let raw: string;
     try {
       raw = makeTaskInput(input, task, row, mapping, study, lang, sourceLang, additions, format);
     } catch (error) {
       // Extra identifiers can push a previously valid batch over the size limit.
-      if (retry && format === 'current' && error instanceof TaskSizeError) continue;
+      if (format !== formats.at(-1) && error instanceof TaskSizeError) continue;
       throw error;
     }
     const inputHash = await digest(raw);

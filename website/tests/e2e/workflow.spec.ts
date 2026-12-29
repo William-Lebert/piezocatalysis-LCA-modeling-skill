@@ -1,3 +1,4 @@
+import { apUpload } from '../ap-fixtures';
 import Papa from 'papaparse';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
@@ -4074,6 +4075,10 @@ async function checkMeterExports(
     { svg, png: png.toString('base64') },
   );
   for (const text of warnings) expect(result.header).toContain(text);
+  if (stem === 'AP02') {
+    for (const value of warnings)
+      expect(result.lines).toContainEqual(expect.stringContaining(value));
+  }
   if (stem === 'AO02') expect(result.lines).toContainEqual(expect.stringContaining('41.2–41.7 kWh'));
   if (stem === 'AN02') expect(result.lines).toContainEqual(expect.stringContaining('11.6–11.9 kWh'));
   expect(result.match).toBe(true);
@@ -4281,11 +4286,15 @@ for (const zh of [true, false]) {
       review: 'DRY-8,41.200,41.700',
     }[variant];
     const csv = lines.join('\r\n').replaceAll('DRY-8,41.700,42.200', replacement);
+    return openBatch(page, 'AO-' + variant + '.csv', csv);
+  }
+
+  async function openBatch(page: Page, name: string, csv: string) {
     await page.goto(prefix + 'data/');
     const input = page.getByLabel(zh ? '本地数据文件' : 'Local data file');
     await expect(input).toBeEnabled();
     await input.setInputFiles({
-      name: 'AO-' + variant + '.csv',
+      name,
       mimeType: 'text/csv',
       buffer: Buffer.from(csv),
     });
@@ -4317,116 +4326,217 @@ for (const zh of [true, false]) {
     },
   );
 
+  const stage = zh ? '制备与处理跨阶段读数重叠' : 'Preparation and treatment overlap';
+  const source = zh ? '同批制备设备来源不一致' : 'Preparation source differs within batch';
   test(
-    lang + ' AO01–AO06 · dry yield and 500 Wh conflict survive the CLI, 7/7 and figure exports',
-    async ({ page }, info) => {
-      const folder = info.outputPath('AO');
-      await mkdir(folder, { recursive: true });
-      const { form, alerts } = await openAO(page, 'review');
-      const field = (name: string) => form.locator('[name=' + name + ']');
-      const messages = [warning, 'B801 / yield_g', values, repeated, pair + '500 Wh'];
-      for (const message of messages) await expect(alerts).toContainText(message);
-      await expect(alerts.locator('li')).toHaveCount(2);
-      await page.setViewportSize({ width: 360, height: 800 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-        360,
-      );
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await field('energyMode').selectOption('meter');
-      for (const name of ['stirrer_Wh', 'pump_Wh']) {
-        await field('deviceColumn').selectOption(name);
-        await field('deviceScope').last().selectOption('add');
-      }
-      await field('prepDeviceColumn').selectOption('prep_calciner_Wh');
-      await field('prepDeviceScope').selectOption('add');
-      await field('source').fill('AO synthetic preparation records');
-      await field('boundary').fill('Lab preparation and treatment');
-      await field('target').fill('160');
-      await field('evidence').selectOption('scenario');
-      await field('deviceRun').selectOption('1');
-      async function apply() {
-        const preview = form.locator('.run-preview');
-        await expect(preview).toContainText('0.180 kWh');
-        await expect(preview.locator('.prep-target')).toContainText('0.160 kWh');
-        await expect(preview.locator('.target-total')).toContainText('0.340 kWh');
-        for (const box of await form.getByRole('checkbox').all()) await box.check();
-        await form.locator('[type=submit]').click();
-        await expect(form).toHaveCount(0);
-      }
-      await apply();
-      await save(page, folder, 'campaigns.json', label);
-      const report = cli('experimental_quality.py', [join(folder, 'campaigns.json')]);
-      const audit = JSON.parse(report);
-      expect(
-        audit.campaigns.map(
-          (r: { campaign: { apparent_removal_mg: number } }) => r.campaign.apparent_removal_mg,
-        ),
-      ).toEqual([38, 40, 42, 36, 44, 46]);
-      expect(audit.issues).toHaveLength(14);
-      await writeFile(join(folder, 'quality.json'), report);
-      const evidence = page.locator('#workflow-evidence');
-      await evidence.setInputFiles(join(folder, 'quality.json'));
-      const run = page.locator('[data-audit-row="1"]');
-      await run.locator('summary').click();
-      for (const message of messages)
-        await expect(run.locator('.meter-notes')).toContainText(message);
-      await run.getByRole('button', { name: /Guided LCA/ }).click();
-      for (const message of messages) await expect(alerts).toContainText(message);
-      await apply();
-      for (const name of ['case.json', 'workflow.json']) await save(page, folder, name, label);
-      cli('workflow_state.py', ['resume', join(folder, 'workflow.json'), 'foreground']);
-      const fg = join(folder, 'runs/foreground-1');
-      await evidence.setInputFiles(join(fg, 'workflow-state.json'));
-      await expect(page.locator('details[open] pre')).toContainText('PASS');
-      const foreground = join(fg, 'foreground.json');
-      await page.getByLabel(/从 foreground.json|View amounts from/).setInputFiles(foreground);
-      const saveCsv = page.waitForEvent('download');
-      await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
-      const csv = join(folder, 'mapping.csv');
-      await (await saveCsv).saveAs(csv);
-      const rows = Papa.parse<Record<string, string>>(await readFile(csv, 'utf8'), {
-        header: true,
-        skipEmptyLines: true,
-      }).data;
-      expect(rows).toHaveLength(7);
-      const amounts = { 'prep-energy': 0.16, 'treatment-energy': 0.18, precursor: 2.4, wash: 0.6 };
-      for (const [key, v] of Object.entries(amounts)) {
-        const row = rows.find((r) => r.exchange_key === 'activity:' + key);
-        expect(Number(row?.target_amount)).toBeCloseTo(v, 12);
-        if (key === 'prep-energy')
-          for (const message of messages) expect(row?.source).toContain(message);
-      }
-      const dir = 'tests/fixtures/ao/' + lang;
-      const links = join(dir, 'system.json');
-      expect(JSON.parse(await readFile(links, 'utf8')).foreground_sha256).toBe(
-        createHash('sha256')
-          .update(await readFile(foreground))
-          .digest('hex'),
-      );
-      await page
-        .getByLabel(/导入本地连接报告|Open the local connection report/)
-        .setInputFiles(links);
-      await expect(page.locator('main')).toContainText(
-        zh ? '已连接到预期过程 · 7/7' : 'Connected to intended provider · 7/7',
-      );
-      await expect(page.locator('main')).toContainText(
-        zh ? '用量一致 · 7/7' : 'Quantities matched · 7/7',
-      );
-      for (const message of messages)
-        await expect(page.locator('.device-warning.meter-notes')).toContainText(message);
-      await page.goto(prefix + 'data/contributions/');
-      const book = page.locator('input[accept=".xlsx"]');
-      await expect(book).toBeEnabled();
-      await book.setInputFiles('tests/fixtures/ao/AO02-openLCA.xlsx');
-      const chart = page.locator('svg:has(metadata)');
-      await expect(chart).toContainText('0.2384');
-      await expect(chart).not.toContainText(warning);
-      const panel = page.locator('.plot-evidence');
-      await panel.locator('summary').click();
-      for (const [i, f] of [foreground, links, join(dir, 'impact.json')].entries())
-        await panel.locator('input').nth(i).setInputFiles(f);
-      await expect(panel).toHaveAttribute('data-state', 'matched');
-      await checkMeterExports(page, folder, label, 'AO02', ['7/7', ...messages]);
+    lang + ' AP02 · single run retains the 15 Wh overlap with AP01 without batch IDs',
+    async ({ page }) => {
+      const { form, alerts } = await openBatch(page, 'single.csv', apUpload('firstOnly'));
+      const run = form.getByLabel(zh ? '使用记录' : 'Records to use');
+      const mode = form.locator('[name=energyMode]');
+      await form.locator('#source-prep_batch_id').selectOption('');
+      await run.selectOption('1');
+      await mode.selectOption('meter');
+      await expect(alerts).toContainText(stage);
+      await expect(alerts).toContainText(/LAB-12.*AP01.*AP02.*15 Wh.*51.59–51.605 kWh/);
+      await run.selectOption('2');
+      await expect(alerts).toHaveCount(0);
+      await run.selectOption('1');
+      await mode.selectOption('average');
+      await expect(alerts).toHaveCount(0);
+      await mode.selectOption('difference');
+      await expect(alerts).toContainText(/AP01.*AP02.*15 Wh/);
     },
   );
+
+  test(
+    lang + ' AP01–AP06 · adjacent readings, distinct meters and independent channels',
+    async ({ page }) => {
+      for (const variant of ['normal', 'separate'] as const) {
+        const { form, alerts } = await openBatch(page, variant + '.csv', apUpload(variant));
+        await form.locator('[name=energyMode]').selectOption('meter');
+        await expect(alerts).toHaveCount(0);
+      }
+      const csv = apUpload('late')
+        .trimEnd()
+        .split('\r\n')
+        .map((line, i) => line + (i ? ',A,B' : ',prep_meter_channel,meter_channel'))
+        .join('\r\n');
+      const { form, alerts } = await openBatch(page, 'channels.csv', csv);
+      await form.locator('[name=energyMode]').selectOption('difference');
+      await expect(form.locator('#source-prep_meter_channel')).toHaveValue('prep_meter_channel');
+      await expect(alerts).toHaveCount(0);
+      await form.locator('#source-prep_meter_channel').selectOption('');
+      await expect(alerts).toContainText('30 Wh');
+      await form.locator('#source-prep_meter_channel').selectOption('prep_meter_channel');
+      await expect(alerts).toHaveCount(0);
+    },
+  );
+
+  // The same end-to-end assertions apply to each original, independently bound workbook.
+  for (const { variant, title, messages, prep, total, score } of [
+    {
+      variant: 'ao',
+      title: 'AO01–AO06 · dry yield and 500 Wh conflict',
+      messages: [warning, 'B801 / yield_g', values, repeated, pair + '500 Wh'],
+      prep: 0.16,
+      total: '0.340',
+      score: '0.2384',
+    },
+    {
+      variant: 'code',
+      title: 'AP01–AP06 · LAB-012 source conflict 390 vs 690 Wh',
+      messages: [
+        source,
+        'B901 / prep_Wh',
+        'AP01, AP03 = 390 Wh (LAB-12',
+        'AP02 = 690 Wh (LAB-012',
+        '51.2–51.89 kWh',
+      ],
+      prep: 0.87,
+      total: '0.978',
+      score: '0.5415',
+    },
+    {
+      variant: 'late',
+      title: 'AP01–AP06 · 30 Wh across stages',
+      messages: [stage, 'LAB-12 / B901', 'AP02 (meter_start_kWh)', '30 Wh', '51.59–51.62 kWh'],
+      prep: 0.6,
+      total: '0.708',
+      score: '0.4065',
+    },
+    {
+      variant: 'early',
+      title: 'AP01–AP06 · 15 Wh across stages',
+      messages: [stage, 'LAB-12 / B901', 'AP02 (meter_start_kWh)', '15 Wh', '51.59–51.605 kWh'],
+      prep: 0.585,
+      total: '0.693',
+      score: '0.399',
+    },
+  ] as const)
+    test(
+      lang + ' ' + title + ' survive the CLI, 7/7 and figure exports',
+      async ({ page }, info) => {
+        const ao = variant === 'ao';
+        const series = ao ? 'AO' : 'AP';
+        const folder = info.outputPath(series);
+        await mkdir(folder, { recursive: true });
+        const { form, alerts } = ao
+          ? await openAO(page, 'review')
+          : await openBatch(page, variant + '.csv', apUpload(variant));
+        const field = (name: string) => form.locator('[name=' + name + ']');
+        await field('energyMode').selectOption('meter');
+        for (const message of messages) await expect(alerts).toContainText(message);
+        await expect(alerts.locator('li')).toHaveCount(ao ? 2 : 1);
+        await page.setViewportSize({ width: 360, height: 800 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          360,
+        );
+        await page.setViewportSize({ width: 1440, height: 900 });
+        for (const name of ['stirrer_Wh', 'pump_Wh']) {
+          await field('deviceColumn').selectOption(name);
+          await field('deviceScope').last().selectOption('add');
+        }
+        await field('prepDeviceColumn').selectOption('prep_calciner_Wh');
+        await field('prepDeviceScope').selectOption('add');
+        await field('source').fill(series + ' synthetic preparation records');
+        await field('boundary').fill('Lab preparation and treatment');
+        await field('target').fill(ao ? '160' : '108');
+        await field('evidence').selectOption('scenario');
+        await field('deviceRun').selectOption('1');
+        async function apply() {
+          const preview = form.locator('.run-preview');
+          await expect(preview).toContainText(ao ? '0.180 kWh' : '0.108 kWh');
+          await expect(preview.locator('.prep-target')).toContainText(prep.toFixed(3) + ' kWh');
+          await expect(preview.locator('.target-total')).toContainText(total + ' kWh');
+          for (const box of await form.getByRole('checkbox').all()) await box.check();
+          await form.locator('[type=submit]').click();
+          await expect(form).toHaveCount(0);
+        }
+        await apply();
+        await save(page, folder, 'campaigns.json', label);
+        const report = cli('experimental_quality.py', [join(folder, 'campaigns.json')]);
+        const audit = JSON.parse(report);
+        expect(
+          audit.campaigns.map(
+            (r: { campaign: { apparent_removal_mg: number } }) => r.campaign.apparent_removal_mg,
+          ),
+        ).toEqual(ao ? [38, 40, 42, 36, 44, 46] : [33, 36, 39, 30, 42, 34.5]);
+        expect(audit.issues).toHaveLength(14);
+        await writeFile(join(folder, 'quality.json'), report);
+        const evidence = page.locator('#workflow-evidence');
+        await evidence.setInputFiles(join(folder, 'quality.json'));
+        const run = page.locator('[data-audit-row="1"]');
+        await run.locator('summary').click();
+        for (const message of messages)
+          await expect(run.locator('.meter-notes')).toContainText(message);
+        await run.getByRole('button', { name: /Guided LCA/ }).click();
+        for (const message of messages) await expect(alerts).toContainText(message);
+        await apply();
+        for (const name of ['case.json', 'workflow.json']) await save(page, folder, name, label);
+        cli('workflow_state.py', ['resume', join(folder, 'workflow.json'), 'foreground']);
+        const fg = join(folder, 'runs/foreground-1');
+        await evidence.setInputFiles(join(fg, 'workflow-state.json'));
+        await expect(page.locator('details[open] pre')).toContainText('PASS');
+        const foreground = join(fg, 'foreground.json');
+        await page.getByLabel(/从 foreground.json|View amounts from/).setInputFiles(foreground);
+        const saveCsv = page.waitForEvent('download');
+        await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
+        const csv = join(folder, 'mapping.csv');
+        await (await saveCsv).saveAs(csv);
+        const rows = Papa.parse<Record<string, string>>(await readFile(csv, 'utf8'), {
+          header: true,
+          skipEmptyLines: true,
+        }).data;
+        expect(rows).toHaveLength(7);
+        const amounts = {
+          'prep-energy': prep,
+          'treatment-energy': ao ? 0.18 : 0.108,
+          precursor: ao ? 2.4 : 3,
+          wash: ao ? 0.6 : 0.75,
+        };
+        for (const [key, v] of Object.entries(amounts)) {
+          const row = rows.find((r) => r.exchange_key === 'activity:' + key);
+          expect(Number(row?.target_amount)).toBeCloseTo(v, 12);
+          if (key === 'prep-energy')
+            for (const message of messages) expect(row?.source).toContain(message);
+        }
+        const fixture = ao ? 'tests/fixtures/ao' : 'tests/fixtures/ap/' + variant;
+        const dir = join(fixture, lang);
+        const links = join(dir, 'system.json');
+        expect(JSON.parse(await readFile(links, 'utf8')).foreground_sha256).toBe(
+          createHash('sha256')
+            .update(await readFile(foreground))
+            .digest('hex'),
+        );
+        await page
+          .getByLabel(/导入本地连接报告|Open the local connection report/)
+          .setInputFiles(links);
+        await expect(page.locator('main')).toContainText(
+          zh ? '已连接到预期过程 · 7/7' : 'Connected to intended provider · 7/7',
+        );
+        await expect(page.locator('main')).toContainText(
+          zh ? '用量一致 · 7/7' : 'Quantities matched · 7/7',
+        );
+        for (const message of messages)
+          await expect(page.locator('.device-warning.meter-notes')).toContainText(message);
+        await page.goto(prefix + 'data/contributions/');
+        const book = page.locator('input[accept=".xlsx"]');
+        await expect(book).toBeEnabled();
+        await book.setInputFiles(join(fixture, series + '02-openLCA.xlsx'));
+        const chart = page.locator('svg:has(metadata)');
+        await expect(chart).toContainText(score);
+        await expect(chart).not.toContainText(messages[0]);
+        const panel = page.locator('.plot-evidence');
+        await panel.locator('summary').click();
+        for (const [i, f] of [foreground, links, join(dir, 'impact.json')].entries())
+          await panel.locator('input').nth(i).setInputFiles(f);
+        await expect(panel).toHaveAttribute('data-state', 'matched');
+        await checkMeterExports(page, folder, label, series + '02', [
+          zh ? '核算文件相符' : 'Calculation files agree',
+          '7/7',
+          ...messages,
+        ]);
+      },
+    );
 }
