@@ -503,6 +503,53 @@ test('AN02 · a batch furnace contributes once per batch in both CLI inputs', ()
   expect(comparePlans(e, other)?.quick.prepTarget).toBeCloseTo(0.1, 14);
   expect(comparePlans(e, other)?.guided.prepTarget).toBeCloseTo(0.06, 14);
 });
+test.each(['quick', 'guided', 'notes'] as const)(
+  'AN02 · %s reads preparation only for the selected run without a batch mapping',
+  (task) => {
+    const e = an();
+    e.mapping.prep_batch_id.column = '';
+    e.study.energyMode = 'average';
+    e.study.devices = [];
+    const { table } = e.input;
+    table.rows[1][table.headers.indexOf('prep_meter_id')] = '';
+    const energy = table.headers.indexOf('prep_Wh');
+    const visited = new Set<number>();
+    for (const [i, row] of table.rows.entries()) {
+      const value = row[energy];
+      Object.defineProperty(row, energy, {
+        get() {
+          visited.add(i);
+          return value;
+        },
+      });
+    }
+    if (task === 'notes') {
+      expect(meterNotes(e, 'en').get(1)?.join(' ')).toContain('Missing meter ID');
+    } else {
+      const result = raw(e, task);
+      expect(result).toContain('Row 2');
+      expect(result).toContain('600 Wh');
+      expect(result).toContain('Missing meter ID');
+    }
+    expect([...visited]).toEqual([1]);
+    if (task !== 'guided') {
+      visited.clear();
+      e.row = -1;
+      if (task === 'notes') meterNotes(e, 'en');
+      else raw(e, task);
+      expect(visited.size).toBe(table.rows.length);
+      e.row = 1;
+    }
+    // A net-only preparation reading cannot establish a cross-stage overlap.
+    e.study.energyMode = 'meter';
+    e.mapping.prep_start_kWh.column = '';
+    e.mapping.prep_end_kWh.column = '';
+    visited.clear();
+    if (task === 'notes') meterNotes(e, 'en');
+    else raw(e, task);
+    expect([...visited]).toEqual([1]);
+  },
+);
 test('AN02 · equal totals still reveal a change in preparation device coverage', () => {
   const audit = an();
   audit.study.prepDevices = [{ column: 'prep_calciner_Wh', unit: 'Wh', scope: 'included' }];
@@ -700,7 +747,8 @@ test('AO · repeated and overlapping preparation intervals are flagged once per 
     expect(n).toHaveLength(1);
     expect(n[0]).toMatch(/Repeated preparation interval.*DRY-8.*B801.*B802.*500 Wh/);
   }
-  expect(quantities(e).prep.source).toContain('500 Wh');
+  expect(meterNotes(e, 'en').get(1)).toEqual(repeated.get(1));
+  expect(quantities(e).prep.source).toMatch(/Repeated preparation interval.*B801.*B802.*500 Wh/);
   secondBatch('41.5', '42');
   expect(notes().get(4)?.join(' ')).toMatch(/Overlapping preparation readings.*B801.*B802.*200 Wh/);
   secondBatch('41.5', '42', 'DRY-9');
@@ -899,6 +947,28 @@ test.each([
   },
 );
 
+test('AP02 · single run checks AP01 preparation without a batch ID mapping', () => {
+  const { e, notes, oven } = ap();
+  e.mapping.prep_batch_id.column = '';
+  // Only AP01 crosses AP02's 51.590 kWh start. AP02's own preparation ends exactly there.
+  oven('51.605', '405', 'LAB-12', [0]);
+  const overlap = /LAB-12.*AP01.*AP02.*15 Wh.*51.59–51.605 kWh/;
+  const all = notes();
+  expect([...all.keys()]).toEqual([0, 1]);
+  expect(all.get(1)?.[0]).toMatch(overlap);
+  for (const mode of ['meter', 'difference'] as const) {
+    e.study.energyMode = mode;
+    expect(meterNotes(e, 'en')).toEqual(new Map([[1, all.get(1)]]));
+    const { prep, main } = quantities(e);
+    expect(prep.source).toMatch(overlap);
+    expect(prep.value).toBe(0.57);
+    expect(main.value).toBe(0.036);
+  }
+  oven('51.590', '390', 'LAB-12', [0]);
+  expect(meterNotes(e, 'en').size).toBe(0);
+  expect(quantities(e).prep.source).not.toContain('15 Wh');
+});
+
 test('AP · independent channels, missing IDs, adjacent and zero intervals never establish an overlap', () => {
   const { e, notes, oven, set } = ap();
   const t = e.input.table;
@@ -962,6 +1032,18 @@ test('AP · check a separate preparation device against a treatment device on a 
   expect(notes().size).toBe(0);
   pump.byRow = { 4: 'separate' };
   expect(notes().size).toBe(4);
+  calciner.scope = 'outside';
+  expect(notes().size).toBe(0);
+
+  // With no main registers or batch IDs, AP05 still needs the calciner on another row.
+  calciner.scope = 'add';
+  e.mapping.prep_batch_id.column = '';
+  e.mapping.prep_start_kWh.column = '';
+  e.mapping.prep_end_kWh.column = '';
+  e.mapping.meter_start_kWh.column = '';
+  e.mapping.meter_end_kWh.column = '';
+  expect(meterNotes(e, 'en').get(4)?.join(' ')).toMatch(/P-8.*AP0[123].*AP05.*2 Wh/);
+  expect(quantities(e).prep.source).toMatch(/P-8.*AP0[123].*AP05.*2 Wh/);
   calciner.scope = 'outside';
   expect(notes().size).toBe(0);
 });

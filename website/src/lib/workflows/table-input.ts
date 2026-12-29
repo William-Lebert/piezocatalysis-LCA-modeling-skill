@@ -1618,18 +1618,34 @@ function reviewBatchRegister(register: BatchRegister, rows: { notes: string[] }[
 
 const batchMaterials = ['yield_g', 'precursor_g', 'wash_L'] as const;
 type BatchField = (typeof batchMaterials)[number] | 'batch';
+
+// A treatment run can share a meter with another row's preparation even without batch IDs.
+// Only identified registers can supply a cross-stage interval. Net readings alone cannot.
+export function canCompareStages(
+  mapping: Mapping,
+  { energyMode, prepDevices, devices }: Pick<Study, 'energyMode' | 'prepDevices' | 'devices'>,
+) {
+  if (energyMode !== 'meter' && energyMode !== 'difference') return false;
+  const identified = (device: Device) => device.register && device.meterColumn;
+  const prep =
+    (mapping.prep_meter_id.column && mapping.prep_start_kWh.column && mapping.prep_end_kWh.column) ||
+    prepDevices?.some(identified);
+  const treatment =
+    (mapping.meter_id.column && mapping.meter_start_kWh.column && mapping.meter_end_kWh.column) ||
+    devices?.some(identified);
+  return !!(prep && treatment);
+}
+
 export function reviewBatches(
   table: Table,
   mapping: Mapping,
-  {
-    prepSource,
-    prepDevices = [],
-    devices,
-    energyMode,
-  }: Pick<Study, 'prepSource' | 'prepDevices' | 'devices' | 'energyMode'>,
+  study: Pick<Study, 'prepSource' | 'prepDevices' | 'devices' | 'energyMode'>,
   lang: Lang,
   provenance: SourceFormat = 'current',
+  rowIndex = -1,
 ) {
+  const { prepSource, prepDevices = [], devices = [] } = study;
+  const crossStage = provenance === 'current' && canCompareStages(mapping, study);
   const runColumn = table.headers.indexOf(mapping.run.column);
   const batchIndex = table.headers.indexOf(mapping.prep_batch_id.column);
   const meterColumn = table.headers.indexOf(mapping.prep_meter_id.column);
@@ -1641,7 +1657,11 @@ export function reviewBatches(
   const registers = new Map<string, BatchRegister>();
   const sources = new Map<string, Map<string, BatchSource>>();
   const run = (i: number) => String(table.rows[i][runColumn] ?? '').trim() || String(i + 1);
-  const rows = table.rows.map((row, i) => {
+  // Preserve source row indices even when reviewing a single run.
+  const indices = rowIndex >= 0 && batchIndex < 0 && !crossStage ? [rowIndex] : table.rows.keys();
+  const rows: (ReturnType<typeof batchReading> & ReviewRow)[] = [];
+  for (const i of indices) {
+    const row = table.rows[i];
     const reading = batchReading(table, mapping, i, prepSource, prepDevices);
     const { primary, parts } = reading;
     const notes: string[] = [];
@@ -1800,8 +1820,8 @@ export function reviewBatches(
         (!part.meterColumn || !!part.meter) && (!prepDevices[j].channelColumn || !!part.channel),
       );
     }
-    return { ...reading, notes };
-  });
+    rows[i] = { ...reading, notes };
+  }
   for (const { kind, identity, values } of groups.values()) {
     if (values.size < 2) continue;
     // Limit repeated provenance in large tables. Each affected row remains flagged.
@@ -1825,12 +1845,7 @@ export function reviewBatches(
   }
   for (const log of sources.values()) reviewSources([...log.values()], rows, run, lang);
   for (const group of registers.values()) reviewBatchRegister(group, rows, lang);
-  if (
-    registers.size &&
-    provenance === 'current' &&
-    (energyMode === 'meter' || energyMode === 'difference')
-  )
-    reviewStages(table, mapping, devices ?? [], registers, rows, run, lang);
+  if (crossStage && registers.size) reviewStages(table, mapping, devices, registers, rows, run, lang);
   return rows;
 }
 
@@ -2047,7 +2062,7 @@ export function meterNotes(entry: MeterEntry, lang: Lang) {
     row,
     study,
   } = entry;
-  const batches = reviewBatches(table, mapping, study, lang);
+  const batches = reviewBatches(table, mapping, study, lang, 'current', row);
   const id = table.headers.indexOf(mapping.run.column);
   for (const i of row === -1 ? table.rows.keys() : [row]) {
     const { primary, notes: extra } = batches[i];
@@ -2201,7 +2216,9 @@ export function makeTaskInput(
       );
     used.add(index);
   }
-  const batches = legacy ? undefined : reviewBatches(table, mapping, study, sourceLang, provenance);
+  const batches = legacy
+    ? undefined
+    : reviewBatches(table, mapping, study, sourceLang, provenance, rowIndex);
   const notes = study.trackMeterReview
     ? treatmentNotes({ input, mapping, row: rowIndex, study, additions }, sourceLang)
     : undefined;

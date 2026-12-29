@@ -42,6 +42,7 @@ import {
   preparationWarning,
   preparationSource,
   batchDeviceWarning,
+  canCompareStages,
   reviewBatches,
   deviceDetails,
   preparationNote,
@@ -144,15 +145,15 @@ export default function TableWorkflow({
   const context = conditionColumns(table);
   const prepWarning = preparationWarning(table, mapping, lang);
   const batchIssue = batchDeviceWarning(table, mapping, prepDevices, devices, lang);
+  const batchStudy = useMemo(
+    () => ({ prepSource, prepDevices, devices, energyMode: mode || undefined }),
+    [prepSource, prepDevices, devices, mode],
+  );
+  // Keep the full review cached when switching runs that share batch or meter checks.
+  const batchRow = mapping.prep_batch_id.column || canCompareStages(mapping, batchStudy) ? -1 : row;
   const batches = useMemo(
-    () =>
-      reviewBatches(
-        table,
-        mapping,
-        { prepSource, prepDevices, devices, energyMode: mode || undefined },
-        lang,
-      ),
-    [table, mapping, prepSource, prepDevices, devices, mode, lang],
+    () => reviewBatches(table, mapping, batchStudy, lang, 'current', batchRow),
+    [table, mapping, batchStudy, lang, batchRow],
   );
   const prepReview = useMemo(() => {
     const notes = new Map<string, string[]>();
