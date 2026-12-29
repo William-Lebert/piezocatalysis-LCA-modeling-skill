@@ -502,6 +502,43 @@ test('AN02 · a batch furnace contributes once per batch in both CLI inputs', ()
   expect(comparePlans(e, other)?.quick.prepTarget).toBeCloseTo(0.1, 14);
   expect(comparePlans(e, other)?.guided.prepTarget).toBeCloseTo(0.06, 14);
 });
+test.each(['quick', 'guided', 'notes'] as const)(
+  'AN02 · %s reads preparation only for the selected run without a batch mapping',
+  (task) => {
+    const e = an();
+    e.mapping.prep_batch_id.column = '';
+    e.study.energyMode = 'average';
+    e.study.devices = [];
+    const { table } = e.input;
+    table.rows[1][table.headers.indexOf('prep_meter_id')] = '';
+    const energy = table.headers.indexOf('prep_Wh');
+    const visited = new Set<number>();
+    for (const [i, row] of table.rows.entries()) {
+      const value = row[energy];
+      Object.defineProperty(row, energy, {
+        get() {
+          visited.add(i);
+          return value;
+        },
+      });
+    }
+    if (task === 'notes') {
+      expect(meterNotes(e, 'en').get(1)?.join(' ')).toContain('Missing meter ID');
+    } else {
+      const result = raw(e, task);
+      expect(result).toContain('Row 2');
+      expect(result).toContain('600 Wh');
+      expect(result).toContain('Missing meter ID');
+    }
+    expect([...visited]).toEqual([1]);
+    if (task === 'guided') return; // Only quick audit supports all runs.
+    visited.clear();
+    e.row = -1;
+    if (task === 'notes') meterNotes(e, 'en');
+    else raw(e, task);
+    expect(visited.size).toBe(table.rows.length);
+  },
+);
 test('AN02 · equal totals still reveal a change in preparation device coverage', () => {
   const audit = an();
   audit.study.prepDevices = [{ column: 'prep_calciner_Wh', unit: 'Wh', scope: 'included' }];
@@ -691,7 +728,8 @@ test('AO · repeated and overlapping preparation intervals are flagged once per 
     expect(n).toHaveLength(1);
     expect(n[0]).toMatch(/Repeated preparation interval.*DRY-8.*B801.*B802.*500 Wh/);
   }
-  expect(quantities(e).prep.source).toContain('500 Wh');
+  expect(meterNotes(e, 'en').get(1)).toEqual(repeated.get(1));
+  expect(quantities(e).prep.source).toMatch(/Repeated preparation interval.*B801.*B802.*500 Wh/);
   secondBatch('41.5', '42');
   expect(notes().get(4)?.join(' ')).toMatch(/Overlapping preparation readings.*B801.*B802.*200 Wh/);
   secondBatch('41.5', '42', 'DRY-9');

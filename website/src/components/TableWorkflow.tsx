@@ -144,9 +144,11 @@ export default function TableWorkflow({
   const context = conditionColumns(table);
   const prepWarning = preparationWarning(table, mapping, lang);
   const batchIssue = batchDeviceWarning(table, mapping, prepDevices, devices, lang);
+  // Reuse the full review when switching between runs with batch IDs mapped.
+  const batchRow = mapping.prep_batch_id.column ? -1 : row;
   const batches = useMemo(
-    () => reviewBatches(table, mapping, prepSource, prepDevices, lang),
-    [table, mapping, prepSource, prepDevices, lang],
+    () => reviewBatches(table, mapping, prepSource, prepDevices, lang, 'current', batchRow),
+    [table, mapping, prepSource, prepDevices, lang, batchRow],
   );
   const prepReview = useMemo(() => {
     const notes = new Map<string, string[]>();

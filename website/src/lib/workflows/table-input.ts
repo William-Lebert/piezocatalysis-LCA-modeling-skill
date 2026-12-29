@@ -1481,6 +1481,7 @@ export function reviewBatches(
   devices: Device[],
   lang: Lang,
   provenance: 'current' | 'legacy' = 'current',
+  rowIndex = -1,
 ) {
   const runColumn = table.headers.indexOf(mapping.run.column);
   const batchIndex = table.headers.indexOf(mapping.prep_batch_id.column);
@@ -1491,7 +1492,11 @@ export function reviewBatches(
   >();
   const registers = new Map<string, BatchRegister>();
   const run = (i: number) => String(table.rows[i][runColumn] ?? '').trim() || String(i + 1);
-  const rows = table.rows.map((row, i) => {
+  // Keep original row indices for warnings. A mapped batch can have peers anywhere in the table.
+  const indices = rowIndex >= 0 && batchIndex < 0 ? [rowIndex] : table.rows.keys();
+  const rows: (ReturnType<typeof batchReading> & { notes: string[] })[] = [];
+  for (const i of indices) {
+    const row = table.rows[i];
     const reading = batchReading(table, mapping, i, source, devices);
     const { primary, parts } = reading;
     const notes: string[] = [];
@@ -1604,8 +1609,8 @@ export function reviewBatches(
         if (part.added) register(part.meter, part.channel, part.interval);
       }
     }
-    return { ...reading, notes };
-  });
+    rows[i] = { ...reading, notes };
+  }
   for (const { kind, identity, values } of groups.values()) {
     if (values.size < 2) continue;
     // Limit repeated provenance in large tables. Each affected row remains flagged.
@@ -1844,7 +1849,15 @@ export function meterNotes(entry: MeterEntry, lang: Lang) {
     row,
     study,
   } = entry;
-  const batches = reviewBatches(table, mapping, study.prepSource, study.prepDevices ?? [], lang);
+  const batches = reviewBatches(
+    table,
+    mapping,
+    study.prepSource,
+    study.prepDevices ?? [],
+    lang,
+    'current',
+    row,
+  );
   const id = table.headers.indexOf(mapping.run.column);
   for (const i of row === -1 ? table.rows.keys() : [row]) {
     const { primary, notes: extra } = batches[i];
@@ -2007,6 +2020,7 @@ export function makeTaskInput(
         study.prepDevices ?? [],
         sourceLang,
         provenance,
+        rowIndex,
       );
   const notes = study.trackMeterReview
     ? treatmentNotes({ input, mapping, row: rowIndex, study, additions }, sourceLang)
