@@ -29,16 +29,10 @@ An agent skill for life-cycle assessment of piezocatalytic, photocatalytic and p
 
 双语科研工作台源码位于 Git 仓库的 `website/`。查阅网站记录中的相对链接请使用同提交 Git 工作树。 / Workbench files and links in its development log require the matching Git checkout. [网站验收 / Website status](docs/development/WEB_DEVELOPMENT_STATUS.md)
 
-## 软件引用 / Software citation
-
-Pu, X. (2026). *Piezocatalysis LCA Modeling Skill (v2.8.0)* [Computer software]. [GitHub](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill) · [机器可读引用 / Citation metadata](CITATION.cff)
-
-在获得 v2.8.0 专属 DOI 前，请附完整提交号和所用 ZIP 的 SHA-256。
-
-Until a version DOI is available for v2.8.0, include the full commit and the SHA-256 of the ZIP you used.
-
 ## 正式归档引用 / Archived software citation
 
-Pu, X. (2026). *Piezocatalysis LCA Modeling Skill (v2.7.0)* [Computer software]. Zenodo. [版本 DOI / Version DOI](https://doi.org/10.5281/zenodo.25625835)
+Pu, X. (2026). *Piezocatalysis LCA Modeling Skill (v2.8.0)* [Computer software]. Zenodo. [版本 DOI / Version DOI](https://doi.org/10.5281/zenodo.25787735)
 
-[历次归档（概念 DOI） / Archived versions (concept DOI)](https://doi.org/10.5281/zenodo.23813629)
+[机器可读引用 / Citation metadata](CITATION.cff) · [历次归档（概念 DOI） / Archived versions (concept DOI)](https://doi.org/10.5281/zenodo.23813629)
+
+科研复用请引用实际使用的版本。若修改了软件，请同时注明衍生实现和改动。 / Please cite the version used. For modified software, also identify the derivative and describe your changes.

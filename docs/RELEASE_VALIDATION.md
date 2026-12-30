@@ -18,7 +18,7 @@ Scope covers research software and the specified public synthetic examples. Comp
 
 The 48 groups are cumulative local evidence through `5989427`. The [five bilingual routes](../piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/routes.md) use fixed requests. Match each ZIP to its own external manifest. Run `python -B -m unittest discover -s tests -v` from the extracted source root and [replay the two versions](migration-notes.md).
 
-**CI 基线 / CI baseline**　[14deefc](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/commit/14deefc55e141d21e6efd9367848de9765e95f3e) 的[四项跨平台作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/52558536211)和[网站作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/52558536063)通过。正式版更改了版本标记和引用，需按最终提交单独验收。These runs cover the integration baseline. Verify all five jobs again on the exact release commit.
+**CI 基线 / CI baseline**　[b2b7ae9](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/commit/b2b7ae9a70fc371531ee081ce1e1fe8c47c374fc) 的[四项跨平台作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/52713260829)和[网站作业](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill/actions/runs/52713261039)通过。正式版在此基础上绑定[版本 DOI](https://doi.org/10.5281/zenodo.25787735)，最终提交须在维护分支和主分支分别验收。Verify all five jobs on each branch at the release commit. Match both packages to the citation in that commit.
 
 **未验证 / Outside this evidence**　固定问句不验证真实模型路由，独立调用不代表 ActiLCA 真实跨仓联调。未新增实际引擎复算。真实案例同批原件和两项签审（T-902）及第三方复验（T-905）待补。禁止据此宣称实测节能或环境优劣。
 
