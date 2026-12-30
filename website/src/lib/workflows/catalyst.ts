@@ -212,6 +212,20 @@ export function catalystDose(table: Table, mapping: Mapping, i: number): Dose {
   }
 }
 
+export type DoseReader = (index: number) => Dose;
+
+// One review owns these readings. Edits to cells, units or source choices start a new review.
+export function doseReader(table: Table, m: Mapping, row = -1): DoseReader {
+  const all = row < 0 || m.prep_batch_id.column || reuseFields.some((key) => m[key].column);
+  const readings: Dose[] = [];
+  return (i: number) => {
+    // Check other rows for source conflicts without retaining their provenance strings.
+    if (!all && i !== row) return catalystDose(table, m, i);
+    readings[i] ??= catalystDose(table, m, i);
+    return readings[i];
+  };
+}
+
 export type StockReview = {
   charge?: Charge;
   notes: string[];
@@ -250,7 +264,7 @@ export function unsafeStockUnit(table: Table, m: Mapping) {
     unsafeDoseUnit(table, m, k),
   );
 }
-export function checkStock(table: Table, m: Mapping, lang: Lang) {
+export function checkStock(table: Table, m: Mapping, lang: Lang, doseAt = doseReader(table, m)) {
   const reviews = new Map<number, StockReview>();
   const groups = new Map<string, number[]>();
   const run = (i: number) => String(value(table, i, m.run) ?? '').trim();
@@ -278,7 +292,7 @@ export function checkStock(table: Table, m: Mapping, lang: Lang) {
   const fresh = m.fresh_catalyst_g;
   for (const i of table.rows.keys()) {
     if (loading.column) {
-      const { weighed, calculated, mg, difference, error } = catalystDose(table, m, i);
+      const { weighed, calculated, mg, difference, error } = doseAt(i);
       if (difference) review(i).difference = difference;
       if (mg == null && !error) review(i).missingDose = true;
       if (mg != null && weighed != null && calculated != null && weighed !== calculated) {
@@ -373,9 +387,7 @@ export function checkStock(table: Table, m: Mapping, lang: Lang) {
           uncertain();
         continue;
       }
-      const draws = rows.map((i) =>
-        fresh.column ? milligrams(table, i, fresh) : catalystDose(table, m, i).mg,
-      );
+      const draws = rows.map((i) => (fresh.column ? milligrams(table, i, fresh) : doseAt(i).mg));
       if (!draws.every((n): n is number => n != null)) {
         uncertain();
         continue;

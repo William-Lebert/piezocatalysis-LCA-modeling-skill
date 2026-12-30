@@ -32,6 +32,8 @@ import {
   catalystColumn,
   catalystDose,
   catalystMode,
+  doseReader,
+  type DoseReader,
   type DoseSource,
   reuseFields,
   checkStock,
@@ -492,6 +494,7 @@ export function recoveryState(
   mapping: Mapping,
   index: number,
   extra?: Addition,
+  doseAt?: DoseReader,
 ): {
   target: string;
   original: Cell | undefined;
@@ -511,7 +514,7 @@ export function recoveryState(
   const edit = extra?.recovery?.column === column ? extra.recovery : undefined;
   function excess(value: number) {
     if ((dosing ? mapping.catalyst_loading_mg_L.column : dose.column) === column) return;
-    const mg = dosing ? catalystDose(table, mapping, index).mg : undefined;
+    const mg = dosing ? (doseAt?.(index) ?? catalystDose(table, mapping, index)).mg : undefined;
     if (dosing ? mg == null : missing(loaded)) return;
     const a =
       mg != null
@@ -537,14 +540,21 @@ export function recoveryState(
 
 // Share the same source selection, dry-unit conversion and recovery corrections
 // between the preview, generated provenance and post-import checks.
-export function reviewMaterials(table: Table, mapping: Mapping, lang: Lang, additions?: Additions) {
-  const stock = checkStock(table, mapping, lang);
+export function reviewMaterials(
+  table: Table,
+  mapping: Mapping,
+  lang: Lang,
+  additions?: Additions,
+  row = -1,
+  doseAt = doseReader(table, mapping, row),
+) {
+  const stock = checkStock(table, mapping, lang, doseAt);
   if (unsafeStockUnit(table, mapping) || unsafeDoseUnit(table, mapping, 'catalyst_recovered_mg'))
     return stock;
   const fate = table.headers.indexOf(mapping.final_recovered_destination.column);
-  reviewReuse(table, mapping, lang, stock, (index) => {
+  reviewReuse(table, mapping, lang, stock, row, doseAt, (index) => {
     const extra = additions?.get(index);
-    const state = recoveryState(table, mapping, index, extra);
+    const state = recoveryState(table, mapping, index, extra, doseAt);
     const route = destination(
       auditCell(table.rows[index][fate], 'final_recovered_destination') ??
         extra?.final_recovered_destination,
@@ -1632,7 +1642,9 @@ export function reviewBatches(
   lang: Lang,
   provenance: SourceFormat = 'current',
   rowIndex = -1,
-  catalyst = provenance === 'current' ? reviewMaterials(table, mapping, lang) : undefined,
+  catalyst = provenance === 'current'
+    ? reviewMaterials(table, mapping, lang, undefined, rowIndex)
+    : undefined,
 ) {
   const { prepSource, prepDevices = [], devices = [] } = study;
   const currentSources = provenance === 'current' || provenance === 'beforeDose';
@@ -2051,7 +2063,7 @@ type MeterEntry = Pick<Preparation, 'input' | 'mapping' | 'row' | 'study' | 'add
 export function meterNotes(
   entry: MeterEntry,
   lang: Lang,
-  stock = reviewMaterials(entry.input.table, entry.mapping, lang, entry.additions),
+  stock = reviewMaterials(entry.input.table, entry.mapping, lang, entry.additions, entry.row),
 ) {
   const notes = treatmentNotes(entry, lang);
   const {
@@ -2231,9 +2243,10 @@ export function makeTaskInput(
       );
     used.add(index);
   }
+  const doseAt = doseReader(table, mapping, rowIndex);
   const stock =
     (!legacy || mapping.catalyst_loading_mg_L.byRow) && provenance === 'current'
-      ? reviewMaterials(table, mapping, sourceLang, additions)
+      ? reviewMaterials(table, mapping, sourceLang, additions, rowIndex, doseAt)
       : undefined;
   if (stock && hasDoseConflict(stock))
     throw Error(t(lang, ['Choose the dry catalyst mass source.', '请选择催化剂干质量来源。']));
@@ -2399,7 +2412,7 @@ export function makeTaskInput(
       );
     const dose = quantity('catalyst_g', true);
     if (mapping.catalyst_loading_mg_L.column) {
-      const reading = catalystDose(table, mapping, index);
+      const reading = doseAt(index);
       if (reading.error) throw Error([at, id, t(lang, reading.error)].join(' · '));
       const byLoading = catalystMode(table, mapping, index) === 'loading';
       if (byLoading) {
@@ -2663,7 +2676,7 @@ export function makeTaskInput(
             '请核对回收去向（留存、已处置或未知）。',
           ]),
       );
-    const recovery = recoveryState(table, mapping, index, extra);
+    const recovery = recoveryState(table, mapping, index, extra, doseAt);
     let recovered = mapping.catalyst_recovered_mg.column
       ? quantity('catalyst_recovered_mg')
       : declared(null, recovery.target);

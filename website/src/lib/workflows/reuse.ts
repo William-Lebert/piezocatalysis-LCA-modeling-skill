@@ -1,6 +1,6 @@
 import type { Table } from '../io/table';
 import { t, type Lang } from '../site';
-import { catalystDose, massLedger, milligrams, reuseFields, type StockReview } from './catalyst';
+import { type DoseReader, massLedger, milligrams, reuseFields, type StockReview } from './catalyst';
 import { meterNote, type ReviewKind } from './device-coverage';
 import type { Mapping } from './table-input';
 
@@ -24,6 +24,8 @@ export function reviewReuse(
   m: Mapping,
   lang: Lang,
   stock: Map<number, StockReview>,
+  row: number,
+  doseAt: DoseReader,
   recovery: (i: number) => Recovery,
 ) {
   const tracked = reuseFields.some((k) => m[k].column);
@@ -36,16 +38,16 @@ export function reviewReuse(
   const text = (i: number, col: number) => String(table.rows[i][col] ?? '').trim();
   const ids = new Map<string, number | null>();
   const safe = (s: string) => s.replace(/\s+/g, ' ').replaceAll(' · ', ' / ');
-  const rows = table.rows.map((_, i) => {
+  const chargeAt = (i: number) => {
     const id = text(i, run);
-    if (id) ids.set(id, ids.has(id) ? null : i);
+    if (tracked && id) ids.set(id, ids.has(id) ? null : i);
     const entry: StockReview = stock.get(i) ?? { notes: [] };
     stock.set(i, entry);
     const charge: Charge = {
       id: safe(id || '#' + (i + 1)),
       from: safe(text(i, source)),
       tracked,
-      dose: entry.unresolvedDose ? undefined : catalystDose(table, m, i).mg,
+      dose: entry.unresolvedDose ? undefined : doseAt(i).mg,
       warnings: [],
     };
     entry.charge = charge;
@@ -60,8 +62,13 @@ export function reviewReuse(
       }
     }
     return charge;
-  });
-  if (!tracked) return;
+  };
+  // A fresh-only preview has no links. A tracked run can draw from any source row.
+  if (!tracked) {
+    for (const i of row < 0 ? table.rows.keys() : [row]) chargeAt(i);
+    return;
+  }
+  const rows = table.rows.map((_, i) => chargeAt(i));
   const flag = (i: number, kind: ReviewKind, detail: string) => {
     const note = meterNote(kind, detail, lang);
     rows[i].warnings.push(note);

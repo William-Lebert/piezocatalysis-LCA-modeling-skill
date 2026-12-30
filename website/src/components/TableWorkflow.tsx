@@ -171,9 +171,10 @@ export default function TableWorkflow({
   );
   // Keep the full review cached when switching runs that share batch or meter checks.
   const batchRow = mapping.prep_batch_id.column || canCompareStages(mapping, batchStudy) ? -1 : row;
+  const materialRow = tracking || loading.column ? -1 : batchRow;
   const stock = useMemo(
-    () => reviewMaterials(table, mapping, lang, additions),
-    [table, mapping, lang, additions],
+    () => reviewMaterials(table, mapping, lang, additions, materialRow),
+    [table, mapping, lang, additions, materialRow],
   );
   const doseConflict = useMemo(() => hasDoseConflict(stock), [stock]);
   const batches = useMemo(

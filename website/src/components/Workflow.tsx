@@ -126,7 +126,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
   const active = path !== 'batch' ? prepared[path] : undefined;
   const pending = active ? pendingDevices(active.input.table, active.mapping, [...(active.study.devices??[]),...(active.study.prepDevices??[])]) : [];
   const materials = useMemo(() => active
-    ? reviewMaterials(active.input.table, active.mapping, lang, active.additions)
+    ? reviewMaterials(active.input.table, active.mapping, lang, active.additions, active.row)
     : undefined, [active,lang]);
   const readings = useMemo(() => active ? meterNotes(active,lang,materials) : undefined,[active,lang,materials]);
   const affectedTasks = (['quick', 'guided'] as const).filter(

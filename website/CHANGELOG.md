@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 单选实验的物料核对
+
+Quick Audit 和 Guided LCA 生成单条任务或重建提示时，无批号和复用关联的实验只读取所选行的新领量。库存、复用和回收核对共用本次投加量换算，仍检查其他行的投加来源冲突、同批领用及跨实验复用。
+
+When preparing a single run or rebuilding its review notes, Quick Audit and Guided LCA read only that run’s fresh withdrawal if there are no batch or reuse links. Stock, reuse and recovery checks share dose conversions within each review. Checks across runs still flag conflicting dose sources, batch withdrawals and shared recoveries.
+
 ## Unreleased · 跨实验复用与催化剂干质量
 
 按来源实验编号汇总回收料的实际分配，定位超量复用和投入差额。计算预览、Quick Audit 与 Guided LCA 分列显示实际新领、投加和每次情景分摊。保留实测零值、缺测和已有任务格式。原项目按保存时的映射恢复。
