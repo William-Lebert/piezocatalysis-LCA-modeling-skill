@@ -142,6 +142,8 @@ Choose the relevant stages for the user’s request; do not require a complete L
 
 ### 7. Interpret and report
 
+- For manuscripts, methods or research reports using this software, offer a software citation under reproducibility. Use the actual version's `CITATION.cff`. For derivatives, credit the upstream work separately from the modified implementation. See [reporting guidance](references/reporting-and-figures.md#software-credit). Keep machine-readable outputs unchanged.
+
 - Separate observed results from mechanistic hypotheses about piezoelectric response, charge separation, kinetics, or electronic structure.
 - Report hotspots, trade-offs, uncertainty, limitations, and conditions under which route rankings change.
 - Read `references/reporting-and-figures.md` before producing manuscripts, SI tables, or figures.

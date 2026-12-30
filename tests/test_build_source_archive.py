@@ -82,6 +82,7 @@ class SourceArchiveTests(unittest.TestCase):
             src = f"{builder.SKILL}/{name}"
             self.write(src, (ROOT / src).read_bytes())
         self.write(path, (ROOT / path).read_bytes())
+        self.write(builder.CITATION_TOOL, (ROOT / builder.CITATION_TOOL).read_bytes())
         self.commit()
         return self.repo / path
 
@@ -95,13 +96,68 @@ class SourceArchiveTests(unittest.TestCase):
         self.assertEqual(scan.call_count, 2)
         self.assertEqual(install["commit"], source["commit"])
         expected = {p: d for p, d in source["files"].items()
-                    if p.startswith(builder.SKILL + "/") or p in {"LICENSE", "NOTICE.md"}}
+                    if p.startswith(builder.SKILL + "/") or p in {"LICENSE", "NOTICE.md", "CITATION.cff"}}
         self.assertEqual(install["files"], expected)
         self.assertNotIn(f"{builder.SKILL}/assets/local.json", expected)
         with zipfile.ZipFile(self.root / "skill" / install["archive"]) as archive:
             self.assertEqual(archive.read(f"{builder.SKILL}/{builder.CAPABILITIES}"),
                              (ROOT / builder.SKILL / builder.CAPABILITIES).read_bytes())
             self.assertEqual({p for p in archive.namelist() if not p.endswith("/")}, set(expected))
+
+    def cite(self, archive, pin, success=True):
+        helper = ROOT / builder.CITATION_TOOL
+        run = subprocess.run(
+            [sys.executable, "-I", "-B", "-S", str(helper), str(archive), "--sha256", pin],
+            cwd=self.root, capture_output=True,
+        )
+        if success:
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(run.stdout, (ROOT / "CITATION.cff").read_bytes())
+            self.assertIn(pin.encode(), run.stderr)
+            self.assertIn(self.git("rev-parse", "HEAD").strip(), run.stderr)
+        else:
+            self.assertEqual(run.returncode, 1, run.stderr)
+            self.assertEqual(run.stdout, b"")
+            self.assertNotIn(b"Traceback", run.stderr)
+        return run.stderr
+
+    def test_citation_uses_committed_metadata_and_an_independent_pin(self):
+        self.install_registry()
+        self.write("CITATION.cff", b"uncommitted author\n")
+        for skill_only in (False, True):
+            with self.subTest(skill_only=skill_only), patch.object(builder, "scan_secrets"):
+                out = self.root / ("install" if skill_only else "source")
+                manifest = builder.build(self.repo, "HEAD", out, skill_only=skill_only)
+                archive = out / manifest["archive"]
+                original = archive.read_bytes()
+                pin = manifest["archive_sha256"]
+                self.cite(archive, pin)
+                archive.write_bytes(original + b"changed")
+                self.assertIn(b"digest mismatch", self.cite(archive, pin, False))
+                archive.write_bytes(original)
+                self.cite(archive, pin)
+                self.assertEqual(archive.read_bytes(), original)
+
+    def test_legacy_skill_layout_remains_citation_free(self):
+        self.install_registry()
+        (self.repo / builder.CITATION_TOOL).unlink()
+        self.commit()
+        out = self.root / "legacy"
+        with patch.object(builder, "scan_secrets"):
+            manifest = builder.build(self.repo, "HEAD", out, skill_only=True)
+        self.assertNotIn("CITATION.cff", manifest["files"])
+        self.assertIn(b"CITATION.cff", self.cite(out / manifest["archive"], manifest["archive_sha256"], False))
+
+    def test_ambiguous_citation_or_missing_commit_is_rejected(self):
+        path = self.root / "mixed.zip"
+        for reason in ("two roots", "no commit"):
+            with self.subTest(reason=reason):
+                with zipfile.ZipFile(path, "w") as z:
+                    z.writestr("CITATION.cff", b"first")
+                    if reason == "two roots":
+                        z.comment = b"1" * 40
+                        z.writestr(builder.PREFIX + "CITATION.cff", b"second")
+                self.cite(path, hashlib.sha256(path.read_bytes()).hexdigest(), False)
 
     def test_changed_declaration_or_missing_example_cannot_be_packaged(self):
         declaration = self.install_registry()

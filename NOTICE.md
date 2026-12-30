@@ -1,5 +1,13 @@
 # Notice
 
+## Research citation / 科研引用
+
+If this software or a derivative contributes to your research, please cite the version of *Piezocatalysis LCA Modeling Skill* you used (Xiaoyu Pu, ORCID 0009-0002-3687-7560). See `CITATION.cff` and the [upstream repository](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill). Identify modifications and their authors separately. This request does not change the MIT license.
+
+研究中使用本软件或基于它二次开发时，建议引用实际采用的上游版本，并另列衍生项目、作者、提交和影响计算的修改。请勿把衍生版标作上游正式发行包。科研引用建议不改变 MIT 许可证条款。
+
+## Independent workflow / 独立工作流
+
 This package is an independent research workflow and is not affiliated with or endorsed by GreenDelta, PRé Sustainability, ecoinvent, or any database provider.
 
 No commercial LCA database, SimaPro connector binary, license key, proprietary API documentation, copyrighted article, or private experimental dataset is included.

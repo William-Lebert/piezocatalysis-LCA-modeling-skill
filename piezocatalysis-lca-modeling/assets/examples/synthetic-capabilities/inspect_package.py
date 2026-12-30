@@ -21,11 +21,17 @@ def _unique(pairs):
     return obj
 
 
-def inspect_package(archive, skill, *, version, archive_sha256, operation):
-    """Check a pinned ZIP and the extracted installation before using a locally defined argument list."""
+def pinned_bytes(archive, archive_sha256):
+    """Read once and compare with the expected hash from an independent trusted source."""
     raw = Path(archive).read_bytes()
     if sha256(raw).hexdigest() != archive_sha256:
         raise ValueError('archive digest mismatch')
+    return raw
+
+
+def inspect_package(archive, skill, *, version, archive_sha256, operation):
+    """Check a pinned ZIP and the extracted installation before using a locally defined argument list."""
+    raw = pinned_bytes(archive, archive_sha256)
     allowed = LEGACY if version == '2.7.0' else OFFLINE
     if version not in ('2.7.0', '2.8.0') or operation not in allowed:
         raise ValueError('unapproved version or operation')

@@ -4,11 +4,21 @@
 
 This standard-library example checks two pinned local programs against known answers. It uses the public synthetic fixtures under the project license. It neither imports the process model nor requires a service. Its fixed assertions cover A13, not arbitrary studies.
 
+## 软件引用 / Software citation
+
+单独核对引用时只需从可信检出复制 `cite_package.py` 和 `inspect_package.py`。请独立核准原始 ZIP 的 SHA-256。成功时标准输出为包中的引用原件，标准错误流记录提交号和摘要。引用中没有版本 DOI 时，请另附这两个标识。旧安装包若无引用文件，按上游对应提交查找。
+
+For citation only, run trusted copies of `cite_package.py` and `inspect_package.py` from the same directory. Obtain the expected digest separately. A match checks ZIP integrity against that value, without verifying the publisher or running the downloaded code.
+
+```sh
+python -I -B -S "$CALLER/cite_package.py" "$CANDIDATE_ZIP" --sha256 "$APPROVED_SHA256"
+```
+
 ## 运行 / Run
 
-在执行前从可信的交付记录核对两份 ZIP 和调用方。把本目录的三个 Python 文件复制到独立位置，指定解包内含 `SKILL.md` 的目录。使用已批准的 Python 3.11 或 3.12，输出路径必须全新且位于安装目录之外。旧版只支持原七条命令，缺少新能力时不回退到别的程序。
+在执行前从可信的交付记录核对两份 ZIP 和调用方。把 `a13_check.py`、`inspect_package.py` 和 `replay_a13.py` 复制到独立位置，指定解包内含 `SKILL.md` 的目录。使用已批准的 Python 3.11 或 3.12，输出路径必须全新且位于安装目录之外。旧版只支持原七条命令，缺少新能力时不回退到别的程序。
 
-Verify the ZIPs and the caller against independent records before execution. Use a trusted copy of the three adjacent scripts. Set the variables below to absolute paths, except for the v2.8.0 ZIP digest. The expected digest comes from the approval record. The selected ZIP alone cannot establish trust.
+Verify the ZIPs and the caller against independent records before execution. Use trusted copies of `a13_check.py`, `inspect_package.py` and `replay_a13.py`. Set the variables below to absolute paths, except for the v2.8.0 ZIP digest. The expected digest comes from the approval record. The selected ZIP alone cannot establish trust.
 
 ```sh
 python -I -B -S -X utf8 "$CALLER/replay_a13.py" \

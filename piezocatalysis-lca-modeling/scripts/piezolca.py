@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Upstream: Piezocatalysis LCA Modeling Skill by Xiaoyu Pu (ORCID 0009-0002-3687-7560).
+# https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill — see CITATION.cff for the version used.
 """Inspect the local environment, plan workflows, review evidence and run or verify foreground batches."""
 import argparse
 import json

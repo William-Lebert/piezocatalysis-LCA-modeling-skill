@@ -25,6 +25,7 @@ ZIP_NAME = PREFIX.rstrip("/") + "-source.zip"
 MANIFEST_NAME = "source-manifest.sha256.json"
 CAPABILITIES = "assets/capabilities.json"
 REGISTRY = "scripts/cli_operations.py"
+CITATION_TOOL = f"{SKILL}/assets/examples/synthetic-capabilities/cite_package.py"
 GUARD_DIR = f"{SKILL}/scripts/openlca_guard/"
 GUARD_JAR = GUARD_DIR + "localhost-agent.jar"
 ROOT_FILES = {
@@ -232,7 +233,11 @@ def build(repo, ref, output, *, skill_only=False):
     tree = source_tree(repo, commit)
     prefix, zip_name, manifest_name = PREFIX, ZIP_NAME, MANIFEST_NAME
     if skill_only:
-        tree = {k: v for k, v in tree.items() if k.startswith(SKILL + "/") or k in ("LICENSE", "NOTICE.md")}
+        notices = {"LICENSE", "NOTICE.md"}
+        # Older snapshots predate the citation reader. Preserve their installation ZIP layout.
+        if CITATION_TOOL in tree:
+            notices.add("CITATION.cff")
+        tree = {k: v for k, v in tree.items() if k.startswith(SKILL + "/") or k in notices}
         prefix, zip_name, manifest_name = "", SKILL + ".zip", "skill-manifest.sha256.json"
     git_format = git(repo, "rev-parse", "--show-object-format").decode("ascii").strip()
     if os.path.lexists(output):
@@ -269,7 +274,7 @@ def build(repo, ref, output, *, skill_only=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ref", help="committed Git ref to package (default HEAD)")
-    parser.add_argument("--skill", action="store_true", help="package just the installable Skill and license notices")
+    parser.add_argument("--skill", action="store_true", help="package the installable Skill with notices and available citation metadata")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--output", type=Path, help="new output directory with an existing parent")
     action.add_argument("--write-capabilities", action="store_true", help="regenerate the working tree declaration")

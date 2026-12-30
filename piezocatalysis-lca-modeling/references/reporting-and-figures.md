@@ -23,6 +23,12 @@ Write the LCA methods in this order:
 9. sensitivity and uncertainty analysis;
 10. software and reproducibility information.
 
+### Software credit
+
+When this workflow informed a study, please cite *Piezocatalysis LCA Modeling Skill* by Xiaoyu Pu (ORCID 0009-0002-3687-7560). Use the citation for the version actually used. If only the Skill folder was copied, find `CITATION.cff` at the matching revision of the [upstream repository](https://github.com/William-Lebert/piezocatalysis-LCA-modeling-skill). Use a confirmed version DOI when available. Otherwise record the full commit and the SHA-256 of the package used, where known. If the revision is unknown, say so.
+
+For a fork, cite the upstream version and separately identify the fork, revision and changes affecting the analysis. For example, “We adapted Piezocatalysis LCA Modeling Skill [upstream citation] to [change]. The analysis used [fork and revision].” Cite engines, databases and methods independently. This request adds no license condition.
+
 ## 2. Required tables
 
 Provide:

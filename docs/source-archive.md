@@ -36,9 +36,23 @@ python -B tools/build_source_archive.py --ref HEAD --output ../source
 python -B tools/build_source_archive.py --ref HEAD --skill --output ../install
 ~~~
 
-`--skill` 复用源码包的路径、Git 字节、守护 JAR、私有路径及 Gitleaks 检查。`piezocatalysis-lca-modeling.zip` 保留可直接复制的 Skill 目录，另附 `LICENSE` 和 `NOTICE.md`，包外为 `skill-manifest.sha256.json`。参照下方源码包核对方法，安装包应从解压根目录比对，不加源码包的外层目录。先从独立可信记录确认 ZIP 摘要，清单和版本自报不能单独证明来源。
+`--skill` 复用源码包的路径、Git 字节、守护 JAR、私有路径及 Gitleaks 检查。`piezocatalysis-lca-modeling.zip` 保留可直接复制的 Skill 目录，另附 `LICENSE`、`NOTICE.md` 和 `CITATION.cff`，包外为 `skill-manifest.sha256.json`。参照下方源码包核对方法，安装包应从解压根目录比对，不加源码包的外层目录。先从独立可信记录确认 ZIP 摘要，清单和版本自报不能单独证明来源。
 
-The installation archive contains the Skill directory and both license notices at the ZIP root. Verify its external `skill-manifest.sha256.json` against the unpacked root. Check the ZIP digest against a trusted record first. See [offline discovery](../piezocatalysis-lca-modeling/references/quick-start.md) for operating limits.
+The installation archive contains the Skill directory and the license, notices and citation metadata at the ZIP root. Verify its external `skill-manifest.sha256.json` against the unpacked root. Check the ZIP digest against a trusted record first. See [offline discovery](../piezocatalysis-lca-modeling/references/quick-start.md) for operating limits.
+
+## 核对原包与提取引用 / Verify a ZIP and retrieve its citation
+
+从可信的独立发行记录取得 ZIP 的 SHA-256。用可信检出中的脚本读取待验包，不运行包内代码。下例的 `ZIP` 为原始下载文件，`EXPECTED_SHA256` 为已核准的摘要。将标准输出保存为新文件时先确认退出码为 0。
+
+Use a trusted checkout and an independently confirmed digest. Do not run a verifier supplied only by the unverified download. The helper reads the ZIP once, emits the packaged CFF on stdout and reports the Git commit and SHA-256 on stderr. A mismatch exits with an error and no citation.
+
+```sh
+python -I -B -S piezocatalysis-lca-modeling/assets/examples/synthetic-capabilities/cite_package.py "$ZIP" --sha256 "$EXPECTED_SHA256"
+```
+
+匹配仅证明文件与给定摘要相符。若包和摘要来自同一不可信来源，二者可能一起被替换。该检查不验证发布者签名、安装后文件或科学结论。旧 Skill 包可能没有 CFF，请按实际提交从上游取得。二次开发请同时报告上游版本和修改版的来源。
+
+A matching digest alone cannot authenticate a publisher. For older Skill archives without CFF, use the exact upstream revision. Report both the original work and any modifications.
 
 ## macOS extraction / macOS 解压
 
