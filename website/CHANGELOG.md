@@ -6,6 +6,12 @@
 
 The home and project pages pair each version DOI with the archived release. The project page links to citation metadata at the build commit and explains how to cite a build awaiting archival.
 
+## Unreleased · 多级催化剂复用与实验日期
+
+下游实验可追溯上游复用异常，关联的映射表和贡献图保留警示。按来源编号核对完整日期，定位提前复用。同日或日期不明时提示查证。保留旧项目摘要、任务字段和科研计算。
+
+Downstream runs now carry upstream reuse findings through the mapping table and linked contribution figures. The workbench checks dates by source ID and flags early reuse. Same-day or uncertain dates need supporting records. Saved input digests, task fields and calculations are preserved.
+
 ## Unreleased · 单选实验的物料核对
 
 Quick Audit 和 Guided LCA 生成单条任务或重建提示时，无批号和复用关联的实验只读取所选行的新领量。库存、复用和回收核对共用本次投加量换算，仍检查其他行的投加来源冲突、同批领用及跨实验复用。

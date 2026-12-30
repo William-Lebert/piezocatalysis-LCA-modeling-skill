@@ -128,6 +128,16 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
 3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
 
+### 多级复用与日期核对 / Reuse history and dates
+
+1. 导入[合成表 AT01–AT06](tests/fixtures/AT.csv)，确认映射并在 Quick Audit 查看复用提示。AT01 回收 300 mg，AT02、AT03 分别用了 220、150 mg。点“下游 · 查看 AT04”可见 AT02 的来源有 70 mg 超额。AT04 仍是新领 60 mg、复用 180 mg、投加 240 mg。上游差额只提示，不扣库存或改变分摊。
+2. 选择电表净值，独立追加搅拌和泵，目标 96 mg。导回逐次审查报告，从 AT04 进入 Guided LCA，核对前景映射 CSV 的制备用电来源。即使背景连接和用量均一致，关联此前景的贡献图 PNG、SVG 仍应保留 70 mg 警示。单独上传工作簿不推断复用关系。
+3. AT06 在 2026-12-12 使用了 AT05 于 2026-12-13 回收的 200 mg。仅比较有效的 YYYY-MM-DD 日期，原值缺失时可用补录。日期不清或同日需查原始记录，不按行序判断。在副本中将 AT06 改为 2026-12-14，将 AT03 新领与复用改为 140 和 80 mg。两项警示应消失，倒序导入结果相同。
+
+Import the [synthetic AT table](tests/fixtures/AT.csv) and open Quick Audit. AT02 and AT03 draw 370 mg from AT01’s 300 mg recovery. Select AT04 via the downstream link. The 70 mg overrun concerns its source AT02. AT04 still uses 60 mg fresh and 180 mg reused. With metered energy, separate stirrer and pump readings and a 96 mg target, follow AT04 into Guided LCA. Inspect the preparation energy source in the mapping CSV and the warning on contribution figures linked to this foreground.
+
+AT06 predates AT05 by one day. Compare complete YYYY-MM-DD dates, including supplements for missing dates. Check the records for same-day or uncertain timing. Row order gives no evidence of timing. Change AT06 to 2026-12-14 and AT03 to 140 mg fresh and 80 mg reused. Both warnings should clear, even with rows reversed. The preview details up to three upstream findings per run and signals any overflow. Review all original findings in the full table.
+
 ### 催化剂跨实验复用 / Catalyst reuse across runs
 
 1. 从[合成表 AS01–AS06](tests/fixtures/AS.csv)进入工作台，确认映射并打开 Quick Audit。`fresh_catalyst_mg` 记录本次实际新领，`reused_from_run` 指向一个唯一来源实验，`reused_dry_mg` 是从该来源实际投入的干质量。可用 mg、g 或 kg。实测为零填 `0`，缺测留空。AS06 新领 0 mg，复用 200 mg。支持一个来源拆给多个实验。混合多个来源时请逐笔另记并人工核对。

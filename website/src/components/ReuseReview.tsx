@@ -82,8 +82,16 @@ export function ChargeSummary({
           )}
         </small>
       )}
+      {charge.uncertainOrder && (
+        <small>
+          {tr(
+            'Dates alone cannot establish the order. Check when recovery and reuse took place.',
+            '日期不足以判断先后，请核对实际回收和复用时间。',
+          )}
+        </small>
+      )}
       {preview &&
-        charge.warnings.map((w) => (
+        [...charge.warnings, ...(charge.upstream?.values() ?? [])].map((w) => (
           <p className="device-warning" key={w}>
             {w}
           </p>
@@ -107,7 +115,8 @@ export function ReuseReview({
   const warnings = new Map<string, number[]>();
   for (const [index, { charge }] of stock) {
     if (!charge || (row >= 0 && index !== row)) continue;
-    for (const note of charge.warnings) {
+    const notes = row < 0 ? charge.upstream?.keys() : charge.upstream?.values();
+    for (const note of [...charge.warnings, ...(notes ?? [])]) {
       const runs = warnings.get(note) ?? [];
       runs.push(index);
       warnings.set(note, runs);
@@ -133,6 +142,7 @@ export function ReuseReview({
               .sort((a, b) => a - b)
               .map((i) => (
                 <button type="button" key={i} onClick={() => inspect(i)}>
+                  {stock.get(i)?.charge?.upstream?.has(note) && tr('Downstream · ', '下游 · ')}
                   {tr('View', '查看')} <bdi>{stock.get(i)?.charge?.id}</bdi>
                 </button>
               ))}

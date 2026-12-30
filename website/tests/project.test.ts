@@ -6,6 +6,7 @@ import { restoreProject, saveProject } from '../src/lib/workflows/project';
 import {
   defaultMapping,
   makeTaskInput,
+  meterNotes,
   previewRun,
   reviewRows,
   type Preparation,
@@ -142,4 +143,52 @@ test('restore version 1 project saved before meter ID mapping without changing C
   expect(restored.drafts.quick).toBe(raw);
   expect(restored.reports.quick).toBe(report);
   expect(restored.prepared.quick?.mapping.meter_id).toEqual({ column: '', unit: '' });
+});
+
+test('AT · restore exact pre-trace inputs, rebuild current warnings and reject changed source bytes', async () => {
+  const text = readFileSync('tests/fixtures/AT.csv', 'utf8');
+  const source = new File([text], 'AT.csv');
+  const table = readTable(text, 'csv');
+  const input = { table, name: source.name, fileSha256: await digest(await source.arrayBuffer()) };
+  const mapping = defaultMapping(table);
+  const study: Preparation['study'] = {
+    source: 'AT',
+    boundary: 'Lab',
+    target: 96,
+    production: 1000,
+    uses: 4,
+    evidence: 'scenario',
+    energyMode: 'meter',
+    prepDevices: [],
+  };
+  const guided: Preparation = { input, mapping, study, row: 3, sourceLang: 'en' };
+  const raw = makeTaskInput(
+    input,
+    'guided',
+    3,
+    mapping,
+    study,
+    'en',
+    'en',
+    undefined,
+    'directReuse',
+  );
+  expect(raw).not.toContain('Δ 70 mg');
+  const snapshot = await saveProject(
+    {
+      active: 'guided',
+      prepared: { guided },
+      drafts: { guided: raw },
+      reports: {},
+      review: false,
+    },
+    '4dbe0488a626937c72cc8f5f72af2ab77b468303',
+  );
+  const saved = new File([snapshot], 'project.json');
+  const restored = await restoreProject(saved, source, 'zh');
+  expect(restored.drafts.guided).toBe(raw);
+  if (!restored.prepared.guided) throw Error('Missing Guided LCA input');
+  expect(meterNotes(restored.prepared.guided, 'zh').get(3)?.join()).toContain('Δ 70 mg');
+  const changed = new File([text.replace('2026-12-12', '2026-12-14')], source.name);
+  await expect(restoreProject(saved, changed, 'zh')).rejects.toThrow('sourceChanged');
 });

@@ -4306,6 +4306,28 @@ for (const zh of [true, false]) {
     return { form, alerts: form.locator('.preparation-meter .meter-conflict') };
   }
 
+  test(lang + ' AT01–AT06 · trace a split upstream and check dates by run ID', async ({ page }) => {
+    const csv = await readFile('tests/fixtures/AT.csv', 'utf8');
+    const { form } = await openBatch(page, 'AT.csv', csv);
+    const check = form.locator('.reuse-review');
+    const charge = form.locator('.charge-summary');
+    await expect(check.locator('li')).toHaveCount(2);
+    await check.getByRole('button', { name: /AT04/ }).click();
+    await expect(form.locator('.run-preview')).toBeFocused();
+    await expect(charge).toContainText(zh ? '上游复用待核对' : 'Upstream reuse needs review');
+    await expect(charge).toContainText('AT02 → AT04');
+    await expect(charge).toContainText('AT01 → AT02, AT03 / 370 mg > 300 mg / Δ 70 mg');
+    await expect(charge.locator('dd')).toHaveText(['60 mg', '240 mg', '60 mg']);
+    await check.getByRole('button', { name: /AT06/ }).click();
+    await expect(charge).toContainText('AT05 (2026-12-13) → AT06 (2026-12-12)');
+    await expect(charge).toContainText(zh ? '1 天' : '1 day early');
+    await expect(charge).not.toContainText('Δ 70 mg');
+    await expect(charge.locator('dd').first()).toHaveText('0 mg');
+    const fixed = csv.replace(',70,AT01,150,', ',140,AT01,80,').replace('2026-12-12', '2026-12-14');
+    const clean = await openBatch(page, 'AT-fixed.csv', fixed);
+    await expect(clean.form.locator('.reuse-review')).toHaveCount(0);
+  });
+
   test(
     lang +
       ' AS01–AS06 · locate a shared recovery overrun and a dose gap through audit and Guided LCA',
@@ -4328,7 +4350,11 @@ for (const zh of [true, false]) {
       await expect(check).toContainText(zh ? '复用量超出回收量' : 'Reuse exceeds recovery');
       await expect(check).toContainText(over);
       await expect(check).toContainText(gap);
-      await check.getByRole('button', { name: /AS04/ }).click();
+      await check
+        .locator('li')
+        .filter({ hasText: gap })
+        .getByRole('button', { name: /AS04/ })
+        .click();
       await expect(form.locator('.run-preview')).toBeFocused();
       await expect(field('deviceRun')).toHaveValue('3');
       await expect(charge).toContainText(gap);
