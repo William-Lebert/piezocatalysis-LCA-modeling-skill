@@ -1,6 +1,7 @@
 // Build-time allowlist. Expose only the named fields, never whole source documents.
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { citation } from './citation';
 import pkg from '../../package.json';
 const read = (name: string) => readFileSync('../' + name, 'utf8');
 function extract(text: string, re: RegExp) {
@@ -10,12 +11,9 @@ function extract(text: string, re: RegExp) {
 }
 const cff = read('CITATION.cff'),
   readme = read('README.md');
-const archive = extract(cff, /^version: ([\d.]+)$/m),
-  doi = extract(cff, /^doi: (10\.\d+\/zenodo\.\d+)$/m);
-const concept = extract(readme, /badge\/DOI\/(10\.\d+\/zenodo\.\d+)\.svg/);
+const cited = citation(cff, readme);
 const development = extract(read('CHANGELOG.md'), /^## (\d+\.\d+\.\d+) /m);
 if (
-  !readme.includes('https://doi.org/' + doi) ||
   !cff.includes('license: MIT') ||
   !read('NOTICE.md').includes('commercial LCA database') ||
   !read('platforms/README.md').includes('openLCA 2.7.0')
@@ -30,9 +28,7 @@ if (
 export const meta = {
   title: extract(cff, /^title: "([^"]+)"$/m),
   web: pkg.version,
-  archive,
-  doi,
-  concept,
+  ...cited,
   development,
   license: 'MIT',
   sha: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),

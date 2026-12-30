@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 版本与引用
+
+首页和关于页从正式归档引用读取版本与 DOI。关于页单独链接当前提交的引用文件，并说明如何引用尚未归档的软件。
+
+The home and project pages pair each version DOI with the archived release. The project page links to citation metadata at the build commit and explains how to cite a build awaiting archival.
+
 ## Unreleased · 单选实验的物料核对
 
 Quick Audit 和 Guided LCA 生成单条任务或重建提示时，无批号和复用关联的实验只读取所选行的新领量。库存、复用和回收核对共用本次投加量换算，仍检查其他行的投加来源冲突、同批领用及跨实验复用。

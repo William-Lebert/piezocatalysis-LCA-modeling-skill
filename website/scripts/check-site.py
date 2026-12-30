@@ -16,6 +16,7 @@ origin = "https://william-lebert.github.io"
 class Page(HTMLParser):
     def __init__(self):
         super().__init__()
+        self.text = []
         self.links = []
         self.scripts = []
         self.anchors = []
@@ -47,6 +48,7 @@ class Page(HTMLParser):
     def handle_data(self,data):
         if self.anchor_text is not None: self.anchor_text.append(data)
         if self.script:self.inline.append(data)
+        else: self.text.append(data)
 pages={}
 for file in dist.rglob("*.html"):
     page=Page()
@@ -71,8 +73,18 @@ repo = f"https://github.com/{repository}"
 sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 manual = f"{repo}/blob/{sha}/USER_MANUAL_BILINGUAL.md"
 changelog = f"{repo}/blob/{sha}/CHANGELOG.md"
-version_doi = re.search(r"^doi: (\S+)$", Path("../CITATION.cff").read_text(), re.M)[1]
-concept_doi = re.search(r"badge/DOI/(10\.\d+/zenodo\.\d+)\.svg", Path("../README.md").read_text())[1]
+cff = Path("../CITATION.cff").read_text(encoding="utf-8")
+readme = Path("../README.md").read_text(encoding="utf-8")
+current, = re.findall(r"^version: ([0-9.]+)$", cff, re.M)
+archive_section, = re.findall(
+    r"^## 正式归档引用 / Archived software citation\n(.*?)(?=^## |\Z)", readme, re.M | re.S
+)
+(archived, version_doi), = re.findall(
+    r"\(v([0-9.]+)\)[^\n]*?\]\(https://doi\.org/(10\.5281/zenodo\.\d+)\)", archive_section
+)
+concept_doi, = re.findall(r"badge/DOI/(10\.5281/zenodo\.\d+)\.svg", readme)
+assert version_doi != concept_doi
+assert re.findall(r"^doi[ \t]*:(.*)$", cff, re.M) == ([" " + version_doi] if current == archived else [])
 historical = f"{repo}/blob/25d94f7e0dcae4d88eed6c541f4af787676e1d6e/"
 build_source = f"{repo}/blob/{sha}/"
 references = "piezocatalysis-lca-modeling/references/"
@@ -122,6 +134,11 @@ for prefix in ("", "zh/"):
         assert manual in pages[dist / prefix / route / "index.html"].links, (prefix, route, manual)
     about = pages[dist / prefix / "about/index.html"]
     assert changelog in about.links, (prefix, changelog)
+    home = pages[dist / prefix / "index.html"]
+    for page in (home, about):
+        assert f"(v{archived}). Zenodo." in "".join(page.text), (prefix, archived)
+    assert (f"DOI {version_doi} ↗", f"https://doi.org/{version_doi}") in home.anchors
+    assert (f"CITATION.cff · v{current} ↗", build_source + "CITATION.cff") in about.anchors
     for label, doi in [("版本 DOI" if prefix else "Version DOI", version_doi),
                        ("概念 DOI" if prefix else "Concept DOI", concept_doi)]:
         assert (f"{label} · {doi} ↗", f"https://doi.org/{doi}") in about.anchors, (prefix, doi)

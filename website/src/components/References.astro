@@ -179,8 +179,16 @@ const records = [
         <code>{meta.sha}</code> · {meta.built}
       </dd>
     </dl>
+    <p>
+      <a href={source('CITATION.cff', meta.sha)}>CITATION.cff · v{meta.version} ↗</a>
+      {meta.version !== meta.archive &&
+        tr(
+          ' — For this unarchived version, include the full commit and the SHA-256 of the ZIP you used.',
+          ' — 本版尚未归档，引用时请附完整提交号和所用 ZIP 的 SHA-256。',
+        )}
+    </p>
     <blockquote>
-      {meta.author}. Piezocatalysis LCA Modeling Skill (v{meta.archive}). Zenodo.
+      {meta.author}. {meta.title} (v{meta.archive}). Zenodo.
     </blockquote>
     <div class="actions">
       <a href={'https://doi.org/' + meta.doi}>
@@ -189,7 +197,6 @@ const records = [
       <a href={'https://doi.org/' + meta.concept}>
         {tr('Concept DOI', '概念 DOI')} · {meta.concept} ↗
       </a>
-      <a href={source('CITATION.cff', evidenceRevision)}>CITATION.cff ↗</a>
     </div>
     <h2>{tr('Licence and data', '许可与数据')}</h2>
     <p>
