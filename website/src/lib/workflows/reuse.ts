@@ -13,9 +13,21 @@ export type Charge = {
   tracked: boolean;
   allocation?: { source: string; recovered: number; assigned: string; left: string };
   warnings: string[];
+  // Original finding → selected run’s downstream explanation.
+  upstream?: Map<string, string>;
+  uncertainOrder?: boolean;
 };
 
 type Recovery = { mg?: number; destination?: string };
+
+// A study period is free text. Compare complete calendar dates only, in UTC
+// so that timezone offsets and daylight saving never change the day count.
+function day(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
+  const date = new Date(value + 'T00:00:00Z');
+  if (Number.isFinite(date.valueOf()) && date.toISOString().startsWith(value))
+    return date.valueOf() / 86400000;
+}
 
 // One explicit source per recipient. A later row may describe an earlier run.
 // Never infer links from row order or subtract scenario demand from physical stock.
@@ -27,6 +39,7 @@ export function reviewReuse(
   row: number,
   doseAt: DoseReader,
   recovery: (i: number) => Recovery,
+  dateAt: ((i: number) => string) | undefined,
 ) {
   const tracked = reuseFields.some((k) => m[k].column);
   if (!tracked && !m.fresh_catalyst_g.column) return;
@@ -118,12 +131,29 @@ export function reviewReuse(
       flag(i, 'reuseSource', (charge.from || '?') + ' → ' + id);
       continue;
     }
+    if (dateAt && parent !== i) {
+      const start = dateAt(parent);
+      const end = dateAt(i);
+      const before = day(start);
+      const after = day(end);
+      if (before == null || after == null || before === after) charge.uncertainOrder = true;
+      else if (after < before) {
+        const days = before - after;
+        flag(
+          i,
+          'reuseOrder',
+          `${charge.from} (${start}) → ${id} (${end}) / ${days}` +
+            tr(days === 1 ? ' day early' : ' days early', ' 天'),
+        );
+      }
+    }
     links.set(i, parent);
     const consumers = outgoing.get(parent) ?? [];
     consumers.push(i);
     outgoing.set(parent, consumers);
   }
   // Walk each chain once without recursion, even on an unsorted 10,000-row sheet.
+  const cyclic = new Set<number>();
   const visited = new Set<number>();
   for (const start of links.keys()) {
     if (visited.has(start)) continue;
@@ -138,7 +168,10 @@ export function reviewReuse(
     let inCycle = false;
     for (const i of path) {
       if (i === at) inCycle = true;
-      if (inCycle) flag(i, 'reuseCycle', rows[i].from + ' → ' + rows[i].id);
+      if (inCycle) {
+        cyclic.add(i);
+        flag(i, 'reuseCycle', rows[i].from + ' → ' + rows[i].id);
+      }
     }
   }
   for (const [parent, consumers] of outgoing) {
@@ -184,6 +217,35 @@ export function reviewReuse(
       }
     } catch {
       warn('reusePending', label + ' / mg');
+    }
+  }
+  if (!dateAt) return; // Exact replay of projects saved before lineage checks.
+
+  // Pass the original finding, never a copy of the accumulated path or a
+  // mass adjustment. Start with every direct observation so a shared finding
+  // already present on a recipient is forwarded once. Bound work on long,
+  // cyclic or heavily flagged chains. All root findings stay in the table.
+  const maxDetails = 3;
+  const queue = rows.flatMap((charge, index) => charge.warnings.map((root) => ({ index, root })));
+  for (const { index, root } of queue) {
+    for (const child of outgoing.get(index) ?? []) {
+      const charge = rows[child];
+      if (cyclic.has(child) || charge.warnings.includes(root)) continue;
+      charge.upstream ??= new Map<string, string>();
+      const inherited = charge.upstream;
+      if (inherited.has(root) || inherited.size > maxDetails) continue;
+      const detail =
+        inherited.size === maxDetails
+          ? tr('More upstream issues. Check the source runs.', '还有其他上游异常，请核对来源实验。')
+          : root.replace(' · ', ' / ');
+      const note = meterNote(
+        'reuseUpstream',
+        charge.from + ' → ' + charge.id + ' / ' + detail,
+        lang,
+      );
+      inherited.set(root, note);
+      stock.get(child)?.notes.push(note);
+      queue.push({ index: child, root });
     }
   }
 }

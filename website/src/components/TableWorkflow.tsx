@@ -188,9 +188,11 @@ export default function TableWorkflow({
     const idColumn = table.headers.indexOf(mapping.run.column);
     for (const i of row === -1 ? table.rows.keys() : [row]) {
       const reading = batches[i];
+      const charge = reading.stock?.charge;
+      const reuse = charge ? [...charge.warnings, ...(charge.upstream?.values() ?? [])] : [];
       const warnings = [
         preparationNote('', reading.primary, lang),
-        ...reading.notes.filter((note) => !reading.stock?.charge?.warnings.includes(note)),
+        ...reading.notes.filter((note) => !reuse.includes(note)),
       ];
       if (reading.error) {
         invalid = true;

@@ -547,26 +547,41 @@ export function reviewMaterials(
   additions?: Additions,
   row = -1,
   doseAt = doseReader(table, mapping, row),
+  traceReuse = true,
 ) {
   const stock = checkStock(table, mapping, lang, doseAt);
   if (unsafeStockUnit(table, mapping) || unsafeDoseUnit(table, mapping, 'catalyst_recovered_mg'))
     return stock;
   const fate = table.headers.indexOf(mapping.final_recovered_destination.column);
-  reviewReuse(table, mapping, lang, stock, row, doseAt, (index) => {
-    const extra = additions?.get(index);
-    const state = recoveryState(table, mapping, index, extra, doseAt);
-    const route = destination(
-      auditCell(table.rows[index][fate], 'final_recovered_destination') ??
-        extra?.final_recovered_destination,
-    );
-    const amount = state.value ?? state.original;
-    if (state.invalid || state.excess || amount == null) return { destination: route };
-    try {
-      return { mg: massIn(numericCell(amount, false), state.target, 'mg'), destination: route };
-    } catch {
-      return { destination: route };
-    }
-  });
+  const date = table.headers.indexOf(mapping.time_scope.column);
+  const dateAt = (i: number) =>
+    String(
+      auditCell(table.rows[i][date], 'time_scope') ?? additions?.get(i)?.time_scope ?? '',
+    ).trim();
+  reviewReuse(
+    table,
+    mapping,
+    lang,
+    stock,
+    row,
+    doseAt,
+    (index) => {
+      const extra = additions?.get(index);
+      const state = recoveryState(table, mapping, index, extra, doseAt);
+      const route = destination(
+        auditCell(table.rows[index][fate], 'final_recovered_destination') ??
+          extra?.final_recovered_destination,
+      );
+      const amount = state.value ?? state.original;
+      if (state.invalid || state.excess || amount == null) return { destination: route };
+      try {
+        return { mg: massIn(numericCell(amount, false), state.target, 'mg'), destination: route };
+      } catch {
+        return { destination: route };
+      }
+    },
+    traceReuse ? dateAt : undefined,
+  );
   return stock;
 }
 
@@ -2170,8 +2185,9 @@ export function makeTaskInput(
   // Keep the source annotations of the applied input independent of the current UI.
   sourceLang: Lang = lang,
   additions?: Additions,
-  provenance: SourceFormat = 'current',
+  format: SourceFormat | 'directReuse' = 'current',
 ) {
+  const provenance = format === 'directReuse' ? 'current' : format;
   if (!(study.target > 0) || (task === 'guided' && !(study.production > 0)))
     throw Error(t(lang, ['Target quantities must be positive.', '目标量必须大于零。']));
   const { table, name } = input;
@@ -2246,7 +2262,15 @@ export function makeTaskInput(
   const doseAt = doseReader(table, mapping, rowIndex);
   const stock =
     (!legacy || mapping.catalyst_loading_mg_L.byRow) && provenance === 'current'
-      ? reviewMaterials(table, mapping, sourceLang, additions, rowIndex, doseAt)
+      ? reviewMaterials(
+          table,
+          mapping,
+          sourceLang,
+          additions,
+          rowIndex,
+          doseAt,
+          format !== 'directReuse',
+        )
       : undefined;
   if (stock && hasDoseConflict(stock))
     throw Error(t(lang, ['Choose the dry catalyst mass source.', '请选择催化剂干质量来源。']));
