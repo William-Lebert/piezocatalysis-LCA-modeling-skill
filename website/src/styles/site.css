@@ -1263,7 +1263,7 @@ summary {
 .dose-basis select { width: 100%; }
 .dose-basis button { justify-self: start; }
 .dose-preview, .stock-preview { overflow-wrap: anywhere; }
-.dose-check {
+:is(.dose-check, .reuse-review) {
   grid-column: 1 / -1;
   border-inline-start: 3px solid var(--alert);
   background: var(--wash);
@@ -1271,25 +1271,47 @@ summary {
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-.dose-check ul {
+:is(.dose-check, .reuse-review) ul {
   max-height: 14rem;
   overflow: auto;
   margin: .25rem 0 0;
   padding: 0;
 }
-.dose-check li {
+:is(.dose-check, .reuse-review) li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .25rem .65rem;
   padding: .25rem;
 }
-.dose-check button {
+:is(.dose-check, .reuse-review) button {
   background: var(--panel);
   color: var(--accent);
   padding: .35rem .6rem;
   overflow-wrap: anywhere;
 }
+.reuse-review { margin-block: .75rem; border: 1px solid var(--alert); border-inline-start-width: 4px; }
+.reuse-review p { margin: .35rem 0; }
+.reuse-review li span { color: var(--alert); }
+.charge-summary {
+  margin-block: .8rem;
+  padding: .8rem 1rem;
+  background: var(--panel);
+  border-inline-start: 3px solid var(--accent);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.charge-summary dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 10.5rem),1fr));
+  gap: .5rem;
+  margin: .55rem 0;
+}
+.charge-summary dl div { background: var(--wash); padding: .45rem .65rem; }
+.charge-summary dt { font-size: .88rem; }
+.charge-summary dd { margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--accent); }
+.charge-summary small { display: block; }
+.charge-summary p { margin: .25rem 0; }
 .dose-preview {
   background: var(--panel);
   padding: .55rem .85rem;

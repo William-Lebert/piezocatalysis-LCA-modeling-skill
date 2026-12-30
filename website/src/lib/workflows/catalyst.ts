@@ -3,6 +3,7 @@ import { retainsPrecision } from '../io/files';
 import { units, type Unit } from '../science/inventory';
 import { t, type Lang, type Pair } from '../site';
 import { meterNote } from './device-coverage';
+import type { Charge } from './reuse';
 import type { Mapping } from './table-input';
 import {
   type Decimal,
@@ -24,19 +25,36 @@ const roles = {
     /^(?:(?:catalyst[\s_-]+)?dos(?:e|ing)[\s_-]+volume|v[\s_-]*dose|(?:催化剂)?(?:投加时)?配液体积)(?=$|[\s_([·-]+(?:mL|L|m3)[)\]]?$)/i,
   fresh_catalyst_g:
     /^(?:fresh_catalyst|catalyst_withdrawal|实际新领量|新领量)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
+  reused_dry_mg:
+    /^(?:reused[ _-]dry(?:[ _-]mass)?|复用干质量|复用催化剂干质量)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
+  reused_from_run: /^(?:reused[ _-]from[ _-]run|复用来源实验(?:编号)?|复用来源)$/i,
   batch_opening_g: /^(?:batch_opening|期初库存)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
   batch_makeup_g: /^(?:batch_makeup|外来补料)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
 };
+export const reuseFields = ['reused_from_run', 'reused_dry_mg'] as const;
 export const stockFields = ['fresh_catalyst_g', 'batch_opening_g', 'batch_makeup_g'] as const;
 export const catalystFields = Object.keys(roles) as (keyof typeof roles)[];
 export function catalystColumn(table: Table, key: keyof Mapping) {
   if (!Object.hasOwn(roles, key)) return;
   const pattern = roles[key as keyof typeof roles];
+  if (key === 'reused_from_run') {
+    const matches = table.headers.filter((column, i) =>
+      [column, table.originalHeaders?.[i]].some((name) => name && pattern.test(name.trim())),
+    );
+    return { column: matches.length === 1 ? matches[0] : '', unit: '' };
+  }
   const dimension =
     key === 'catalyst_loading_mg_L' ? 'concentration' : key === 'dose_volume_L' ? 'volume' : 'mass';
   const fallback = {
     column: '',
-    unit: dimension === 'concentration' ? 'mg/L' : dimension === 'volume' ? 'L' : 'g',
+    unit:
+      dimension === 'concentration'
+        ? 'mg/L'
+        : dimension === 'volume'
+          ? 'L'
+          : key === 'reused_dry_mg'
+            ? 'mg'
+            : 'g',
   };
   let result: typeof fallback | undefined;
   for (const [i, column] of table.headers.entries()) {
@@ -55,6 +73,7 @@ export function catalystColumn(table: Table, key: keyof Mapping) {
 // A renamed header is not a unit conversion. Check both names and do
 // not let the ordinary same-dimension override turn a loading into a mass.
 export function unsafeDoseUnit(table: Table, mapping: Mapping, key: keyof Mapping) {
+  if (key === 'reused_from_run') return false;
   const strict =
     catalystFields.some((k) => key === k) ||
     (key === 'volume_L' && mapping.catalyst_loading_mg_L.column && !mapping.dose_volume_L.column);
@@ -95,7 +114,12 @@ export function catalystMode(table: Table, m: Mapping, i: number): DoseSource {
   }
   return loading.basis ?? 'mass';
 }
-function milligrams(table: Table, i: number, field: Mapping[keyof Mapping], positive = false) {
+export function milligrams(
+  table: Table,
+  i: number,
+  field: Mapping[keyof Mapping],
+  positive = false,
+) {
   const raw = value(table, i, field);
   return raw == null || missing(raw)
     ? undefined
@@ -188,7 +212,22 @@ export function catalystDose(table: Table, mapping: Mapping, i: number): Dose {
   }
 }
 
+export type DoseReader = (index: number) => Dose;
+
+// One review owns these readings. Edits to cells, units or source choices start a new review.
+export function doseReader(table: Table, m: Mapping, row = -1): DoseReader {
+  const all = row < 0 || m.prep_batch_id.column || reuseFields.some((key) => m[key].column);
+  const readings: Dose[] = [];
+  return (i: number) => {
+    // Check other rows for source conflicts without retaining their provenance strings.
+    if (!all && i !== row) return catalystDose(table, m, i);
+    readings[i] ??= catalystDose(table, m, i);
+    return readings[i];
+  };
+}
+
 export type StockReview = {
+  charge?: Charge;
   notes: string[];
   balance?: string;
   unresolvedDose?: boolean;
@@ -202,8 +241,30 @@ export function hasDoseConflict(stock: ReadonlyMap<number, StockReview>) {
   return false;
 }
 const show = (n: number) => Number(n.toPrecision(12)) + ' mg';
+// Sum the reported decimals at one scale. Never round a balance before comparing it.
+export function massLedger(supply: number[], draws: number[]) {
+  const all = [...supply, ...draws].map((n) => decimalQuantity(n, 'mg', 'mass'));
+  const p = all.reduce((v, x) => Math.min(v, x.power), all[0].power);
+  const values = all.map((x) => x.digits * 10n ** BigInt(x.power - p));
+  const total = (v: bigint[]) => v.reduce((a, b) => a + b, 0n);
+  const mg = (v: bigint) => {
+    const n = Number(v + 'e' + (p + 3));
+    if (!Number.isFinite(n) || (n === 0 && v !== 0n)) throw Error('range');
+    return show(n);
+  };
+  return {
+    available: total(values.slice(0, supply.length)),
+    used: total(values.slice(supply.length)),
+    mg,
+  };
+}
 const clean = (s: string) => s.replaceAll(' · ', ' / ');
-export function checkStock(table: Table, m: Mapping, lang: Lang) {
+export function unsafeStockUnit(table: Table, m: Mapping) {
+  return (['catalyst_g', 'yield_g', 'volume_L', ...catalystFields] as const).find((k) =>
+    unsafeDoseUnit(table, m, k),
+  );
+}
+export function checkStock(table: Table, m: Mapping, lang: Lang, doseAt = doseReader(table, m)) {
   const reviews = new Map<number, StockReview>();
   const groups = new Map<string, number[]>();
   const run = (i: number) => String(value(table, i, m.run) ?? '').trim();
@@ -218,9 +279,7 @@ export function checkStock(table: Table, m: Mapping, lang: Lang) {
   };
   // Old, digest-verified projects may have treated a concentration as a dry
   // mass. Preserve the archived bytes, but never use them to clear a balance.
-  const unsafe = (['catalyst_g', 'yield_g', 'volume_L', ...catalystFields] as const).find((k) =>
-    unsafeDoseUnit(table, m, k),
-  );
+  const unsafe = unsafeStockUnit(table, m);
   if (unsafe) {
     const column = m[unsafe].column;
     const original = table.originalHeaders?.[table.headers.indexOf(column)] ?? column;
@@ -233,7 +292,7 @@ export function checkStock(table: Table, m: Mapping, lang: Lang) {
   const fresh = m.fresh_catalyst_g;
   for (const i of table.rows.keys()) {
     if (loading.column) {
-      const { weighed, calculated, mg, difference, error } = catalystDose(table, m, i);
+      const { weighed, calculated, mg, difference, error } = doseAt(i);
       if (difference) review(i).difference = difference;
       if (mg == null && !error) review(i).missingDose = true;
       if (mg != null && weighed != null && calculated != null && weighed !== calculated) {
@@ -288,6 +347,7 @@ export function checkStock(table: Table, m: Mapping, lang: Lang) {
   // Each batch has one yield, one opening balance and one external supply
   // total. Only actual runs enter the ledger. Never multiply by the service
   // target, divide by a scenario's effective uses or infer reuse from recovery.
+  const needsWithdrawals = !fresh.column && reuseFields.some((key) => m[key].column);
   for (const [batch, rows] of groups) {
     const names = rows.slice(0, 6).map(shown).join(', ') + (rows.length > 6 ? ' …' : '');
     const label = clean(batch) + ' / ' + names;
@@ -296,7 +356,7 @@ export function checkStock(table: Table, m: Mapping, lang: Lang) {
     };
     const uncertain = () => warn(meterNote('withdrawalReview', label, lang));
     const basis = fresh.column ? 'recorded' : (fresh.basis ?? 'screen');
-    if (basis === 'shared' || !m.yield_g.column) {
+    if (needsWithdrawals || basis === 'shared' || !m.yield_g.column) {
       uncertain();
       continue;
     }
@@ -327,27 +387,12 @@ export function checkStock(table: Table, m: Mapping, lang: Lang) {
           uncertain();
         continue;
       }
-      const draws = rows.map((i) =>
-        fresh.column ? milligrams(table, i, fresh) : catalystDose(table, m, i).mg,
-      );
+      const draws = rows.map((i) => (fresh.column ? milligrams(table, i, fresh) : doseAt(i).mg));
       if (!draws.every((n): n is number => n != null)) {
         uncertain();
         continue;
       }
-      // Shift base-10 values to one common exponent; 0.1 + 0.2 must balance 0.3.
-      const all = [produced, opening, makeup, ...draws].map((n) =>
-        decimalQuantity(n, 'mg', 'mass'),
-      );
-      const p = all.reduce((v, x) => Math.min(v, x.power), all[0].power);
-      const values = all.map((x) => x.digits * 10n ** BigInt(x.power - p));
-      const total = (v: bigint[]) => v.reduce((a, b) => a + b, 0n);
-      const available = total(values.slice(0, 3)),
-        used = total(values.slice(3));
-      const mg = (v: bigint) => {
-        const n = Number(v + 'e' + (p + 3));
-        if (!Number.isFinite(n)) throw Error('range');
-        return show(n);
-      };
+      const { available, used, mg } = massLedger([produced, opening, makeup], draws);
       const detail = label + ' / ' + mg(used) + (used > available ? ' > ' : ' ≤ ') + mg(available);
       const inputs =
         m.batch_opening_g.column || m.batch_makeup_g.column

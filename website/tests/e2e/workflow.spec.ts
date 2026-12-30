@@ -4307,6 +4307,144 @@ for (const zh of [true, false]) {
   }
 
   test(
+    lang +
+      ' AS01–AS06 · locate a shared recovery overrun and a dose gap through audit and Guided LCA',
+    async ({ page }, info) => {
+      const folder = info.outputPath('AS');
+      await mkdir(folder, { recursive: true });
+      const csv = (await readFile('tests/fixtures/AS.csv', 'utf8'))
+        .replace(',60,AS02,240,', ',60,AS01,240,')
+        .replace(',120,AS03,180,', ',120,AS03,140,');
+      const { form } = await openBatch(page, 'AS.csv', csv);
+      const field = (name: string) => form.locator('[name=' + name + ']');
+      const check = form.locator('.reuse-review');
+      const charge = form.locator('.charge-summary');
+      const expected = ['40 mg', '320 mg', '80 mg'];
+      const over = 'AS01 → AS02, AS03 / 520 mg > 300 mg / Δ 220 mg';
+      const gap = 'AS04 / 120 mg + 140 mg = 260 mg ≠ 300 mg / Δ 40 mg';
+      await expect(form.locator('#source-reused_from_run')).toHaveValue('reused_from_run');
+      await expect(form.locator('#source-reused_dry_mg')).toHaveValue('reused_dry_mg');
+      await expect(check.locator('li')).toHaveCount(2);
+      await expect(check).toContainText(zh ? '复用量超出回收量' : 'Reuse exceeds recovery');
+      await expect(check).toContainText(over);
+      await expect(check).toContainText(gap);
+      await check.getByRole('button', { name: /AS04/ }).click();
+      await expect(form.locator('.run-preview')).toBeFocused();
+      await expect(field('deviceRun')).toHaveValue('3');
+      await expect(charge).toContainText(gap);
+      await check.getByRole('button', { name: /AS02/ }).click();
+      await expect(charge.locator('dd')).toHaveText(expected);
+      await expect(charge).toContainText('280 mg');
+      await expect(charge).toContainText(over);
+      await page.setViewportSize({ width: 360, height: 800 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        360,
+      );
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await field('deviceRun').selectOption('5');
+      await expect(charge.locator('dd')).toHaveText(['0 mg', '200 mg', '100 mg']);
+      await field('energyMode').selectOption('meter');
+      for (const device of ['stirrer_Wh', 'pump_Wh']) {
+        await field('deviceColumn').selectOption(device);
+        await field('deviceScope').last().selectOption('add');
+      }
+      await field('prepDeviceColumn').selectOption('prep_calciner_Wh');
+      await field('prepDeviceScope').selectOption('add');
+      await field('source').fill('AS synthetic records');
+      await field('boundary').fill('Lab preparation and treatment');
+      await field('target').fill('96');
+      await field('evidence').selectOption('scenario');
+      async function apply() {
+        for (const box of await form.getByRole('checkbox').all()) await box.check();
+        await form.locator('[type=submit]').click();
+        await expect(form).toHaveCount(0);
+      }
+      await apply();
+      await save(page, folder, 'campaigns.json', label);
+      const file = join(folder, 'campaigns.json');
+      const input = JSON.parse(await readFile(file, 'utf8'));
+      const doses = [400, 320, 300, 300, 250, 200];
+      for (const [i, value] of doses.entries()) {
+        expect(input.campaigns[i].record.initial_catalyst).toMatchObject({ value, unit: 'mg' });
+      }
+      const report = cli('experimental_quality.py', [file]);
+      const quality = JSON.parse(report);
+      expect(
+        quality.campaigns.map(
+          (c: { campaign: { apparent_removal_mg: number } }) => c.campaign.apparent_removal_mg,
+        ),
+      ).toEqual([28, 32, 34, 30, 36, 26]);
+      await writeFile(join(folder, 'quality.json'), report);
+      const evidence = page.locator('#workflow-evidence');
+      await evidence.setInputFiles(join(folder, 'quality.json'));
+      const row = (i: number) => page.locator('[data-audit-row="' + i + '"]');
+      await expect(row(3).locator('.meter-notes')).toContainText(gap);
+      await expect(row(5).locator('.charge-summary dd').first()).toHaveText('0 mg');
+      const run = row(1);
+      await run.locator('summary').click();
+      await expect(run.locator('.meter-notes')).toContainText(over);
+      await expect(run.locator('.charge-summary dd')).toHaveText(expected);
+      await expect(run.locator('.charge-summary')).toContainText('fresh_catalyst_g');
+      await expect(run.locator('.charge-summary')).toContainText('320 mg ÷ 4 = 80 mg');
+      await expect(run.locator('.catalyst-review')).toContainText('320 mg − 240 mg');
+      await run.getByRole('button', { name: /Guided LCA/ }).click();
+      await expect(charge.locator('dd')).toHaveText(expected);
+      await field('uses').fill('1');
+      await expect(charge.locator('dd')).toHaveText(['40 mg', '320 mg', '320 mg']);
+      await expect(charge).toContainText(over);
+      await field('uses').fill('4');
+      await expect(form.locator('.prep-target')).toContainText('0.096 kWh');
+      await apply();
+      await expect(page.locator('.charge-summary dd')).toHaveText(expected);
+      for (const name of ['case.json', 'workflow.json']) await save(page, folder, name, label);
+      const guided = JSON.parse(await readFile(join(folder, 'case.json'), 'utf8'));
+      expect(guided.treatment.catalyst_dose).toEqual(input.campaigns[1].record.initial_catalyst);
+      cli('workflow_state.py', ['resume', join(folder, 'workflow.json'), 'foreground']);
+      const fg = join(folder, 'runs/foreground-1');
+      await evidence.setInputFiles(join(fg, 'workflow-state.json'));
+      await page
+        .getByLabel(/从 foreground.json|View amounts from/)
+        .setInputFiles(join(fg, 'foreground.json'));
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: /目标映射表 CSV|target mapping CSV/ }).click();
+      const target = join(folder, 'mapping.csv');
+      await (await download).saveAs(target);
+      const rows = Papa.parse<Record<string, string>>(await readFile(target, 'utf8'), {
+        header: true,
+        skipEmptyLines: true,
+      }).data;
+      expect(rows).toHaveLength(7);
+      const amounts = Object.fromEntries(
+        rows.map((r) => [r.exchange_key, Number(r.target_amount)]),
+      );
+      expect(amounts['activity:prep-energy']).toBeCloseTo(0.096, 12);
+      expect(amounts['activity:treatment-energy']).toBeCloseTo(0.12, 12);
+      expect(amounts['internal:dry-catalyst']).toBeCloseTo(0.24, 12);
+      expect(rows.find((r) => r.exchange_key === 'activity:prep-energy')?.source).toContain(over);
+    },
+  );
+
+  test(
+    lang + ' AS01–AS06 · split one retained recovery exactly, distinguish zero from missing',
+    async ({ page }) => {
+      const csv = (await readFile('tests/fixtures/AS.csv', 'utf8'))
+        .replace(',40,AS01,280,', ',180,AS01,140,')
+        .replace(',60,AS02,240,', ',140,AS01,160,');
+      const { form } = await openBatch(page, 'AS.csv', csv);
+      const charge = form.locator('.charge-summary');
+      await expect(charge).toContainText('AS01 → AS02, AS03');
+      await expect(charge).toContainText(zh ? '已分配 300 mg' : 'Assigned 300 mg');
+      await expect(form.locator('.reuse-review')).toHaveCount(0);
+      await form.locator('[name=deviceRun]').selectOption('5');
+      await expect(charge.locator('dd').first()).toHaveText('0 mg');
+      await form.locator('#source-fresh_catalyst_g').selectOption('');
+      await expect(charge.locator('dd').first()).toHaveText(zh ? '缺测' : 'Unknown');
+      await expect(form.locator('.reuse-review')).toContainText('AS06');
+    },
+  );
+
+
+  test(
     lang + ' AR01–AR06 · mixed dose preview, audit export and 0.540 kWh preparation',
     async ({ page }, info) => {
       const folder = info.outputPath('AR');

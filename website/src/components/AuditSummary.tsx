@@ -1,8 +1,11 @@
+import type { StockReview } from '../lib/workflows/catalyst';
+import { ChargeSummary } from './ReuseReview';
 import CatalystReview from './CatalystReview';
 import { useState } from 'react';
 import { t, type Lang } from '../lib/site';
 import {
   previewRun,
+  effectiveUses,
   sourceRows,
   type Preparation,
   type TableInput,
@@ -22,12 +25,14 @@ export default function AuditSummary({
   lang,
   prepared,
   readings,
+  materials,
   onContinue,
   onEdit,
 }: {
   report: string;
   lang: Lang;
   prepared?: Preparation;
+  materials?: ReadonlyMap<number, StockReview>;
   readings?: ReadonlyMap<number, string[]>;
   onEdit: (input: TableInput, row: number, trigger: HTMLButtonElement) => void;
   onContinue: (input: TableInput, row: number, trigger: HTMLButtonElement) => void;
@@ -114,6 +119,23 @@ export default function AuditSummary({
       </p>
     );
   const count = (n: number) => tr(n + (n === 1 ? ' gap' : ' gaps'), n + ' 项缺口');
+  function chargeFor(id: string) {
+    const index = rows?.get(id);
+    if (!traceable || !prepared || index == null) return null;
+    const charge = materials?.get(index)?.charge;
+    if (!charge) return null;
+    const scenario = effectiveUses(prepared.input.table, prepared.mapping, index);
+    return (
+      <ChargeSummary
+        report
+        lang={lang}
+        charge={charge}
+        uses={scenario.value}
+        fallback={scenario.kind === 'default'}
+      />
+    );
+  }
+
   return (
     <section className="audit-summary">
       <h3>{tr('Quick Audit by run', 'Quick Audit 逐次实验审查')}</h3>
@@ -205,6 +227,7 @@ export default function AuditSummary({
               {readings.get(rows.get(run.id) ?? -1)?.join('\n')}
             </p>
           )}
+          {chargeFor(run.id)}
           <CatalystReview lang={lang} run={run} />
           {meterSources.has(run.id) && (
             <p>
