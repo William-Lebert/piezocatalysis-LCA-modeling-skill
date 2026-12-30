@@ -1,0 +1,7 @@
+﻿run,experiment_date,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,meter_Wh,meter_id,stirrer_Wh,stirrer_meter_id,pump_Wh,pump_meter_id,catalyst_mg,fresh_catalyst_mg,reused_from_run,reused_dry_mg,catalyst_recovered_g,final_recovered_destination,prep_batch_id,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,experiment_location,calibration_id,pollutant,water_matrix,process_route,pH
+AT01,2026-12-08,2000,2000,23,9,31,M41,3,M42,2,M43,400,400,,0,0.300,retained,BT32,1.5,4.5,600,0.45,4,AT synthetic lab,AT-C19,Tartrazine,synthetic water,photo,6.8
+AT02,2026-12-09,1500,1500,24,6,27,M41,3,M42,2,M43,300,80,AT01,220,0.220,retained,BT32,1.5,4.5,600,0.45,4,AT synthetic lab,AT-C19,Tartrazine,synthetic water,photo,6.8
+AT03,2026-12-10,1000,1000,25,5,24,M41,3,M42,1,M43,220,70,AT01,150,0.200,disposed,BT32,1.5,4.5,600,0.45,4,AT synthetic lab,AT-C19,Tartrazine,synthetic water,photo,6.8
+AT04,2026-12-11,1500,1500,23,7,26,M41,3,M42,1,M43,240,60,AT02,180,0.185,disposed,BT32,1.5,4.5,600,0.45,4,AT synthetic lab,AT-C19,Tartrazine,synthetic water,photo,6.8
+AT05,2026-12-13,1250,1250,26,6,24,M41,2,M42,2,M43,250,250,,0,0.200,retained,BT33,1.5,4.5,600,0.45,4,AT synthetic lab,AT-C19,Tartrazine,synthetic water,photo,6.8
+AT06,2026-12-12,1000,1000,24,5,23,M41,2,M42,1,M43,200,0,AT05,200,0.175,disposed,BT33,1.5,4.5,600,0.45,4,AT synthetic lab,AT-C19,Tartrazine,synthetic water,photo,6.8

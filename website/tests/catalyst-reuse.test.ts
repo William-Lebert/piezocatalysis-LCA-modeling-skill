@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { mappingMeterNote } from '../src/lib/workflows/device-coverage';
 import { readTable } from '../src/lib/io/table';
 import {
   defaultMapping,
@@ -244,4 +245,99 @@ test('A reuse record never makes an unmapped fresh withdrawal count as a full do
   expect(result?.notes.join()).toContain('同批领用待核对');
   expect(at(1)?.fresh).toBeUndefined();
   expect(at(1)?.reused).toBe(280);
+});
+
+const trial = readFileSync('tests/fixtures/AT.csv', 'utf8');
+const corrected = trial
+  .replace(',70,AT01,150,', ',140,AT01,80,')
+  .replace('2026-12-12', '2026-12-14');
+
+test.each(['zh', 'en'] as const)(
+  'AT · %s trace the source, never allocate its discrepancy',
+  (lang) => {
+    const { entry, set, generate } = setup(trial);
+    const upstream = lang === 'zh' ? '上游复用' : 'Upstream reuse';
+    const note = (row: number) =>
+      meterNotes({ ...entry, row }, lang)
+        .get(row)
+        ?.join(' ') ?? '';
+    const cause = 'AT01 → AT02, AT03 / 370 mg > 300 mg / Δ 70 mg';
+    expect(note(3)).toContain(upstream);
+    expect(note(3)).toContain(cause);
+    expect(note(3)).toContain('AT02 → AT04');
+    expect(note(1).split(cause)).toHaveLength(2);
+    expect(note(4)).not.toContain(cause);
+    expect(note(5)).toContain('AT05 (2026-12-13) → AT06 (2026-12-12)');
+    expect(note(3)).not.toContain('AT06');
+    const { input, mapping, study } = entry;
+    const task = JSON.parse(makeTaskInput(input, 'guided', 3, mapping, study, lang));
+    const source = task.flows[1].quantity.source;
+    expect(mappingMeterNote({ rows: [{ key: 'activity:prep-energy', source }] }, lang)).toBe(
+      note(3),
+    );
+    expect(generate(-1)).toContain('AT05 (2026-12-13)');
+    set(2, 'fresh_catalyst_mg', '140');
+    set(2, 'reused_dry_mg', '80');
+    set(5, 'experiment_date', '2026-12-14');
+    for (let i = 0; i < 6; i++) expect(note(i)).toBe('');
+    expect(generate(3)).toBe(setup(corrected).generate(3));
+    set(1, 'fresh_catalyst_mg', '20');
+    expect(note(3)).toContain('Δ 60 mg');
+    expect(note(2)).not.toContain(upstream);
+  },
+);
+
+test('AT · compare only known calendar days, including supplements, regardless of row order', () => {
+  const { table, mapping, set, at } = setup(corrected);
+  for (const date of ['', '2026-02-29', '2026-11-31', '2026-11', '2026-01/2026-12', '2026-12-13']) {
+    set(5, 'experiment_date', date);
+    expect(at(5)?.warnings).toEqual([]);
+  }
+  set(5, 'experiment_date', '');
+  const review = (date: string) =>
+    reviewMaterials(table, mapping, 'en', new Map([[5, { time_scope: date }]])).get(5)?.charge
+      ?.warnings;
+  expect(review('2026-12-12')?.join()).toContain('1 day');
+  expect(review('2026-12-14')).toEqual([]);
+  set(5, 'experiment_date', '2026-12-14');
+  expect(review('2026-12-12')).toEqual([]);
+  table.rows.reverse();
+  for (let i = 0; i < 6; i++) expect(at(i)?.warnings).toEqual([]);
+  set(0, 'experiment_date', '2026-12-11');
+  expect(at(0)?.warnings.join()).toContain('2 days');
+  set(0, 'reused_dry_mg', '0');
+  set(0, 'fresh_catalyst_mg', '200');
+  expect(at(0)?.warnings).toEqual([]);
+});
+
+test('AT · a source dated after only one recipient affects that branch and its descendants', () => {
+  const { entry, set, at } = setup(corrected);
+  set(1, 'experiment_date', '2026-12-07');
+  const notes = meterNotes(entry, 'en');
+  expect([...notes.keys()].sort()).toEqual([1, 3]);
+  expect(notes.get(3)?.join()).toContain('AT01 (2026-12-08) → AT02 (2026-12-07)');
+  set(1, 'experiment_date', '2026-12-08');
+  expect(at(1)?.uncertainOrder).toBe(true);
+  expect(meterNotes(entry, 'en').size).toBe(0);
+});
+
+test('AT · follow 10,000 unsorted transfers without recursion or unbounded diagnostic text', () => {
+  const { table, mapping } = setup(corrected);
+  const template = table.rows[1];
+  table.rows = Array.from({ length: 10000 }, (_, i) => {
+    const row = template.slice();
+    row[table.headers.indexOf('run')] = 'N' + i;
+    row[table.headers.indexOf('reused_from_run')] = i ? 'N' + (i - 1) : '';
+    row[table.headers.indexOf('reused_dry_mg')] = i ? '220' : '0';
+    row[table.headers.indexOf('fresh_catalyst_mg')] = i ? '80' : '290';
+    return row;
+  }).reverse();
+  const downstream = () => reviewMaterials(table, mapping, 'en').get(0)?.charge?.upstream;
+  expect([...(downstream()?.values() ?? [])]).toEqual([
+    expect.stringContaining('N0 / 290 mg + 0 mg = 290 mg ≠ 300 mg / Δ 10 mg'),
+  ]);
+  for (const row of table.rows) row[table.headers.indexOf('fresh_catalyst_mg')] = '70';
+  const inherited = downstream() ?? new Map();
+  expect(inherited.size).toBe(4);
+  expect([...inherited.values()].at(-1)).toContain('More upstream issues');
 });
