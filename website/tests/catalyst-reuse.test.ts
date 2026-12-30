@@ -341,3 +341,88 @@ test('AT · follow 10,000 unsorted transfers without recursion or unbounded diag
   expect(inherited.size).toBe(4);
   expect([...inherited.values()].at(-1)).toContain('More upstream issues');
 });
+
+const au = readFileSync('tests/fixtures/AU.csv', 'utf8');
+
+test.each(['zh', 'en'] as const)(
+  'AU · %s check known endpoints and competing draws on the same recovery',
+  (lang) => {
+    const { entry, table, mapping, set, at } = setup(au);
+    const early = 'AU01 (2026-12-10) → AU02 → AU04 (2026-12-09)';
+    const over = '350 mg > 300 mg / Δ 50 mg';
+    const notes = () => meterNotes(entry, lang).get(3)?.join('\n') ?? '';
+    expect(notes()).toContain(early);
+    expect(notes()).toContain(over);
+    expect(at(0)?.allocation).toMatchObject({ assigned: '250 mg', disposed: 100, left: '-50 mg' });
+    expect(at(2)?.warnings.join()).not.toContain('AU04');
+    expect(at(5)?.warnings).toEqual([]);
+    const { study, input } = entry;
+    const source = JSON.parse(makeTaskInput(input, 'guided', 3, mapping, study, lang)).flows[1]
+      .quantity.source;
+    expect(mappingMeterNote({ rows: [{ key: 'activity:prep-energy', source }] }, lang)).toBe(
+      notes(),
+    );
+    expect(makeTaskInput(input, 'quick', -1, mapping, study, lang)).toContain(early);
+    set(0, 'disposed_from_recovery_mg', '50');
+    expect(notes()).not.toContain(over);
+    expect(at(0)?.allocation?.left).toBe('0 mg');
+    expect(notes()).toContain(early);
+    const corrected = reviewMaterials(
+      table,
+      mapping,
+      lang,
+      new Map([[1, { time_scope: '2026-12-11' }]]),
+    );
+    expect(corrected.get(3)?.notes.join()).toContain('AU02 (2026-12-11) → AU04 (2026-12-09)');
+    set(3, 'experiment_date', '2026-12-12');
+    expect(at(3)?.uncertainOrder).toBe(true);
+    expect(meterNotes(entry, lang).size).toBe(0);
+    table.rows.reverse();
+    set(2, 'experiment_date', '2026-12-09');
+    expect(at(2)?.warnings.join()).toContain(early);
+    set(4, 'reused_dry_mg', '0');
+    expect(at(2)?.warnings.join()).not.toContain(early);
+  },
+);
+
+test('AU · distinguish unknown, zero and reserved samples without changing scenario demand', () => {
+  const { set, at, mapping, generate } = setup(
+    au
+      .replace('disposed_from_recovery_mg', 'reserved_from_recovery_g,disposed_from_recovery_mg')
+      .replaceAll(/,7.2,/g, ',7.2,0,'),
+  );
+  expect(mapping.reserved_from_recovery_mg.unit).toBe('g');
+  set(0, 'disposed_from_recovery_mg', '0');
+  set(0, 'reserved_from_recovery_g', '0.05');
+  expect(at(0)?.allocation).toMatchObject({ reserved: 50, disposed: 0, left: '0 mg' });
+  expect(at(0)?.warnings).toEqual([]);
+  const clean = generate(3);
+  set(0, 'reserved_from_recovery_g', '0.055');
+  expect(at(0)?.warnings.join()).toContain('Δ 5 mg');
+  for (const value of ['', '-1', 'bad']) {
+    set(0, 'disposed_from_recovery_mg', value);
+    expect(at(0)?.allocation?.left).toBeUndefined();
+    expect(at(0)?.warnings.join()).toContain('Δ 5 mg');
+    expect(at(0)?.warnings.join()).toContain('disposal');
+  }
+  set(0, 'reserved_from_recovery_g', '0.05');
+  set(0, 'disposed_from_recovery_mg', '0');
+  expect(generate(3)).toBe(clean);
+  set(5, 'disposed_from_recovery_mg', '211');
+  expect(at(5)?.warnings.join()).toContain('Δ 1 mg');
+  mapping.reserved_from_recovery_mg.unit = 'mg';
+  expect(() => generate(3)).toThrow();
+});
+
+test('AU · check a terminal recovery even without reuse columns, and require distinct mapped draws', () => {
+  const { mapping, at, set, generate } = setup(
+    au.replace('disposed_from_recovery_mg', '回收后处置量(mg)'),
+  );
+  mapping.reused_from_run.column = '';
+  mapping.reused_dry_mg.column = '';
+  set(0, '回收后处置量(mg)', '301');
+  expect(at(0)?.warnings.join()).toContain('Δ 1 mg');
+  expect(at(0)?.warnings.join()).not.toContain('reused mass?');
+  mapping.reserved_from_recovery_mg.column = mapping.disposed_from_recovery_mg.column;
+  expect(() => generate(0)).toThrow(/distinct/);
+});

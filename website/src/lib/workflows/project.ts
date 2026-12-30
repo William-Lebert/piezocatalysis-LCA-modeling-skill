@@ -1,4 +1,4 @@
-import { catalystFields, reuseFields, unsafeDoseUnit } from './catalyst';
+import { catalystFields, recoveryFields, reuseFields, unsafeDoseUnit } from './catalyst';
 import { pendingDevices } from './device-coverage';
 import {
   digest,
@@ -30,6 +30,7 @@ import {
   type MainSources,
   type Preparation,
   type SourceFormat,
+  type ReuseFormat,
   type TableTask,
 } from './table-input';
 
@@ -304,8 +305,13 @@ async function verifiedInput(item: Preparation, task: TableTask, lang: Lang, exp
     (['catalyst_g', 'catalyst_recovered_mg', 'yield_g'] as const).some((k) =>
       unsafeDoseUnit(input.table, mapping, k),
     );
-  const formats: (SourceFormat | 'directReuse')[] = archivedUnit ? ['beforeDose'] : ['current'];
-  if (!archivedUnit && reuseFields.some((k) => mapping[k].column)) formats.push('directReuse');
+  const formats: (SourceFormat | ReuseFormat)[] = archivedUnit ? ['beforeDose'] : ['current'];
+  if (
+    !archivedUnit &&
+    reuseFields.some((k) => mapping[k].column) &&
+    !recoveryFields.some((k) => mapping[k].column)
+  )
+    formats.push('adjacentReuse', 'directReuse');
   // Prior projects have no stock annotations. Accept the earlier text only
   // on an exact digest match. A newly mapped loading must never be ignored.
   if (!archivedUnit && !usesDoseFields && mapping.prep_batch_id.column) formats.push('beforeDose');

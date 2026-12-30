@@ -1,6 +1,7 @@
 import { columnUnit } from '../lib/workflows/table-quantities';
 import {
   hasDosingColumn,
+  allocationFields,
   reuseFields,
   hasDoseConflict,
   unsafeDoseUnit,
@@ -158,9 +159,10 @@ export default function TableWorkflow({
   const pendingVolume = requireVolume && !mapping.dose_volume_L.column;
   const fresh = mapping.fresh_catalyst_g;
   const tracking = reuseFields.some((k) => mapping[k].column);
+  const allocations = allocationFields.some((k) => mapping[k].column);
   const ledger =
-    !!mapping.prep_batch_id.column || tracking || stockFields.some((k) => mapping[k].column);
-  const showStock = moreStock || tracking || stockFields.some((k) => mapping[k].column);
+    !!mapping.prep_batch_id.column || allocations || stockFields.some((k) => mapping[k].column);
+  const showStock = moreStock || allocations || stockFields.some((k) => mapping[k].column);
   const fields = taskFields(task, mapping);
   const context = conditionColumns(table);
   const prepWarning = preparationWarning(table, mapping, lang);
@@ -171,7 +173,7 @@ export default function TableWorkflow({
   );
   // Keep the full review cached when switching runs that share batch or meter checks.
   const batchRow = mapping.prep_batch_id.column || canCompareStages(mapping, batchStudy) ? -1 : row;
-  const materialRow = tracking || loading.column ? -1 : batchRow;
+  const materialRow = allocations || loading.column ? -1 : batchRow;
   const stock = useMemo(
     () => reviewMaterials(table, mapping, lang, additions, materialRow),
     [table, mapping, lang, additions, materialRow],
@@ -672,7 +674,8 @@ export default function TableWorkflow({
         <div className="table-source-fields">
           {(task === 'quick' ? allFields : fields).map(([key, label, units]) => {
             if (key === 'dose_volume_L' && !loading.column) return null;
-            if ([...stockFields, ...reuseFields].some((k) => k === key) && !showStock) return null;
+            if ([...stockFields, ...allocationFields].some((k) => k === key) && !showStock)
+              return null;
             const name =
                 key === 'volume_L' && split ? tr('Influent volume', '进水体积') : t(lang, label),
               current = mapping[key],
@@ -712,7 +715,7 @@ export default function TableWorkflow({
                     const hint =
                       key === 'catalyst_loading_mg_L' ||
                       key === 'dose_volume_L' ||
-                      key === 'reused_dry_mg' ||
+                      allocationFields.some((k) => k === key) ||
                       stockFields.some((k) => k === key)
                         ? columnUnit(table, column)
                         : undefined;
@@ -849,6 +852,14 @@ export default function TableWorkflow({
                     )}
                   </small>
                 )}
+                {key === 'reserved_from_recovery_mg' && (
+                  <small>
+                    {tr(
+                      'Map separate dry amounts from this recovery only. Exclude reused material and unrecovered losses. Enter 0 for measured zero and leave unknowns blank.',
+                      '只填本次回收后分别处置和留样的干质量。不要重复计入已复用或未回收的部分。实测零填 0，缺测留空。',
+                    )}
+                  </small>
+                )}
                 {key === 'yield_g' && ledger && (
                   <div className="dose-basis">
                     {fresh.column ? (
@@ -964,7 +975,7 @@ export default function TableWorkflow({
           )}
         </small>
       </fieldset>
-      {tracking && !conflict && !pendingVolume && (
+      {allocations && !conflict && !pendingVolume && (
         <ReuseReview lang={lang} stock={stock} row={row} inspect={inspectRun} />
       )}
       {(prepReview.count > 0 ||
@@ -2162,8 +2173,8 @@ export default function TableWorkflow({
             loading,
             mapping.dose_volume_L,
             ...stockFields.map((k) => mapping[k]),
-            ...reuseFields.map((k) => mapping[k]),
-            tracking && [
+            ...allocationFields.map((k) => mapping[k]),
+            allocations && [
               mapping.run,
               mapping.catalyst_recovered_mg,
               mapping.final_recovered_destination,

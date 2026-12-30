@@ -59,8 +59,22 @@ export function ChargeSummary({
       {allocation && (
         <p>
           <bdi>{allocation.source}</bdi> · {tr('Recovered', '回收')} {fmt(allocation.recovered)} ·{' '}
-          {tr('Assigned', '已分配')} {allocation.assigned} ·{' '}
-          {tr('Recovered − assigned', '回收量减已分配量')} {allocation.left}
+          {tr('Assigned', '已分配')} {allocation.assigned ?? fmt()}
+          {allocation.disposed != null && (
+            <>
+              {' '}
+              · {tr('Disposed', '处置')} {fmt(allocation.disposed)}
+            </>
+          )}
+          {allocation.reserved != null && (
+            <>
+              {' '}
+              · {tr('Reserved', '留样')} {fmt(allocation.reserved)}
+            </>
+          )}
+          {' · '}
+          {tr('Balance after mapped uses', '扣除已映射去向后差额')}{' '}
+          {allocation.left ?? tr('Unknown', '待核实')}
         </p>
       )}
       <small>
@@ -84,9 +98,10 @@ export function ChargeSummary({
       )}
       {charge.uncertainOrder && (
         <small>
+          <bdi>{from}</bdi> → <bdi>{charge.id}</bdi> ·{' '}
           {tr(
-            'Dates alone cannot establish the order. Check when recovery and reuse took place.',
-            '日期不足以判断先后，请核对实际回收和复用时间。',
+            'The dates cannot establish the order for this step. Verify actual recovery and reuse times.',
+            '这一步的日期不足以判断先后，请核对实际回收和复用时间。',
           )}
         </small>
       )}

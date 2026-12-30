@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 跨级复用日期与回收去向
+
+工作流可跨过缺日期的中间实验核对复用顺序，按回收来源核对复用、处置与留样的合计。前景映射与关联贡献图保留异常提示。原有清单计算和导出字段不变。
+
+Workflows check dated endpoints across undated transfers and compare reuse, disposal and reserved samples with each recovery. Linked contribution figures and foreground mappings carry warnings. Inventory calculations and export fields are unchanged.
+
 ## Unreleased · 版本与引用
 
 首页和关于页从正式归档引用读取版本与 DOI。关于页单独链接当前提交的引用文件，并说明如何引用尚未归档的软件。

@@ -35,7 +35,7 @@ import {
   doseReader,
   type DoseReader,
   type DoseSource,
-  reuseFields,
+  allocationFields,
   checkStock,
   hasDoseConflict,
   type StockReview,
@@ -96,6 +96,8 @@ export const fields = [
   ['fresh_catalyst_g', ['Fresh withdrawal per run', '每次实际新领量'], mass],
   ['reused_from_run', ['Reuse source run ID', '复用来源实验编号'], []],
   ['reused_dry_mg', ['Reused dry catalyst', '复用催化剂干质量'], ['mg', 'g', 'kg']],
+  ['disposed_from_recovery_mg', ['Disposed from recovery', '回收后处置量'], ['mg', 'g', 'kg']],
+  ['reserved_from_recovery_mg', ['Reserved from recovery', '回收后留样量'], ['mg', 'g', 'kg']],
   ['batch_opening_g', ['Opening stock per batch', '每批期初库存'], mass],
   ['batch_makeup_g', ['Additional supply per batch', '每批外来补料'], mass],
   ['yield_g', ['Dry yield per batch', '每批干产量'], mass],
@@ -112,7 +114,7 @@ export const fields = [
 ] as const satisfies readonly (readonly [string, Pair, readonly string[]])[];
 type Key = (typeof fields)[number][0];
 export function taskFields(task: TableTask, mapping?: Mapping) {
-  const tracking = mapping && reuseFields.some((k) => mapping[k].column);
+  const tracking = mapping && allocationFields.some((k) => mapping[k].column);
   return fields.filter(([key]) =>
     task === 'quick'
       ? key !== 'effective_uses'
@@ -547,7 +549,7 @@ export function reviewMaterials(
   additions?: Additions,
   row = -1,
   doseAt = doseReader(table, mapping, row),
-  traceReuse = true,
+  traceReuse: ReuseFormat = 'current',
 ) {
   const stock = checkStock(table, mapping, lang, doseAt);
   if (unsafeStockUnit(table, mapping) || unsafeDoseUnit(table, mapping, 'catalyst_recovered_mg'))
@@ -580,7 +582,8 @@ export function reviewMaterials(
         return { destination: route };
       }
     },
-    traceReuse ? dateAt : undefined,
+    traceReuse === 'directReuse' ? undefined : dateAt,
+    traceReuse === 'current',
   );
   return stock;
 }
@@ -1425,6 +1428,7 @@ export function batchReading(
   };
 }
 
+export type ReuseFormat = 'current' | 'directReuse' | 'adjacentReuse';
 export type SourceFormat = 'current' | 'beforeDose' | 'batches' | 'legacy';
 type BatchInterval = ReadingInterval & { batch: string; indices: number[]; column: string };
 type BatchRegister = {
@@ -2185,9 +2189,10 @@ export function makeTaskInput(
   // Keep the source annotations of the applied input independent of the current UI.
   sourceLang: Lang = lang,
   additions?: Additions,
-  format: SourceFormat | 'directReuse' = 'current',
+  format: SourceFormat | ReuseFormat = 'current',
 ) {
-  const provenance = format === 'directReuse' ? 'current' : format;
+  const historicalReuse = format === 'directReuse' || format === 'adjacentReuse';
+  const provenance = historicalReuse ? 'current' : format;
   if (!(study.target > 0) || (task === 'guided' && !(study.production > 0)))
     throw Error(t(lang, ['Target quantities must be positive.', '目标量必须大于零。']));
   const { table, name } = input;
@@ -2211,7 +2216,8 @@ export function makeTaskInput(
   const legacyCoverage =
     !study.prepSource && !mapping.prep_start_kWh.column && !mapping.prep_end_kWh.column;
   // Only reproduce the earlier source text for old project hashes. Always enforce stage boundaries.
-  const legacy = study.prepDevices === undefined && !reuseFields.some((k) => mapping[k].column);
+  const legacy =
+    study.prepDevices === undefined && !allocationFields.some((k) => mapping[k].column);
   const pending = study.trackCoverage
     ? coverageNote(
         pendingDevices(
@@ -2269,7 +2275,7 @@ export function makeTaskInput(
           additions,
           rowIndex,
           doseAt,
-          format !== 'directReuse',
+          historicalReuse ? format : 'current',
         )
       : undefined;
   if (stock && hasDoseConflict(stock))
