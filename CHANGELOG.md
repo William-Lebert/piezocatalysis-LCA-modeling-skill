@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.2 — 2026-12-31
+
+- 修复 A13 独立回放接受错误持平点、区间端点和补测方向的问题。无范围时不接受域内判定。`screen-pair` 的计算和输出保持不变。
+- The A13 replay now rejects inconsistent break-even evidence, interval bounds, conditional directions and root membership claims without a domain. The `screen-pair` calculation and output are unchanged.
+
 ## 2.8.1 — 2026-12-31
 
 - `screen-pair` 现在按规格原始十进制数检查区间顺序、精确持平和用电差方向，避免先转浮点数丢失末位。方向容差仍为 10⁻¹² kWh/m³。
