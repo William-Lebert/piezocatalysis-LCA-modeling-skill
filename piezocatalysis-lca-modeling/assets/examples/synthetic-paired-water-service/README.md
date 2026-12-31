@@ -127,6 +127,8 @@ Supply a UTF-8 `piezolca.pair-screen-spec/1` with the selected `pair_id` and the
 - 成功审查返回 0。先看顶层 `status` 和 `claims`，再看 `screen.status`。仅 `evaluated` 且允许运行比较时可使用基点差值。`not_comparable` 或 `not_evaluated` 时，差值与持平条件均为空。已声明但缺一侧的配对保留缺项原因。无范围时仅报原量和解析条件，缺少依据时范围不予评价。
 - 规格、摘要、配对 ID 或批次无效返回 1，参数错误返回 2，中断返回 130。失败时丢弃残缺输出。`source` 绑定清单、批次摘要、规格和两侧原始输入的 SHA-256。研究记录不可混用不同假设的报告。
 - `baseline.native_ppc_minus_pc_kwh_per_m3` 保留有资格的原生浮点差值。基点与情景均按总量的十进制表示复核方向，绝对值不超过 10⁻¹² kWh/m³ 记 `numerical_tie`。`break_even_reachable` 按域内是否满足 E = IV 判定。金标复算的绝对和相对容差为 10⁻¹² 与 10⁻⁹。以上数值容差不代表仪器误差。
+- 区间顺序、持平与方向按规格中的原始十进制数判定。报告中的坐标可能因浮点显示而相同。复核临界值时请保留原规格并核对 `source.spec_sha256`。
+- The original decimal inputs determine interval order, break-even and direction. Displayed coordinates can round to the same number. Keep the original specification and check `source.spec_sha256` when reviewing boundary cases.
 - `screen.points` 给出矩形各异角点或全部离散点，`minimum` 和 `maximum` 标明对应组合。`both_signs_reachable` 和 `continuous_reversal` 分别表示两向可达与连续穿越。无依据的范围不能推断稳健性或概率。情景结果不证明实测节能或生命周期优势。制备缺测留空，LCIA 未运行。
 
 ## S28-05 · Which record to check first / 先核对哪份记录

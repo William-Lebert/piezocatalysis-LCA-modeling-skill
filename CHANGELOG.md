@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.1 — 2026-12-31
+
+- `screen-pair` 现在按规格原始十进制数检查区间顺序、精确持平和用电差方向，避免先转浮点数丢失末位。方向容差仍为 10⁻¹² kWh/m³。
+- `screen-pair` now uses the original decimal values to check interval order, exact break-even and the direction of the electricity difference. The direction tolerance remains 10⁻¹² kWh/m³.
+
 ## 2.8.0 — 2026-12-30
 
 ### 自 v2.7.0 以来 / Since v2.7.0

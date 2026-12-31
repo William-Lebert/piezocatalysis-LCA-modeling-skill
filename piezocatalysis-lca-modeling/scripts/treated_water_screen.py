@@ -22,12 +22,23 @@ DELTA = 'ppc_minus_pc_kwh_per_m3'
 TOLERANCE = Fraction(1, 10**12)  # kWh/m³, for direction only
 
 
-def _quantity(value, field):
-    if type(value) not in (float, int):
+def _quantity(record, field, *, index=None):
+    """Use the original decimal for decisions and JSON numbers for the report."""
+    key = field if index is None else index
+    value = record[key]
+    if type(value) not in (float, int, Decimal):
         raise ValueError(f'{field}: expected a JSON number')
-    number(value, field, positive=field == WATER)
-    # Compare decimal inputs as ratios, including exact contact with a closed boundary.
-    return Fraction(str(value))
+    if isinstance(value, Decimal):
+        # Only the newly parsed domain needs a JSON-compatible display value.
+        display = float(value)
+        if value and not display:
+            raise ValueError('screen input underflow')
+        record[key] = display
+    number(record[key], field, positive=field == WATER)
+    if not value:
+        return Fraction(0)
+    # Verified batch totals are already JSON numbers. Retain their decimal convention.
+    return Fraction(str(value)) if isinstance(value, float) else Fraction(value)
 
 
 def _result_number(value):
@@ -40,20 +51,11 @@ def _result_number(value):
     return result
 
 
-def _screen_float(token):
-    # A tiny nonzero electricity input must never become a supported measured zero.
-    value = float(token)
-    if value == 0:
-        try:
-            if Decimal(token):
-                raise ValueError('screen input underflow')
-        except InvalidOperation:
-            raise ValueError('invalid decimal exponent') from None
-    return value
-
-
 def _read_spec(raw):
-    spec = load_json('screen specification', raw.decode('utf-8-sig'), parse_float=_screen_float)
+    try:
+        spec = load_json('screen specification', raw.decode('utf-8-sig'), parse_float=Decimal)
+    except InvalidOperation:
+        raise ValueError('invalid decimal exponent') from None
     if not isinstance(spec, dict):
         raise ValueError('expected a screen specification object')
     required = 'schema_version manifest_sha256 pair_id'
@@ -80,7 +82,7 @@ def _read_spec(raw):
             limits = domain[field]
             if not isinstance(limits, list) or len(limits) != 2:
                 raise ValueError(f'{field}: expected [lower, upper]')
-            lo, hi = (_quantity(v, field) for v in limits)
+            lo, hi = (_quantity(limits, field, index=i) for i in range(2))
             if lo > hi:
                 raise ValueError(f'{field}: reversed interval')
             bounds.append((lo, hi) if lo != hi else (lo,))
@@ -91,7 +93,7 @@ def _read_spec(raw):
     points = []
     for label, point in index_records(domain['points'], 'id').items():
         fields(point, f'id {ENERGY} {WATER}', 'paired point')
-        points.append((label, _quantity(point[ENERGY], ENERGY), _quantity(point[WATER], WATER)))
+        points.append((label, _quantity(point, ENERGY), _quantity(point, WATER)))
     if not points:
         raise ValueError('expected at least one paired point')
     return spec, points
@@ -296,8 +298,8 @@ def _comparison(audit, domain, points):
     if not audit['operating_difference_permitted']:
         return baseline, screen, list(_eligibility_checks(audit))
     pc, ppc = baseline['pc'], baseline['ppc']
-    intensity = _quantity(pc[ENERGY], ENERGY) / _quantity(pc[WATER], WATER)
-    energy, water = _quantity(ppc[ENERGY], ENERGY), _quantity(ppc[WATER], WATER)
+    intensity = _quantity(pc, ENERGY) / _quantity(pc, WATER)
+    energy, water = _quantity(ppc, ENERGY), _quantity(ppc, WATER)
     # Use the same unrounded ratio for a baseline and the identical scenario point.
     delta = _difference(energy, water, intensity)
     baseline[DELTA] = _result_number(delta)

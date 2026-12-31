@@ -143,6 +143,49 @@ class ScreenTests(PairFixture):
         near = self.screen(listed(('near', 0.9600000000004, 0.8)))['screen']
         self.assertIs(near['break_even_reachable'], False)
 
+    def test_g24_decimal_point_near_contact_is_not_an_exact_witness(self):
+        self.write(listed(('near', 0.96, 0.8)))
+        raw = self.spec.read_bytes().replace(b'0.96', b'0.96000000000000001')
+        self.spec.write_bytes(raw)
+        result = self.cli('--spec', self.spec)
+        self.assertEqual(result['source']['spec_sha256'], sha256(raw).hexdigest())
+        screen = result['screen']
+        self.assertIs(screen['break_even_reachable'], False)
+        self.assertIsNone(screen['break_even_witness'])
+        point, = screen['points']
+        self.assertEqual(point[DELTA], 1.25e-17)
+        self.assertEqual(point['direction'], 'numerical_tie')
+
+    def test_g24_decimal_direction_just_outside_tolerance(self):
+        self.write(listed(('above', 0.96, 0.8), ('below', 0.95, 0.8)))
+        raw = self.spec.read_bytes().replace(b'0.96', b'96000000000080001e-17')
+        self.spec.write_bytes(raw.replace(b'0.95', b'0.95999999999919999'))
+        screen = self.cli('--spec', self.spec)['screen']
+        self.assertEqual([(p[DELTA], p['direction']) for p in screen['points']],
+                         [(1.0000125e-12, 'ppc_higher'), (-1.0000125e-12, 'ppc_lower')])
+        self.assertIs(screen['both_signs_reachable'], True)
+        self.assertIs(screen['continuous_reversal'], False)
+
+    def test_g30_decimal_bounds_reject_reversal_and_recover(self):
+        self.write(rectangle((0.96, 0.96), (0.8, 0.8)))
+        original = self.spec.read_bytes()
+        control = self.cli('--spec', self.spec)
+        for field, token, higher in [(E, b'0.96', b'0.96000000000000001'),
+                                     (V, b'0.8', b'0.80000000000000001')]:
+            with self.subTest(field=field):
+                self.spec.write_bytes(original.replace(token, higher, 1))
+                self.assertIn(f'{field}: reversed interval'.encode(), self.cli('--spec', self.spec, rc=1))
+                self.spec.write_bytes(original.replace(token, higher))
+                screen = self.cli('--spec', self.spec)['screen']
+                self.assertIs(screen['break_even_reachable'], False)
+                self.assertIs(screen['break_even']['at_baseline_water']['in_domain'], False)
+                self.spec.write_bytes(higher.join(original.rsplit(token, 1)))
+                screen = self.cli('--spec', self.spec)['screen']
+                self.assertEqual(len(screen['points']), 2)
+                self.assertIs(screen['break_even_reachable'], True)
+        self.spec.write_bytes(original)
+        self.assertEqual(self.cli('--spec', self.spec), control)
+
     def test_g24_same_coordinate_on_tolerance_boundary_has_one_direction(self):
         meter = self.routes['PPC']['water_batches'][0]['attempts'][0]['activities'][0]
         for name, energy, direction in [('edge', 0.9600000000008, 'numerical_tie'),
@@ -244,7 +287,7 @@ class ScreenTests(PairFixture):
         for domain in bad:
             with self.subTest(domain=domain), self.assertRaises(ValueError):
                 self.screen(domain)
-        for token in ['NaN', 'Infinity', '-Infinity', '1e999', '1e-400', '-1e-400']:
+        for token in ['NaN', 'Infinity', '-Infinity', '1e999', '1e-400', '-1e-400', '1e-9999999999999999999999']:
             self.write(rectangle())
             self.spec.write_bytes(self.spec.read_bytes().replace(b'0.98', token.encode()))
             self.cli('--spec', self.spec, rc=1)
