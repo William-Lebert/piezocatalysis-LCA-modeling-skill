@@ -42,6 +42,10 @@ Read `receipt.json`, `stdout` and `stderr` together. The final index links the s
 | [矩形](../synthetic-paired-water-service/screen.json) | 0。差值从 −13/215 到 +7/65 kWh/m³，可反转。先核净量，固定净量后为 +1/40 至 +3/40。固定电量则仍跨零。 |
 | [离散点](../synthetic-paired-water-service/screen-points.json) | 0。两点为 +11/195 和 +1/70 kWh/m³，不插值。 |
 
-Absolute tolerance is 1e−12, relative tolerance 1e−9. Direction uses an absolute tie tolerance of 1e−12 kWh/m³. Only conditional operating electricity per qualifying cubic metre is comparable. Preparation, physical feasibility, measured savings and environmental superiority remain unverified.
+A13 固定样例按原规格与回包核对十进制数，拒绝被浮点舍入掩盖的改动。解析持平值与区间端点按手算分数转为报告数值后核对。持平证据要求差值为零且坐标满足持平方程。无范围时两项持平条件的域内标记均须留空。补测前后的区间、方向与所固定的量需一致。自定义高精度规格请直接使用 `screen-pair` 并保存原件。
+
+For the fixed A13 fixtures the caller rejects decimal changes hidden by float conversion. It checks the reported roots and bounds against the rounded rational answers. A break-even witness requires zero difference and consistent coordinates. Without a domain both root membership flags must be null. Conditional directions must agree with the fixed quantity and interval. Use `screen-pair` directly for custom high-precision specifications.
+
+For approximate comparisons the absolute tolerance is 1e−12, relative tolerance 1e−9. Direction uses an absolute tie tolerance of 1e−12 kWh/m³. Only conditional operating electricity per qualifying cubic metre is comparable. Preparation, physical feasibility, measured savings and environmental superiority remain unverified.
 
 在源码包根目录运行 `python -B -m unittest discover -s tests -p test_independent_replay.py -v` 复验变体。测试用临时 ZIP 检查本树，不代替上述正式旧包回放。PPC 改为 0.96 kWh 持平，0.92 kWh 或 0.85 m³ 时分别为 −1/20 或 −2/85 kWh/m³。阈值、污染物或边界冲突仅报不可比。终点缺证、零服务或计量缺口只报诊断，保留已知原量。负净量、部分失败或输入字节变化不得放行。详细拒收和恢复见同一测试文件。

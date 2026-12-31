@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 SKILL = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling'
 sys.path.insert(0, str(SKILL / 'assets/examples/synthetic-capabilities'))
-from a13_check import DELTA, WATER, check_screen, digest, document, verified_batch
+from a13_check import DELTA, ENERGY, HIGH, LOW, WATER, check_screen, digest, document, verified_batch
 from replay_a13 import Caller, PAIRED, render, store, workflow
 
 
@@ -122,7 +122,7 @@ class IndependentReplayTests(unittest.TestCase):
         *parents, key = path.split('.')
         node = obj
         for parent in parents:
-            node = node[parent]
+            node = node[int(parent) if isinstance(node, list) else parent]
         node[key] = value
         self.reject(json.dumps(obj).encode(), reason)
 
@@ -219,6 +219,88 @@ class IndependentReplayTests(unittest.TestCase):
                 ('checks.operating_electricity_kwh.unit', 'Wh', 'operating_electricity_kwh')]:
             with self.subTest(key=key):
                 self.mutate(key, value, reason)
+
+    def test_g45_analytic_roots_and_witness_must_agree(self):
+        for key, value, reason in [
+                ('break_even.equation', 'E = I / V', 'equation'),
+                ('break_even.at_baseline_electricity.solution', 'none', 'solution'),
+                ('break_even.at_baseline_water.' + ENERGY, 0.9600000001, 'tie electricity'),
+                ('break_even.at_baseline_electricity.' + WATER, 0.8333333334, 'tie water'),
+                ('break_even_witness.' + WATER, 0.8166666667, 'tie witness'),
+                ('break_even_witness.' + DELTA, 1e-13, 'tie delta'),
+                ('break_even_witness.' + DELTA, False, 'tie')]:
+            with self.subTest(key=key, value=value):
+                self.mutate('screen.' + key, value, reason)
+        self.assertEqual(check_screen(self.raw, self.summary, self.spec.read_bytes()), self.answer)
+
+    def test_g45_witness_can_start_from_either_coordinate(self):
+        # Here V is the given decimal and E is rounded once. Solving back from E loses a digit.
+        alt = document(self.raw)
+        point = alt['screen']['break_even_witness']
+        point[ENERGY] = float(F(str(point[WATER])) * F(6, 5))
+        self.assertEqual(point[ENERGY], 0.9800000000000001)
+        self.assertEqual(check_screen(json.dumps(alt).encode(), self.summary, self.spec.read_bytes()), alt)
+
+    def test_g45_displayed_extrema_and_conditional_bounds(self):
+        for path, expected, reason in [
+                ('screen.' + LOW, F(-13, 215), LOW), ('screen.' + HIGH, F(7, 65), HIGH),
+                ('screen.break_even.pc_intensity_kwh_per_m3', F(6, 5), 'PC intensity'),
+                ('recommendations.0.before.' + LOW, F(-13, 215), 'original interval'),
+                ('recommendations.1.after.' + HIGH, F(16, 195), 'conditional interval')]:
+            with self.subTest(path=path):
+                self.mutate(path, float(expected) + 1e-11, reason)
+
+        alt = document(self.raw)
+        for row in (alt['screen']['points'][1], alt['screen']['minimum']):
+            row[DELTA] += 1e-11
+        self.reject(json.dumps(alt).encode(), 'minimum')
+
+    def test_g45_no_domain_cannot_claim_root_membership(self):
+        spec = self.src / 'screen-base.json'
+        answer = self.client.screen('no-range', self.manifest, self.batch, spec)
+        raw = (self.root / 'no-range/stdout').read_bytes()
+        for root in ('at_baseline_water', 'at_baseline_electricity'):
+            for value in (True, False):
+                with self.subTest(root=root, value=value):
+                    alt = document(raw)
+                    alt['screen']['break_even'][root]['in_domain'] = value
+                    with self.assertRaisesRegex(ValueError, 'location'):
+                        check_screen(json.dumps(alt).encode(), self.summary, spec.read_bytes())
+        self.assertEqual(check_screen(raw, self.summary, spec.read_bytes()), answer)
+
+    def test_g45_conditional_direction_and_fixed_coordinate(self):
+        for key, value, reason in [
+                ('0.before.both_signs_reachable', False, 'original interval'),
+                ('1.before.direction', 'ppc_lower', 'original interval'),
+                ('0.after.both_signs_reachable', True, 'conditional interval'),
+                ('1.after.direction', 'ppc_higher', 'conditional interval'),
+                ('0.fixed_value', 0.84, 'fixed'),
+                ('1.side', 'pc', 'fixed'),
+                ('1.reason', 'resolves_direction', 'reason')]:
+            with self.subTest(key=key):
+                self.mutate('recommendations.' + key, value, reason)
+        self.assertEqual(check_screen(self.raw, self.summary, self.spec.read_bytes()), self.answer)
+
+    def test_g45_display_rounding_cannot_hide_changed_a13_bounds(self):
+        for label in ('screen', 'screen-points'):
+            with self.subTest(label=label):
+                spec = self.src / (label + '.json')
+                changed = self.root / (label + '-changed.json')
+                changed.write_bytes(spec.read_bytes().replace(b'0.98', b'0.98000000000000001', 1))
+                raw = self.client.run(label + '-rounded', 'screen-pair', self.batch, '--spec', changed)
+                self.assertEqual(document(raw)['source']['spec_sha256'], digest(changed.read_bytes()))
+                with self.assertRaisesRegex(ValueError, 'precision'):
+                    check_screen(raw, self.summary, changed.read_bytes())
+                self.client.screen(label + '-restored', self.manifest, self.batch, spec)
+
+    def test_g45_reject_lost_root_digits_and_underflow(self):
+        for token, changed in [(b'0.96,', b'0.96000000000000001,'),
+                               (b'0.8166666666666667,', b'0.81666666666666671,'),
+                               (b'"ppc_minus_pc_kwh_per_m3": 0.0,', b'"ppc_minus_pc_kwh_per_m3": 1e-500,')]:
+            with self.subTest(token=token):
+                self.assertEqual(self.raw.count(token), 1)
+                self.reject(self.raw.replace(token, changed), 'precision')
+        self.assertEqual(check_screen(self.raw, self.summary, self.spec.read_bytes()), self.answer)
 
     def test_g46_bilingual_rendering_keeps_sources_units_and_limits(self):
         for zh in (False, True):

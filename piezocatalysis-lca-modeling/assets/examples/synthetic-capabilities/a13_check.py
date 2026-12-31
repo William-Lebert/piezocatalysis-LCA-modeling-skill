@@ -1,4 +1,5 @@
 """Independent known answers for the public A13 examples, not a general process model."""
+from decimal import Decimal, InvalidOperation
 from fractions import Fraction as F
 from hashlib import sha256
 import json
@@ -25,7 +26,7 @@ def digest(raw):
     return sha256(raw).hexdigest()
 
 
-def document(raw):
+def document(raw, *, roundtrip=False):
     def unique(pairs):
         fields = dict(pairs)
         require(len(fields) == len(pairs), 'duplicate key')
@@ -34,6 +35,12 @@ def document(raw):
     def number(text):
         value = float(text)
         require(math.isfinite(value), 'non-finite number')
+        if roundtrip:
+            # Only the pinned A13 specs and their JSON reports use this display convention.
+            try:
+                require(Decimal(text) == Decimal(str(value)), 'lost A13 decimal precision')
+            except InvalidOperation:
+                raise ValueError('invalid A13 decimal exponent') from None
         return value
 
     value = json.loads(raw.decode('utf-8'), object_pairs_hook=unique, parse_float=number,
@@ -82,7 +89,7 @@ def verified_batch(manifest, batch, verification):
 
 
 def check_binding(report, summary, summary_bytes, spec_bytes):
-    spec = document(spec_bytes)
+    spec = document(spec_bytes, roundtrip=True)
     require(spec['schema_version'] == 'piezolca.pair-screen-spec/1' and
             spec['manifest_sha256'] == summary['manifest_sha256'], 'spec binding')
     require(summary['schema_version'] == 'piezolca.foreground-batch-result/2' and
@@ -129,18 +136,23 @@ def check_quantities(report, cases):
 def check_domain(screen, energy, water):
     roots = screen['break_even']
     intensity = F(6, 5)
-    close(roots['pc_intensity_kwh_per_m3'], intensity, 'PC intensity')
-    close(roots['at_baseline_water'][ENERGY], intensity * water, 'tie electricity')
-    close(roots['at_baseline_electricity'][WATER], energy / intensity, 'tie water')
-    if screen['domain'] is None:
+    at_water, at_energy = roots['at_baseline_water'], roots['at_baseline_electricity']
+    same(roots['equation'], 'E = I * V', 'equation')
+    same(at_energy['solution'], 'unique', 'solution')
+    # Compare the once-rounded analytic answers. Direction tolerance cannot certify a root.
+    same(roots['pc_intensity_kwh_per_m3'], float(intensity), 'PC intensity')
+    same(at_water[ENERGY], float(intensity * water), 'tie electricity')
+    same(at_energy[WATER], float(energy / intensity), 'tie water')
+    rectangle = screen['kind'] == 'rectangle'
+    requested = screen['domain'] is not None
+    same(at_energy['in_domain'], rectangle if requested else None, 'tie water location')
+    same(at_water['in_domain'], False if requested else None, 'tie electricity location')
+    if not requested:
         require(screen['status'] == 'not_requested' and screen['reason'] == 'no_domain', 'domain')
         return
     require(screen['status'] == 'evaluated' and screen['reason'] is None, 'domain status')
-    rectangle = screen['kind'] == 'rectangle'
     # The two discrete points are inseparable. Never cross their coordinates.
     same(screen['baseline_in_domain'], rectangle, 'baseline location')
-    same(roots['at_baseline_electricity']['in_domain'], rectangle, 'tie water location')
-    same(roots['at_baseline_water']['in_domain'], False, 'tie electricity location')
     if rectangle:
         same(screen['domain'][ENERGY], [0.98, 1.02], 'electricity bounds')
         same(screen['domain'][WATER], [0.78, 0.86], 'water bounds')
@@ -158,23 +170,27 @@ def check_domain(screen, energy, water):
         same(point['direction'], direction(delta), 'point direction')
     for key, extreme, label in [(LOW, min, 'minimum'), (HIGH, max, 'maximum')]:
         value = extreme(p[2] for p in expected)
-        close(screen[key], value, key)
+        same(screen[key], float(value), key)
+        same(screen[label][DELTA], screen[key], label)
         same(screen[label], extreme(screen['points'], key=lambda p: p[DELTA]), label)
     for key in ('break_even_reachable', 'both_signs_reachable', 'continuous_reversal'):
         same(screen[key], rectangle, key)
     if rectangle:
         witness = screen['break_even_witness']
-        require(0.98 <= witness[ENERGY] <= 1.02 and 0.78 <= witness[WATER] <= 0.86 and
+        e, v = witness[ENERGY], witness[WATER]
+        require(type(e) in (int, float) and type(v) in (int, float) and
+                0.98 <= e <= 1.02 and 0.78 <= v <= 0.86 and
                 witness['direction'] == 'numerical_tie', 'tie outside domain')
-        close(witness[DELTA], 0, 'tie')
-        close(witness[ENERGY] / witness[WATER], intensity, 'tie witness')
+        require(type(witness[DELTA]) in (int, float) and witness[DELTA] == 0, 'tie delta')
+        # One coordinate is given, the other is the rounded solution of E = I * V.
+        require(v == float(F(str(e)) / intensity) or e == float(F(str(v)) * intensity), 'tie witness')
     else:
         require(screen['break_even_witness'] is None, 'discrete tie')
 
 
 def check_screen(raw, summary_bytes, spec_bytes, *, status='evaluated', energy=F(1), water=F(4, 5)):
     """Consume only the known examples. The expected status and totals come from the test, not stdout."""
-    report, summary = document(raw), document(summary_bytes)
+    report, summary = document(raw, roundtrip=True), document(summary_bytes)
     same(report['schema_version'], 'piezolca.pair-screen-result/1', 'result version')
     same(report['producer'], {'operation': 'screen-pair', 'software_version': '2.8.0'}, 'producer')
     pair = check_binding(report, summary, summary_bytes, spec_bytes)
@@ -226,10 +242,16 @@ def check_screen(raw, summary_bytes, spec_bytes, *, status='evaluated', energy=F
         answers = [(2, WATER, F(1, 40), F(3, 40)), (3, ENERGY, F(-8, 215), F(16, 195))]
         for item, (priority, key, low, high) in zip(report['recommendations'], answers, strict=True):
             same([item['priority'], item['field'], item['unit']], [priority, key, UNITS[key]], key)
+            same([item['side'], item['fixed_value']], ['ppc', base['ppc'][key]], 'fixed coordinate')
+            resolves = key == WATER
+            same(item['reason'], 'resolves_direction' if resolves else 'narrows_interval', 'reason')
             require(item['evidence_ref'] and item['limitations'], 'recommendation evidence')
-            for field, value in [(LOW, low), (HIGH, high)]:
-                close(item['before'][field], screen[field], 'original interval')
-                close(item['after'][field], value, 'conditional interval')
+            for interval, bounds, both, sign, label in [
+                    (item['before'], (screen[LOW], screen[HIGH]), True, 'unresolved', 'original interval'),
+                    (item['after'], (float(low), float(high)), not resolves,
+                     'ppc_higher' if resolves else 'unresolved', 'conditional interval')]:
+                same([interval[LOW], interval[HIGH], interval['both_signs_reachable'], interval['direction']],
+                     [*bounds, both, sign], label)
     else:
         require(report['recommendation_status'] == 'NOT_EVALUATED' and
                 report['recommendations'] == [], 'unsupported recommendation')
