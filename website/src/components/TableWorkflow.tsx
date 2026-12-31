@@ -159,6 +159,7 @@ export default function TableWorkflow({
   const pendingVolume = requireVolume && !mapping.dose_volume_L.column;
   const fresh = mapping.fresh_catalyst_g;
   const tracking = reuseFields.some((k) => mapping[k].column);
+  const eventColumns = !!mapping.dosed_at.column || !!mapping.recovery_completed_at.column;
   const allocations = allocationFields.some((k) => mapping[k].column);
   const ledger =
     !!mapping.prep_batch_id.column || allocations || stockFields.some((k) => mapping[k].column);
@@ -673,7 +674,12 @@ export default function TableWorkflow({
         <legend>{tr('Match columns and source units', '匹配来源列和原单位')}</legend>
         <div className="table-source-fields">
           {(task === 'quick' ? allFields : fields).map(([key, label, units]) => {
-            if ((key === 'recovery_completed_at' || key === 'dosed_at') && !tracking) return null;
+            if (
+              (key === 'recovery_completed_at' || key === 'dosed_at') &&
+              !eventColumns &&
+              !showStock
+            )
+              return null;
             if (key === 'dose_volume_L' && !loading.column) return null;
             if ([...stockFields, ...allocationFields].some((k) => k === key) && !showStock)
               return null;
@@ -984,7 +990,7 @@ export default function TableWorkflow({
           )}
         </small>
       </fieldset>
-      {allocations && !conflict && !pendingVolume && (
+      {(allocations || eventColumns) && !conflict && !pendingVolume && (
         <ReuseReview lang={lang} stock={stock} row={row} inspect={inspectRun} />
       )}
       {(prepReview.count > 0 ||
@@ -2183,7 +2189,7 @@ export default function TableWorkflow({
             mapping.dose_volume_L,
             ...stockFields.map((k) => mapping[k]),
             ...allocationFields.map((k) => mapping[k]),
-            allocations && [
+            (allocations || eventColumns) && [
               mapping.run,
               mapping.catalyst_recovered_mg,
               mapping.final_recovered_destination,

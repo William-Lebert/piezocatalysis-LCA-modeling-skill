@@ -42,13 +42,13 @@ function recordTime(raw: string, precise: boolean) {
   const day = new Date(date);
   if (!Number.isFinite(day.valueOf()) || !day.toISOString().startsWith(date)) return;
   if (date === raw) return { raw, kind: 'day' as const, value: day.valueOf() / 86400000 };
-  if (!precise || raw.endsWith('-00:00')) return;
-  if (
-    !/^[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/.test(
+  if (!precise) return;
+  const match =
+    /^[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))?$/.exec(
       raw.slice(10),
-    )
-  )
-    return;
+    );
+  if (!match) return;
+  if (!match[1] || match[1] === '-00:00') return 'missingZone';
   const value = Date.parse(raw.replace(' ', 'T'));
   if (Number.isFinite(value)) return { raw, kind: 'instant' as const, value };
 }
@@ -68,7 +68,10 @@ export function reviewReuse(
 ) {
   const tracked = reuseFields.some((k) => m[k].column);
   const destinations = recoveryFields.filter((k) => m[k].column);
-  if (!tracked && !destinations.length && !m.fresh_catalyst_g.column) return;
+  const current = format === 'current';
+  const precise = current || format === 'offsetReuse';
+  const paired = current && !!m.dosed_at.column && !!m.recovery_completed_at.column;
+  if (!tracked && !paired && !destinations.length && !m.fresh_catalyst_g.column) return;
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const column = (key: keyof Mapping) => table.headers.indexOf(m[key].column);
   const run = column('run'),
@@ -103,7 +106,7 @@ export function reviewReuse(
     return charge;
   };
   // A fresh-only preview has no links. A tracked run can draw from any source row.
-  if (!tracked && !destinations.length) {
+  if (!tracked && !paired && !destinations.length) {
     for (const i of row < 0 ? table.rows.keys() : [row]) chargeAt(i);
     return;
   }
@@ -115,20 +118,52 @@ export function reviewReuse(
   };
   const links = new Map<number, number>();
   const outgoing = new Map<number, number[]>();
-  const current = format === 'current';
-  const times = (key: 'recovery_completed_at' | 'dosed_at') => {
-    if (!tracked || !dateAt) return [];
+  type EventKey = 'recovery_completed_at' | 'dosed_at';
+  const times = (key: EventKey) => {
+    if ((!tracked && !paired) || !dateAt) return [];
     const index = column(key);
-    return rows.map((_, i) => recordTime(index < 0 ? dateAt(i) : text(i, index), current));
+    return rows.map((_, i) => {
+      const raw = index < 0 ? dateAt(i) : text(i, index);
+      const time = recordTime(raw, precise);
+      return time === 'missingZone' ? { missingZone: true } : { time, missing: !raw };
+    });
   };
   const recoveredAt = times('recovery_completed_at');
   const dosedAt =
     m.recovery_completed_at.column === m.dosed_at.column ? recoveredAt : times('dosed_at');
+  const reason = (record: (typeof recoveredAt)[number]) => {
+    if (record.missing) return tr('missing time', '时间缺失');
+    if (record.missingZone) return tr('missing time zone', '缺少时区');
+    return tr('invalid date, time or offset', '日期、时间或偏移无效');
+  };
   const checkOrder = (origin: number, child: number, via = '') => {
-    const before = recoveredAt[origin],
-      after = dosedAt[child];
+    // A single experiment date is never evidence for both events in that run.
+    const internal = origin === child;
+    const first = internal ? dosedAt[origin] : recoveredAt[origin];
+    const last = internal ? recoveredAt[child] : dosedAt[child];
+    const before = first.time,
+      after = last.time;
     if (!before || !after || before.kind !== after.kind || before.value === after.value) {
-      if (!via) rows[child].uncertainOrder = true;
+      if (via) return;
+      rows[child].uncertainOrder = true;
+      if (!current) return;
+      // Each invalid event is reported at its own row and propagated along
+      // the existing reuse graph, not repeated at every transfer.
+      if (!internal && paired && (!before || !after)) return;
+      const label = internal ? rows[child].id : rows[origin].id + ' → ' + rows[child].id;
+      const dose = tr('dosing', '投加'),
+        recovery = tr('recovery', '回收');
+      const detail =
+        [
+          !before && (internal ? dose : recovery) + ' / ' + reason(first),
+          !after && (internal ? recovery : dose) + ' / ' + reason(last),
+        ]
+          .filter(Boolean)
+          .join(' / ') ||
+        (before?.kind !== after?.kind
+          ? tr('date and timestamp cannot establish order', '日期与时刻精度不同，不足以判断先后')
+          : tr('equal times cannot establish order', '记录时间相同，不足以判断先后'));
+      flag(child, 'timePending', label + ' / ' + detail);
       return;
     }
     const gap = before.value - after.value;
@@ -147,9 +182,24 @@ export function reviewReuse(
               gap / 1000 + (gap === 1000 ? ' second early' : ' seconds early'),
               '提前 ' + gap / 1000 + ' 秒',
             );
-    flag(child, 'reuseOrder', start + ' → ' + via + end + ' / ' + delta);
+    if (internal) {
+      flag(
+        child,
+        'recoveryOrder',
+        rows[child].id +
+          ' / ' +
+          tr('dosed ', '投加 ') +
+          before.raw +
+          ' / ' +
+          tr('recovered ', '回收 ') +
+          after.raw +
+          ' / ' +
+          delta,
+      );
+    } else flag(child, 'reuseOrder', start + ' → ' + via + end + ' / ' + delta);
   };
   for (const [i, charge] of rows.entries()) {
+    if (paired) checkOrder(i, i);
     if (!tracked) continue;
     const { id, dose, reused, fresh } = charge;
     if (reused == null || fresh == null || dose == null) {
@@ -226,11 +276,11 @@ export function reviewReuse(
   // A timestamp in the middle must not hide an older calendar-day comparison
   // (or vice versa). Carry only the nearest comparable source of each kind.
   for (const kind of ['day', 'instant'] as const) {
-    if (format !== 'calendarReuse' && !current) break;
+    if (format !== 'calendarReuse' && !precise) break;
     if (
       !links.size ||
-      !dosedAt.some((t) => t?.kind === kind) ||
-      recoveredAt.every((t) => t?.kind === kind)
+      !dosedAt.some((t) => t.time?.kind === kind) ||
+      recoveredAt.every((t) => t.time?.kind === kind)
     )
       continue;
     const pending: number[] = [];
@@ -240,12 +290,12 @@ export function reviewReuse(
       if (parent == null || !charge.reused || cyclic.has(parent)) pending.push(i);
     }
     for (const parent of pending) {
-      const origin = recoveredAt[parent]?.kind === kind ? parent : anchor[parent];
+      const origin = recoveredAt[parent].time?.kind === kind ? parent : anchor[parent];
       for (const child of outgoing.get(parent) ?? []) {
         if (!rows[child].reused || cyclic.has(child) || cyclic.has(parent)) continue;
         pending.push(child);
         anchor[child] = origin;
-        if (origin == null || origin === parent || dosedAt[child]?.kind !== kind) continue;
+        if (origin == null || origin === parent || dosedAt[child].time?.kind !== kind) continue;
         const via = (links.get(parent) === origin ? '' : '… → ') + rows[parent].id;
         checkOrder(origin, child, via + ' → ');
       }
@@ -328,7 +378,7 @@ export function reviewReuse(
       // A positive remainder can be legitimate inventory. Only compare a
       // declared disposal with measured draws. Never infer releases or credits.
       if (
-        current &&
+        precise &&
         complete &&
         destination === 'disposed' &&
         allocation.disposed != null &&

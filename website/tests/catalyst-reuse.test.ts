@@ -229,8 +229,12 @@ test('Chinese roles, kg and g conversions, exact decimal splits, no silent reint
   );
   expect(mapping.reused_dry_mg.unit).toBe('kg');
   expect(at(0)?.allocation).toMatchObject({ assigned: '0.3 mg', left: '0 mg' });
-  expect(at(1)).toMatchObject({ reused: 0.1, from: 'A', warnings: [] });
-  expect(at(2)?.warnings).toEqual([]);
+  expect(at(1)).toMatchObject({
+    reused: 0.1,
+    from: 'A',
+    warnings: [expect.stringContaining('Time pending')],
+  });
+  expect(at(2)?.warnings).toEqual([expect.stringContaining('Time pending')]);
   mapping.reused_dry_mg.unit = 'mg';
   expect(at(0)).toBeUndefined();
   expect(() => generate(-1)).toThrow('复用干质量');
@@ -291,7 +295,7 @@ test('AT · compare only known calendar days, including supplements, regardless 
   const { table, mapping, set, at } = setup(corrected);
   for (const date of ['', '2026-02-29', '2026-11-31', '2026-11', '2026-01/2026-12', '2026-12-13']) {
     set(5, 'experiment_date', date);
-    expect(at(5)?.warnings).toEqual([]);
+    expect(at(5)?.warnings).toEqual([expect.stringContaining('Time pending')]);
   }
   set(5, 'experiment_date', '');
   const review = (date: string) =>
@@ -318,7 +322,10 @@ test('AT · a source dated after only one recipient affects that branch and its 
   expect(notes.get(3)?.join()).toContain('AT01 (2026-12-08) → AT02 (2026-12-07)');
   set(1, 'experiment_date', '2026-12-08');
   expect(at(1)?.uncertainOrder).toBe(true);
-  expect(meterNotes(entry, 'en').size).toBe(0);
+  const pending = meterNotes(entry, 'en');
+  expect([...pending.keys()].sort()).toEqual([1, 3]);
+  for (const warnings of pending.values())
+    expect(warnings).toEqual([expect.stringContaining('Time pending')]);
 });
 
 test('AT · follow 10,000 unsorted transfers without recursion or unbounded diagnostic text', () => {
@@ -327,6 +334,9 @@ test('AT · follow 10,000 unsorted transfers without recursion or unbounded diag
   table.rows = Array.from({ length: 10000 }, (_, i) => {
     const row = template.slice();
     row[table.headers.indexOf('run')] = 'N' + i;
+    row[table.headers.indexOf('experiment_date')] = new Date(
+      Date.UTC(2026, 0, 1, 0, i),
+    ).toISOString();
     row[table.headers.indexOf('reused_from_run')] = i ? 'N' + (i - 1) : '';
     row[table.headers.indexOf('reused_dry_mg')] = i ? '220' : '0';
     row[table.headers.indexOf('fresh_catalyst_mg')] = i ? '80' : '290';
@@ -378,7 +388,13 @@ test.each(['zh', 'en'] as const)(
     expect(corrected.get(3)?.notes.join()).toContain('AU02 (2026-12-11) → AU04 (2026-12-09)');
     set(3, 'experiment_date', '2026-12-12');
     expect(at(3)?.uncertainOrder).toBe(true);
+    const pending = meterNotes(entry, lang);
+    expect([...pending.keys()].sort()).toEqual([1, 3]);
+    expect(pending.get(3)?.join()).toContain(lang === 'zh' ? '时间待核' : 'Time pending');
+    expect(pending.get(3)?.join()).not.toContain(early);
+    set(1, 'experiment_date', '2026-12-11');
     expect(meterNotes(entry, lang).size).toBe(0);
+    set(1, 'experiment_date', '');
     table.rows.reverse();
     set(2, 'experiment_date', '2026-12-09');
     expect(at(2)?.warnings.join()).toContain(early);
@@ -491,7 +507,7 @@ test('AV · require valid offset times, keep equal instants and missing steps un
     '2026-11-30T15:73Z',
   ]) {
     set(1, 'experiment_date', v);
-    expect(at(1)?.warnings).toEqual([]);
+    expect(at(1)?.warnings).toEqual([expect.stringContaining('Time pending')]);
     expect(at(1)?.uncertainOrder).toBe(true);
   }
   set(1, 'experiment_date', '');
@@ -509,6 +525,8 @@ test('AV · explicit recovery and dosing times take precedence, even across midn
       .join('\n'),
   );
   expect(mapping.dosed_at.column).toBe('dosed_at');
+  set(0, 'dosed_at', '2026-12-18T15:00Z');
+  set(1, 'recovery_completed_at', '2026-12-18T16:30Z');
   set(0, 'recovery_completed_at', '2026-12-19T00:05+08:00');
   set(1, 'dosed_at', '2026-12-18T15:30:00Z');
   expect(at(1)?.warnings.join()).toContain('35 minutes early');
@@ -517,5 +535,81 @@ test('AV · explicit recovery and dosing times take precedence, even across midn
   expect(at(1)?.warnings).toEqual([]);
   set(1, 'dosed_at', '');
   expect(at(1)?.uncertainOrder).toBe(true);
+  expect(at(1)?.warnings).toEqual([expect.stringContaining('Time pending')]);
+});
+
+const aw = readFileSync('tests/fixtures/AW.csv', 'utf8');
+test.each(['zh', 'en'] as const)(
+  'AW · %s check dosing, recovery and reuse without changing amounts',
+  (lang) => {
+    const { entry, mapping, set } = setup(aw);
+    const early = (n: number) => (lang === 'zh' ? '提前 ' + n + ' 分钟' : n + ' minutes early');
+    const zone = lang === 'zh' ? '缺少时区' : 'missing time zone';
+    const notes = (i: number) => meterNotes(entry, lang).get(i)?.join('\n') ?? '';
+    const task = (i: number, format: 'current' | 'offsetReuse' = 'current') =>
+      makeTaskInput(
+        entry.input,
+        i < 0 ? 'quick' : 'guided',
+        i,
+        mapping,
+        entry.study,
+        lang,
+        lang,
+        undefined,
+        format,
+      );
+    expect(notes(1)).toContain(early(40));
+    expect(notes(1)).toContain('10:20+08:00');
+    expect(notes(3)).toContain(early(40));
+    expect(notes(2)).toBe('');
+    expect(notes(5)).toContain(zone);
+    expect(notes(5)).not.toContain(early(30));
+    // The only changes allowed in either CLI input are the three source annotations.
+    let quick = task(-1);
+    for (const i of [1, 3, 5]) {
+      const annotation = ' · ' + notes(i);
+      expect(quick).toContain(annotation);
+      quick = quick.replace(annotation, '');
+      const guided = task(i);
+      expect(guided.replace(annotation, '')).toBe(task(i, 'offsetReuse'));
+      const source = JSON.parse(guided).flows[1].quantity.source;
+      expect(mappingMeterNote({ rows: [{ key: 'activity:prep-energy', source }] }, lang)).toBe(
+        notes(i),
+      );
+    }
+    expect(quick).toBe(task(-1, 'offsetReuse'));
+    set(1, 'recovery_completed_at', '2026-12-22T10:55+08:00');
+    expect(notes(1)).toBe('');
+    expect(notes(3)).toContain(early(50));
+    set(3, 'dosed_at', '2026-12-22T11:05+08:00');
+    set(5, 'dosed_at', '2026-12-23T08:40+08:00');
+    expect(notes(5)).toContain(early(30));
+    expect(notes(5)).not.toContain(zone);
+    set(5, 'dosed_at', '2026-12-23T01:40Z');
+    set(1, 'recovery_completed_at', '2026-12-22T02:55Z');
+    expect(meterNotes(entry, lang).size).toBe(0);
+    set(1, 'recovery_completed_at', '2026-12-22T10:55');
+    expect(notes(3)).toContain(zone);
+    expect(task(3)).toContain(zone);
+    expect(notes(2)).toBe('');
+  },
+);
+
+test('AW · standalone events and equal instants never rely on a transfer or the browser zone', () => {
+  const { mapping, at, set, generate } = setup(aw);
+  mapping.reused_from_run.column = '';
+  mapping.reused_dry_mg.column = '';
+  mapping.fresh_catalyst_g.column = '';
+  mapping.disposed_from_recovery_mg.column = '';
+  mapping.reserved_from_recovery_mg.column = '';
+  expect(at(1)?.warnings.join()).toContain('40 minutes early');
+  expect(generate(1)).toContain('40 minutes early');
+  set(1, 'recovery_completed_at', '2026-12-22T02:20Z');
+  expect(at(1)?.warnings.join()).toContain('Time pending');
+  set(1, 'recovery_completed_at', '2026-12-22T02:21Z');
   expect(at(1)?.warnings).toEqual([]);
+  set(1, 'recovery_completed_at', '2026-12-22T02:21-00:00');
+  expect(at(1)?.warnings.join()).toContain('missing time zone');
+  mapping.recovery_completed_at.column = '';
+  expect(at(1)?.warnings ?? []).toEqual([]);
 });
