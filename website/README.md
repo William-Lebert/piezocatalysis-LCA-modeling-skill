@@ -128,21 +128,34 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
 3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
 
+### 回收剩余量与复用时刻 / Unallocated recovery and reuse times
+
+1. 从数据工作台打开[合成实验 AV01–AV06](tests/fixtures/AV.csv)，进入 Quick Audit。AV04 投加 420 mg，回收 335 mg，未回收 85 mg。回收后标为已处置，映射去向合计仅 255 mg，另有 80 mg 待核对。两者不得推定为排放。确认留存可选 `retained`，留样填 `reserved_from_recovery_mg`。只有明确标记 `disposed`、映射处置量且各已映射用量已知时才检查处置后的正余额。实测零填 0，空白保留未知。
+2. 从 AV02 查看 AV01 的来源时间。实验记录 14:35 和 14:00 同为 UTC+8，后者提前 35 分钟。AV05 的 12:00 UTC+8 到 AV06 的 06:30 UTC 实际晚 150 分钟。优先映射来源行的 `recovery_completed_at` 与使用行的 `dosed_at`。未映射某一事件列时，该端采用 `experiment_date` 实验记录，仅供顺序筛查。映射后缺值不回填。请核实实际回收和投加时间。
+3. 时间戳填写完整日期、时分和明确偏移，例如 `2026-12-18T14:35+08:00` 或 `2026-12-18T06:35:00Z`。纯日期只与纯日期比较。精度类型混合、同一时刻、无时区或缺测时核实先后，不猜测本机时区。跨级核验只沿同批且明确的正复用量追踪。
+4. 选电表净值，独立追加搅拌和泵，目标 96 mg。导回报告，从 AV04 继续 Guided LCA，核对映射 CSV 与关联贡献图中的两项提示。在副本中将 AV02 改为 `2026-12-18T16:00+08:00`、AV04 处置量改为 335 mg，两项提示解除，未回收 85 mg 仍独立显示。恢复旧项目保留原输入及报告，重新生成前景并复核后再导出更新的映射及图表。
+
+Open the [AV sample](tests/fixtures/AV.csv) in Quick Audit. AV04 has 85 mg unrecovered and another 80 mg left after recorded disposal. Check the latter only for a recovery marked `disposed` with a mapped disposal quantity and complete mapped draws. Keep legitimate stock as `retained`, leave unknown readings blank and record measured zeros explicitly. Neither difference establishes emissions.
+
+Map the source row’s `recovery_completed_at` and the recipient’s `dosed_at` when available. An unmapped endpoint uses the experiment record for screening only. Check actual events independently. Use timestamps with Z or a UTC offset. AV02 is 35 minutes early, while AV06 is 150 minutes later than AV05. Compare calendar dates separately. Resolve missing, equal or incomparable times manually.
+
+Use net electricity and add the separately metered stirrer and pump. Target 96 mg and continue from AV04 into Guided LCA. Check both warnings in the mapping and linked contribution figures. Change AV02 to `2026-12-18T16:00+08:00` and AV04 disposal to 335 mg in a copy. Only the separate 85 mg loss should remain among these three findings. Rebuild and verify the foreground before exporting updated results from an older project.
+
 ### 跨级日期与回收去向 / Dates and recovery allocations
 
 1. 将[合成表 AU01–AU06](tests/fixtures/AU.csv) 导入 Quick Audit。沿明确且有正复用量的同批来源核对完整日期。AU02 日期缺失，AU04 仍比上游 AU01 早 1 天。核对每一步的实际回收与使用时间，不能据此反推 AU02 日期。
 2. 分别映射回收后处置量 `disposed_from_recovery_mg` 和可选留样量 `reserved_from_recovery_mg`，支持 mg、g、kg。按来源实验填写独立且互斥的干质量。留样指不再供本次复用分配的部分。实测零填 0，缺测留空。未映射的去向不参加计算。AU01 留存的 300 mg 中，AU02 和 AU03 分走 150 和 100 mg，另处置 100 mg，超出 50 mg。这里的差额与未回收部分分开，不能用于推断排放或直接修改清单。
-3. 选择净电量并独立追加搅拌和泵，以 96 mg 表观去除为目标。导回报告，选 AU04 进入 Guided LCA。核对映射表的制备用电来源和关联贡献图。将副本中的 AU01 处置量改为 50 mg、AU04 日期改为 2026-12-12，两项异常应解除，AU02 仍待补日期。旧项目保留原映射，需从原表重新映射新增去向。
+3. 选择净电量并独立追加搅拌和泵，以 96 mg 表观去除为目标。导回报告，选 AU04 进入 Guided LCA。核对映射表的制备用电来源和关联贡献图。将副本中的 AU01 处置量改为 50 mg、AU04 日期改为 2026-12-12，这两项异常应解除，AU02 仍待补日期。另将 AU06 的时刻从 09:00 改为 15:00（UTC+8），解除独立的提前 300 分钟提示。旧项目保留原映射，需从原表重新映射新增去向。
 
 Load the [AU fixture](tests/fixtures/AU.csv) in Quick Audit. AU04 predates AU01 by one day even though the intermediate run AU02 has no date. Verify each transfer separately. Map mutually exclusive dry amounts disposed or reserved from recovery in mg, g or kg. Use zero for measured zero and blanks for missing readings. Unmapped routes are excluded. AU01 allocates 250 mg to reuse and 100 mg to disposal from a 300 mg recovery. The 50 mg excess is independent of unrecovered mass.
 
-Use net electricity with independently metered stirring and pumping. Target 96 mg apparent removal and follow AU04 into Guided LCA. Inspect the preparation electricity source and linked contribution charts. In a copy, set AU01 disposal to 50 mg and AU04 to 2026-12-12. Both findings clear while AU02 still needs a date. Older projects keep their original mappings. Remap the original table to include new destinations.
+Use net electricity with independently metered stirring and pumping. Target 96 mg apparent removal and follow AU04 into Guided LCA. Inspect the preparation electricity source and linked contribution charts. In a copy, set AU01 disposal to 50 mg and AU04 to 2026-12-12. Both findings clear while AU02 still needs a date. Change AU06 from 09:00 to 15:00 at UTC+8 to resolve its separate 300-minute timing conflict. Older projects keep their original mappings. Remap the original table to include new destinations.
 
 ### 多级复用与日期核对 / Reuse history and dates
 
 1. 导入[合成表 AT01–AT06](tests/fixtures/AT.csv)，确认映射并在 Quick Audit 查看复用提示。AT01 回收 300 mg，AT02、AT03 分别用了 220、150 mg。点“下游 · 查看 AT04”可见 AT02 的来源有 70 mg 超额。AT04 仍是新领 60 mg、复用 180 mg、投加 240 mg。上游差额只提示，不扣库存或改变分摊。
 2. 选择电表净值，独立追加搅拌和泵，目标 96 mg。导回逐次审查报告，从 AT04 进入 Guided LCA，核对前景映射 CSV 的制备用电来源。即使背景连接和用量均一致，关联此前景的贡献图 PNG、SVG 仍应保留 70 mg 警示。单独上传工作簿不推断复用关系。
-3. AT06 在 2026-12-12 使用了 AT05 于 2026-12-13 回收的 200 mg。仅比较有效的 YYYY-MM-DD 日期，原值缺失时可用补录。日期不清或同日需查原始记录，不按行序判断。在副本中将 AT06 改为 2026-12-14，将 AT03 新领与复用改为 140 和 80 mg。两项警示应消失，倒序导入结果相同。
+3. AT06 在 2026-12-12 使用了 AT05 于 2026-12-13 回收的 200 mg。此例比较有效的 YYYY-MM-DD 日期，原值缺失时可用补录。日期不清或同日需查原始记录，不按行序判断。在副本中将 AT06 改为 2026-12-14，将 AT03 新领与复用改为 140 和 80 mg。两项警示应消失，倒序导入结果相同。
 
 Import the [synthetic AT table](tests/fixtures/AT.csv) and open Quick Audit. AT02 and AT03 draw 370 mg from AT01’s 300 mg recovery. Select AT04 via the downstream link. The 70 mg overrun concerns its source AT02. AT04 still uses 60 mg fresh and 180 mg reused. With metered energy, separate stirrer and pump readings and a 96 mg target, follow AT04 into Guided LCA. Inspect the preparation energy source in the mapping CSV and the warning on contribution figures linked to this foreground.
 

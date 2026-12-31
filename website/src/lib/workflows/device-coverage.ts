@@ -196,6 +196,10 @@ export const reviewLabels = {
   dose: { zh: '催化剂称量与浓度折算不一致', en: 'Weighed dose differs from loading × volume' },
   reuseUpstream: { zh: '上游复用待核对', en: 'Upstream reuse needs review' },
   reuseOrder: { zh: '复用早于来源实验', en: 'Reuse predates the source run' },
+  recoveryLeft: {
+    zh: '回收后去向未闭合，请核对剩余量',
+    en: 'Unallocated recovery. Check the remaining mass',
+  },
   recoveryOver: { zh: '各去向合计超出回收量', en: 'Total allocations exceed recovery' },
   reuseOver: { zh: '复用量超出回收量', en: 'Reuse exceeds recovery' },
   reuseBalance: {

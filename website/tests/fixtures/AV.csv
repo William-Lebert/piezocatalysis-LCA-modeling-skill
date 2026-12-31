@@ -1,0 +1,7 @@
+run,experiment_date,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,meter_Wh,meter_id,stirrer_Wh,stirrer_meter_id,pump_Wh,pump_meter_id,catalyst_mg,fresh_catalyst_mg,reused_from_run,reused_dry_mg,catalyst_recovered_g,final_recovered_destination,prep_batch_id,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,experiment_location,calibration_id,pollutant,water_matrix,process_route,pH,disposed_from_recovery_mg,reserved_from_recovery_mg
+AV01,2026-12-18T14:35:00+08:00,1600,1600,23,8,27,E201,4,E202,2,E203,450,450,,0,0.38,retained,BV51,3,9,1200,0.9,7,AV pilot lab,AV-Q77,Methyl orange,Synthetic water,photo,6.8,80,40
+AV02,2026-12-18T14:00:00+08:00,1800,1800,21,6,28,E201,5,E202,3,E203,270,110,AV01,160,0.215,retained,BV51,3,9,1200,0.9,7,AV pilot lab,AV-Q77,Methyl orange,Synthetic water,photo,6.8,25,20
+AV03,2026-12-19T08:15:00+08:00,1250,1250,19,7,20,E201,4,E202,3,E203,250,150,AV01,100,0.205,disposed,BV51,3,9,1200,0.9,7,AV pilot lab,AV-Q77,Methyl orange,Synthetic water,photo,6.8,205,0
+AV04,2026-12-20T10:00:00+08:00,1500,1500,22,6,23,E201,4,E202,3,E203,420,250,AV02,170,0.335,disposed,BV51,3,9,1200,0.9,7,AV pilot lab,AV-Q77,Methyl orange,Synthetic water,photo,6.8,255,0
+AV05,2026-12-21T12:00:00+08:00,1750,1750,24,8,31,E201,4,E202,4,E203,320,320,,0,0.265,retained,BV52,3,9,1200,0.9,7,AV pilot lab,AV-Q77,Methyl orange,Synthetic water,photo,6.8,35,30
+AV06,2026-12-21T06:30:00+00:00,1350,1350,26,6,22,E201,3,E202,4,E203,200,0,AV05,200,0.172,disposed,BV52,3,9,1200,0.9,7,AV pilot lab,AV-Q77,Methyl orange,Synthetic water,photo,6.8,172,0

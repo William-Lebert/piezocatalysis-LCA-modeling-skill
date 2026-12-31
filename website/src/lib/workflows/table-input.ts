@@ -94,6 +94,8 @@ export const fields = [
   ['catalyst_loading_mg_L', ['Catalyst loading', '催化剂投加浓度'], concentrationUnits],
   ['dose_volume_L', ['Dosing volume', '投加时配液体积'], volume],
   ['fresh_catalyst_g', ['Fresh withdrawal per run', '每次实际新领量'], mass],
+  ['recovery_completed_at', ['Recovery completed at', '回收完成时间'], []],
+  ['dosed_at', ['Catalyst dosed at', '催化剂投加时间'], []],
   ['reused_from_run', ['Reuse source run ID', '复用来源实验编号'], []],
   ['reused_dry_mg', ['Reused dry catalyst', '复用催化剂干质量'], ['mg', 'g', 'kg']],
   ['disposed_from_recovery_mg', ['Disposed from recovery', '回收后处置量'], ['mg', 'g', 'kg']],
@@ -133,6 +135,8 @@ export type Mapping = Record<Key, Selection> & {
 };
 
 const auditAliases: Partial<Record<Key, string[]>> = {
+  recovery_completed_at: ['回收完成时间'],
+  dosed_at: ['催化剂投加时间', '投加时间'],
   geography: ['experiment_location', '实验地点'],
   time_scope: ['experiment_date', '实验日期', '实验时段'],
   calibration: ['calibration_id', '校准记录编号', '校准编号'],
@@ -583,7 +587,7 @@ export function reviewMaterials(
       }
     },
     traceReuse === 'directReuse' ? undefined : dateAt,
-    traceReuse === 'current',
+    traceReuse,
   );
   return stock;
 }
@@ -1428,7 +1432,7 @@ export function batchReading(
   };
 }
 
-export type ReuseFormat = 'current' | 'directReuse' | 'adjacentReuse';
+export type ReuseFormat = 'current' | 'calendarReuse' | 'directReuse' | 'adjacentReuse';
 export type SourceFormat = 'current' | 'beforeDose' | 'batches' | 'legacy';
 type BatchInterval = ReadingInterval & { batch: string; indices: number[]; column: string };
 type BatchRegister = {
@@ -2191,7 +2195,8 @@ export function makeTaskInput(
   additions?: Additions,
   format: SourceFormat | ReuseFormat = 'current',
 ) {
-  const historicalReuse = format === 'directReuse' || format === 'adjacentReuse';
+  const historicalReuse =
+    format === 'calendarReuse' || format === 'directReuse' || format === 'adjacentReuse';
   const provenance = historicalReuse ? 'current' : format;
   if (!(study.target > 0) || (task === 'guided' && !(study.production > 0)))
     throw Error(t(lang, ['Target quantities must be positive.', '目标量必须大于零。']));

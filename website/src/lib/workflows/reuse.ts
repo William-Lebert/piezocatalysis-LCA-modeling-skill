@@ -9,7 +9,7 @@ import {
   type StockReview,
 } from './catalyst';
 import { meterNote, type ReviewKind } from './device-coverage';
-import type { Mapping } from './table-input';
+import type { Mapping, ReuseFormat } from './table-input';
 
 export type Charge = {
   id: string;
@@ -34,13 +34,23 @@ export type Charge = {
 
 type Recovery = { mg?: number; destination?: string };
 
-// A study period is free text. Compare complete calendar dates only, in UTC
-// so that timezone offsets and daylight saving never change the day count.
-function day(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
-  const date = new Date(value + 'T00:00:00Z');
-  if (Number.isFinite(date.valueOf()) && date.toISOString().startsWith(value))
-    return date.valueOf() / 86400000;
+// A calendar day has no time zone. Keep it separate from absolute instants.
+// Do not let Date.parse fill in the browser's zone or normalize an invalid day.
+function recordTime(raw: string, precise: boolean) {
+  const date = raw.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  const day = new Date(date);
+  if (!Number.isFinite(day.valueOf()) || !day.toISOString().startsWith(date)) return;
+  if (date === raw) return { raw, kind: 'day' as const, value: day.valueOf() / 86400000 };
+  if (!precise || raw.endsWith('-00:00')) return;
+  if (
+    !/^[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/.test(
+      raw.slice(10),
+    )
+  )
+    return;
+  const value = Date.parse(raw.replace(' ', 'T'));
+  if (Number.isFinite(value)) return { raw, kind: 'instant' as const, value };
 }
 
 // One explicit source per recipient. A later row may describe an earlier run.
@@ -54,7 +64,7 @@ export function reviewReuse(
   doseAt: DoseReader,
   recovery: (i: number) => Recovery,
   dateAt: ((i: number) => string) | undefined,
-  crossLevel: boolean,
+  format: ReuseFormat,
 ) {
   const tracked = reuseFields.some((k) => m[k].column);
   const destinations = recoveryFields.filter((k) => m[k].column);
@@ -105,20 +115,39 @@ export function reviewReuse(
   };
   const links = new Map<number, number>();
   const outgoing = new Map<number, number[]>();
-  const dates = tracked && dateAt ? rows.map((_, i) => dateAt(i)) : [];
-  const days = dates.map(day);
+  const current = format === 'current';
+  const times = (key: 'recovery_completed_at' | 'dosed_at') => {
+    if (!tracked || !dateAt) return [];
+    const index = column(key);
+    return rows.map((_, i) => recordTime(index < 0 ? dateAt(i) : text(i, index), current));
+  };
+  const recoveredAt = times('recovery_completed_at');
+  const dosedAt =
+    m.recovery_completed_at.column === m.dosed_at.column ? recoveredAt : times('dosed_at');
   const checkOrder = (origin: number, child: number, via = '') => {
-    const before = days[origin],
-      after = days[child];
-    if (before == null || after == null || after >= before) return;
-    const gap = before - after;
-    const start = rows[origin].id + ' (' + dates[origin] + ')';
-    const end = rows[child].id + ' (' + dates[child] + ')';
-    flag(
-      child,
-      'reuseOrder',
-      start + ' → ' + via + end + ' / ' + gap + tr(gap === 1 ? ' day early' : ' days early', ' 天'),
-    );
+    const before = recoveredAt[origin],
+      after = dosedAt[child];
+    if (!before || !after || before.kind !== after.kind || before.value === after.value) {
+      if (!via) rows[child].uncertainOrder = true;
+      return;
+    }
+    const gap = before.value - after.value;
+    if (gap < 0) return;
+    const start = rows[origin].id + ' (' + before.raw + ')';
+    const end = rows[child].id + ' (' + after.raw + ')';
+    const delta =
+      before.kind === 'day'
+        ? gap + tr(gap === 1 ? ' day early' : ' days early', ' 天')
+        : gap % 60000 === 0
+          ? tr(
+              gap / 60000 + (gap === 60000 ? ' minute early' : ' minutes early'),
+              '提前 ' + gap / 60000 + ' 分钟',
+            )
+          : tr(
+              gap / 1000 + (gap === 1000 ? ' second early' : ' seconds early'),
+              '提前 ' + gap / 1000 + ' 秒',
+            );
+    flag(child, 'reuseOrder', start + ' → ' + via + end + ' / ' + delta);
   };
   for (const [i, charge] of rows.entries()) {
     if (!tracked) continue;
@@ -163,11 +192,7 @@ export function reviewReuse(
       flag(i, 'reuseSource', (charge.from || '?') + ' → ' + id);
       continue;
     }
-    if (dateAt && parent !== i) {
-      if (days[parent] == null || days[i] == null || days[parent] === days[i])
-        charge.uncertainOrder = true;
-      else checkOrder(parent, i);
-    }
+    if (dateAt && parent !== i) checkOrder(parent, i);
     links.set(i, parent);
     const consumers = outgoing.get(parent) ?? [];
     consumers.push(i);
@@ -198,7 +223,16 @@ export function reviewReuse(
   // Carry the nearest dated source through undated intermediates. Each
   // positive transfer is visited once, independently of CSV order. A gap
   // in the mass evidence or a cycle cannot establish an indirect transfer.
-  if (crossLevel && links.size && days.includes(undefined)) {
+  // A timestamp in the middle must not hide an older calendar-day comparison
+  // (or vice versa). Carry only the nearest comparable source of each kind.
+  for (const kind of ['day', 'instant'] as const) {
+    if (format !== 'calendarReuse' && !current) break;
+    if (
+      !links.size ||
+      !dosedAt.some((t) => t?.kind === kind) ||
+      recoveredAt.every((t) => t?.kind === kind)
+    )
+      continue;
     const pending: number[] = [];
     const anchor: (number | undefined)[] = [];
     for (const [i, charge] of rows.entries()) {
@@ -206,12 +240,12 @@ export function reviewReuse(
       if (parent == null || !charge.reused || cyclic.has(parent)) pending.push(i);
     }
     for (const parent of pending) {
-      const origin = days[parent] == null ? anchor[parent] : parent;
+      const origin = recoveredAt[parent]?.kind === kind ? parent : anchor[parent];
       for (const child of outgoing.get(parent) ?? []) {
         if (!rows[child].reused || cyclic.has(child) || cyclic.has(parent)) continue;
         pending.push(child);
         anchor[child] = origin;
-        if (origin == null || origin === parent) continue;
+        if (origin == null || origin === parent || dosedAt[child]?.kind !== kind) continue;
         const via = (links.get(parent) === origin ? '' : '… → ') + rows[parent].id;
         checkOrder(origin, child, via + ' → ');
       }
@@ -289,6 +323,20 @@ export function reviewReuse(
             mg(available) +
             ' / Δ ' +
             mg(used - available),
+        );
+      }
+      // A positive remainder can be legitimate inventory. Only compare a
+      // declared disposal with measured draws. Never infer releases or credits.
+      if (
+        current &&
+        complete &&
+        destination === 'disposed' &&
+        allocation.disposed != null &&
+        available > used
+      ) {
+        warn(
+          'recoveryLeft',
+          label + ' / ' + mg(available) + ' − ' + mg(used) + ' = ' + mg(available - used),
         );
       }
       if (complete) allocation.left = mg(available - used);

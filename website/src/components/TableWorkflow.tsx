@@ -673,6 +673,7 @@ export default function TableWorkflow({
         <legend>{tr('Match columns and source units', '匹配来源列和原单位')}</legend>
         <div className="table-source-fields">
           {(task === 'quick' ? allFields : fields).map(([key, label, units]) => {
+            if ((key === 'recovery_completed_at' || key === 'dosed_at') && !tracking) return null;
             if (key === 'dose_volume_L' && !loading.column) return null;
             if ([...stockFields, ...allocationFields].some((k) => k === key) && !showStock)
               return null;
@@ -849,6 +850,14 @@ export default function TableWorkflow({
                     {tr(
                       'Use one source run ID per row. Enter 0 for measured zero and leave missing mass blank.',
                       '每行填写一个复用来源实验编号。实测为零填 0，缺测留空。',
+                    )}
+                  </small>
+                )}
+                {key === 'dosed_at' && (
+                  <small>
+                    {tr(
+                      'Use ISO timestamps with offsets, e.g. 2026-12-18T14:35+08:00. Without an event column we check the experiment record only. Confirm actual recovery before reuse.',
+                      '请带时区填写，如 2026-12-18T14:35+08:00。未映射事件列时仅比较实验记录时间，复用前请核实回收已完成。',
                     )}
                   </small>
                 )}
@@ -2178,6 +2187,8 @@ export default function TableWorkflow({
               mapping.run,
               mapping.catalyst_recovered_mg,
               mapping.final_recovered_destination,
+              mapping.recovery_completed_at,
+              mapping.dosed_at,
               Array.from(additions),
             ],
             mapping.effluent_volume_L.column,

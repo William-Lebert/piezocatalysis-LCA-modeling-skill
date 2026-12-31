@@ -355,6 +355,8 @@ test.each(['zh', 'en'] as const)(
     expect(notes()).toContain(over);
     expect(at(0)?.allocation).toMatchObject({ assigned: '250 mg', disposed: 100, left: '-50 mg' });
     expect(at(2)?.warnings.join()).not.toContain('AU04');
+    expect(at(5)?.warnings.join()).toContain('300 minutes early');
+    set(5, 'experiment_date', '2026-12-15T15:00:00+08:00');
     expect(at(5)?.warnings).toEqual([]);
     const { study, input } = entry;
     const source = JSON.parse(makeTaskInput(input, 'guided', 3, mapping, study, lang)).flows[1]
@@ -425,4 +427,95 @@ test('AU · check a terminal recovery even without reuse columns, and require di
   expect(at(0)?.warnings.join()).not.toContain('reused mass?');
   mapping.reserved_from_recovery_mg.column = mapping.disposed_from_recovery_mg.column;
   expect(() => generate(0)).toThrow(/distinct/);
+});
+
+const av = readFileSync('tests/fixtures/AV.csv', 'utf8');
+test.each(['zh', 'en'] as const)(
+  'AV · %s separate unmet disposition from losses and propagate the actual time gap',
+  (lang) => {
+    const { entry, at, set, generate } = setup(av);
+    const notes = () => meterNotes(entry, lang).get(3)?.join('\n') ?? '';
+    const time = lang === 'zh' ? '提前 35 分钟' : '35 minutes early';
+    const left = '335 mg − 255 mg = 80 mg';
+    expect(notes()).toContain(left);
+    expect(notes()).toContain(time);
+    expect(at(1)?.warnings.join()).toContain('AV01 (2026-12-18T14:35:00+08:00) → AV02');
+    expect(at(5)?.warnings).toEqual([]);
+    expect(at(5)?.uncertainOrder).toBeFalsy();
+    expect(at(0)?.allocation?.left).toBe('0 mg');
+    const { input, mapping, study } = entry;
+    const source = JSON.parse(makeTaskInput(input, 'guided', 3, mapping, study, lang)).flows[1]
+      .quantity.source;
+    expect(mappingMeterNote({ rows: [{ key: 'activity:prep-energy', source }] }, lang)).toBe(
+      notes(),
+    );
+    expect(generate(-1)).toContain(left);
+    set(1, 'experiment_date', '2026-12-18T15:00+09:00');
+    expect(notes()).toContain(time);
+    set(1, 'experiment_date', '2026-12-18T08:00Z');
+    expect(notes()).not.toContain(time);
+    expect(notes()).toContain(left);
+    set(3, 'disposed_from_recovery_mg', '335');
+    expect(meterNotes(entry, lang).size).toBe(0);
+  },
+);
+test('AV · keep retained stock, unknown amounts, actual zero and overdraw separate', () => {
+  const { at, set, mapping } = setup(av);
+  set(3, 'final_recovered_destination', 'retained');
+  expect(at(3)?.allocation?.left).toBe('80 mg');
+  expect(at(3)?.warnings).toEqual([]);
+  set(3, 'final_recovered_destination', 'disposed');
+  set(3, 'disposed_from_recovery_mg', '0');
+  expect(at(3)?.warnings.join()).toContain('335 mg − 0 mg = 335 mg');
+  set(3, 'disposed_from_recovery_mg', '');
+  expect(at(3)?.allocation?.left).toBeUndefined();
+  expect(at(3)?.warnings.join()).toContain('disposal ?');
+  set(3, 'disposed_from_recovery_mg', '415');
+  expect(at(3)?.warnings.join()).toContain('415 mg > 335 mg / Δ 80 mg');
+  set(3, 'disposed_from_recovery_mg', '255');
+  set(3, 'reserved_from_recovery_mg', '80');
+  expect(at(3)?.warnings).toEqual([]);
+  mapping.disposed_from_recovery_mg.column = '';
+  expect(at(3)?.warnings).toEqual([]);
+});
+test('AV · require valid offset times, keep equal instants and missing steps uncertain', () => {
+  const { at, set } = setup(av);
+  for (const v of [
+    '2026-12-18',
+    '2026-12-18T13:00',
+    '2026-12-18T06:35Z',
+    '2026-12-18T13:00-00:00',
+    '2026-12-18T13:00+14:30',
+    '2026-02-29T23:59Z',
+    '2026-12-17T24:00Z',
+    '2026-11-30T15:73Z',
+  ]) {
+    set(1, 'experiment_date', v);
+    expect(at(1)?.warnings).toEqual([]);
+    expect(at(1)?.uncertainOrder).toBe(true);
+  }
+  set(1, 'experiment_date', '');
+  set(3, 'experiment_date', '2026-12-18T06:00Z');
+  expect(at(3)?.warnings.join()).toContain('→ AV02 → AV04 (2026-12-18T06:00Z) / 35 minutes early');
+  set(1, 'reused_dry_mg', '0');
+  expect(at(3)?.warnings.join()).not.toContain('35 minutes early');
+});
+test('AV · explicit recovery and dosing times take precedence, even across midnight', () => {
+  const { mapping, set, at } = setup(
+    av
+      .trimEnd()
+      .split('\n')
+      .map((line, i) => line + (i === 0 ? ',recovery_completed_at,dosed_at' : ',,'))
+      .join('\n'),
+  );
+  expect(mapping.dosed_at.column).toBe('dosed_at');
+  set(0, 'recovery_completed_at', '2026-12-19T00:05+08:00');
+  set(1, 'dosed_at', '2026-12-18T15:30:00Z');
+  expect(at(1)?.warnings.join()).toContain('35 minutes early');
+  set(1, 'dosed_at', '2026-12-18T16:06Z');
+  expect(at(1)?.uncertainOrder).toBeFalsy();
+  expect(at(1)?.warnings).toEqual([]);
+  set(1, 'dosed_at', '');
+  expect(at(1)?.uncertainOrder).toBe(true);
+  expect(at(1)?.warnings).toEqual([]);
 });

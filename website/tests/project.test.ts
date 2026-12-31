@@ -249,3 +249,60 @@ test('AU · replay the previous date checks only for an exact project and source
     'sourceChanged',
   );
 });
+test('AV · restore pre-clock inputs by digest and recheck the current table', async () => {
+  const text = readFileSync('tests/fixtures/AV.csv', 'utf8');
+  const source = new File([text], 'AV.csv');
+  const table = readTable(text, 'csv');
+  const input = { table, name: source.name, fileSha256: await digest(await source.arrayBuffer()) };
+  const mapping = defaultMapping(table);
+  const study: Preparation['study'] = {
+    source: 'AV',
+    boundary: 'Lab',
+    target: 96,
+    production: 1000,
+    uses: 7,
+    evidence: 'scenario',
+    energyMode: 'meter',
+    prepDevices: [],
+  };
+  const guided: Preparation = { input, mapping, study, row: 3, sourceLang: 'en' };
+  const raw = makeTaskInput(
+    input,
+    'guided',
+    3,
+    mapping,
+    study,
+    'en',
+    'en',
+    undefined,
+    'calendarReuse',
+  );
+  expect(raw).not.toContain('35 minutes early');
+  expect(raw).not.toContain('335 mg − 255 mg');
+  const saved = JSON.parse(
+    await saveProject(
+      {
+        active: 'guided',
+        prepared: { guided },
+        drafts: { guided: raw },
+        reports: {},
+        review: false,
+      },
+      '91d6fe870e8fb6eb35aece44d079204293f78108',
+    ),
+  );
+  delete saved.project.records.guided.mapping.dosed_at;
+  delete saved.project.records.guided.mapping.recovery_completed_at;
+  saved.sha256 = await digest(JSON.stringify(saved.project));
+  const file = new File([JSON.stringify(saved)], 'old.json');
+  const restored = await restoreProject(file, source, 'zh');
+  expect(restored.drafts.guided).toBe(raw);
+  const item = restored.prepared.guided;
+  if (!item) throw Error('Missing guided record');
+  const notes = meterNotes(item, 'zh').get(3)?.join();
+  expect(notes).toContain('提前 35 分钟');
+  expect(notes).toContain('335 mg − 255 mg = 80 mg');
+  await expect(
+    restoreProject(file, new File([text.replace(',255,0', ',335,0')], source.name), 'zh'),
+  ).rejects.toThrow('sourceChanged');
+});

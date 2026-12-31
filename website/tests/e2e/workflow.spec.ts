@@ -4307,6 +4307,39 @@ for (const zh of [true, false]) {
   }
 
   test(
+    lang + ' AV01–AV06 · reconcile disposition and offset-aware reuse times',
+    async ({ page }) => {
+      const csv = await readFile('tests/fixtures/AV.csv', 'utf8');
+      const { form } = await openBatch(page, 'AV.csv', csv);
+      const findings = form.locator('.reuse-review li');
+      const charge = form.locator('.charge-summary');
+      const early = zh ? '提前 35 分钟' : '35 minutes early';
+      const left = '335 mg − 255 mg = 80 mg';
+      await expect(findings).toHaveCount(2);
+      const order = findings.filter({ hasText: early });
+      await order.getByRole('button', { name: /AV02/ }).click();
+      await expect(charge).toContainText('AV01 (2026-12-18T14:35:00+08:00) → AV02');
+      await order.getByRole('button', { name: /AV04/ }).click();
+      await expect(charge).toContainText(early);
+      await expect(charge).toContainText(left);
+      await expect(charge.locator('dd')).toHaveText(['250 mg', '420 mg', '60 mg']);
+      await expect(findings.filter({ hasText: 'AV06' })).toHaveCount(0);
+      const correct = csv.replace('14:00:00+08:00', '08:00:00Z');
+      for (const record of [
+        correct.replace(',255,0', ',335,0'),
+        correct.replace('0.335,disposed', '0.335,retained'),
+      ]) {
+        const clean = await openBatch(page, 'AV-clear.csv', record);
+        await expect(clean.form.locator('.reuse-review')).toHaveCount(0);
+        await clean.form.locator('[name=deviceRun]').selectOption('5');
+        const summary = clean.form.locator('.charge-summary');
+        await expect(summary).toContainText('AV06');
+        await expect(summary).not.toContainText(zh ? '不足以判断' : 'cannot establish');
+      }
+    },
+  );
+
+  test(
     lang + ' AU01–AU06 · check sparse dates and split recovery through AU04',
     async ({ page }) => {
       const csv = await readFile('tests/fixtures/AU.csv', 'utf8');
@@ -4317,7 +4350,9 @@ for (const zh of [true, false]) {
       await expect(form.locator('#source-disposed_from_recovery_mg')).toHaveValue(
         'disposed_from_recovery_mg',
       );
-      await expect(check.locator('li')).toHaveCount(2);
+      await expect(check.locator('li')).toHaveCount(3);
+      await check.getByRole('button', { name: /AU06/ }).click();
+      await expect(charge).toContainText(zh ? '提前 300 分钟' : '300 minutes early');
       await check.getByRole('button', { name: /AU01/ }).click();
       await expect(charge).toContainText(zh ? '处置 100 mg' : 'Disposed 100 mg');
       await expect(charge).toContainText(over);
@@ -4331,7 +4366,10 @@ for (const zh of [true, false]) {
       await expect(charge).toContainText(zh ? '1 天' : '1 day early');
       await expect(charge).toContainText(over);
       await expect(charge.locator('dd')).toHaveText(['270 mg', '400 mg', '80 mg']);
-      const fixed = csv.replace(',7.2,100', ',7.2,50').replace('2026-12-09', '2026-12-12');
+      const fixed = csv
+        .replace(',7.2,100', ',7.2,50')
+        .replace('2026-12-09', '2026-12-12')
+        .replace('T09:00:00', 'T15:00:00');
       const clean = await openBatch(page, 'AU-fixed.csv', fixed);
       await expect(clean.form.locator('.reuse-review')).toHaveCount(0);
       await expect(clean.form.locator('.charge-summary')).toContainText(
