@@ -1,3 +1,4 @@
+import { allocationFields } from '../lib/workflows/catalyst';
 import { coverageNote, pendingDevices, sourceAt } from '../lib/workflows/device-coverage';
 import { ChargeSummary } from './ReuseReview';
 import CatalystReview from './CatalystReview';
@@ -307,7 +308,7 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
       )}
       {!preparing && readings && readings.size > 0 && (
         <div className="meter-continuity meter-notes" role="alert">
-          <strong>{active && (active.mapping.reused_from_run.column || active.mapping.reused_dry_mg.column)
+          <strong>{active && allocationFields.some((key) => active.mapping[key].column)
             ? tr('Check batch, reuse and meter records before interpreting results', '解释结果前请核对批次、复用和电表记录')
             : tr('Check batch and meter records before interpreting results','解释结果前请核对批次和电表记录')}</strong>
           <ul>{Array.from(new Set(Array.from(readings.values()).flat()), (note) => <li key={note}>{note}</li>)}</ul>

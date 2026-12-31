@@ -28,10 +28,16 @@ const roles = {
   reused_dry_mg:
     /^(?:reused[ _-]dry(?:[ _-]mass)?|复用干质量|复用催化剂干质量)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
   reused_from_run: /^(?:reused[ _-]from[ _-]run|复用来源实验(?:编号)?|复用来源)$/i,
+  disposed_from_recovery_mg:
+    /^(?:disposed[ _-]from[ _-]recovery|回收后处置量|回收料处置量)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
+  reserved_from_recovery_mg:
+    /^(?:(?:reserved|archived|sampled)[ _-]from[ _-]recovery|回收后留样量|回收料留样量)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
   batch_opening_g: /^(?:batch_opening|期初库存)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
   batch_makeup_g: /^(?:batch_makeup|外来补料)(?=[\s_([·-]+(?:mg|g|kg)[)\]]?$)/i,
 };
 export const reuseFields = ['reused_from_run', 'reused_dry_mg'] as const;
+export const recoveryFields = ['disposed_from_recovery_mg', 'reserved_from_recovery_mg'] as const;
+export const allocationFields = [...reuseFields, ...recoveryFields] as const;
 export const stockFields = ['fresh_catalyst_g', 'batch_opening_g', 'batch_makeup_g'] as const;
 export const catalystFields = Object.keys(roles) as (keyof typeof roles)[];
 export function catalystColumn(table: Table, key: keyof Mapping) {
@@ -52,7 +58,7 @@ export function catalystColumn(table: Table, key: keyof Mapping) {
         ? 'mg/L'
         : dimension === 'volume'
           ? 'L'
-          : key === 'reused_dry_mg'
+          : key === 'reused_dry_mg' || recoveryFields.some((k) => k === key)
             ? 'mg'
             : 'g',
   };

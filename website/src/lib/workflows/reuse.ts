@@ -1,6 +1,13 @@
 import type { Table } from '../io/table';
 import { t, type Lang } from '../site';
-import { type DoseReader, massLedger, milligrams, reuseFields, type StockReview } from './catalyst';
+import {
+  type DoseReader,
+  massLedger,
+  milligrams,
+  recoveryFields,
+  reuseFields,
+  type StockReview,
+} from './catalyst';
 import { meterNote, type ReviewKind } from './device-coverage';
 import type { Mapping } from './table-input';
 
@@ -11,7 +18,14 @@ export type Charge = {
   reused?: number;
   from: string;
   tracked: boolean;
-  allocation?: { source: string; recovered: number; assigned: string; left: string };
+  allocation?: {
+    source: string;
+    recovered: number;
+    assigned?: string;
+    disposed?: number;
+    reserved?: number;
+    left?: string;
+  };
   warnings: string[];
   // Original finding → selected run’s downstream explanation.
   upstream?: Map<string, string>;
@@ -40,9 +54,11 @@ export function reviewReuse(
   doseAt: DoseReader,
   recovery: (i: number) => Recovery,
   dateAt: ((i: number) => string) | undefined,
+  crossLevel: boolean,
 ) {
   const tracked = reuseFields.some((k) => m[k].column);
-  if (!tracked && !m.fresh_catalyst_g.column) return;
+  const destinations = recoveryFields.filter((k) => m[k].column);
+  if (!tracked && !destinations.length && !m.fresh_catalyst_g.column) return;
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const column = (key: keyof Mapping) => table.headers.indexOf(m[key].column);
   const run = column('run'),
@@ -77,7 +93,7 @@ export function reviewReuse(
     return charge;
   };
   // A fresh-only preview has no links. A tracked run can draw from any source row.
-  if (!tracked) {
+  if (!tracked && !destinations.length) {
     for (const i of row < 0 ? table.rows.keys() : [row]) chargeAt(i);
     return;
   }
@@ -89,7 +105,23 @@ export function reviewReuse(
   };
   const links = new Map<number, number>();
   const outgoing = new Map<number, number[]>();
+  const dates = tracked && dateAt ? rows.map((_, i) => dateAt(i)) : [];
+  const days = dates.map(day);
+  const checkOrder = (origin: number, child: number, via = '') => {
+    const before = days[origin],
+      after = days[child];
+    if (before == null || after == null || after >= before) return;
+    const gap = before - after;
+    const start = rows[origin].id + ' (' + dates[origin] + ')';
+    const end = rows[child].id + ' (' + dates[child] + ')';
+    flag(
+      child,
+      'reuseOrder',
+      start + ' → ' + via + end + ' / ' + gap + tr(gap === 1 ? ' day early' : ' days early', ' 天'),
+    );
+  };
   for (const [i, charge] of rows.entries()) {
+    if (!tracked) continue;
     const { id, dose, reused, fresh } = charge;
     if (reused == null || fresh == null || dose == null) {
       const pending = [
@@ -132,20 +164,9 @@ export function reviewReuse(
       continue;
     }
     if (dateAt && parent !== i) {
-      const start = dateAt(parent);
-      const end = dateAt(i);
-      const before = day(start);
-      const after = day(end);
-      if (before == null || after == null || before === after) charge.uncertainOrder = true;
-      else if (after < before) {
-        const days = before - after;
-        flag(
-          i,
-          'reuseOrder',
-          `${charge.from} (${start}) → ${id} (${end}) / ${days}` +
-            tr(days === 1 ? ' day early' : ' days early', ' 天'),
-        );
-      }
+      if (days[parent] == null || days[i] == null || days[parent] === days[i])
+        charge.uncertainOrder = true;
+      else checkOrder(parent, i);
     }
     links.set(i, parent);
     const consumers = outgoing.get(parent) ?? [];
@@ -174,22 +195,50 @@ export function reviewReuse(
       }
     }
   }
-  for (const [parent, consumers] of outgoing) {
+  // Carry the nearest dated source through undated intermediates. Each
+  // positive transfer is visited once, independently of CSV order. A gap
+  // in the mass evidence or a cycle cannot establish an indirect transfer.
+  if (crossLevel && links.size && days.includes(undefined)) {
+    const pending: number[] = [];
+    const anchor: (number | undefined)[] = [];
+    for (const [i, charge] of rows.entries()) {
+      const parent = links.get(i);
+      if (parent == null || !charge.reused || cyclic.has(parent)) pending.push(i);
+    }
+    for (const parent of pending) {
+      const origin = days[parent] == null ? anchor[parent] : parent;
+      for (const child of outgoing.get(parent) ?? []) {
+        if (!rows[child].reused || cyclic.has(child) || cyclic.has(parent)) continue;
+        pending.push(child);
+        anchor[child] = origin;
+        if (origin == null || origin === parent) continue;
+        const via = (links.get(parent) === origin ? '' : '… → ') + rows[parent].id;
+        checkOrder(origin, child, via + ' → ');
+      }
+    }
+  }
+
+  // Include terminal runs too. Never add a second disposal inferred from
+  // the route label, or treat an unmapped destination as a measured zero.
+  const sources = destinations.length ? rows.keys() : outgoing.keys();
+  for (const parent of sources) {
+    const consumers = outgoing.get(parent) ?? [];
     const affected = [parent, ...consumers];
-    const label =
-      rows[parent].id +
-      ' → ' +
-      consumers
-        .slice(0, 5)
-        .map((i) => rows[i].id)
-        .join(', ') +
-      (consumers.length > 5 ? ' …' : '');
+    const label = !consumers.length
+      ? rows[parent].id
+      : rows[parent].id +
+        ' → ' +
+        consumers
+          .slice(0, 5)
+          .map((i) => rows[i].id)
+          .join(', ') +
+        (consumers.length > 5 ? ' …' : '');
     const warn = (kind: ReviewKind, detail: string) => {
       for (const i of affected) flag(i, kind, detail);
     };
     const { mg: recovered, destination } = recovery(parent);
-    if (destination === 'disposed') warn('reuseDisposed', label);
-    else if (destination !== 'retained')
+    if (consumers.length && destination === 'disposed') warn('reuseDisposed', label);
+    else if (consumers.length && destination !== 'retained')
       warn('reusePending', label + ' / ' + tr('destination?', '回收去向待核实'));
     if (recovered == null) {
       warn('reusePending', label + ' / ' + tr('recovered mass?', '回收量待核实'));
@@ -199,22 +248,51 @@ export function reviewReuse(
     const known = amounts.filter((v): v is number => v != null);
     if (known.length !== amounts.length)
       warn('reusePending', label + ' / ' + tr('reused mass?', '复用量待核实'));
-    try {
-      const { available, used, mg } = massLedger([recovered], known);
-      if (used > available)
-        warn(
-          'reuseOver',
-          label + ' / ' + mg(used) + ' > ' + mg(available) + ' / Δ ' + mg(used - available),
-        );
-      if (known.length === amounts.length) {
-        const allocation = {
-          source: label,
-          recovered,
-          assigned: mg(used),
-          left: mg(available - used),
-        };
-        rows[parent].allocation = allocation;
+    const extra: number[] = [];
+    const allocation: NonNullable<Charge['allocation']> = { source: label, recovered };
+    const parts: string[] = [];
+    for (const key of destinations) {
+      const disposal = key === 'disposed_from_recovery_mg';
+      const name = disposal ? tr('disposal', '处置') : tr('reserved sample', '留样');
+      let value: number | undefined;
+      try {
+        value = milligrams(table, parent, m[key]);
+      } catch {
+        // Invalid amounts remain unknown, never deductions or credits.
       }
+      if (value == null) {
+        warn('reusePending', label + ' / ' + name + ' ?');
+        continue;
+      }
+      allocation[disposal ? 'disposed' : 'reserved'] = value;
+      extra.push(value);
+      parts.push(name + ' ' + value + ' mg');
+    }
+    try {
+      const { available, used, mg } = massLedger([recovered], [...known, ...extra]);
+      const complete = known.length === amounts.length && extra.length === destinations.length;
+      const assigned = extra.length ? massLedger([recovered], known) : { mg, used };
+      if (known.length === amounts.length) allocation.assigned = assigned.mg(assigned.used);
+      if (used > available) {
+        const split = extra.some((n) => n > 0);
+        const detail = split
+          ? [tr('reuse ', '复用 ') + assigned.mg(assigned.used), ...parts].join(' + ') + ' = '
+          : '';
+        warn(
+          split ? 'recoveryOver' : 'reuseOver',
+          label +
+            ' / ' +
+            (complete || !destinations.length ? '' : tr('Known amounts only / ', '仅计已知量 / ')) +
+            detail +
+            mg(used) +
+            ' > ' +
+            mg(available) +
+            ' / Δ ' +
+            mg(used - available),
+        );
+      }
+      if (complete) allocation.left = mg(available - used);
+      if (complete || destinations.length) rows[parent].allocation = allocation;
     } catch {
       warn('reusePending', label + ' / mg');
     }

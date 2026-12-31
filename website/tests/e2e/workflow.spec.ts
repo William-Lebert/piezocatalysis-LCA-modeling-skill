@@ -4306,6 +4306,40 @@ for (const zh of [true, false]) {
     return { form, alerts: form.locator('.preparation-meter .meter-conflict') };
   }
 
+  test(
+    lang + ' AU01–AU06 · check sparse dates and split recovery through AU04',
+    async ({ page }) => {
+      const csv = await readFile('tests/fixtures/AU.csv', 'utf8');
+      const { form } = await openBatch(page, 'AU.csv', csv);
+      const check = form.locator('.reuse-review');
+      const charge = form.locator('.charge-summary');
+      const over = '350 mg > 300 mg / Δ 50 mg';
+      await expect(form.locator('#source-disposed_from_recovery_mg')).toHaveValue(
+        'disposed_from_recovery_mg',
+      );
+      await expect(check.locator('li')).toHaveCount(2);
+      await check.getByRole('button', { name: /AU01/ }).click();
+      await expect(charge).toContainText(zh ? '处置 100 mg' : 'Disposed 100 mg');
+      await expect(charge).toContainText(over);
+      await check
+        .locator('li')
+        .filter({ hasText: '2026-12-10' })
+        .getByRole('button', { name: /AU04/ })
+        .click();
+      await expect(form.locator('.run-preview')).toBeFocused();
+      await expect(charge).toContainText('AU01 (2026-12-10) → AU02 → AU04 (2026-12-09)');
+      await expect(charge).toContainText(zh ? '1 天' : '1 day early');
+      await expect(charge).toContainText(over);
+      await expect(charge.locator('dd')).toHaveText(['270 mg', '400 mg', '80 mg']);
+      const fixed = csv.replace(',7.2,100', ',7.2,50').replace('2026-12-09', '2026-12-12');
+      const clean = await openBatch(page, 'AU-fixed.csv', fixed);
+      await expect(clean.form.locator('.reuse-review')).toHaveCount(0);
+      await expect(clean.form.locator('.charge-summary')).toContainText(
+        zh ? '处置 50 mg' : 'Disposed 50 mg',
+      );
+    },
+  );
+
   test(lang + ' AT01–AT06 · trace a split upstream and check dates by run ID', async ({ page }) => {
     const csv = await readFile('tests/fixtures/AT.csv', 'utf8');
     const { form } = await openBatch(page, 'AT.csv', csv);

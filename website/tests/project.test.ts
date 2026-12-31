@@ -192,3 +192,60 @@ test('AT · restore exact pre-trace inputs, rebuild current warnings and reject 
   const changed = new File([text.replace('2026-12-12', '2026-12-14')], source.name);
   await expect(restoreProject(saved, changed, 'zh')).rejects.toThrow('sourceChanged');
 });
+
+test('AU · replay the previous date checks only for an exact project and source digest', async () => {
+  const text = readFileSync('tests/fixtures/AU.csv', 'utf8');
+  const source = new File([text], 'AU.csv');
+  const table = readTable(text, 'csv');
+  const input = { table, name: source.name, fileSha256: await digest(await source.arrayBuffer()) };
+  const mapping = defaultMapping(table);
+  mapping.disposed_from_recovery_mg.column = '';
+  const study: Preparation['study'] = {
+    source: 'AU',
+    boundary: 'Lab',
+    target: 96,
+    production: 1000,
+    uses: 5,
+    evidence: 'scenario',
+    energyMode: 'meter',
+    prepDevices: [],
+  };
+  const guided: Preparation = { input, mapping, study, row: 3, sourceLang: 'en' };
+  const raw = makeTaskInput(
+    input,
+    'guided',
+    3,
+    mapping,
+    study,
+    'en',
+    'en',
+    undefined,
+    'adjacentReuse',
+  );
+  expect(raw).not.toContain('1 day early');
+  const saved = JSON.parse(
+    await saveProject(
+      {
+        active: 'guided',
+        prepared: { guided },
+        drafts: { guided: raw },
+        reports: {},
+        review: false,
+      },
+      '42d6dc56a0c450c8a9537150eda965ac1a1205bf',
+    ),
+  );
+  delete saved.project.records.guided.mapping.disposed_from_recovery_mg;
+  delete saved.project.records.guided.mapping.reserved_from_recovery_mg;
+  saved.sha256 = await digest(JSON.stringify(saved.project));
+  const file = new File([JSON.stringify(saved)], 'legacy.json');
+  const restored = await restoreProject(file, source, 'zh');
+  expect(restored.drafts.guided).toBe(raw);
+  const current = restored.prepared.guided;
+  if (!current) throw Error('Missing guided record');
+  expect(current.mapping.disposed_from_recovery_mg.column).toBe('');
+  expect(meterNotes(current, 'zh').get(3)?.join()).toContain('1 天');
+  await expect(restoreProject(file, new File([text + '\n'], 'AU.csv'), 'zh')).rejects.toThrow(
+    'sourceChanged',
+  );
+});

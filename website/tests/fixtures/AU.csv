@@ -1,0 +1,7 @@
+run,experiment_date,influent_volume_mL,effluent_volume_mL,in_mg_L,out_mg_L,meter_Wh,meter_id,stirrer_Wh,stirrer_meter_id,pump_Wh,pump_meter_id,catalyst_mg,fresh_catalyst_mg,reused_from_run,reused_dry_mg,catalyst_recovered_g,final_recovered_destination,prep_batch_id,yield_g,precursor_g,prep_Wh,wash_L,effective_uses,experiment_location,calibration_id,pollutant,water_matrix,process_route,pH,disposed_from_recovery_mg
+AU01,2026-12-10,1200,1200,26,6,22,U101,3,U102,1,U103,350,350,,0,0.3,retained,BU41,2,6,800,0.6,5,AU synthetic lab,AU-108,Indigo carmine,synthetic water,photo,7.2,100
+AU02,,1500,1500,23,5,27,U101,4,U102,2,U103,240,90,AU01,150,0.195,retained,BU41,2,6,800,0.6,5,AU synthetic lab,AU-108,Indigo carmine,synthetic water,photo,7.2,0
+AU03,2026-12-13,1250,1250,25,9,25,U101,3,U102,2,U103,180,80,AU01,100,0.145,disposed,BU41,2,6,800,0.6,5,AU synthetic lab,AU-108,Indigo carmine,synthetic water,photo,7.2,145
+AU04,2026-12-09,2000,2000,21,5,33,U101,5,U102,2,U103,400,270,AU02,130,0.345,disposed,BU41,2,6,800,0.6,5,AU synthetic lab,AU-108,Indigo carmine,synthetic water,photo,7.2,345
+AU05,2026-12-15T14:00:00+08:00,1800,1800,24,9,34,U101,4,U102,2,U103,280,280,,0,0.24,retained,BU42,2,6,800,0.6,5,AU synthetic lab,AU-108,Indigo carmine,synthetic water,photo,7.2,0
+AU06,2026-12-15T09:00:00+08:00,1600,1600,21,6,30,U101,4,U102,2,U103,240,0,AU05,240,0.21,disposed,BU42,2,6,800,0.6,5,AU synthetic lab,AU-108,Indigo carmine,synthetic water,photo,7.2,210

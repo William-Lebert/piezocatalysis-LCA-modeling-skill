@@ -128,6 +128,16 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
 3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
 
+### 跨级日期与回收去向 / Dates and recovery allocations
+
+1. 将[合成表 AU01–AU06](tests/fixtures/AU.csv) 导入 Quick Audit。沿明确且有正复用量的同批来源核对完整日期。AU02 日期缺失，AU04 仍比上游 AU01 早 1 天。核对每一步的实际回收与使用时间，不能据此反推 AU02 日期。
+2. 分别映射回收后处置量 `disposed_from_recovery_mg` 和可选留样量 `reserved_from_recovery_mg`，支持 mg、g、kg。按来源实验填写独立且互斥的干质量。留样指不再供本次复用分配的部分。实测零填 0，缺测留空。未映射的去向不参加计算。AU01 留存的 300 mg 中，AU02 和 AU03 分走 150 和 100 mg，另处置 100 mg，超出 50 mg。这里的差额与未回收部分分开，不能用于推断排放或直接修改清单。
+3. 选择净电量并独立追加搅拌和泵，以 96 mg 表观去除为目标。导回报告，选 AU04 进入 Guided LCA。核对映射表的制备用电来源和关联贡献图。将副本中的 AU01 处置量改为 50 mg、AU04 日期改为 2026-12-12，两项异常应解除，AU02 仍待补日期。旧项目保留原映射，需从原表重新映射新增去向。
+
+Load the [AU fixture](tests/fixtures/AU.csv) in Quick Audit. AU04 predates AU01 by one day even though the intermediate run AU02 has no date. Verify each transfer separately. Map mutually exclusive dry amounts disposed or reserved from recovery in mg, g or kg. Use zero for measured zero and blanks for missing readings. Unmapped routes are excluded. AU01 allocates 250 mg to reuse and 100 mg to disposal from a 300 mg recovery. The 50 mg excess is independent of unrecovered mass.
+
+Use net electricity with independently metered stirring and pumping. Target 96 mg apparent removal and follow AU04 into Guided LCA. Inspect the preparation electricity source and linked contribution charts. In a copy, set AU01 disposal to 50 mg and AU04 to 2026-12-12. Both findings clear while AU02 still needs a date. Older projects keep their original mappings. Remap the original table to include new destinations.
+
 ### 多级复用与日期核对 / Reuse history and dates
 
 1. 导入[合成表 AT01–AT06](tests/fixtures/AT.csv)，确认映射并在 Quick Audit 查看复用提示。AT01 回收 300 mg，AT02、AT03 分别用了 220、150 mg。点“下游 · 查看 AT04”可见 AT02 的来源有 70 mg 超额。AT04 仍是新领 60 mg、复用 180 mg、投加 240 mg。上游差额只提示，不扣库存或改变分摊。
