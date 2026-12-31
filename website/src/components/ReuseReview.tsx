@@ -100,8 +100,8 @@ export function ChargeSummary({
         <small>
           <bdi>{from}</bdi> → <bdi>{charge.id}</bdi> ·{' '}
           {tr(
-            'The dates cannot establish the order for this step. Verify actual recovery and reuse times.',
-            '这一步的日期不足以判断先后，请核对实际回收和复用时间。',
+            'Check recovery and dosing times. Use explicit UTC offsets for timestamps. Equal or incomplete records cannot establish order.',
+            '这一步的记录不足以判断先后。请核对回收与投加时间，并为时刻注明时区。',
           )}
         </small>
       )}

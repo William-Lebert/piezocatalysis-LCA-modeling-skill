@@ -152,7 +152,13 @@ function prepareRecord(
   }
   if (!Object.hasOwn(mapping, 'meter_channel')) mapping.meter_channel = { column: '', unit: '' };
   // Keep the inputs of version 1 projects unchanged until the user remaps them.
-  for (const key of ['prep_batch_id', 'prep_meter_id', 'prep_meter_channel'])
+  for (const key of [
+    'recovery_completed_at',
+    'dosed_at',
+    'prep_batch_id',
+    'prep_meter_id',
+    'prep_meter_channel',
+  ])
     if (!Object.hasOwn(mapping, key)) mapping[key] = { column: '', unit: '' };
   for (const key of ['prep_start_kWh', 'prep_end_kWh'])
     if (!Object.hasOwn(mapping, key)) mapping[key] = { column: '', unit: 'kWh' };
@@ -306,12 +312,12 @@ async function verifiedInput(item: Preparation, task: TableTask, lang: Lang, exp
       unsafeDoseUnit(input.table, mapping, k),
     );
   const formats: (SourceFormat | ReuseFormat)[] = archivedUnit ? ['beforeDose'] : ['current'];
-  if (
-    !archivedUnit &&
-    reuseFields.some((k) => mapping[k].column) &&
-    !recoveryFields.some((k) => mapping[k].column)
-  )
-    formats.push('adjacentReuse', 'directReuse');
+  if (!archivedUnit && !mapping.recovery_completed_at.column && !mapping.dosed_at.column) {
+    const tracked = reuseFields.some((k) => mapping[k].column);
+    const destinations = recoveryFields.some((k) => mapping[k].column);
+    if (tracked || destinations) formats.push('calendarReuse');
+    if (tracked && !destinations) formats.push('adjacentReuse', 'directReuse');
+  }
   // Prior projects have no stock annotations. Accept the earlier text only
   // on an exact digest match. A newly mapped loading must never be ignored.
   if (!archivedUnit && !usesDoseFields && mapping.prep_batch_id.column) formats.push('beforeDose');

@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 回收剩余量与复用时刻
+
+已标为处置的回收料有去向未核清时提示剩余量。工作流可按带时区的时间戳比较来源与复用记录，支持分别映射回收完成和投加时刻。关联贡献图和映射表保留提示。科研计算、导出字段及原项目摘要验证保持不变。
+
+Workflows flag unallocated mass after recorded disposal and compare time-zone-aware reuse records. Recovery completion and dosing times can be mapped separately. Linked contribution charts and mappings carry the warnings. Calculation rules, export fields and saved input verification are unchanged.
+
 ## Unreleased · 跨级复用日期与回收去向
 
 工作流可跨过缺日期的中间实验核对复用顺序，按回收来源核对复用、处置与留样的合计。前景映射与关联贡献图保留异常提示。原有清单计算和导出字段不变。
