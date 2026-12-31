@@ -307,6 +307,10 @@ Replacement sensitivity contributions must state their own `replacement_source` 
 
 For a missing input, restore the original bytes and pass preflight before rebuilding in a fresh directory. For a wrong specification on an intact batch, repeat only the read-only screen with the approved file. Preserve prior evidence. Discard partial results after input or calculation errors (1), bad arguments (2) or interruption (130).
 
+**A13 独立回放 / Independent replay**　为回放保留单独的干净解包目录。普通 Python 调用可能写入 `__pycache__/*.pyc`，导致核验拒绝运行。`-B` 仅防止新写入。保留失败现场，从已核准的原 ZIP 重新解到空目录，更新安装路径并指定全新输出目录。详见下方独立回放指南。
+
+Keep a dedicated clean extraction for A13 replay. Python bytecode left by earlier runs will block verification even with `-B`. Preserve the failed run, extract the verified ZIP into an empty directory, update the installation path and choose a new output directory.
+
 [五类双语请求 / Five bilingual requests](piezocatalysis-lca-modeling/assets/examples/synthetic-paired-water-service/routes.md) · [独立回放 / Independent replay](piezocatalysis-lca-modeling/assets/examples/synthetic-capabilities/README.md)
 
 - **Quick Audit / 快速审查**: inspect only the supplied experiment, inventory, model, or mapping. Identify missing units, evidence, functional unit, boundary, energy, catalyst fate and uncertainty; do not fabricate impacts.

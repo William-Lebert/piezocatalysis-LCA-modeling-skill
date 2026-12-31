@@ -146,6 +146,27 @@ class ConsumerTests(unittest.TestCase):
         self.entry.write_bytes(script)
         self.assertEqual(self.inspect(digest), self.entry)
 
+    def test_cache_does_not_mask_changed_or_missing_files(self):
+        pin = self.pack(self.data)
+        cache = self.entry.parent / '__pycache__'
+        cache.mkdir()
+        (cache / 'module.pyc').write_bytes(b'cache')
+        self.entry.write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'installation differs.*changed file.*fresh'):
+            self.inspect(pin)
+        self.entry.unlink()
+        with self.assertRaisesRegex(ValueError, 'incomplete installation.*fresh'):
+            self.inspect(pin)
+
+    def test_cache_directory_does_not_exempt_other_files(self):
+        pin = self.pack(self.data)
+        cache = self.entry.parent / '__pycache__'
+        cache.mkdir()
+        (cache / 'module.pyc').write_bytes(b'cache')
+        (cache / 'other.py').write_bytes(b'extra')
+        with self.assertRaisesRegex(ValueError, 'installation differs.*unexpected file.*fresh'):
+            self.inspect(pin)
+
     def test_consumer_checks_identity_and_policy_even_with_matching_archive_digest(self):
         for key, value in [('entrypoint', '../other.py'), ('software_version', '2.7.0'),
                            ('schema_version', 'piezolca.capabilities/99'), ('product', 'other')]:

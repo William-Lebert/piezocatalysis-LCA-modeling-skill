@@ -31,6 +31,22 @@ python -I -B -S -X utf8 "$CALLER/replay_a13.py" \
 
 Read `receipt.json`, `stdout` and `stderr` together. The final index links the six checked responses to the two ZIP digests, the original cases and their exact specification bytes. Keep receipts private. A failed or timed-out attempt cannot stand in for a successful run. Recheck raw records against the approved inputs before reuse.
 
+## 安装核验与恢复 / Installation checks and recovery
+
+为回放单独解压两份已核准的 ZIP。源码包选取项目目录内的 `piezocatalysis-lca-modeling/`，Skill 包选取同名顶层目录。核验覆盖该目录下的全部文件，每次调用前都要与对应 ZIP 逐字节相符。把日常测试、调用方副本及输出放在目录外。
+
+| 提示 / Message | 处理 / Action |
+|---|---|
+| `archive digest mismatch` | 停止并重新核对原始 ZIP 和独立记录中的摘要。Stop and check the ZIP against the independently approved digest. |
+| `extra Python bytecode in __pycache__` | 发现归档外的缓存文件。即使原件相符也拒绝执行。Extra bytecode blocks execution even when the original files match. |
+| `changed file`、`incomplete installation`、`unexpected file`、`unexpected link` | 文件变更、缺件、额外文件或链接均须核查。Check for edits, missing or extra files and links. |
+
+保留失败目录。将报错版本的已核准 ZIP 解到新的空目录，更新对应的 `--skill` 或 `--legacy-skill` 路径，另选一个尚不存在的 `--output-dir`，重跑上面的命令。不要在旧目录上覆盖解压。若需先检查新版环境，使用 `python -I -B -S "$CANDIDATE_SKILL_DIR/scripts/piezolca.py" doctor`。`-B` 只防止本次解释器写入新缓存，不能清除或核准已有缓存。
+
+Use a dedicated extraction for each version. For a source ZIP, select the `piezocatalysis-lca-modeling/` directory inside the project. For a Skill ZIP, select that top-level directory. Each call checks every file there against the pinned ZIP. Keep tests, caller copies and outputs outside it.
+
+Preserve the failed run. Extract the affected verified ZIP into a new empty directory, update `--skill` or `--legacy-skill`, and rerun with a new, nonexistent `--output-dir`. Extracting over the old tree can leave extra files behind. Use the candidate `doctor` command above for an optional check. The `-B` flag prevents new bytecode writes by that interpreter. Existing caches still cause rejection.
+
 ## 已知答案 / Expected results
 
 | 入口和原件 | 预期退出与判断 / Expected outcome |

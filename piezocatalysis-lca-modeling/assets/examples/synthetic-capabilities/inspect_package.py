@@ -49,16 +49,29 @@ def inspect_package(archive, skill, *, version, archive_sha256, operation):
                  if name.startswith(prefix) and not name.endswith('/')}
         if ENTRY not in files or len(set(package.namelist())) != len(package.namelist()):
             raise ValueError('missing entrypoint or duplicate ZIP member')
+        target = '--legacy-skill' if version == '2.7.0' else '--skill'
+        recovery = (f'Extract the same verified ZIP into a fresh directory, update {target}, '
+                    'and choose a new --output-dir.')
+        extra_bytecode = False
         for path in skill.rglob('*'):
             if path.is_symlink():
-                raise ValueError('unexpected link in Skill')
+                raise ValueError(f'unexpected link in Skill. {recovery}')
             if path.is_dir():
                 continue
             name = files.pop(path.relative_to(skill).as_posix(), None)
-            if not name or not path.is_file() or path.read_bytes() != package.read(name):
-                raise ValueError('installation differs from archive')
+            if name is None:
+                # Defer rejection so a cache cannot hide a changed or missing original.
+                if path.parent.name == '__pycache__' and path.suffix == '.pyc' and path.is_file():
+                    extra_bytecode = True
+                    continue
+                raise ValueError(f'installation differs from archive (unexpected file). {recovery}')
+            if not path.is_file() or path.read_bytes() != package.read(name):
+                raise ValueError(f'installation differs from archive (changed file). {recovery}')
         if files:
-            raise ValueError('incomplete installation')
+            raise ValueError(f'incomplete installation. {recovery}')
+        if extra_bytecode:
+            raise ValueError(f'installation differs from archive (extra Python bytecode in __pycache__). '
+                             f'{recovery} Use python -B to prevent new cache files.')
         if version == '2.7.0':
             return skill / ENTRY
         declaration = prefix + 'assets/capabilities.json'

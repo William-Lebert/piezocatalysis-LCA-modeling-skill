@@ -3,6 +3,7 @@ from fractions import Fraction as F
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -328,6 +329,26 @@ class IndependentReplayTests(unittest.TestCase):
             Caller(self.client.archive, copy, self.client.pin, self.root / 'bad-installation')
         for name in ('bad-pin', 'bad-installation'):
             self.assertEqual(files(self.root / name), {})
+
+    def test_g47_python_cache_blocks_replay_until_fresh_extraction(self):
+        client = self.installation()
+        original = files(client.skill)
+        subprocess.run([sys.executable, '-I', '-S', client.entry('doctor'), 'doctor'],
+                       check=True, capture_output=True)
+        cached = files(client.skill)
+        self.assertTrue(any(p.parent.name == '__pycache__' and p.suffix == '.pyc'
+                            for p in cached.keys() - original.keys()))
+        with self.assertRaisesRegex(ValueError, r'Python bytecode.*__pycache__.*fresh.*-B'):
+            client.run('blocked', 'doctor')
+        self.assertFalse((client.root / 'blocked').exists())
+        self.assertEqual(files(client.skill), cached)
+
+        fresh = client.root / 'fresh'
+        with ZipFile(client.archive) as package:
+            package.extractall(fresh)
+        restored = Caller(client.archive, fresh / SKILL.name, client.pin, client.root / 'retry')
+        self.assertEqual(document(restored.run('check', 'doctor'))['schema_version'], 'piezolca.doctor/1')
+        self.assertEqual(files(restored.skill), original)
 
     def test_g48_input_newline_stops_before_batch_then_new_run(self):
         folder = self.root / 'retry-inputs'

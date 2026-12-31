@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.3 — 2026-12-31
+
+- A13 独立回放现在区分多余的 Python 字节码、文件变更和其他额外文件，并提示如何从已核准的 ZIP 恢复。保留完整文件校验。
+- A13 replay distinguishes extra Python bytecode from modified or unexpected files and explains how to recover from a verified ZIP. All installation files remain subject to verification.
+
 ## 2.8.2 — 2026-12-31
 
 - 修复 A13 独立回放接受错误持平点、区间端点和补测方向的问题。无范围时不接受域内判定。`screen-pair` 的计算和输出保持不变。
