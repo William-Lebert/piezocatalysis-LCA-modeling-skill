@@ -1432,7 +1432,8 @@ export function batchReading(
   };
 }
 
-export type ReuseFormat = 'current' | 'calendarReuse' | 'directReuse' | 'adjacentReuse';
+export type ReuseFormat =
+  'current' | 'offsetReuse' | 'calendarReuse' | 'directReuse' | 'adjacentReuse';
 export type SourceFormat = 'current' | 'beforeDose' | 'batches' | 'legacy';
 type BatchInterval = ReadingInterval & { batch: string; indices: number[]; column: string };
 type BatchRegister = {
@@ -2196,7 +2197,10 @@ export function makeTaskInput(
   format: SourceFormat | ReuseFormat = 'current',
 ) {
   const historicalReuse =
-    format === 'calendarReuse' || format === 'directReuse' || format === 'adjacentReuse';
+    format === 'offsetReuse' ||
+    format === 'calendarReuse' ||
+    format === 'directReuse' ||
+    format === 'adjacentReuse';
   const provenance = historicalReuse ? 'current' : format;
   if (!(study.target > 0) || (task === 'guided' && !(study.production > 0)))
     throw Error(t(lang, ['Target quantities must be positive.', '目标量必须大于零。']));

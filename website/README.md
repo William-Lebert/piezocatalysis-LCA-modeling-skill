@@ -128,6 +128,18 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
 3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
 
+### 投加与回收时间核验 / Dosing and recovery order
+
+1. 将[合成表 AW01–AW06](tests/fixtures/AW.csv) 导入 Quick Audit，确认映射 `dosed_at` 和 `recovery_completed_at`。在全表提醒中选 AW02。投加 10:20、回收完成 09:40（均为 UTC+8），回收提前 40 分钟。AW04 复用了这批材料，也显示上游问题。即使没有复用列，同时映射两个事件也能核对同一行。
+2. AW06 的投加时刻 08:40 缺时区，先列为时间待核。仅在原始记录支持时补充偏移。测试副本中填 `2026-12-23T08:40+08:00`，比 AW05 回收完成早 30 分钟。改为 `2026-12-23T01:40Z` 时实际晚 30 分钟。缺测、无效时间、同一时刻或精度不可比只提示核验。系统不推断本机时区，不用实验日期覆盖空事件。
+3. 在副本中将 AW02 回收改为 `2026-12-22T10:55+08:00`，此时 AW04 投加比来源回收早 50 分钟。将 AW04 投加改为 `2026-12-22T11:05+08:00` 再核对。采用净电量、独立追加搅拌和泵，目标 96 mg。导回报告，从 AW04 进入 Guided LCA。核对映射 CSV 和关联贡献图 PNG、SVG 中本实验及上游的警示。原始 Excel 单独绘图不带实验结论。旧项目保留原始输入和报告，更新导出前请重建前景并核验。
+
+Import [AW01–AW06](tests/fixtures/AW.csv) into Quick Audit and map both event columns. Select AW02 in the table review. Recovery completed 40 minutes before dosing. AW04 inherits the warning. The two events can also be checked without a transfer. Missing, invalid, equal or incomparable times require review. No local time zone is assumed.
+
+AW06 lacks an offset. In a test copy, try `2026-12-23T08:40+08:00` (30 minutes early relative to AW05), then `2026-12-23T01:40Z` (30 minutes later). Changing AW02 recovery to `2026-12-22T10:55+08:00` reveals a 50-minute conflict at AW04. Try dosing AW04 at `2026-12-22T11:05+08:00`. Confirm actual times from source records.
+
+Select net electricity, add the separately metered stirrer and pump, and target 96 mg. Continue from AW04 into Guided LCA after importing the report. Check the mapping CSV and linked PNG and SVG figures for relevant local and upstream warnings. Standalone Excel plots remain independent. Older projects retain their original inputs and reports. Rebuild and verify the foreground for updated exports.
+
 ### 回收剩余量与复用时刻 / Unallocated recovery and reuse times
 
 1. 从数据工作台打开[合成实验 AV01–AV06](tests/fixtures/AV.csv)，进入 Quick Audit。AV04 投加 420 mg，回收 335 mg，未回收 85 mg。回收后标为已处置，映射去向合计仅 255 mg，另有 80 mg 待核对。两者不得推定为排放。确认留存可选 `retained`，留样填 `reserved_from_recovery_mg`。只有明确标记 `disposed`、映射处置量且各已映射用量已知时才检查处置后的正余额。实测零填 0，空白保留未知。

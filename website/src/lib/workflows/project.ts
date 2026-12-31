@@ -312,6 +312,14 @@ async function verifiedInput(item: Preparation, task: TableTask, lang: Lang, exp
       unsafeDoseUnit(input.table, mapping, k),
     );
   const formats: (SourceFormat | ReuseFormat)[] = archivedUnit ? ['beforeDose'] : ['current'];
+  // Prior time-zone-aware projects only annotated proven cross-run reversals.
+  if (
+    !archivedUnit &&
+    (mapping.dosed_at.column ||
+      mapping.recovery_completed_at.column ||
+      reuseFields.some((k) => mapping[k].column))
+  )
+    formats.push('offsetReuse');
   if (!archivedUnit && !mapping.recovery_completed_at.column && !mapping.dosed_at.column) {
     const tracked = reuseFields.some((k) => mapping[k].column);
     const destinations = recoveryFields.some((k) => mapping[k].column);

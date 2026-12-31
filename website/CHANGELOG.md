@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 投加与回收时间核验
+
+同时映射投加和回收完成时刻后，工作流按实验核对先后。全表区分时间倒置与信息不足，可定位来源及受影响的复用实验。映射表和关联贡献图保留警示。旧项目按原摘要恢复，科研计算及导出字段不变。
+
+The workflow checks dosing and recovery within each run. The table review distinguishes reversed events from unresolved times and links to affected runs. Mapping exports and linked figures preserve these warnings. Existing project digests, calculations and export fields remain compatible.
+
 ## Unreleased · 回收剩余量与复用时刻
 
 已标为处置的回收料有去向未核清时提示剩余量。工作流可按带时区的时间戳比较来源与复用记录，支持分别映射回收完成和投加时刻。关联贡献图和映射表保留提示。科研计算、导出字段及原项目摘要验证保持不变。

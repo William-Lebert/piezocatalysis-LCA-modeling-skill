@@ -4306,6 +4306,49 @@ for (const zh of [true, false]) {
     return { form, alerts: form.locator('.preparation-meter .meter-conflict') };
   }
 
+  test(lang + ' AW01–AW06 · distinguish early recovery from missing offsets', async ({ page }) => {
+    const csv = await readFile('tests/fixtures/AW.csv', 'utf8');
+    const { form } = await openBatch(page, 'AW.csv', csv);
+    const review = form.locator('.reuse-review');
+    const findings = review.locator('li');
+    const charge = form.locator('.charge-summary');
+    const early = zh ? '提前 40 分钟' : '40 minutes early';
+    const missing = zh ? '缺少时区' : 'missing time zone';
+    await expect(findings).toHaveCount(2);
+    await expect(review).toContainText(zh ? '时间待核 · 1' : 'Time pending · 1');
+    const order = findings.filter({ hasText: early });
+    await order.getByRole('button', { name: /AW02/ }).click();
+    await expect(form.locator('.run-preview')).toBeFocused();
+    await expect(charge).toContainText(
+      zh ? '回收完成早于投加' : 'Recovery completed before dosing',
+    );
+    await expect(charge).toContainText('10:20+08:00');
+    await expect(charge).toContainText('09:40+08:00');
+    await order.getByRole('button', { name: /AW04/ }).click();
+    await expect(charge).toContainText(early);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await findings.filter({ hasText: missing }).getByRole('button', { name: /AW06/ }).click();
+    await expect(form.locator('.run-preview')).toBeFocused();
+    await expect(charge).toContainText(missing);
+    await expect(charge).not.toContainText(zh ? '提前' : 'early');
+    await expect(review).not.toContainText('AW03');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      360,
+    );
+    const zoned = csv
+      .replace('T09:40+08:00', 'T10:55+08:00')
+      .replace('T10:05+08:00', 'T11:05+08:00')
+      .replace('T08:40,', 'T08:40+08:00,');
+    const corrected = await openBatch(page, 'AW-zone.csv', zoned);
+    const remaining = corrected.form.locator('.reuse-review li');
+    await expect(remaining).toHaveCount(1);
+    await expect(remaining).toContainText('AW05');
+    await expect(remaining).toContainText('AW06');
+    await expect(remaining).toContainText(zh ? '提前 30 分钟' : '30 minutes early');
+    const clean = await openBatch(page, 'AW-fixed.csv', zoned.replace('T08:40+08:00', 'T01:40Z'));
+    await expect(clean.form.locator('.reuse-review')).toHaveCount(0);
+  });
+
   test(
     lang + ' AV01–AV06 · reconcile disposition and offset-aware reuse times',
     async ({ page }) => {
@@ -4350,7 +4393,8 @@ for (const zh of [true, false]) {
       await expect(form.locator('#source-disposed_from_recovery_mg')).toHaveValue(
         'disposed_from_recovery_mg',
       );
-      await expect(check.locator('li')).toHaveCount(3);
+      await expect(check.locator('li')).toHaveCount(5);
+      await expect(check).toContainText(zh ? '时间待核 · 2' : 'Time pending · 2');
       await check.getByRole('button', { name: /AU06/ }).click();
       await expect(charge).toContainText(zh ? '提前 300 分钟' : '300 minutes early');
       await check.getByRole('button', { name: /AU01/ }).click();
@@ -4370,7 +4414,15 @@ for (const zh of [true, false]) {
         .replace(',7.2,100', ',7.2,50')
         .replace('2026-12-09', '2026-12-12')
         .replace('T09:00:00', 'T15:00:00');
-      const clean = await openBatch(page, 'AU-fixed.csv', fixed);
+      const sparse = await openBatch(page, 'AU-sparse.csv', fixed);
+      const pending = sparse.form.locator('.reuse-review li');
+      await expect(pending).toHaveCount(2);
+      await expect(pending.filter({ hasText: zh ? '时间待核' : 'Time pending' })).toHaveCount(2);
+      const clean = await openBatch(
+        page,
+        'AU-fixed.csv',
+        fixed.replace('AU02,,', 'AU02,2026-12-11,'),
+      );
       await expect(clean.form.locator('.reuse-review')).toHaveCount(0);
       await expect(clean.form.locator('.charge-summary')).toContainText(
         zh ? '处置 50 mg' : 'Disposed 50 mg',

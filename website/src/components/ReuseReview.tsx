@@ -1,3 +1,4 @@
+import { reviewLabels } from '../lib/workflows/device-coverage';
 import { t, type Lang } from '../lib/site';
 import type { StockReview } from '../lib/workflows/catalyst';
 import type { Charge } from '../lib/workflows/reuse';
@@ -96,15 +97,6 @@ export function ChargeSummary({
           )}
         </small>
       )}
-      {charge.uncertainOrder && (
-        <small>
-          <bdi>{from}</bdi> → <bdi>{charge.id}</bdi> ·{' '}
-          {tr(
-            'Check recovery and dosing times. Use explicit UTC offsets for timestamps. Equal or incomplete records cannot establish order.',
-            '这一步的记录不足以判断先后。请核对回收与投加时间，并为时刻注明时区。',
-          )}
-        </small>
-      )}
       {preview &&
         [...charge.warnings, ...(charge.upstream?.values() ?? [])].map((w) => (
           <p className="device-warning" key={w}>
@@ -138,17 +130,38 @@ export function ReuseReview({
     }
   }
   if (!warnings.size) return null;
+  const issues = [...warnings.keys()];
+  const pending = issues.filter((note) => note.includes(reviewLabels.timePending[lang])).length;
+  const hasMassIssue = issues.some(
+    (note) =>
+      ![reviewLabels.timePending, reviewLabels.recoveryOrder, reviewLabels.reuseOrder].some(
+        (label) => note.includes(label[lang]),
+      ),
+  );
   return (
     <div className="reuse-review" role="alert">
       <strong>
         {tr('Check catalyst reuse', '核对催化剂复用记录')} · {warnings.size}
       </strong>
-      <p>
-        {tr(
-          'Check fresh + reused against the dose if all withdrawn material was used and there were no other inputs. Confirm the source and batch before allocating a recovery.',
-          '若新领全部投用且无其他投入，请核对新领量与复用量之和是否等于投加量。分配回收料前请核对来源实验和批号。',
-        )}
-      </p>
+      {pending > 0 && (
+        <p>
+          <b>
+            {tr('Time pending', '时间待核')} · {pending}
+          </b>{' '}
+          {tr(
+            'Check the source records. Include Z or an offset such as +08:00. No time zone is assumed.',
+            '请核对原始记录，时刻需注明 Z 或 +08:00 等偏移。不会自动推断时区。',
+          )}
+        </p>
+      )}
+      {hasMassIssue && (
+        <p>
+          {tr(
+            'Check fresh + reused against the dose if all withdrawn material was used and there were no other inputs. Confirm the source and batch before allocating a recovery.',
+            '若新领全部投用且无其他投入，请核对新领量与复用量之和是否等于投加量。分配回收料前请核对来源实验和批号。',
+          )}
+        </p>
+      )}
       <ul>
         {Array.from(warnings, ([note, indices]) => (
           <li key={note}>
