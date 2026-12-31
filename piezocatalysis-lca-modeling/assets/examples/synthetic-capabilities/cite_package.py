@@ -16,8 +16,11 @@ def main():
     parser.add_argument('archive', type=Path)
     parser.add_argument('--sha256', required=True, help='expected SHA-256 from a trusted release record')
     args = parser.parse_args()
+    pin = args.sha256.lower()
     try:
-        raw = pinned_bytes(args.archive, args.sha256.lower())
+        if args.archive.is_dir():
+            raise ValueError('expected the original ZIP file, got a directory')
+        raw = pinned_bytes(args.archive, pin)
         with ZipFile(BytesIO(raw)) as package:
             names = [n for n in package.namelist()
                      if n in ('CITATION.cff', PRODUCT + '-skill/CITATION.cff')]
@@ -30,7 +33,7 @@ def main():
                 raise ValueError('empty CITATION.cff')
     except (OSError, ValueError, BadZipFile, RuntimeError) as exc:
         parser.exit(1, f'ERROR: {exc}\n')
-    print(f'Git {package.comment.decode("ascii")}  SHA-256 {args.sha256.lower()}', file=sys.stderr)
+    print(f'Git {package.comment.decode("ascii")}  SHA-256 {pin}', file=sys.stderr)
     sys.stdout.buffer.write(citation)
 
 

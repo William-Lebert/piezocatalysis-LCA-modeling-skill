@@ -330,6 +330,21 @@ class IndependentReplayTests(unittest.TestCase):
         for name in ('bad-pin', 'bad-installation'):
             self.assertEqual(files(self.root / name), {})
 
+    def test_g47_uppercase_zip_digest_keeps_receipt_and_installation_checks(self):
+        client = self.installation()
+        caller = Caller(client.archive, client.skill, client.pin.upper(), client.root / 'uppercase')
+        caller.run('initial', 'doctor')
+        receipt = document((caller.root / 'initial/receipt.json').read_bytes())
+        self.assertEqual(receipt['archive_sha256'], client.pin)
+        entry = client.skill / 'scripts/piezolca.py'
+        original = entry.read_bytes()
+        entry.write_bytes(original + b'\n')
+        with self.assertRaisesRegex(ValueError, 'changed file'):
+            caller.run('altered', 'doctor')
+        self.assertFalse((caller.root / 'altered').exists())
+        entry.write_bytes(original)
+        self.assertEqual(caller.run('restored', 'doctor'), (caller.root / 'initial/stdout').read_bytes())
+
     def test_g47_python_cache_blocks_replay_until_fresh_extraction(self):
         client = self.installation()
         original = files(client.skill)

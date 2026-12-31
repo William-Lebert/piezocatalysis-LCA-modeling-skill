@@ -23,7 +23,8 @@ class Caller:
     """No shell, executable discovery, output reuse or fallback to another version."""
 
     def __init__(self, archive, skill, pin, root, version='2.8.0'):
-        self.archive, self.skill, self.pin = archive.resolve(), skill.absolute(), pin
+        self.archive, self.skill = archive.resolve(), skill.absolute()
+        self.pin = pin.lower() if isinstance(pin, str) else pin
         self.version = version
         self.session = uuid4().hex
         self.examples = self.skill / 'assets/examples'

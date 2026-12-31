@@ -14,6 +14,10 @@ For citation only, run trusted copies of `cite_package.py` and `inspect_package.
 python -I -B -S "$CALLER/cite_package.py" "$CANDIDATE_ZIP" --sha256 "$APPROVED_SHA256"
 ```
 
+两条命令都接受大小写十六进制摘要。请传入对应的原始 ZIP 和该 ZIP 的 SHA-256。源码包与 Skill 包即使引用相同，摘要也不同。提取引用不会检查解包目录。要确认安装文件与 ZIP 一致，请另行运行下方回放。
+
+Both commands accept upper- or lowercase hexadecimal digests. Supply the original ZIP and its own SHA-256. The source and Skill ZIPs have different digests even when they contain the same citation. Citation extraction leaves the installation unchecked. Run the replay below to verify the extracted files.
+
 ## 运行 / Run
 
 在执行前从可信的交付记录核对两份 ZIP 和调用方。把 `a13_check.py`、`inspect_package.py` 和 `replay_a13.py` 复制到独立位置，指定解包内含 `SKILL.md` 的目录。使用已批准的 Python 3.11 或 3.12，输出路径必须全新且位于安装目录之外。旧版只支持原七条命令，缺少新能力时不回退到别的程序。

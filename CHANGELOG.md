@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.4 — 2026-12-31
+
+- 引用提取误传目录时提示使用原始 ZIP。A13 回放接受大写十六进制摘要，避免将安装文件变更误报为 ZIP 摘要不符。
+- Citation extraction asks for the original ZIP when given a directory. A13 replay accepts uppercase hexadecimal digests and reports installation changes separately from ZIP digest mismatches.
+
 ## 2.8.3 — 2026-12-31
 
 - A13 独立回放现在区分多余的 Python 字节码、文件变更和其他额外文件，并提示如何从已核准的 ZIP 恢复。保留完整文件校验。

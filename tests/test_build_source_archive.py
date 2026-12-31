@@ -113,7 +113,7 @@ class SourceArchiveTests(unittest.TestCase):
         if success:
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(run.stdout, (ROOT / "CITATION.cff").read_bytes())
-            self.assertIn(pin.encode(), run.stderr)
+            self.assertIn(pin.lower().encode(), run.stderr)
             self.assertIn(self.git("rev-parse", "HEAD").strip(), run.stderr)
         else:
             self.assertEqual(run.returncode, 1, run.stderr)
@@ -137,6 +137,21 @@ class SourceArchiveTests(unittest.TestCase):
                 archive.write_bytes(original)
                 self.cite(archive, pin)
                 self.assertEqual(archive.read_bytes(), original)
+
+    def test_citation_requires_zip_and_ignores_extracted_edits(self):
+        self.install_registry()
+        for skill_only in (False, True):
+            with self.subTest(skill_only=skill_only), patch.object(builder, "scan_secrets"):
+                out = self.root / ("install" if skill_only else "source")
+                manifest = builder.build(self.repo, "HEAD", out, skill_only=skill_only)
+                archive = out / manifest["archive"]
+                pin = manifest["archive_sha256"]
+                with zipfile.ZipFile(archive) as package:
+                    package.extractall(out)
+                directory = out if skill_only else out / builder.PREFIX
+                (directory / "CITATION.cff").write_bytes(b"edited citation")
+                self.assertIn(b"original ZIP", self.cite(directory, pin, False))
+                self.cite(archive, pin.upper())
 
     def test_legacy_skill_layout_remains_citation_free(self):
         self.install_registry()
