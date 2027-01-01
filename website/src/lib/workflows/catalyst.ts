@@ -147,7 +147,12 @@ function dryMass(concentration: Decimal, litres: Decimal) {
   if (!retainsPrecision(token, calculated)) throw Error('precision');
   return calculated;
 }
-export function catalystDose(table: Table, mapping: Mapping, i: number): Dose {
+export function catalystDose(
+  table: Table,
+  mapping: Mapping,
+  i: number,
+  includeSourceText = true,
+): Dose {
   const loading = mapping.catalyst_loading_mg_L;
   const volume = mapping.dose_volume_L.column ? mapping.dose_volume_L : mapping.volume_L;
   const original = (field: Mapping[keyof Mapping]) =>
@@ -158,36 +163,24 @@ export function catalystDose(table: Table, mapping: Mapping, i: number): Dose {
     const raw = value(table, i, loading);
     const byLoading = catalystMode(table, mapping, i) === 'loading';
     if (raw == null || missing(raw))
-      return { mg: byLoading ? undefined : weighed, weighed, detail: original(loading) + ' = —' };
+      return {
+        mg: byLoading ? undefined : weighed,
+        weighed,
+        detail: includeSourceText ? original(loading) + ' = —' : undefined,
+      };
     const v = value(table, i, volume);
     if (v == null || missing(v))
       return { error: ['Enter the actual dosing volume.', '请补充实际配液体积。'] };
     const concentration = decimalQuantity(numericCell(raw, true), loading.unit, 'concentration');
     const litres = decimalQuantity(numericCell(v, true), volume.unit, 'volume');
     const calculated = dryMass(concentration, litres);
-    const equation =
-      concentration.normalized + ' mg/L × ' + litres.normalized + ' L = ' + calculated + ' mg';
-    const detail =
-      original(loading) +
-      ' = ' +
-      String(raw) +
-      ' ' +
-      loading.unit +
-      ' · ' +
-      original(volume) +
-      ' = ' +
-      String(v) +
-      ' ' +
-      volume.unit +
-      ' · ' +
-      equation;
-    const dose: Dose = {
-      mg: byLoading ? calculated : weighed,
-      weighed,
-      calculated,
-      equation,
-      detail,
-    };
+    const dose: Dose = { mg: byLoading ? calculated : weighed, weighed, calculated };
+    if (includeSourceText) {
+      dose.equation = `${concentration.normalized} mg/L × ${litres.normalized} L = ${calculated} mg`;
+      dose.detail =
+        `${original(loading)} = ${raw} ${loading.unit} · ` +
+        `${original(volume)} = ${v} ${volume.unit} · ${dose.equation}`;
+    }
     // Compare in litres. The counterfactual is for review only and cannot
     // change a valid dose, the water balance or the exported evidence.
     if (volume.column !== mapping.volume_L.column) {
@@ -222,12 +215,10 @@ export type DoseReader = (index: number) => Dose;
 
 // One review owns these readings. Edits to cells, units or source choices start a new review.
 export function doseReader(table: Table, m: Mapping, row = -1): DoseReader {
-  const all = row < 0 || m.prep_batch_id.column || reuseFields.some((key) => m[key].column);
+  // Stock, timing and recovery can all visit the same run. Only exported rows need source text.
   const readings: Dose[] = [];
   return (i: number) => {
-    // Check other rows for source conflicts without retaining their provenance strings.
-    if (!all && i !== row) return catalystDose(table, m, i);
-    readings[i] ??= catalystDose(table, m, i);
+    readings[i] ??= catalystDose(table, m, i, row < 0 || i === row);
     return readings[i];
   };
 }
