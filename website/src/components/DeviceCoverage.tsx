@@ -12,6 +12,7 @@ import {
   channelColumn as detectChannel,
   deviceUnit,
   scopes,
+  scopeLabel,
   type Device,
   type Mapping,
 } from '../lib/workflows/table-input';
@@ -23,6 +24,7 @@ export default function DeviceCoverage({
   pending,
   other,
   batch = false,
+  average = false,
   lang,
   change,
 }: {
@@ -32,6 +34,7 @@ export default function DeviceCoverage({
   pending: string[];
   other: Device[];
   batch?: boolean;
+  average?: boolean;
   lang: Lang;
   change: (devices: Device[]) => void;
 }) {
@@ -173,7 +176,7 @@ export default function DeviceCoverage({
                 <option key={key} value={key}>
                   {batch && key === 'add'
                     ? tr('Independent · add per batch', '独立计量 · 按批追加')
-                    : t(lang, label)}
+                    : t(lang, key === 'included' ? scopeLabel(key, average) : label)}
                 </option>
               ))}
             </select>

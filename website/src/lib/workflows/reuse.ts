@@ -9,6 +9,7 @@ import {
   type StockReview,
 } from './catalyst';
 import { meterNote, type ReviewKind } from './device-coverage';
+import { numericCell } from './table-quantities';
 import type { Mapping, ReuseFormat } from './table-input';
 
 export type Charge = {
@@ -68,7 +69,7 @@ export function reviewReuse(
 ) {
   const tracked = reuseFields.some((k) => m[k].column);
   const destinations = recoveryFields.filter((k) => m[k].column);
-  const current = format === 'current';
+  const current = format === 'current' || format === 'beforeDuration';
   const precise = current || format === 'offsetReuse';
   const paired = current && !!m.dosed_at.column && !!m.recovery_completed_at.column;
   if (!tracked && !paired && !destinations.length && !m.fresh_catalyst_g.column) return;
@@ -167,7 +168,37 @@ export function reviewReuse(
       return;
     }
     const gap = before.value - after.value;
-    if (gap < 0) return;
+    if (gap < 0) {
+      // Only compare unambiguous instants. This is a boundary check,
+      // never a replacement for the recorded duration or either timestamp.
+      if (!internal || format !== 'current' || before.kind !== 'instant') return;
+      const minutes = -gap / 60000;
+      let duration: number;
+      try {
+        duration =
+          numericCell(table.rows[origin][column('time_min')], false) *
+          (m.time_min.unit === 'h' ? 60 : 1);
+      } catch {
+        return;
+      }
+      const short = duration - minutes;
+      if (!Number.isFinite(short) || short <= Number.EPSILON * 8 * duration) return;
+      const fmt = (n: number) => Number(n.toPrecision(10));
+      flag(
+        origin,
+        'durationGap',
+        rows[origin].id +
+          ' / ' +
+          tr('treatment ', '处理 ') +
+          fmt(duration) +
+          ' min / ' +
+          tr('window ', '窗口 ') +
+          fmt(minutes) +
+          ' min / ' +
+          tr(fmt(short) + ' min short', '缺口 ' + fmt(short) + ' 分钟'),
+      );
+      return;
+    }
     const start = rows[origin].id + ' (' + before.raw + ')';
     const end = rows[child].id + ' (' + after.raw + ')';
     const delta =

@@ -195,6 +195,10 @@ export const reviewLabels = {
   },
   dose: { zh: '催化剂称量与浓度折算不一致', en: 'Weighed dose differs from loading × volume' },
   reuseUpstream: { zh: '上游复用待核对', en: 'Upstream reuse needs review' },
+  durationGap: {
+    zh: '处理时长超出投加至回收窗口',
+    en: 'Treatment exceeds dosing-to-recovery window',
+  },
   recoveryOrder: { zh: '回收完成早于投加', en: 'Recovery completed before dosing' },
   timePending: { zh: '时间待核', en: 'Time pending' },
   reuseOrder: { zh: '复用早于来源实验', en: 'Reuse predates the source run' },

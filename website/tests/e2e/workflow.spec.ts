@@ -4306,6 +4306,43 @@ for (const zh of [true, false]) {
     return { form, alerts: form.locator('.preparation-meter .meter-conflict') };
   }
 
+  test(lang + ' AX01–AX06 · mixed electricity and the treatment time window', async ({ page }) => {
+    const text = await readFile('tests/fixtures/AX.csv', 'utf8');
+    const { form } = await openBatch(page, 'AX.csv', text);
+    const gap = zh ? '缺口 35 分钟' : '35 min short';
+    const warning = form.locator('.reuse-review li');
+    await expect(warning).toHaveCount(1);
+    await expect(warning).toContainText(gap);
+    await warning.getByRole('button', { name: /AX02/ }).click();
+    const preview = form.locator('.run-preview');
+    await expect(preview).toBeFocused();
+    await expect(preview).toContainText(gap);
+    await expect(form.locator('[name=energyMode]')).toHaveValue('average');
+    for (const column of ['stirrer_Wh', 'pump_Wh']) {
+      await form.locator('[name=deviceColumn]').selectOption(column);
+      await form.locator('[name=deviceScope]').last().selectOption('add');
+    }
+    await form.locator('[name=target]').fill('96');
+    await warning.getByRole('button', { name: /AX04/ }).click();
+    await expect(preview).toContainText(gap);
+    await expect(preview).toContainText('0.120 kWh');
+    await expect(preview.locator('.target-total')).toContainText('0.216 kWh');
+    await form.locator('[name=deviceScope]').last().selectOption('included');
+    await expect(preview.locator('.target-total')).toContainText('0.204 kWh');
+    const later = text.replace('T09:25+08:00', 'T10:10+08:00');
+    const changed = await openBatch(page, 'later.csv', later);
+    const next = changed.form.locator('.reuse-review li');
+    await expect(next).toHaveCount(1);
+    await expect(next).toContainText('AX04');
+    await expect(next).toContainText(zh ? '提前 30 分钟' : '30 minutes early');
+    const fixed = await openBatch(
+      page,
+      'fixed.csv',
+      later.replace('T09:40+08:00', 'T10:20+08:00').replace('T10:55+08:00', 'T11:35+08:00'),
+    );
+    await expect(fixed.form.locator('.reuse-review')).toHaveCount(0);
+  });
+
   test(lang + ' AW01–AW06 · distinguish early recovery from missing offsets', async ({ page }) => {
     const csv = await readFile('tests/fixtures/AW.csv', 'utf8');
     const { form } = await openBatch(page, 'AW.csv', csv);

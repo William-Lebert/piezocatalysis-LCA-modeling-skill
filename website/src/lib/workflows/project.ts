@@ -318,8 +318,11 @@ async function verifiedInput(item: Preparation, task: TableTask, lang: Lang, exp
     (mapping.dosed_at.column ||
       mapping.recovery_completed_at.column ||
       reuseFields.some((k) => mapping[k].column))
-  )
+  ) {
+    if (mapping.dosed_at.column && mapping.recovery_completed_at.column && mapping.time_min.column)
+      formats.push('beforeDuration');
     formats.push('offsetReuse');
+  }
   if (!archivedUnit && !mapping.recovery_completed_at.column && !mapping.dosed_at.column) {
     const tracked = reuseFields.some((k) => mapping[k].column);
     const destinations = recoveryFields.some((k) => mapping[k].column);

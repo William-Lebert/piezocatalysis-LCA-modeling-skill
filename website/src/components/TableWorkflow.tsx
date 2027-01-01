@@ -29,7 +29,7 @@ import { t, type Lang } from '../lib/site';
 import {
   defaultMapping,
   meterColumns,
-  scopes,
+  scopeLabel,
   rowScopes,
   coverageError,
   reuseBases,
@@ -1164,18 +1164,27 @@ export default function TableWorkflow({
             )}
           </small>
         )}
-        {!byMeter && !devices.length && treatmentPending.length > 0 && (
-          <p role="status" className="device-warning">
-            {coverageNote(treatmentPending, lang)} ·{' '}
+        {mode === 'average' && (devices.length > 0 || treatmentPending.length > 0) && (
+          <p>
             {tr(
-              'Select a main meter to review separate readings. Power estimates exclude these columns.',
-              '选择主表用电来源后可核对分表。功率估算不包含这些列。',
+              'Use average input power for the main equipment. Add only separately metered loads outside that power measurement.',
+              '主设备按平均输入功率乘时长计算。仅追加未包含在该功率内的独立分表用电。',
             )}
           </p>
         )}
-        {(byMeter || devices.length > 0) && (
+        {!byMeter && mode !== 'average' && !devices.length && treatmentPending.length > 0 && (
+          <p role="status" className="device-warning">
+            {coverageNote(treatmentPending, lang)} ·{' '}
+            {tr(
+              'Choose a main meter or average input power to review separate readings.',
+              '请选择主表或平均输入功率后核对分表。',
+            )}
+          </p>
+        )}
+        {(byMeter || mode === 'average' || devices.length > 0) && (
           <DeviceCoverage
             {...{ table, mapping, devices, lang }}
+            average={mode === 'average'}
             pending={treatmentPending}
             other={prepDevices}
             change={(next) => {
@@ -1649,7 +1658,9 @@ export default function TableWorkflow({
             </p>
             <p>
               {devices.length
-                ? tr('Main meter', '主表用电')
+                ? mode === 'average'
+                  ? tr('Main equipment', '主设备用电')
+                  : tr('Main meter', '主表用电')
                 : tr('Treatment electricity', '处理用电')}
               {mode === 'nameplate' && tr(' (nameplate scenario)', '（铭牌情景）')} ·{' '}
               {!mode ? (
@@ -1745,7 +1756,9 @@ export default function TableWorkflow({
                             <bdi>{part.channel}</bdi>{' '}
                           </>
                         )}
-                        {part?.scope && <>· {t(lang, rowScopes[part.scope])}</>}
+                        {part?.scope && (
+                          <>· {t(lang, scopeLabel(part.scope, mode === 'average'))}</>
+                        )}
                         {part &&
                           part.scope !== 'outside' &&
                           (part.value === null
@@ -1834,7 +1847,7 @@ export default function TableWorkflow({
                         >
                           <option value="">
                             {tr('Default', '默认')} ·{' '}
-                            {device.scope && t(lang, scopes[device.scope])}
+                            {device.scope && t(lang, scopeLabel(device.scope, mode === 'average'))}
                           </option>
                           {Object.entries(rowScopes).map(([key, label]) => (
                             <option
@@ -1844,7 +1857,10 @@ export default function TableWorkflow({
                                 !device.meterColumn && (key === 'duplicate' || key === 'separate')
                               }
                             >
-                              {t(lang, label)}
+                              {t(
+                                lang,
+                                key === 'included' ? scopeLabel(key, mode === 'average') : label,
+                              )}
                             </option>
                           ))}
                         </select>

@@ -360,3 +360,47 @@ test('AW · preserve previous time-aware drafts by digest and recheck event orde
     restoreProject(file, new File([text.replace('T09:40', 'T10:55')], source.name), 'zh'),
   ).rejects.toThrow('sourceChanged');
 });
+
+test('AX · restore pre-duration projects by exact hash and rebuild the current warning', async () => {
+  const text = readFileSync('tests/fixtures/AX.csv', 'utf8');
+  const source = new File([text], 'AX.csv');
+  const table = readTable(text, 'csv');
+  const input = { table, name: source.name, fileSha256: await digest(await source.arrayBuffer()) };
+  const mapping = defaultMapping(table);
+  const study: Preparation['study'] = {
+    source: 'AX',
+    boundary: 'Lab',
+    target: 96,
+    production: 1000,
+    uses: 5,
+    evidence: 'scenario',
+    energyMode: 'average',
+    prepDevices: [],
+  };
+  const guided: Preparation = { input, mapping, study, row: 3, sourceLang: 'en' };
+  const raw = makeTaskInput(
+    input,
+    'guided',
+    3,
+    mapping,
+    study,
+    'en',
+    'en',
+    undefined,
+    'beforeDuration',
+  );
+  expect(raw).not.toContain('35 min short');
+  const saved = await saveProject(
+    { active: 'guided', prepared: { guided }, drafts: { guided: raw }, reports: {}, review: false },
+    'd028247ef6ec290cc75ace2d38665b3e022e4eb0',
+  );
+  const file = new File([saved], 'old.json');
+  const restored = await restoreProject(file, source, 'zh');
+  expect(restored.drafts.guided).toBe(raw);
+  const item = restored.prepared.guided;
+  if (!item) throw Error('Missing guided record');
+  expect(meterNotes(item, 'zh').get(3)?.join()).toContain('缺口 35 分钟');
+  await expect(
+    restoreProject(file, new File([text.replace('09:25', '10:10')], source.name), 'zh'),
+  ).rejects.toThrow('sourceChanged');
+});

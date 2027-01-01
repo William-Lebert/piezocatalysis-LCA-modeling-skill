@@ -128,6 +128,17 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
 3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
 
+### 平均功率、分表与处理时长 / Average power, separate meters and treatment duration
+
+1. 将[合成表 AX01–AX06](tests/fixtures/AX.csv)导入 Quick Audit。选择平均输入功率乘时长，证据选情景，目标为水相表观去除 96 mg。主设备不含搅拌和水泵，分别将 `stirrer_Wh` 和 `pump_Wh` 设为独立追加。若功率已经覆盖某设备，选择“平均功率已含”。铭牌情景不能替代平均输入功率。独立用电缺测会使总量缺测，实测 0 保留。
+2. AX02 于 09:00 投加、09:25 回收完成，窗口为 25 分钟，记录处理 60 分钟。点全表提醒查看 AX02 的 35 分钟缺口及下游 AX04。仅当处理全程应位于两个事件之间时，这一差异才说明记录有矛盾。不同工艺请核实边界。时刻须带偏移，允许跨日，日期或时区不足时不推算缺口。工作流不会缩短原始时长。
+3. 导入本地质量报告，从 AX04 继续 Guided LCA。2 L × (23 − 7) mg/L = 32 mg，每次用电 32 W × 1 h + 4 Wh + 4 Wh = 40 Wh。目标折算 3 次。按 5 次有效使用、制备线性缩放，制备用电为 1.2 kWh × (0.4 g × 3 ÷ 5) ÷ 3 g = 0.096 kWh，合计 0.216 kWh。Quick Audit 保留配对功率和时长，每个独立分表单列活动。Guided LCA 合计为一条处理用电交换，来源保留各项依据。
+4. 在原表副本中只改 AX02 回收为 10:10，保留日期和偏移。AX04 在 09:40 复用，提前 30 分钟。再将 AX04 投加和回收改为 10:20 和 11:35，时间提醒消失。每轮按新表重跑，核对映射表及关联贡献图的 PNG 和 SVG。独立 Excel 不继承项目警示。AX05 的实验日期与事件日期刻意不同，实验日期仍需独立核对。
+
+Use [AX01–AX06](tests/fixtures/AX.csv) with average electrical input and a 96 mg apparent removal target. Add the stirrer and pump only when independently metered outside the measured power. Quick Audit retains paired power and duration plus separate device activities. Guided LCA records one treatment electricity exchange with its sources. AX04 requires three runs at 40 Wh each. With five effective uses and linear preparation scaling, 0.120 kWh for treatment plus 0.096 kWh for preparation gives 0.216 kWh.
+
+Check whether treatment should fit between dosing and recovery. AX02 reports 60 minutes in a 25-minute window. The 35-minute shortfall follows AX04 without changing the duration. Change only AX02 recovery to 10:10 with the same offset. AX04 now reuses the catalyst 30 minutes early. Move AX04 dosing and recovery to 10:20 and 11:35 and recheck the linked figures. Check the separate experiment date in AX05 manually.
+
 ### 投加与回收时间核验 / Dosing and recovery order
 
 1. 将[合成表 AW01–AW06](tests/fixtures/AW.csv) 导入 Quick Audit，确认映射 `dosed_at` 和 `recovery_completed_at`。在全表提醒中选 AW02。投加 10:20、回收完成 09:40（均为 UTC+8），回收提前 40 分钟。AW04 复用了这批材料，也显示上游问题。即使没有复用列，同时映射两个事件也能核对同一行。

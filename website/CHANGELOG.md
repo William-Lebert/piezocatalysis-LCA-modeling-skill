@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 平均功率与独立分表、处理时间窗口
+
+主设备采用平均输入功率时，可追加独立计量的辅助设备。工作流核对投加至回收的可用时长，提示来源及下游复用实验，保留记录值。旧项目仍按原摘要核验。
+
+Average input power can now be combined with independent device readings. The workflow flags treatment durations longer than the dosing-to-recovery interval, including in downstream reuse and linked figures. Original readings and saved project digests are preserved.
+
 ## Unreleased · 投加与回收时间核验
 
 同时映射投加和回收完成时刻后，工作流按实验核对先后。全表区分时间倒置与信息不足，可定位来源及受影响的复用实验。映射表和关联贡献图保留警示。旧项目按原摘要恢复，科研计算及导出字段不变。
