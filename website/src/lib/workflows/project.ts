@@ -163,7 +163,11 @@ function prepareRecord(
   for (const key of ['prep_start_kWh', 'prep_end_kWh'])
     if (!Object.hasOwn(mapping, key)) mapping[key] = { column: '', unit: 'kWh' };
   for (const [key, , units] of fields) {
-    if (catalystFields.some((k) => k === key) && !Object.hasOwn(mapping, key))
+    if (
+      (catalystFields.some((k) => k === key) ||
+        ['pause_min', 'standby_W', 'treatment_start_at', 'treatment_end_at'].includes(key)) &&
+      !Object.hasOwn(mapping, key)
+    )
       mapping[key] = { column: '', unit: units[0] ?? '' };
 
     const field = mapping[key];
@@ -173,6 +177,8 @@ function prepareRecord(
         (!field.column || headers.includes(field.column)),
     );
     check(units.length ? units.some((unit) => unit === field.unit) : field.unit === '');
+    if (key === 'pause_min' && field.basis !== undefined)
+      check(field.column && (field.basis === 'off' || field.basis === 'standby'));
     if (key === 'catalyst_loading_mg_L')
       check(field.basis === undefined || field.basis === 'mass' || field.basis === 'loading');
     if (key === 'fresh_catalyst_g')

@@ -4306,6 +4306,45 @@ for (const zh of [true, false]) {
     return { form, alerts: form.locator('.preparation-meter .meter-conflict') };
   }
 
+  test(
+    lang + ' AY01–AY06 · actual treatment window, pause and downstream reuse',
+    async ({ page }) => {
+      const csv = await readFile('tests/fixtures/AY.csv', 'utf8');
+      const { form } = await openBatch(page, 'AY.csv', csv);
+      const early = zh ? '提前 10 分钟' : '10 minutes early';
+      const warning = form.locator('.reuse-review li');
+      await expect(warning).toHaveCount(1);
+      await expect(warning).toContainText(early);
+      await warning.getByRole('button', { name: /AY02/ }).click();
+      const preview = form.locator('.run-preview');
+      await expect(preview).toBeFocused();
+      await expect(preview).toContainText(early);
+      await form.locator('[name=energyMode]').selectOption('average');
+      for (const column of ['stirrer_Wh', 'pump_Wh']) {
+        await form.locator('[name=deviceColumn]').selectOption(column);
+        await form.locator('[name=deviceScope]').last().selectOption('add');
+      }
+      await form.locator('[name=target]').fill('96');
+      await form.locator('[name=deviceRun]').selectOption('3');
+      await expect(preview).toContainText(early);
+      await expect(preview.locator('.target-total')).toContainText('0.248 kWh');
+      await expect(preview.locator('.power-gap')).toContainText('8 Wh');
+      await expect(preview.locator('.power-gap')).toContainText('0.032 kWh');
+      await form.locator('[name=pauseBasis]').selectOption('off');
+      await expect(preview).toContainText('48 − 12 = 36 min');
+      await expect(preview.locator('.power-gap')).toHaveCount(0);
+      await expect(preview.locator('.target-total')).toContainText('0.216 kWh');
+      const later = csv.replace('T09:10:00', 'T09:20:00');
+      const changed = await openBatch(page, 'later.csv', later);
+      const next = changed.form.locator('.reuse-review li');
+      await expect(next).toHaveCount(1);
+      await expect(next).toContainText('AY04');
+      await expect(next).toContainText(zh ? '提前 5 分钟' : '5 minutes early');
+      const fixed = await openBatch(page, 'fixed.csv', later.replace('T09:15:00', 'T09:23:00'));
+      await expect(fixed.form.locator('.reuse-review')).toHaveCount(0);
+    },
+  );
+
   test(lang + ' AX01–AX06 · mixed electricity and the treatment time window', async ({ page }) => {
     const text = await readFile('tests/fixtures/AX.csv', 'utf8');
     const { form } = await openBatch(page, 'AX.csv', text);

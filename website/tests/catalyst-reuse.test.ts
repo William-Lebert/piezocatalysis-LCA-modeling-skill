@@ -755,3 +755,118 @@ test('AX · duration uses elapsed time across midnight and does not compare date
   set(0, 'time_min', '2880');
   expect(at(0)?.warnings).toEqual([]);
 });
+
+function intermittent() {
+  const sample = setup(readFileSync('tests/fixtures/AY.csv', 'utf8'));
+  Object.assign(sample.entry.study, {
+    energyMode: 'average',
+    trackMeterReview: true,
+    devices: mixedStudy().entry.study.devices,
+  });
+  const power = () => JSON.parse(sample.generate(3)).flows[3].quantity;
+  const activities = () => JSON.parse(sample.generate(-1)).campaigns[3].record.cycles[0].activities;
+  return { ...sample, power, activities };
+}
+
+test('AY · compare real treatment instants, propagate and clear each finding independently', () => {
+  const { set, generate, at } = intermittent();
+  expect(at(1)?.warnings.join()).toContain('10 minutes early');
+  expect(generate(3)).toContain('10 minutes early');
+  set(1, 'recovery_completed_at', '2026-12-03T01:20Z');
+  expect(at(1)?.warnings).toEqual([]);
+  expect(generate(3)).toContain('5 minutes early');
+  set(3, 'dosed_at', '2026-12-03T09:23+08:00');
+  expect(at(3)?.warnings).toEqual([]);
+  set(3, 'treatment_start_at', '2026-12-03T09:22+08:00');
+  expect(at(3)?.warnings.join()).toContain('1 minute early');
+  expect(at(3)?.warnings.join()).toContain('51 min');
+  set(3, 'treatment_start_at', '2026-12-03T09:25');
+  expect(at(3)?.warnings.join()).toContain('missing time zone');
+  set(3, 'treatment_start_at', '2026-12-03T10:20+08:00');
+  expect(at(3)?.warnings.join()).toContain('7 minutes early');
+});
+
+test('AY · separate elapsed average and switched-off intervals, keep meter and auxiliaries independent', () => {
+  const { entry, mapping, power, activities } = intermittent();
+  expect(power().value).toBeCloseTo(0.038, 12);
+  expect(power().source).toContain('8 Wh');
+  mapping.pause_min.basis = 'off';
+  expect(power().value).toBeCloseTo(0.03, 12);
+  expect(power().source).not.toContain('8 Wh');
+  expect(activities()[0]).toMatchObject({
+    power: { value: 40 },
+    duration: { value: 36, unit: 'min' },
+  });
+  entry.study.energyMode = 'meter';
+  expect(power().value).toBeCloseTo(0.03, 12);
+  delete mapping.pause_min.basis;
+  expect(power().value).toBeCloseTo(0.03, 12);
+  expect(power().source).toContain('8 Wh');
+});
+
+test('AY · metered standby power uses its own units. Missing, negative and overlong pauses never become zero', () => {
+  const { mapping, table, set, power, activities, generate } = intermittent();
+  table.headers.push('standby_kW');
+  for (const r of table.rows) r.push('');
+  mapping.standby_W = { column: 'standby_kW', unit: 'kW' };
+  mapping.pause_min.basis = 'standby';
+  expect(() => power()).toThrow(/AY04/);
+  set(3, 'standby_kW', '0.005');
+  mapping.pause_min.unit = 'h';
+  set(3, 'pause_min', '0.2');
+  expect(power().value).toBeCloseTo(0.031, 12);
+  expect(
+    activities().find((a: { activity_id: string }) => a.activity_id === 'treatment-standby')
+      .quantity.value,
+  ).toBeCloseTo(0.001, 12);
+  const campaigns = JSON.parse(generate(-1)).campaigns;
+  type Load = { activity_id: string; quantity: { value: number } };
+  type Campaign = { record: { cycles: { activities: Load[] }[] } };
+  const standby = campaigns.map((c: Campaign) =>
+    c.record.cycles[0].activities.find((a) => a.activity_id === 'treatment-standby')?.quantity.value,
+  );
+  expect(standby).toEqual([0, 0, 0, 0.001, 0, 0]);
+  set(3, 'standby_kW', '0');
+  expect(power().value).toBeCloseTo(0.03, 12);
+  for (const bad of ['', '-1', '0.81']) {
+    set(3, 'pause_min', bad);
+    expect(() => power()).toThrow(/AY04/);
+  }
+});
+
+test.each(['zh', 'en'] as const)('AY · %s linked figure notes distinguish power and time', (lang) => {
+  const { entry, mapping, set } = intermittent();
+  const figure = () => {
+    const guided = makeTaskInput(entry.input, 'guided', 3, mapping, entry.study, lang);
+    const flows = JSON.parse(guided).flows;
+    return mappingMeterNote({
+      rows: [1, 3].map((i) => ({
+        key: 'activity:' + flows[i].activity_id,
+        source: flows[i].quantity.source,
+      })),
+    }, lang);
+  };
+  expect(figure()).toContain(lang === 'zh' ? '提前 10 分钟' : '10 minutes early');
+  expect(figure()).toContain('Δ 8 Wh');
+  mapping.pause_min.basis = 'off';
+  expect(figure()).not.toContain('Δ 8 Wh');
+  set(1, 'recovery_completed_at', '2026-12-03T09:20+08:00');
+  expect(figure()).toContain(lang === 'zh' ? '提前 5 分钟' : '5 minutes early');
+  set(3, 'dosed_at', '2026-12-03T09:23+08:00');
+  expect(figure()).toBe('');
+});
+
+test('AY · unmapped pauses preserve pre-existing model inputs, full pauses preserve zero', () => {
+  const { entry, mapping, power, set } = intermittent();
+  mapping.pause_min.column = '';
+  expect(power().source).not.toContain('Δ 8 Wh');
+  mapping.pause_min = { column: 'pause_min', unit: 'min', basis: 'off' };
+  set(3, 'pause_min', '48');
+  expect(power().value).toBe(0.006);
+  entry.study.devices = [];
+  expect(power().value).toBe(0);
+  set(3, 'time_min', '0.8');
+  mapping.time_min.unit = 'h';
+  set(3, 'pause_min', '12');
+  expect(power().value).toBe(0.024);
+});
