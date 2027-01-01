@@ -654,3 +654,104 @@ test('AW · standalone events and equal instants never rely on a transfer or the
   mapping.recovery_completed_at.column = '';
   expect(at(1)?.warnings ?? []).toEqual([]);
 });
+
+const ax = readFileSync('tests/fixtures/AX.csv', 'utf8');
+function mixedStudy() {
+  const sample = setup(ax);
+  Object.assign(sample.entry.study, {
+    energyMode: 'average',
+    uses: 5,
+    devices: ['stirrer', 'pump'].map((name) => ({
+      column: name + '_Wh',
+      meterColumn: name + '_meter_id',
+      unit: 'Wh',
+      scope: 'add',
+    })),
+  });
+  return sample;
+}
+
+test('AX04 · retain power pairs in audit, total only independent energy in guided', () => {
+  const { entry, generate, set } = mixedStudy();
+  const activities = JSON.parse(generate(-1)).campaigns[3].record.cycles[0].activities;
+  expect(activities[0]).toMatchObject({ power: { value: 32 }, duration: { value: 60 } });
+  expect(activities.slice(1).map((a: { quantity: { value: number } }) => a.quantity.value)).toEqual(
+    [4, 4],
+  );
+  const energy = () => JSON.parse(generate(3)).flows[3].quantity;
+  expect(energy()).toMatchObject({ value: 0.04, unit: 'kWh', evidence_class: 'scenario' });
+  expect(energy().source).toContain('32 W');
+  expect(energy().source).toContain('60 min');
+  expect(energy().source).toContain('pump_Wh');
+  entry.study.evidence = 'measured';
+  expect(energy().evidence_class).toBe('calculated');
+  set(3, 'pump_meter_id', 'ST-802');
+  expect(() => generate(3)).toThrow(/duplicate/);
+  set(3, 'pump_meter_id', 'PM-603');
+  set(3, 'pump_Wh', '');
+  expect(energy().value).toBeNull();
+  set(3, 'pump_Wh', '0');
+  expect(energy().value).toBe(0.036);
+  set(3, 'time_min', '');
+  expect(energy().value).toBeNull();
+  set(3, 'time_min', '0');
+  expect(energy().value).toBe(0.004);
+});
+
+test('AX02 · duration check follows offsets, reaches AX04 and preserves historical inputs', () => {
+  const { entry, mapping, set, generate } = mixedStudy();
+  const warnings = (i: number) => meterNotes(entry, 'en').get(i)?.join(' ') ?? '';
+  expect(warnings(1)).toContain('35 min short');
+  expect(warnings(3)).toContain('35 min short');
+  expect(warnings(2)).toBe('');
+  expect(generate(3)).toContain('35 min short');
+  set(1, 'recovery_completed_at', '2026-11-12T01:25Z');
+  expect(warnings(1)).toContain('35 min short');
+  set(1, 'recovery_completed_at', '2026-11-12T01:25');
+  expect(warnings(1)).toContain('missing time zone');
+  expect(warnings(1)).not.toContain('short');
+  set(1, 'recovery_completed_at', '2026-11-12T10:10+08:00');
+  expect(warnings(1)).toBe('');
+  expect(warnings(3)).toContain('30 minutes early');
+  mapping.time_min.unit = 'h';
+  set(0, 'time_min', '0.75');
+  set(1, 'time_min', '1.5');
+  expect(warnings(1)).toContain('20 min short');
+  set(1, 'time_min', '');
+  expect(warnings(1)).toBe('');
+});
+
+test('AX · a parallel main meter stays a comparison, missing independent use stays missing', () => {
+  const { entry, table, mapping, set, generate } = mixedStudy();
+  table.headers.push('meter_Wh');
+  for (const row of table.rows) row.push('58');
+  mapping.meter_Wh.column = 'meter_Wh';
+  const devices = entry.study.devices;
+  if (!devices) throw Error('Missing device configuration');
+  devices[1].byRow = { 3: 'included' };
+  expect(JSON.parse(generate(3)).flows[3].quantity.value).toBe(0.036);
+  expect(JSON.parse(generate(-1)).campaigns[3].record.cycles[0].activities).toHaveLength(2);
+  delete devices[1].byRow;
+  expect(JSON.parse(generate(3)).flows[3].quantity.value).toBe(0.04);
+  set(3, 'stirrer_Wh', '');
+  const cycle = JSON.parse(generate(-1)).campaigns[3].record.cycles[0];
+  expect(cycle.activities[1].quantity.value).toBeNull();
+  expect(cycle.activities[2].quantity.value).toBe(4);
+  set(3, 'stirrer_Wh', '4');
+  set(3, 'power_W', '0.032');
+  mapping.power_W.unit = 'kW';
+  expect(JSON.parse(generate(3)).flows[3].quantity.value).toBe(0.04);
+});
+
+test('AX · duration uses elapsed time across midnight and does not compare dates alone', () => {
+  const { set, at } = mixedStudy();
+  set(0, 'dosed_at', '2026-11-11T23:40+08:00');
+  set(0, 'recovery_completed_at', '2026-11-11T16:25Z');
+  expect(at(0)?.warnings).toEqual([]);
+  set(0, 'recovery_completed_at', '2026-11-11T16:20Z');
+  expect(at(0)?.warnings.join()).toContain('5 min short');
+  set(0, 'dosed_at', '2026-11-11');
+  set(0, 'recovery_completed_at', '2026-11-12');
+  set(0, 'time_min', '2880');
+  expect(at(0)?.warnings).toEqual([]);
+});

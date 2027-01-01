@@ -134,9 +134,12 @@ export function ReuseReview({
   const pending = issues.filter((note) => note.includes(reviewLabels.timePending[lang])).length;
   const hasMassIssue = issues.some(
     (note) =>
-      ![reviewLabels.timePending, reviewLabels.recoveryOrder, reviewLabels.reuseOrder].some(
-        (label) => note.includes(label[lang]),
-      ),
+      ![
+        reviewLabels.timePending,
+        reviewLabels.recoveryOrder,
+        reviewLabels.reuseOrder,
+        reviewLabels.durationGap,
+      ].some((label) => note.includes(label[lang])),
   );
   return (
     <div className="reuse-review" role="alert">
@@ -151,6 +154,14 @@ export function ReuseReview({
           {tr(
             'Check the source records. Include Z or an offset such as +08:00. No time zone is assumed.',
             '请核对原始记录，时刻需注明 Z 或 +08:00 等偏移。不会自动推断时区。',
+          )}
+        </p>
+      )}
+      {issues.some((note) => note.includes(reviewLabels.durationGap[lang])) && (
+        <p>
+          {tr(
+            'Check whether the full treatment ran between dosing and recovery. The recorded duration is unchanged.',
+            '请确认处理是否全程位于投加和回收之间。仍按原记录时长计算。',
           )}
         </p>
       )}

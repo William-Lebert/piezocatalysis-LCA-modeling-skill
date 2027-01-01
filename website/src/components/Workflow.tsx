@@ -21,6 +21,7 @@ import {
   meterNotes,
   reviewMaterials,
   rowScopes,
+  scopeLabel,
   scopeAt,
   reuseBases,
   type TableInput,
@@ -342,14 +343,14 @@ export default function Workflow({ lang, buildSha }: { lang: Lang; buildSha: str
               <p><bdi>{device.column}</bdi> · {device.unit} · {device.meterColumn && <><bdi>{device.meterColumn}</bdi> · </>}
                 {device.channelColumn && <><bdi>{device.channelColumn}</bdi> · </>}
                 {device.register && <>{device.register.end.column} − {device.register.start.column} · {active.row === -1 && sources.length > 0 && tr('Default · ', '默认 · ')}{sourceLabel(sourceAt(device, active.row) ?? device.register.source)} · </>}
-                {scope && t(lang, rowScopes[scope])}</p>
+                {scope && t(lang, scopeLabel(scope, active.study.energyMode === 'average'))}</p>
               {active.row === -1 && sources.length > 0 && <details className="run-sources">
                 <summary>{tr('Reading source overrides', '单次读数来源')} · {sources.length}</summary>
                 {sources.map(([i, choice]) => <p key={i}>{Number(i)+1} · {String(active.input.table.rows[Number(i)][active.input.table.headers.indexOf(active.mapping.run.column)] ?? '')} · {sourceLabel(choice)}</p>)}
               </details>}
               {active.row === -1 && exceptions.length > 0 && <details>
                 <summary>{tr('Run exceptions', '单次实验设置')} · {exceptions.length}</summary>
-                {exceptions.map(([i, choice]) => <p key={i}>{Number(i)+1} · {String(active.input.table.rows[Number(i)][active.input.table.headers.indexOf(active.mapping.run.column)] ?? '')} · {t(lang, rowScopes[choice])}</p>)}
+                {exceptions.map(([i, choice]) => <p key={i}>{Number(i)+1} · {String(active.input.table.rows[Number(i)][active.input.table.headers.indexOf(active.mapping.run.column)] ?? '')} · {t(lang, scopeLabel(choice, active.study.energyMode === 'average'))}</p>)}
               </details>}
             </div>;
           })}
