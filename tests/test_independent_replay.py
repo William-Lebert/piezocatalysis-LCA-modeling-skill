@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 SKILL = Path(__file__).resolve().parents[1] / 'piezocatalysis-lca-modeling'
@@ -118,14 +119,57 @@ class IndependentReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, reason):
             check_screen(raw, self.summary, self.spec.read_bytes(), status=status)
 
-    def mutate(self, path, value, reason):
-        obj = document(self.raw)
+    @staticmethod
+    def altered(raw, path, value):
+        obj = document(raw)
         *parents, key = path.split('.')
         node = obj
         for parent in parents:
             node = node[int(parent) if isinstance(node, list) else parent]
         node[key] = value
-        self.reject(json.dumps(obj).encode(), reason)
+        return json.dumps(obj).encode()
+
+    def mutate(self, path, value, reason):
+        self.reject(self.altered(self.raw, path, value), reason)
+
+    def test_g43_preflight_binds_cases_before_batch(self):
+        pre = (self.root / 'original-pre/stdout').read_bytes()
+        for key, value in [('case_count', False), ('cases', []), ('cases.0.id', 'PPC'),
+                           ('cases.0.status', 'failed'), ('cases.1.input_sha256', '0' * 64)]:
+            wrong = self.altered(pre, key, value)
+            with self.subTest(key=key), patch.object(self.client, 'run', return_value=wrong) as run:
+                with self.assertRaisesRegex(ValueError, 'case'):
+                    self.client.build('mismatch', self.manifest)
+                run.assert_called_once_with('mismatch-pre', 'preflight-batch', self.manifest)
+        self.assertEqual(files(self.client.build('after-pre', self.manifest)), self.original)
+
+    def test_g43_manifest_digest_once_per_verification(self):
+        raw = self.manifest.read_bytes()
+        evidence = document((self.root / 'original-verify/stdout').read_bytes())
+        with patch('a13_check.digest', wraps=digest) as hashed:
+            for count in (1, 2):
+                self.assertEqual(verified_batch(self.manifest, self.batch, evidence), self.summary)
+                self.assertEqual(sum(c.args == (raw,) for c in hashed.call_args_list), count)
+
+    def test_g43_screen_checks_bind_paths_and_units(self):
+        self.mutate('checks.input_sha256.path', 'route.mode', 'input_sha256')
+        self.mutate('checks.metering.unit', 'Wh', 'metering')
+
+    def test_g43_foreground_evidence_matches_each_side(self):
+        verification = (self.root / 'positive-verify/stdout').read_bytes()
+        for key, value, reason in [
+                ('checks.criterion.pc.source', 'other', 'criterion'),
+                ('checks.metering.ppc.0.metering.counted_meter_ids', ['PC-total-meter'], 'metering')]:
+            wrong = self.altered(self.raw, key, value)
+            with self.subTest(key=key), patch.object(self.client, 'run', side_effect=[verification, wrong]):
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.client.screen('bad-evidence', self.manifest, self.batch, self.spec)
+        self.assertEqual(self.client.screen('after-evidence', self.manifest, self.batch, self.spec), self.answer)
+
+    def test_g43_conditional_advice_binds_evidence_to_fixed_field(self):
+        self.mutate('recommendations.0.evidence_ref', ['wrong'], 'recommendation evidence')
+        water_refs = self.answer['recommendations'][0]['evidence_ref']
+        self.mutate('recommendations.1.evidence_ref', water_refs, 'recommendation evidence')
 
     def test_g43_same_pair_different_assumptions_cannot_swap(self):
         points = self.src / 'screen-points.json'

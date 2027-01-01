@@ -51,6 +51,12 @@ Use a dedicated extraction for each version. For a source ZIP, select the `piezo
 
 Preserve the failed run. Extract the affected verified ZIP into a new empty directory, update `--skill` or `--legacy-skill`, and rerun with a new, nonexistent `--output-dir`. Extracting over the old tree can leave extra files behind. Use the candidate `doctor` command above for an optional check. The `-B` flag prevents new bytecode writes by that interpreter. Existing caches still cause rejection.
 
+## 来源核验 / Evidence checks
+
+A13 在组批前按清单顺序核对案例数、编号、状态和输入摘要。筛查后，调用方核对检查项路径和单位，并从已核验批次的两份前景报告逐侧核对原始阈值和每次处理的计量记录。矩形情景的补测依据必须指向对应的固定量和两侧原件。若证据不符，请保留失败目录，核对原始清单与回包，再换新目录回放。
+
+Before building a batch, A13 checks the number, order, IDs, status and input digests of the requested cases. After screening, the caller checks field paths and units, then compares the original criterion and per-attempt metering with each side’s verified foreground report. Conditional recommendations for the rectangle must reference the fixed quantity and both inputs. Keep failed runs for inspection and replay in a new directory after resolving a mismatch.
+
 ## 已知答案 / Expected results
 
 | 入口和原件 | 预期退出与判断 / Expected outcome |
