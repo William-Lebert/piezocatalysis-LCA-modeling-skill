@@ -161,6 +161,24 @@ def check_foreground(report, batch):
         same(report['checks']['metering'][side], attempts, 'metering evidence')
 
 
+def check_diagnostics(report, pair):
+    # Keep native issues in order. A13 can additionally flag a meter declared
+    # complete for only part of the required treatment and separation scope.
+    expected = list(pair['issues'])
+    for side in ('pc', 'ppc'):
+        for attempt in report['checks']['metering'][side]:
+            meter = attempt['metering']
+            if meter is None or meter['status'] != 'complete':
+                continue
+            missing = sorted({'treatment', 'separation'}.difference(meter['required_devices']))
+            if missing:
+                expected.append(dict(field=side, status='required_scope_unverified', missing=missing,
+                                     water_batch_id=attempt['water_batch_id'], attempt_id=attempt['attempt_id']))
+    same(report['issues'], expected, 'diagnostic issues')
+    status = 'not_evaluated' if pair['status'] == NATIVE_OK else pair['status']
+    require(expected and report['status'] == status, 'restriction')
+
+
 def check_domain(screen, energy, water):
     roots = screen['break_even']
     intensity = F(6, 5)
@@ -241,8 +259,7 @@ def check_screen(raw, summary_bytes, spec_bytes, *, status='evaluated', energy=F
     if not ok:
         require(report['issues'] and report['recommendations'] and
                 report['recommendation_status'] == 'QUALIFICATION_REQUIRED', 'missing diagnostic')
-        require(pair['status'] == status or (status == 'not_evaluated' and pair['status'] == NATIVE_OK
-                and any(i['status'] == 'required_scope_unverified' for i in report['issues'])), 'restriction')
+        check_diagnostics(report, pair)
         require(screen['status'] == 'not_evaluated' and screen['reason'] == 'service_not_eligible'
                 and screen['break_even'] is None, 'diagnostic domain')
         for key in (DELTA, 'native_' + DELTA, 'direction'):

@@ -52,8 +52,8 @@ class IndependentReplayTests(unittest.TestCase):
         self.assertEqual(files(self.batch), self.original)
         self.assertEqual((self.root / 'positive/stdout').read_bytes(), self.raw)
 
-    def variant(self, name):
-        directory = self.root / ('inputs-' + name)
+    def variant(self, name, prefix=''):
+        directory = self.root / ('inputs-' + prefix + name)
         directory.mkdir()
         for path in ('paired-batch-pc.json', 'paired-batch-ppc.json'):
             shutil.copyfile(self.src / path, directory / path)
@@ -249,6 +249,34 @@ class IndependentReplayTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'diagnostic comparison'):
                     check_screen(json.dumps(result).encode(), (batch / 'summary.json').read_bytes(),
                                  spec.read_bytes(), status=status)
+
+    def check_diagnostic_changes(self, name, status, changes):
+        label = 'diagnostic-' + name
+        manifest, spec = self.variant(name, 'diagnostic-')
+        batch = self.client.build(label, manifest)
+        original = self.client.screen('read-' + label, manifest, batch, spec, status=status)
+        raw = (self.root / ('read-' + label) / 'stdout').read_bytes()
+        summary = (batch / 'summary.json').read_bytes()
+        for path, value in changes:
+            with self.subTest(name=name, path=path), self.assertRaisesRegex(ValueError, 'diagnostic issues'):
+                check_screen(self.altered(raw, path, value), summary, spec.read_bytes(), status=status)
+        self.assertEqual(check_screen(raw, summary, spec.read_bytes(), status=status), original)
+
+    def test_g45_diagnostics_bind_conflict_and_both_values(self):
+        self.check_diagnostic_changes('pollutant', 'not_comparable', [
+            ('issues.0.field', 'boundary'), ('issues.0.status', 'match'),
+            ('issues.0.pc', 'another substance'), ('issues.0.ppc', 'tetracycline')])
+
+    def test_g45_diagnostics_preserve_missing_water_and_secondary_issue(self):
+        missing = {'field': 'ppc', 'status': 'qualifying_water_unknown'}
+        self.check_diagnostic_changes('terminal', 'not_evaluated', [
+            ('issues.0.status', 'zero_qualifying_water'), ('issues.0.field', 'pc'),
+            ('issues', [missing]), ('issues.1.status', 'qualifying_water_unknown')])
+
+    def test_g45_diagnostics_bind_scope_to_meter_attempt(self):
+        self.check_diagnostic_changes('scope', 'not_evaluated', [
+            ('issues.0.field', 'pc'), ('issues.0.missing', ['treatment']),
+            ('issues.0.water_batch_id', 'SYN-WATER-PC-01'), ('issues.0.attempt_id', 'SYN-PC-01')])
 
     def test_g45_no_status_or_claim_upgrade(self):
         for key, value, reason in [
