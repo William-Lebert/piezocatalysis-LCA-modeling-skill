@@ -13,7 +13,11 @@ PREPARATION = 'preparation_electricity_kwh_per_m3'
 DELTA = 'ppc_minus_pc_kwh_per_m3'
 LOW, HIGH = 'delta_min_kwh_per_m3', 'delta_max_kwh_per_m3'
 UNITS = {ENERGY: 'kWh', WATER: 'm3', INTENSITY: 'kWh/m3', PREPARATION: 'kWh/m3',
-         'criterion_mg_per_l': 'mg/L', 'observation_window_min': 'min', 'functional_unit': 'm3'}
+         'criterion_mg_per_l': 'mg/L', 'observation_window_min': 'min', 'functional_unit': 'm3',
+         'criterion': 'as_reported', 'water_batches': 'min, m3', 'metering': 'kWh'}
+CHECK_PATHS = {'input_sha256': 'cases[].input_sha256', 'water_batches': 'route.water_batches[]',
+               'criterion': 'foreground-report.json#service.criterion',
+               'metering': 'foreground-report.json#water_batches[].attempts[].metering'}
 NATIVE_OK = 'operating_difference_evaluated'
 
 
@@ -66,24 +70,34 @@ def direction(value):
     return 'ppc_higher' if value > 0 else 'ppc_lower'
 
 
+def check_manifest(raw, response, rows):
+    """Bind the preflight or verified case list to the selected manifest, in order."""
+    cases = document(raw)['cases']
+    same(response['manifest_sha256'], digest(raw), 'manifest digest')
+    same(response['failure_count'], 0, 'failed cases')
+    same(response['case_count'], len(cases), 'case count')
+    require(isinstance(rows, list) and len(rows) == len(cases), 'case list length')
+    for requested, observed in zip(cases, rows):
+        require(observed['status'] == 'pass' and observed['id'] == requested['id'], 'case identity')
+        require(observed['input_sha256'] == requested['sha256'], 'case digest')
+    return cases
+
+
 def verified_batch(manifest, batch, verification):
     """Pin the on-disk evidence to the independently selected input and verify-batch response."""
     raw = manifest.read_bytes()
     require((batch / 'batch-input.json').read_bytes() == raw, 'manifest copy')
     summary_bytes = (batch / 'summary.json').read_bytes()
     summary = document(summary_bytes)
-    cases = document(raw)['cases']
     require(verification['status'] == 'complete' and summary['lcia_status'] == 'NOT_RUN', 'incomplete')
-    for record in (verification, summary):
-        same(record['failure_count'], 0, 'failed cases')
-        same(record['manifest_sha256'], digest(raw), 'manifest digest')
+    cases = check_manifest(raw, verification, summary['cases'])
+    same(summary['failure_count'], 0, 'failed cases')
+    same(summary['manifest_sha256'], verification['manifest_sha256'], 'manifest digest')
     same(verification['summary'], summary, 'verification evidence')
-    same(verification['case_count'], len(cases), 'case count')
-    for requested, observed in zip(cases, summary['cases'], strict=True):
+    for requested in cases:
         name = requested['id']
-        require(observed['status'] == 'pass' and observed['id'] == name, 'case identity')
         data = (manifest.parent / requested['input']).read_bytes()
-        require(digest(data) == requested['sha256'] == observed['input_sha256'], 'case digest')
+        require(digest(data) == requested['sha256'], 'case digest')
         require((batch / name / 'input' / requested['input']).read_bytes() == data, 'input copy')
     return summary_bytes
 
@@ -117,8 +131,11 @@ def check_binding(report, summary, summary_bytes, spec_bytes):
 
 def check_quantities(report, cases):
     checks = report['checks']
-    for key, unit in UNITS.items():
-        same(checks[key]['unit'], unit, key)
+    context_keys = cases[0]['route']['context']
+    for key, row in checks.items():
+        prefix = 'route.context.' if key in context_keys else 'route.'
+        require(row['path'] == CHECK_PATHS.get(key, prefix + key), f'{key} source path')
+        require(row['unit'] == UNITS.get(key), f'{key} unit')
     for side, case in zip(('pc', 'ppc'), cases, strict=True):
         route = case['route']
         context = route['context']
@@ -131,6 +148,17 @@ def check_quantities(report, cases):
         same(values['functional_unit'], {'kind': 'treated_water_to_threshold', 'value': 1, 'unit': 'm3'},
              'functional unit')
         require(context['evidence_scope'] == 'synthetic' and values[PREPARATION] is None, 'scope')
+
+
+def check_foreground(report, batch):
+    """Only follow the two fixed paths after check_binding has verified them."""
+    for side in ('pc', 'ppc'):
+        original = document((batch / report['source'][side]['foreground_report']).read_bytes())
+        same(report['checks']['criterion'][side], original['service']['criterion'], 'criterion evidence')
+        attempts = [dict(water_batch_id=water['water_batch_id'], attempt_id=attempt['attempt_id'],
+                         metering=attempt.get('metering'))
+                    for water in original['water_batches'] for attempt in water['attempts']]
+        same(report['checks']['metering'][side], attempts, 'metering evidence')
 
 
 def check_domain(screen, energy, water):
@@ -240,12 +268,21 @@ def check_screen(raw, summary_bytes, spec_bytes, *, status='evaluated', energy=F
     if screen['kind'] == 'rectangle':
         same(report['recommendation_status'], 'CONDITIONAL', 'recommendation status')
         answers = [(2, WATER, F(1, 40), F(3, 40)), (3, ENERGY, F(-8, 215), F(16, 195))]
+        refs = {'#/source', '#/screen/domain', '#/screen/domain/source',
+                '#/screen/direction_tolerance_kwh_per_m3', '#/screen/break_even/pc_intensity_kwh_per_m3',
+                f'#/baseline/pc/{ENERGY}', f'#/baseline/pc/{WATER}'}
+        refs.update(f"{case['id']}/delivery/artifacts/foreground.json#/{section}"
+                    for case in summary['cases'] for section in ('water_batches', 'terminal_deliveries'))
         for item, (priority, key, low, high) in zip(report['recommendations'], answers, strict=True):
             same([item['priority'], item['field'], item['unit']], [priority, key, UNITS[key]], key)
             same([item['side'], item['fixed_value']], ['ppc', base['ppc'][key]], 'fixed coordinate')
             resolves = key == WATER
             same(item['reason'], 'resolves_direction' if resolves else 'narrows_interval', 'reason')
-            require(item['evidence_ref'] and item['limitations'], 'recommendation evidence')
+            links = item['evidence_ref']
+            expected = refs | {f'#/baseline/ppc/{key}'}
+            require(isinstance(links, list) and all(isinstance(link, str) for link in links)
+                    and len(links) == len(expected) and set(links) == expected and item['limitations'],
+                    'recommendation evidence')
             for interval, bounds, both, sign, label in [
                     (item['before'], (screen[LOW], screen[HIGH]), True, 'unresolved', 'original interval'),
                     (item['after'], (float(low), float(high)), not resolves,

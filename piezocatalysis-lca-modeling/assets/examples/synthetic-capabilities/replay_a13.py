@@ -8,8 +8,8 @@ from uuid import uuid4
 
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from a13_check import (DELTA, ENERGY, HIGH, INTENSITY, LOW, WATER, check_screen, digest,
-                       document, require, same, verified_batch)
+from a13_check import (DELTA, ENERGY, HIGH, INTENSITY, LOW, WATER, check_foreground,
+                       check_manifest, check_screen, digest, document, require, same, verified_batch)
 from inspect_package import RELEASE_270, inspect_package
 
 PAIRED = 'synthetic-paired-water-service'
@@ -67,9 +67,8 @@ class Caller:
     def build(self, label, manifest):
         batch = self.root / label
         pre = document(self.run(label + '-pre', 'preflight-batch', manifest))
-        require(pre['manifest_sha256'] == digest(manifest.read_bytes()) and
-                pre['schema_version'] == 'piezolca.foreground-batch-preflight/1', 'preflight')
-        same(pre['failure_count'], 0, 'preflight failures')
+        same(pre['schema_version'], 'piezolca.foreground-batch-preflight/1', 'preflight')
+        check_manifest(manifest.read_bytes(), pre, pre['cases'])
         built = document(self.run(label + '-run', 'batch', manifest, '--output-dir', batch))
         verified = document(self.verify(label + '-verify', manifest, batch))
         same(built, verified, 'batch stdout')
@@ -81,7 +80,9 @@ class Caller:
         raw = self.run(label, 'screen-pair', batch, '--spec', spec)
         require((batch / 'summary.json').read_bytes() == summary and spec.read_bytes() == spec_bytes
                 and (batch / 'batch-input.json').read_bytes() == manifest.read_bytes(), 'changed request')
-        return check_screen(raw, summary, spec_bytes, **known)
+        report = check_screen(raw, summary, spec_bytes, **known)
+        check_foreground(report, batch)
+        return report
 
 
 def render(report, zh):

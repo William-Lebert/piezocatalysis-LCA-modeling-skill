@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.5 — 2026-12-31
+
+- A13 独立回放在组批前拒绝与清单不符的预检回包。核对筛查字段的路径和单位、原始阈值、分次计量及矩形情景补测依据。每次批次核验只计算一次清单摘要。
+- A13 replay rejects mismatched preflight cases before building a batch. It checks source paths, units, original criteria, metering by attempt and evidence for conditional recommendations. Each batch verification hashes the manifest once.
+
 ## 2.8.4 — 2026-12-31
 
 - 引用提取误传目录时提示使用原始 ZIP。A13 回放接受大写十六进制摘要，避免将安装文件变更误报为 ZIP 摘要不符。
