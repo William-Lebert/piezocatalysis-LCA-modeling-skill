@@ -84,6 +84,47 @@ test.each(['quick', 'guided', 'notes'] as const)(
   },
 );
 
+test.each(['quick', 'guided', 'notes'] as const)(
+  'Single-run %s shares dose readings across source and event checks',
+  (task) => {
+    const { entry, table, set } = setup(
+      'run,volume_L,in_mg_L,out_mg_L,meter_Wh,catalyst_mg,catalyst_loading_mg_L,dose_volume_mL,dosed_at,recovery_completed_at\n' +
+        'A,2,24,8,31,400,200,2000,2026-12-22T10:20Z,2026-12-22T09:40Z\n' +
+        'B,2,25,9,34,320,200,1600,2026-12-22T11:00Z,2026-12-22T12:00Z',
+    );
+    entry.row = 0;
+    const volumes = countReads(table, 'dose_volume_mL');
+    const run = () =>
+      task === 'notes'
+        ? meterNotes(entry, 'en').get(0)?.join()
+        : makeTaskInput(entry.input, task, entry.row, entry.mapping, entry.study, 'en');
+    const initial = run();
+    expect(initial).toContain('40 minutes early');
+    expect(volumes).toEqual([1, 1]);
+    set(0, 'recovery_completed_at', '2026-12-22T10:21Z');
+    expect(run() ?? '').not.toContain('40 minutes early');
+    set(0, 'recovery_completed_at', '2026-12-22T09:40Z');
+    if (task !== 'notes') {
+      expect(initial).toContain('200 mg/L × 2 L = 400 mg');
+      set(1, 'catalyst_loading_mg_L', '210');
+      expect(run).toThrow(/dry catalyst mass source/);
+      set(1, 'catalyst_loading_mg_L', '200');
+    }
+    volumes.fill(0);
+    expect(run()).toBe(initial);
+    expect(volumes).toEqual([1, 1]);
+  },
+);
+
+test('Reviewing only a recovery destination also shares the dose check', () => {
+  const { table, mapping } = setup(
+    individual.replace('fresh_catalyst_mg', 'reserved_from_recovery_mg'),
+  );
+  const volumes = countReads(table, 'dose_volume_mL');
+  reviewMaterials(table, mapping, 'en', undefined, 0);
+  expect(volumes).toEqual([1, 1]);
+});
+
 test('Unlinked withdrawals keep the selected source row, measured zero and missing values', () => {
   const { table, mapping, set } = setup(individual);
   mapping.catalyst_loading_mg_L.column = '';

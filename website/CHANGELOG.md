@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 单行审查的投加量复用
+
+快速审查、引导建模和电表提示在同一次审查中复用每行的投加量。单选时仍检查其他行的来源冲突，保留投加与回收时间警示。修改表格或映射后重新核对。
+
+Quick Audit, Guided LCA and meter notes reuse each dose reading within a review. Selecting one run preserves checks for conflicting sources in other rows and warnings about dosing and recovery times. Edits start a new review.
+
 ## Unreleased · 投加与回收时间核验
 
 同时映射投加和回收完成时刻后，工作流按实验核对先后。全表区分时间倒置与信息不足，可定位来源及受影响的复用实验。映射表和关联贡献图保留警示。旧项目按原摘要恢复，科研计算及导出字段不变。
