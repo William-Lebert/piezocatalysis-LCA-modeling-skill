@@ -50,6 +50,12 @@ export function numericCell(cell: Cell, positive: boolean) {
   if (!retainsPrecision(text, value)) throw Error('precision');
   return value;
 }
+
+export function decimalParts(value: number): Decimal {
+  const [digits, exponent = '0'] = decimalIdentity(String(value)).split('e');
+  return { digits: BigInt(digits), power: Number(exponent) };
+}
+
 // Align decimal places before subtraction. Rounding each side to a Number first can
 // turn a true zero into a positive denominator, or erase a small reported change.
 export function decimalQuantity(
@@ -59,12 +65,12 @@ export function decimalQuantity(
 ) {
   const spec = units[unit as Unit];
   if (value === null || spec?.[0] !== kind) throw Error(kind);
-  const [digits, exponent = '0'] = decimalIdentity(String(value)).split('e');
+  const { digits, power: exponent } = decimalParts(value);
   // Supported units differ from L, mg/L, kWh or g by powers of ten.
-  const power = Number(exponent) + Math.log10(spec[1]);
+  const power = exponent + Math.log10(spec[1]);
   const normalized = Number(digits + 'e' + power);
   if (!Number.isFinite(normalized) || (value !== 0 && normalized === 0)) throw Error('range');
-  return { digits: BigInt(digits), power, normalized };
+  return { digits, power, normalized };
 }
 
 export type Decimal = { digits: bigint; power: number };

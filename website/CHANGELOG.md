@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 平均功率已含分表的边界核对
+
+平均功率与运行时长推算的用电恰好等于已含分表合计时允许交接。超额仍会拦截。快速审查与引导建模在每次生成时复用当行的分表核对结果，编辑后重新核对。间歇模式按运行段和待机段的用电之和核对。
+
+Included device readings may equal the energy calculated from average power and duration. Any excess still blocks handoff. Quick Audit and Guided LCA reuse the device review within each row and check again after edits. Intermittent operation uses the sum of active and standby energy.
+
 ## Unreleased · 实际处理时段与间歇用电
 
 工作流可核对实际启停、投加、回收和下游复用时刻。全程平均功率沿用原时长，开机功率按运行时间计算，暂停可确认断电或映射待机功率。关联贡献图保留时间警示及映射暂停列后仍未解释的电表差异。

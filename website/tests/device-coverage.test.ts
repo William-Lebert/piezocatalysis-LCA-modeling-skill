@@ -56,6 +56,18 @@ function exportReading({ input, mapping, row, study }: Preparation) {
   return activity.quantity;
 }
 
+test('AG02 · even a small excess over a measured main meter is rejected', () => {
+  const entry = example([{ ...stirrer, scope: 'included' }]);
+  entry.study.energyMode = 'meter';
+  entry.study.trackMeterReview = true;
+  const { rows, headers } = entry.input.table;
+  rows[1][headers.indexOf('meter_Wh')] = '5';
+  rows[1][headers.indexOf('stirrer_Wh')] = '5.000000000000001';
+  expect(() => exportReading(entry)).toThrow(/exceed/);
+  rows[1][headers.indexOf('stirrer_Wh')] = '5';
+  expect(exportReading(entry).value).toBe(0.005);
+});
+
 test('AG02 · mixed units and a separate outside device preserve one treatment flow', () => {
   const entry = example([
     stirrer,
