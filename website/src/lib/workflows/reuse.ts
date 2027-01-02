@@ -72,7 +72,10 @@ export function reviewReuse(
   const current = format === 'current' || format === 'beforeDuration';
   const precise = current || format === 'offsetReuse';
   const paired = current && !!m.dosed_at.column && !!m.recovery_completed_at.column;
-  if (!tracked && !paired && !destinations.length && !m.fresh_catalyst_g.column) return;
+  const windowMapped =
+    format === 'current' && (!!m.treatment_start_at.column || !!m.treatment_end_at.column);
+  if (!tracked && !paired && !windowMapped && !destinations.length && !m.fresh_catalyst_g.column)
+    return;
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const column = (key: keyof Mapping) => table.headers.indexOf(m[key].column);
   const run = column('run'),
@@ -107,7 +110,7 @@ export function reviewReuse(
     return charge;
   };
   // A fresh-only preview has no links. A tracked run can draw from any source row.
-  if (!tracked && !paired && !destinations.length) {
+  if (!tracked && !paired && !windowMapped && !destinations.length) {
     for (const i of row < 0 ? table.rows.keys() : [row]) chargeAt(i);
     return;
   }
@@ -119,12 +122,12 @@ export function reviewReuse(
   };
   const links = new Map<number, number>();
   const outgoing = new Map<number, number[]>();
-  type EventKey = 'recovery_completed_at' | 'dosed_at';
+  type EventKey = 'recovery_completed_at' | 'dosed_at' | 'treatment_start_at' | 'treatment_end_at';
   const times = (key: EventKey) => {
-    if ((!tracked && !paired) || !dateAt) return [];
+    if ((!tracked && !paired && !windowMapped) || !dateAt) return [];
     const index = column(key);
     return rows.map((_, i) => {
-      const raw = index < 0 ? dateAt(i) : text(i, index);
+      const raw = index >= 0 ? text(i, index) : key.startsWith('treatment_') ? '' : dateAt(i);
       const time = recordTime(raw, precise);
       return time === 'missingZone' ? { missingZone: true } : { time, missing: !raw };
     });
@@ -137,6 +140,66 @@ export function reviewReuse(
     if (record.missingZone) return tr('missing time zone', '缺少时区');
     return tr('invalid date, time or offset', '日期、时间或偏移无效');
   };
+  const starts = windowMapped ? times('treatment_start_at') : [];
+  const ends = windowMapped ? times('treatment_end_at') : [];
+  // Compare only explicitly mapped events. A calendar date is not a clock reading.
+  function checkWindow(i: number) {
+    const id = rows[i].id;
+    const instant = (event: (typeof starts)[number], label: string) => {
+      if (event.time?.kind === 'instant') return event.time.value;
+      flag(
+        i,
+        'timePending',
+        [id, label, event.time ? tr('time of day missing', '缺少具体时刻') : reason(event)].join(
+          ' / ',
+        ),
+      );
+    };
+    const start = instant(starts[i], tr('start', '处理开始'));
+    const end = instant(ends[i], tr('end', '处理结束'));
+    const dose = m.dosed_at.column ? dosedAt[i].time : undefined;
+    const recovery = m.recovery_completed_at.column ? recoveredAt[i].time : undefined;
+    const early = (ms: number, label: string) => {
+      if (ms <= 0) return;
+      const n = Number((ms / 60000).toPrecision(10));
+      flag(
+        i,
+        'treatmentWindow',
+        id +
+          ' / ' +
+          label +
+          tr(n + (n === 1 ? ' minute early' : ' minutes early'), '提前 ' + n + ' 分钟'),
+      );
+    };
+    if (start !== undefined && dose?.kind === 'instant')
+      early(dose.value - start, tr('start vs dosing: ', '相对投加，处理开始'));
+    if (end !== undefined && recovery?.kind === 'instant')
+      early(end - recovery.value, tr('recovery vs end: ', '相对处理结束，回收'));
+    if (start === undefined || end === undefined) return;
+    if (end < start) return early(start - end, tr('end vs start: ', '相对开始，处理结束'));
+    const elapsed = (end - start) / 60000;
+    if (!m.time_min.column) return;
+    let recorded: number;
+    try {
+      recorded =
+        numericCell(table.rows[i][column('time_min')], false) * (m.time_min.unit === 'h' ? 60 : 1);
+    } catch {
+      return;
+    }
+    if (Math.abs(recorded - elapsed) > 8 * Number.EPSILON * Math.max(recorded, elapsed))
+      flag(
+        i,
+        'treatmentWindow',
+        id +
+          ' / ' +
+          tr('elapsed ', '实际 ') +
+          elapsed +
+          ' min / ' +
+          tr('recorded ', '记录 ') +
+          Number(recorded.toPrecision(10)) +
+          ' min',
+      );
+  }
   const checkOrder = (origin: number, child: number, via = '') => {
     // A single experiment date is never evidence for both events in that run.
     const internal = origin === child;
@@ -230,6 +293,7 @@ export function reviewReuse(
     } else flag(child, 'reuseOrder', start + ' → ' + via + end + ' / ' + delta);
   };
   for (const [i, charge] of rows.entries()) {
+    if (windowMapped) checkWindow(i);
     if (paired) checkOrder(i, i);
     if (!tracked) continue;
     const { id, dose, reused, fresh } = charge;

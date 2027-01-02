@@ -138,6 +138,7 @@ export function ReuseReview({
         reviewLabels.timePending,
         reviewLabels.recoveryOrder,
         reviewLabels.reuseOrder,
+        reviewLabels.treatmentWindow,
         reviewLabels.durationGap,
       ].some((label) => note.includes(label[lang])),
   );

@@ -159,7 +159,11 @@ export default function TableWorkflow({
   const pendingVolume = requireVolume && !mapping.dose_volume_L.column;
   const fresh = mapping.fresh_catalyst_g;
   const tracking = reuseFields.some((k) => mapping[k].column);
-  const eventColumns = !!mapping.dosed_at.column || !!mapping.recovery_completed_at.column;
+  const eventColumns =
+    !!mapping.treatment_start_at.column ||
+    !!mapping.treatment_end_at.column ||
+    !!mapping.dosed_at.column ||
+    !!mapping.recovery_completed_at.column;
   const allocations = allocationFields.some((k) => mapping[k].column);
   const ledger =
     !!mapping.prep_batch_id.column || allocations || stockFields.some((k) => mapping[k].column);
@@ -496,6 +500,7 @@ export default function TableWorkflow({
       if (part.comparison || part.pairError) messages.push(registerMessage(part));
     }
     if (item.meterConflict) messages.push(comparison(item.meterConflict));
+    if (item.cycle?.error) messages.push(t(lang, item.cycle.error));
     if (item.discrepancy)
       messages.push(
         tr('Meter vs power difference', '电表与功率法相差') +
@@ -554,6 +559,9 @@ export default function TableWorkflow({
       setBasis('');
     if (key === 'effective_uses') setEditedUses(undefined);
     const next = { ...mapping, [key]: value };
+    if (['power_W', 'time_min', 'pause_min', 'standby_W'].includes(key)) {
+      next.pause_min = { column: next.pause_min.column, unit: next.pause_min.unit };
+    }
     if (key === 'catalyst_loading_mg_L' && !value.column)
       next.dose_volume_L = { column: '', unit: 'L' };
     if (['run', 'catalyst_g', 'catalyst_loading_mg_L', 'dose_volume_L', 'volume_L'].includes(key)) {
@@ -721,6 +729,8 @@ export default function TableWorkflow({
                     const column = e.target.value;
                     const hint =
                       key === 'catalyst_loading_mg_L' ||
+                      key === 'pause_min' ||
+                      key === 'standby_W' ||
                       key === 'dose_volume_L' ||
                       allocationFields.some((k) => k === key) ||
                       stockFields.some((k) => k === key)
@@ -856,6 +866,14 @@ export default function TableWorkflow({
                     {tr(
                       'Use one source run ID per row. Enter 0 for measured zero and leave missing mass blank.',
                       '每行填写一个复用来源实验编号。实测为零填 0，缺测留空。',
+                    )}
+                  </small>
+                )}
+                {key === 'treatment_end_at' && eventColumns && (
+                  <small>
+                    {tr(
+                      'Use times with UTC offsets. If the catalyst must be present throughout, check dosing ≤ start ≤ end ≤ recovery. Duration includes pauses.',
+                      '请填写带时区的时刻。若催化剂须全程在场，请核对投加 ≤ 开始 ≤ 结束 ≤ 回收。处理时长含暂停。',
                     )}
                   </small>
                 )}
@@ -1148,7 +1166,9 @@ export default function TableWorkflow({
             )}
             {!rated && (
               <option value="average">
-                {tr('Average input power × duration', '平均输入功率 × 时长')}
+                {mapping.pause_min.basis
+                  ? tr('Operating power and pauses', '运行功率与暂停用电')
+                  : tr('Average input power × duration', '平均输入功率 × 时长')}
               </option>
             )}
             <option value="nameplate">
@@ -1156,6 +1176,42 @@ export default function TableWorkflow({
             </option>
           </select>
         </label>
+        {mapping.pause_min.column && mode !== 'nameplate' && (
+          <label>
+            {tr('Main power basis', '主设备功率口径')}
+            <select
+              name="pauseBasis"
+              value={mapping.pause_min.basis ?? ''}
+              onChange={(e) => {
+                const basis = e.target.value as Mapping['pause_min']['basis'] | '';
+                setMapping({
+                  ...mapping,
+                  pause_min: { ...mapping.pause_min, basis: basis || undefined },
+                });
+                setError('');
+              }}
+            >
+              <option value="">
+                {tr('Full-period average · includes pauses', '全程平均功率 · 已含暂停')}
+              </option>
+              <option value="off" disabled={!!mapping.standby_W.column}>
+                {tr(
+                  'Operating power · confirmed off during pauses (0 W)',
+                  '开机功率 · 确认暂停时断电（0 W）',
+                )}
+              </option>
+              <option value="standby" disabled={!mapping.standby_W.column}>
+                {tr('Operating power + mapped standby power', '开机功率 + 已映射的待机功率')}
+              </option>
+            </select>
+            <small>
+              {tr(
+                'Use elapsed duration including pauses. Map standby power for nonzero use. Meter readings are never reduced.',
+                '处理时长须包含暂停。待机有耗电时请映射待机功率列。电表读数不扣暂停。',
+              )}
+            </small>
+          </label>
+        )}
         {canSelectMain && (
           <small>
             {tr(
@@ -1167,8 +1223,8 @@ export default function TableWorkflow({
         {mode === 'average' && (devices.length > 0 || treatmentPending.length > 0) && (
           <p>
             {tr(
-              'Use average input power for the main equipment. Add only separately metered loads outside that power measurement.',
-              '主设备按平均输入功率乘时长计算。仅追加未包含在该功率内的独立分表用电。',
+              'Add only separately metered loads outside the main power measurement.',
+              '仅追加主设备功率测量范围之外的独立分表用电。',
             )}
           </p>
         )}
@@ -1692,12 +1748,25 @@ export default function TableWorkflow({
                 )
               ) : energy ? (
                 <strong>
-                  {mapping.time_min.unit !== 'h' && (
+                  {preview.cycle && !preview.cycle.error ? (
                     <>
-                      {String(duration)} {mapping.time_min.unit} = {display(energy.hours)} h ·{' '}
+                      {display(preview.cycle.elapsed)} − {display(preview.cycle.minutes)} ={' '}
+                      {display(preview.cycle.active)} min · {display(energy.kW * 1000)} W ×{' '}
+                      {display(preview.cycle.active)} min + {display(preview.cycle.watts)} W ×{' '}
+                      {display(preview.cycle.minutes)} min → {display(energy.kWh)} kWh
+                    </>
+                  ) : (
+                    <>
+                      {mapping.time_min.unit !== 'h' && (
+                        <>
+                          {String(duration)} {mapping.time_min.unit} = {display(energy.hours)} h
+                          ·{' '}
+                        </>
+                      )}
+                      {display(energy.kW)} kW × {display(energy.hours)} h = {display(energy.kWh)}{' '}
+                      kWh
                     </>
                   )}
-                  {display(energy.kW)} kW × {display(energy.hours)} h = {display(energy.kWh)} kWh
                 </strong>
               ) : (
                 tr(
@@ -1706,6 +1775,23 @@ export default function TableWorkflow({
                 )
               )}
             </p>
+            {preview.cycle?.error && <p role="alert">{t(lang, preview.cycle.error)}</p>}
+            {preview.discrepancy && mode !== 'nameplate' && (
+              <p className="power-gap" role="status">
+                {tr(
+                  'Check meter scope and pauses. Difference per run',
+                  '核对计量范围和暂停。每次相差',
+                )}{' '}
+                {display(preview.discrepancy * 1000)} Wh
+                {water && !unequal && water.mass > 0 && Number(target) > 0 && (
+                  <>
+                    {' '}
+                    · {tr('Target difference', '目标相差')}{' '}
+                    {display((preview.discrepancy * Number(target)) / water.mass)} kWh
+                  </>
+                )}
+              </p>
+            )}
             {preview.combined && (
               <div className="device-total">
                 {deviceNotice(preview) && <p className="device-warning">{deviceNotice(preview)}</p>}
@@ -2009,15 +2095,20 @@ export default function TableWorkflow({
                     : tr('Only the selected meter reading is counted.', '仅计入选中的电表读数。')
                   : mode === 'nameplate'
                     ? tr('Nameplate power is a scenario estimate.', '铭牌功率仅作情景估算。')
-                    : split
+                    : preview.cycle
                       ? tr(
-                          'Uses the two recorded volumes, exact concentrations and average input power. A nameplate rating alone cannot establish actual use.',
-                          '按两列体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
+                          'Only the main estimate uses operating and standby intervals.',
+                          '仅主设备功率估算按运行和暂停分段。',
                         )
-                      : tr(
-                          'Assumes equal water volumes, exact concentrations and average electrical input. A nameplate rating alone cannot establish actual use.',
-                          '按等体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
-                        )}
+                      : split
+                        ? tr(
+                            'Uses the two recorded volumes, exact concentrations and average input power. A nameplate rating alone cannot establish actual use.',
+                            '按两列体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
+                          )
+                        : tr(
+                            'Assumes equal water volumes, exact concentrations and average electrical input. A nameplate rating alone cannot establish actual use.',
+                            '按等体积、浓度确值和平均输入功率预览。仅凭铭牌功率无法确定实际用电。',
+                          )}
             </small>
           </>
         )}
@@ -2188,6 +2279,10 @@ export default function TableWorkflow({
             devices,
             basis,
             conflicts.map(({ index, meterConflict }) => [index, meterConflict]),
+            mapping.pause_min,
+            mapping.standby_W,
+            mapping.treatment_start_at,
+            mapping.treatment_end_at,
             hasMeter && [
               mapping.meter_id,
               mapping.meter_channel,

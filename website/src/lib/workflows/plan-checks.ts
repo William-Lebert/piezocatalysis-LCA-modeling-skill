@@ -85,6 +85,8 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
       audit.mapping.fresh_catalyst_g.basis !== foreground.mapping.fresh_catalyst_g.basis
     )
       return true;
+    if (key === 'pause_min' && audit.mapping.pause_min.basis !== foreground.mapping.pause_min.basis)
+      return true;
     const a = audit.mapping[key],
       b = foreground.mapping[key];
     const i = audit.input.table.headers.indexOf(a.column);

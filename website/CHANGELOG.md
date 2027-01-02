@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 实际处理时段与间歇用电
+
+工作流可核对实际启停、投加、回收和下游复用时刻。全程平均功率沿用原时长，开机功率按运行时间计算，暂停可确认断电或映射待机功率。关联贡献图保留时间警示及映射暂停列后仍未解释的电表差异。
+
+The workflow checks treatment start and end times against dosing, recovery and downstream reuse. Operating power can be paired with active duration and a separate standby load. Full-period averages and meter readings retain their original basis. Linked figures carry timing warnings and unresolved meter differences for pause-mapped records.
+
 ## Unreleased · 平均功率与独立分表、处理时间窗口
 
 主设备采用平均输入功率时，可追加独立计量的辅助设备。工作流核对投加至回收的可用时长，提示来源及下游复用实验，保留记录值。旧项目仍按原摘要核验。

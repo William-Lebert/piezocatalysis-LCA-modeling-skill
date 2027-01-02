@@ -128,6 +128,19 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
 3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
 
+### 实际处理时段与间歇用电 / Treatment times and intermittent power
+
+1. 导入[合成表 AY01–AY06](tests/fixtures/AY.csv)，从 Quick Audit 核对 `treatment_start_at` 和 `treatment_end_at`。按本案例的工艺，催化剂须全程在场。AY02 在 08:35 开始，09:20 结束，却在 09:10 回收。点提醒查看提前 10 分钟的 AY02 和下游 AY04。副本中仅改回收为 09:20，AY04 在 09:15 复用，提前 5 分钟。再把 AY04 投加改为 09:23，保留日期和偏移，重跑后两项提醒均应消失。启停时刻须有时区，核验不会回写原表。
+2. 选择功率法，目标为表观去除 96 mg，证据为情景。搅拌和水泵分别按独立分表追加。AY04 的 `time_min` 为含暂停的 48 分钟，`pause_min` 是其中暂停的总分钟数，`power_W` 是开机功率。全程平均口径下的 32 Wh 比主表多 8 Wh。按本例选“开机功率 · 确认暂停时断电（0 W）”，主设备用电为 40 W × (48 − 12) min ÷ 60 = 24 Wh。加 4 Wh 和 2 Wh，每次 30 Wh。若填写的是实际全程平均功率 30 W，应保留全程平均口径，避免再扣暂停。
+3. 若暂停时有耗电，映射 `standby_W` 并选择待机功率口径。5 W × 12 min ÷ 60 = 1 Wh，单次合计 31 Wh。暂停时间可选 min 或 h，待机功率可选 W 或 kW。分段模式无暂停填 0，缺测留空并补齐后再提交。主表及分表读数不再扣减。不同设备各自的间歇模式需独立核对。
+4. 导回质量报告，从 AY04 进入 Guided LCA。1.5 L × (21 − 5) mg/L = 24 mg，目标折算四次。有效使用四次，按制备线性缩放，1.6 kWh × (0.24 g × 4 ÷ 4) ÷ 4 g = 0.096 kWh。断电场景合计 0.120 + 0.096 = 0.216 kWh，5 W 待机场景为 0.220 kWh。核对映射 CSV 和关联贡献图的 PNG、SVG。独立 Excel 不带项目警示。
+
+Import [AY01–AY06](tests/fixtures/AY.csv) into Quick Audit. This synthetic protocol requires catalyst throughout treatment. Use timestamps with explicit offsets. AY02 recovery at 09:10 precedes the actual end at 09:20 by 10 minutes. In a copy, correct recovery to 09:20 to reveal AY04 reuse at 09:15, five minutes early. Correct AY04 dosing to 09:23 and repeat the review.
+
+For AY04 select power, scenario evidence and a 96 mg apparent removal target. Add the independent stirrer and pump once each. The 48 minutes include 12 minutes off. Select operating power with confirmed shutdown. The main load uses 40 W × 36/60 h = 24 Wh. The same value follows from a true full-period average of 30 W over 48 minutes. Never reduce meter readings or a full-period average for pauses. For standby consumption, map standby power and select that basis. Use explicit zeros for uninterrupted runs. Unknown values require review.
+
+Quick Audit pairs operating power with active duration and records standby energy separately when mapped, including zero for uninterrupted runs. Guided LCA uses one treatment exchange. Four runs at 30 Wh plus 0.096 kWh for preparation give 0.216 kWh. A 5 W standby load adds 1 Wh per run. Verify the mapping CSV and linked PNG and SVG captions. Independent Excel plots do not inherit warnings.
+
 ### 平均功率、分表与处理时长 / Average power, separate meters and treatment duration
 
 1. 将[合成表 AX01–AX06](tests/fixtures/AX.csv)导入 Quick Audit。选择平均输入功率乘时长，证据选情景，目标为水相表观去除 96 mg。主设备不含搅拌和水泵，分别将 `stirrer_Wh` 和 `pump_Wh` 设为独立追加。若功率已经覆盖某设备，选择“平均功率已含”。铭牌情景不能替代平均输入功率。独立用电缺测会使总量缺测，实测 0 保留。
