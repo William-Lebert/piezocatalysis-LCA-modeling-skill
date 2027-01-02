@@ -55,9 +55,9 @@ Preserve the failed run. Extract the affected verified ZIP into a new empty dire
 
 A13 在组批前按清单顺序核对案例数、编号、状态和输入摘要。筛查后，调用方核对检查项路径和单位，并从已核验批次的两份前景报告逐侧核对原始阈值和每次处理的计量记录。矩形情景的补测依据必须指向对应的固定量和两侧原件。若证据不符，请保留失败目录，核对原始清单与回包，再换新目录回放。
 
-若两侧不可比或证据不足，诊断列表须按顺序保留批次中的原因和两侧原值。另按每次处理的计量记录核对处理和分离两阶段的覆盖缺口。合格水量未知与确认未交付须分别报告。
+若两侧不可比或证据不足，诊断列表须按顺序保留批次中的原因和两侧原值。另按每次处理的计量记录核对处理和分离两阶段的覆盖缺口。合格水量未知与确认未交付须分别报告。补测建议按原诊断索引核对路线、原因、核查项和原件路径。若仅因缺少合格水量而无法计算强度，用电记录完整时无需补查电表，后续建议仍沿用原索引。
 
-Before building a batch, A13 checks the number, order, IDs, status and input digests of the requested cases. After screening, the caller checks field paths and units, then compares the original criterion and per-attempt metering with each side’s verified foreground report. Conditional recommendations for the rectangle must reference the fixed quantity and both inputs. For ineligible pairs, replay preserves the batch issues in order and checks any additional gaps in treatment or separation coverage against the corresponding meter records. Unknown qualifying volume and confirmed non-delivery are distinct. Keep failed runs for inspection and replay in a new directory after resolving a mismatch.
+Before building a batch, A13 checks the number, order, IDs, status and input digests of the requested cases. After screening, the caller checks field paths and units, then compares the original criterion and per-attempt metering with each side’s verified foreground report. Conditional recommendations for the rectangle must reference the fixed quantity and both inputs. For ineligible pairs, replay preserves the batch issues in order and checks any additional gaps in treatment or separation coverage against the corresponding meter records. Unknown qualifying volume and confirmed non-delivery are distinct. Replay checks the route, reason, field and source paths of each recommendation against the original issue index. Missing volume alone does not require a meter check when the electricity record is complete. Later recommendations retain their original issue indices. Keep failed runs for inspection and replay in a new directory after resolving a mismatch.
 
 ## 已知答案 / Expected results
 

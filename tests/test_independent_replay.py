@@ -62,7 +62,16 @@ class IndependentReplayTests(unittest.TestCase):
         attempt = data['water_batches'][0]['attempts'][0]
         meter = attempt['activities'][0]
         terminal = data['terminal_deliveries'][0]
-        if name == 'criterion':
+        manifest = document(self.manifest.read_bytes())
+        if name == 'mixed':
+            pc = directory / 'paired-batch-pc.json'
+            left = document(pc.read_bytes())
+            del left['terminal_deliveries'][0]['sample']
+            store(pc, left)
+            manifest['cases'][0]['sha256'] = digest(pc.read_bytes())
+            terminal['net_delivery']['value'] = None
+            meter['covers'] = ['treatment']
+        elif name == 'criterion':
             data['service']['criterion']['value'] = 2
         elif name == 'pollutant':
             data['service']['pollutant'] = 'another substance'
@@ -70,10 +79,12 @@ class IndependentReplayTests(unittest.TestCase):
             data['boundary'] = 'treatment only'
         elif name == 'terminal':
             del terminal['sample']
-        elif name in ('meter', 'scope'):
+        elif name in ('meter', 'scope', 'conflict'):
             meter['covers'] = ['treatment']
-            if name == 'scope':
+            if name in ('scope', 'conflict'):
                 attempt['required_metering_devices'] = ['treatment']
+            if name == 'conflict':
+                data['service']['pollutant'] = 'another substance'
         elif name == 'zero':
             terminal['status'] = 'not_delivered'
             terminal['net_delivery']['value'] = 0
@@ -84,7 +95,6 @@ class IndependentReplayTests(unittest.TestCase):
         else:
             self.fail(name)
         store(ppc, data)
-        manifest = document(self.manifest.read_bytes())
         manifest['cases'][1]['sha256'] = digest(ppc.read_bytes())
         filename = 'screen-base.json' if name in ('tie', 'lower', 'water') else 'screen.json'
         return self.bind(directory, manifest, filename)
@@ -126,7 +136,7 @@ class IndependentReplayTests(unittest.TestCase):
         node = obj
         for parent in parents:
             node = node[int(parent) if isinstance(node, list) else parent]
-        node[key] = value
+        node[int(key) if isinstance(node, list) else key] = value
         return json.dumps(obj).encode()
 
     def mutate(self, path, value, reason):
@@ -250,17 +260,20 @@ class IndependentReplayTests(unittest.TestCase):
                     check_screen(json.dumps(result).encode(), (batch / 'summary.json').read_bytes(),
                                  spec.read_bytes(), status=status)
 
-    def check_diagnostic_changes(self, name, status, changes):
+    def diagnostic_case(self, name, status):
         label = 'diagnostic-' + name
         manifest, spec = self.variant(name, 'diagnostic-')
         batch = self.client.build(label, manifest)
         original = self.client.screen('read-' + label, manifest, batch, spec, status=status)
         raw = (self.root / ('read-' + label) / 'stdout').read_bytes()
-        summary = (batch / 'summary.json').read_bytes()
+        return original, raw, (batch / 'summary.json').read_bytes(), spec.read_bytes()
+
+    def check_diagnostic_changes(self, name, status, changes):
+        original, raw, summary, spec = self.diagnostic_case(name, status)
         for path, value in changes:
             with self.subTest(name=name, path=path), self.assertRaisesRegex(ValueError, 'diagnostic issues'):
-                check_screen(self.altered(raw, path, value), summary, spec.read_bytes(), status=status)
-        self.assertEqual(check_screen(raw, summary, spec.read_bytes(), status=status), original)
+                check_screen(self.altered(raw, path, value), summary, spec, status=status)
+        self.assertEqual(check_screen(raw, summary, spec, status=status), original)
 
     def test_g45_diagnostics_bind_conflict_and_both_values(self):
         self.check_diagnostic_changes('pollutant', 'not_comparable', [
@@ -277,6 +290,36 @@ class IndependentReplayTests(unittest.TestCase):
         self.check_diagnostic_changes('scope', 'not_evaluated', [
             ('issues.0.field', 'pc'), ('issues.0.missing', ['treatment']),
             ('issues.0.water_batch_id', 'SYN-WATER-PC-01'), ('issues.0.attempt_id', 'SYN-PC-01')])
+
+    def check_gap_advice(self, name, status, expected):
+        original, raw, summary, spec = self.diagnostic_case(name, status)
+        items = original['recommendations']
+        self.assertEqual([(r['side'], r['reason'], r['evidence_ref'][1]) for r in items], expected)
+        for change, path, value in [
+                ('reverse', 'recommendations', items[::-1]),
+                ('omit', 'recommendations', items[:-1]),
+                ('duplicate', 'recommendations', [items[0]] * len(items)),
+                ('side', 'recommendations.0.side', 'ppc'),
+                ('priority', 'recommendations.0.priority', True),
+                ('reason', 'recommendations.0.reason', items[-1]['reason']),
+                ('field', 'recommendations.0.field', ENERGY),
+                ('issue', 'recommendations.0.evidence_ref.1', '#/issues/1'),
+                ('check', 'recommendations.0.evidence_ref.2', items[-1]['evidence_ref'][2]),
+                ('input', 'recommendations.0.evidence_ref.3', items[-1]['evidence_ref'][3])]:
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'diagnostic recommendation'):
+                check_screen(self.altered(raw, path, value), summary, spec, status=status)
+        self.assertEqual(check_screen(raw, summary, spec, status=status), original)
+
+    def test_g45_advice_preserves_issue_indices_across_missing_evidence(self):
+        # PC has a complete meter. Missing water prevents normalization but needs no meter check.
+        self.check_gap_advice('mixed', 'not_evaluated', [
+            ('pc', 'terminal_quality_undetermined', '#/issues/0'),
+            ('ppc', 'net_delivery_unmeasured', '#/issues/2'),
+            ('ppc', 'operating_electricity_incomplete', '#/issues/3')])
+
+    def test_g45_advice_separates_pair_conflict_from_route_scope(self):
+        self.check_gap_advice('conflict', 'not_comparable', [
+            ('pair', 'mismatch', '#/issues/0'), ('ppc', 'required_scope_unverified', '#/issues/1')])
 
     def test_g45_no_status_or_claim_upgrade(self):
         for key, value, reason in [

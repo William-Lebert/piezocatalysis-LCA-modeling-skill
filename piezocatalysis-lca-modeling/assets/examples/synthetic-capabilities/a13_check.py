@@ -161,6 +161,40 @@ def check_foreground(report, batch):
         same(report['checks']['metering'][side], attempts, 'metering evidence')
 
 
+def diagnostic_targets(issues, checks):
+    """Bind A13 advice to verified gaps without trusting the order or labels in the advice."""
+    for index, issue in enumerate(issues):
+        side, reason = issue['field'], issue['status']
+        refs = ['#/source', f'#/issues/{index}']
+        if side not in ('pc', 'ppc'):
+            key = side if side in ('boundary', 'preparation_batch_id', 'influent_stock_id') else 'service'
+            inputs = [f'{route}/delivery/artifacts/foreground.json#/{key}' for route in ('PC', 'PPC')]
+            yield 'pair', side, reason, [*refs, f'#/checks/{side}', *inputs]
+            continue
+
+        source = f'{side.upper()}/delivery/artifacts/foreground.json#/'
+        if reason in ('qualifying_water_unknown', 'zero_qualifying_water'):
+            for pos, batch in enumerate(checks['water_batches'][side]):
+                # A confirmed zero cannot account for an unknown route total.
+                if batch[WATER] != checks[WATER][side]:
+                    continue
+                cause = batch['terminal_reason']
+                sample_gap = cause in ('terminal_quality_undetermined', 'terminal_criterion_not_met')
+                field = 'terminal_sample' if sample_gap else WATER
+                path = f'#/checks/water_batches/{side}/{pos}/terminal_reason'
+                yield side, field, cause, [*refs, path, source + 'terminal_deliveries']
+        elif reason in ('operating_electricity_incomplete', 'required_scope_unverified'):
+            # A missing denominator can block intensity despite a complete electricity record.
+            if (reason == 'operating_electricity_incomplete' and checks[ENERGY][side] is not None
+                    and checks['operating_metering_status'][side] == 'complete'):
+                continue
+            yield side, ENERGY, reason, [*refs, f'#/checks/metering/{side}', source + 'water_batches']
+        else:
+            require(reason == 'qualification_outside_observation_window', 'unexpected A13 diagnostic')
+            yield side, 'terminal_sample', reason, [*refs, f'#/checks/water_batches/{side}',
+                                                    '#/checks/observation_window_min', source + 'terminal_deliveries']
+
+
 def check_diagnostics(report, pair):
     # Keep native issues in order. A13 can additionally flag a meter declared
     # complete for only part of the required treatment and separation scope.
@@ -177,6 +211,14 @@ def check_diagnostics(report, pair):
     same(report['issues'], expected, 'diagnostic issues')
     status = 'not_evaluated' if pair['status'] == NATIVE_OK else pair['status']
     require(expected and report['status'] == status, 'restriction')
+    items = report['recommendations']
+    targets = list(diagnostic_targets(expected, report['checks']))
+    require(isinstance(items, list) and len(items) == len(targets), 'diagnostic recommendation count')
+    keys = ('priority', 'side', 'field', 'reason', 'evidence_ref', 'before', 'after')
+    for pos, (item, target) in enumerate(zip(items, targets)):
+        label = f'diagnostic recommendation {pos}'
+        require(isinstance(item, dict) and all(key in item for key in keys), label)
+        same([item[key] for key in keys], [1, *target, None, None], label)
 
 
 def check_domain(screen, energy, water):
@@ -264,8 +306,6 @@ def check_screen(raw, summary_bytes, spec_bytes, *, status='evaluated', energy=F
                 and screen['break_even'] is None, 'diagnostic domain')
         for key in (DELTA, 'native_' + DELTA, 'direction'):
             same(base[key], None, 'diagnostic comparison')
-        for item in report['recommendations']:
-            require(item['before'] is None and item['after'] is None, 'diagnostic recommendation')
         return report
     require(pair['status'] == NATIVE_OK and pair['evidence_scope'] == 'synthetic' and
             pair['issues'] == report['issues'] == [], 'ineligible')
