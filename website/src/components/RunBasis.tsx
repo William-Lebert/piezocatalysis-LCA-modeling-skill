@@ -22,9 +22,9 @@ export default function RunBasis({
   const pause = mapping.pause_min;
   const { override, detected, raw, conflict, net } = runBasis(table, mapping, index);
   const labels = {
-    average: tr('Full-period average', '全程平均功率'),
-    off: tr('Operating · off during pauses', '开机功率 · 暂停断电'),
-    standby: tr('Operating + standby', '开机功率 + 待机功率'),
+    average: tr('Full-period avg.', '全程平均功率'),
+    off: tr('Run · off on pause', '开机功率 · 暂停断电'),
+    standby: tr('Run + standby', '开机 + 待机'),
   };
   return (
     <fieldset className="input-evidence">
@@ -71,7 +71,7 @@ export default function RunBasis({
             }}
           >
             <option value="">
-              {detected ? tr('From column', '按原列') : tr('Default', '默认')} ·{' '}
+              {detected ? tr('Column', '按原列') : tr('Default', '默认')} ·{' '}
               {labels[detected ?? pause.basis ?? 'average']}
             </option>
             <option value="average">{labels.average}</option>
@@ -96,10 +96,10 @@ export default function RunBasis({
             }}
           >
             <option value="elapsed">
-              {tr('Elapsed · includes pauses', '总经过时长 · 含暂停')}
+              {tr('Elapsed (incl. pauses)', '总时长（含暂停）')}
             </option>
             <option value="net">
-              {tr('Net running time · excludes pauses', '净运行时长 · 已扣暂停')}
+              {tr('Net (excl. pauses)', '净运行时长（已扣暂停）')}
             </option>
           </select>
         </label>
