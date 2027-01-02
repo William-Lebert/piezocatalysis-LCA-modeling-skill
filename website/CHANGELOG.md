@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 混合时长记录预检
+
+工作流识别各实验的净运行或总时长口径，切换单位后保留选择。预检按行核对独立总时长，定位并拦截暂停超过总时长的记录。历史项目按保存的选择恢复。
+
+The workflow reads net or elapsed time per run and preserves the selection across unit changes. Preflight checks separately recorded elapsed times and blocks rows whose pauses exceed the total duration. Saved projects retain their original choices.
+
 ## Unreleased · 逐实验功率口径与净运行时长
 
 混合记录可逐行核对全程平均功率、开机功率和待机用电。启停时长差恰好等于暂停时提示用户确认净运行时长，避免重复扣减。映射表在处理用电行标注本次时段异常。保留旧项目的原始摘要核验。

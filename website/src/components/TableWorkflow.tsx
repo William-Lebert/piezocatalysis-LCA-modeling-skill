@@ -1,4 +1,4 @@
-import { basisColumn } from '../lib/workflows/run-basis';
+import { basisColumn, durationColumns, initialDurations } from '../lib/workflows/run-basis';
 import RunBasis from './RunBasis';
 import { columnUnit } from '../lib/workflows/table-quantities';
 import {
@@ -228,9 +228,12 @@ export default function TableWorkflow({
     if (batch) batchPending.push(group.name);
     else treatmentPending.push(group.name);
   }
+  const durations = durationColumns(table);
   const unused = table.headers.filter(
     (name) =>
       (mode === 'nameplate' || name !== mapping.pause_min.basisColumn) &&
+      (name !== durations.elapsed || (!mapping.time_min.column && !mapping.pause_min.column)) &&
+      (name !== durations.basis || !mapping.time_min.column) &&
       !allDevices.some((device) => deviceColumns(device).includes(name)) &&
       !context.some((c) => c.column === name) &&
       !fields.some(
@@ -277,6 +280,8 @@ export default function TableWorkflow({
       document.querySelector<HTMLElement>('.table-workflow .run-preview')?.focus(),
     );
   }
+  const invalidTime = findings.find((item) => item.timing?.invalid);
+  const timing = findings.find((item) => item.index === selected)?.timing;
   const selectedMode = energyAt(mode, selected, sources);
   const auditRun = useMemo(
     () => (task === 'guided' ? linkedAuditRun(auditReport, quick, input, mapping, row) : undefined),
@@ -503,6 +508,7 @@ export default function TableWorkflow({
       if (part.comparison || part.pairError) messages.push(registerMessage(part));
     }
     if (item.meterConflict) messages.push(comparison(item.meterConflict));
+    if (item.timing) messages.push(t(lang, item.timing.message));
     if (item.basisConflict) messages.push(tr('Check power basis', '核对功率口径'));
     if (item.cycle?.error) messages.push(t(lang, item.cycle.error));
     if (item.discrepancy)
@@ -563,10 +569,20 @@ export default function TableWorkflow({
       setBasis('');
     if (key === 'effective_uses') setEditedUses(undefined);
     const next = { ...mapping, [key]: value };
-    if (['run', 'power_W', 'time_min', 'pause_min', 'standby_W'].includes(key)) {
+    // A unit change does not change the identity of any run or its timing convention.
+    if (
+      value.column !== mapping[key].column &&
+      ['run', 'power_W', 'time_min', 'pause_min', 'standby_W'].includes(key)
+    ) {
       next.pause_min = {
         column: next.pause_min.column,
         unit: next.pause_min.unit,
+        activeByRow:
+          key === 'power_W' || key === 'standby_W'
+            ? mapping.pause_min.activeByRow
+            : next.pause_min.column && next.time_min.column
+              ? initialDurations(table)
+              : undefined,
         basisColumn: next.pause_min.column && next.power_W.column ? basisColumn(table) : undefined,
       };
     }
@@ -1557,6 +1573,7 @@ export default function TableWorkflow({
                     type="button"
                     onClick={() => {
                       if (item.excess) correct(item.index);
+                      else if (item.timing) inspectRun(item.index);
                       else setInspect(item.index);
                     }}
                   >
@@ -1737,6 +1754,7 @@ export default function TableWorkflow({
                 )
               )}
             </p>
+            {timing && <p role="alert">{t(lang, timing.message)}</p>}
             {mapping.pause_min.column && mode !== 'nameplate' && (
               <RunBasis
                 table={table}
@@ -2336,6 +2354,7 @@ export default function TableWorkflow({
             basis,
             conflicts.map(({ index, meterConflict }) => [index, meterConflict]),
             mapping.pause_min,
+            mapping.time_min,
             mapping.standby_W,
             mapping.treatment_start_at,
             mapping.treatment_end_at,
@@ -2346,7 +2365,6 @@ export default function TableWorkflow({
               mapping.meter_end_kWh,
               mapping.meter_Wh,
               mapping.power_W,
-              mapping.time_min,
             ],
             censored.length > 0 && [mapping.in_mg_L, mapping.out_mg_L],
             loading.column ? mapping.volume_L : mapping.volume_L.column,
@@ -2470,6 +2488,12 @@ export default function TableWorkflow({
           )}
         </>
       )}
+      {invalidTime?.timing && (
+        <p role="alert">
+          <bdi>{String(invalidTime.id ?? invalidTime.index + 1)}</bdi> · {t(lang, invalidTime.timing.message)} ·{' '}
+          {tr('Correct the time record or its mapping before continuing.', '请更正时间记录或映射后再继续。')}
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       <div className="actions">
         <button
@@ -2480,6 +2504,7 @@ export default function TableWorkflow({
             prepReview.invalid ||
             !!unresolved ||
             !!deviceError ||
+            !!invalidTime ||
             !!badPair ||
             !!meterIssue ||
             !!imbalance ||

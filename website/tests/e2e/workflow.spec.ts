@@ -4326,6 +4326,59 @@ for (const zh of [true, false]) {
     }
   });
 
+  test(lang + ' BA01–BA06 · detect net time and locate an impossible pause', async ({ page }) => {
+    const csv = await readFile('tests/fixtures/BA.csv', 'utf8');
+    const { form } = await openBatch(page, 'BA.csv', csv);
+    const field = (name: string) => form.locator('[name=' + name + ']');
+    await field('energyMode').selectOption('average');
+    const review = form.locator('.row-review');
+    const bad = review.getByRole('button', { name: /BA03/ });
+    await expect(bad).toContainText(
+      zh ? '暂停 40 min 超过总时长 32 min' : 'Pause 40 min exceeds elapsed time 32 min',
+    );
+    await expect(form.locator('[type=submit]')).toBeDisabled();
+    await bad.click();
+    await expect(field('deviceRun')).toHaveValue('2');
+    await expect(form.locator('.run-preview')).toContainText('40 min');
+    await expect(form.locator('.unused-columns')).not.toContainText(/time_basis|elapsed_min/);
+    await field('deviceRun').selectOption('1');
+    await expect(field('runDurationBasis')).toHaveValue('net');
+    await field('runDurationBasis').selectOption('elapsed');
+    await expect(review).toContainText(/BA02.*40 min.*30 min/);
+    await field('runDurationBasis').selectOption('net');
+    await expect(review).not.toContainText('BA02');
+  });
+
+  test(
+    lang + ' BA02 and BA05 · keep manual duration choices across unit changes',
+    async ({ page }) => {
+      const csv = (await readFile('tests/fixtures/BA.csv', 'utf8'))
+        .replace(',32,40,6,', ',32,8,6,')
+        .replaceAll(',net,', ',,');
+      const { form } = await openBatch(page, 'BA.csv', csv);
+      const field = (name: string) => form.locator('[name=' + name + ']');
+      await field('energyMode').selectOption('average');
+      for (const column of ['stirrer_Wh', 'pump_Wh']) {
+        await field('deviceColumn').selectOption(column);
+        await field('deviceScope').last().selectOption('add');
+      }
+      await field('target').fill('96');
+      for (const i of ['4', '1']) {
+        await field('deviceRun').selectOption(i);
+        await field('runDurationBasis').selectOption('net');
+      }
+      const total = form.locator('.run-preview .target-total');
+      await expect(total).toContainText('0.216 kWh');
+      await form.locator('#unit-standby_W').selectOption('kW');
+      await form.locator('#unit-standby_W').selectOption('W');
+      await expect(field('runDurationBasis')).toHaveValue('net');
+      await expect(total).toContainText('0.216 kWh');
+      await field('deviceRun').selectOption('4');
+      await expect(field('runDurationBasis')).toHaveValue('net');
+      await expect(total).toContainText('0.1458 kWh');
+    },
+  );
+
   test(lang + ' AZ01–AZ06 · mixed power bases and confirmed net duration', async ({ page }) => {
     const csv = await readFile('tests/fixtures/AZ.csv', 'utf8');
     const { form } = await openBatch(page, 'AZ.csv', csv.replace(',60,42,4,', ',60,32,4,'));

@@ -1,6 +1,11 @@
 import type { Table } from '../lib/io/table';
 import { t, type Lang } from '../lib/site';
-import { canConfirmOff, runBasis, type PowerBasis } from '../lib/workflows/run-basis';
+import {
+  canConfirmOff,
+  durationColumns,
+  runBasis,
+  type PowerBasis,
+} from '../lib/workflows/run-basis';
 import type { Mapping } from '../lib/workflows/table-input';
 
 export default function RunBasis({
@@ -20,7 +25,11 @@ export default function RunBasis({
 }) {
   const tr = (en: string, zh: string) => t(lang, [en, zh]);
   const pause = mapping.pause_min;
+  const { basis, elapsed } = durationColumns(table);
   const { override, detected, raw, conflict, net } = runBasis(table, mapping, index);
+  const sources = [raw && pause.basisColumn, basis, elapsed].filter(
+    (column): column is string => !!column,
+  );
   const labels = {
     average: tr('Full-period avg.', '全程平均功率'),
     off: tr('Run · off on pause', '开机功率 · 暂停断电'),
@@ -34,11 +43,16 @@ export default function RunBasis({
           {String(table.rows[index][table.headers.indexOf(mapping.run.column)] ?? index + 1)}
         </bdi>
       </legend>
-      {raw && (
+      {sources.length > 0 && (
         <small>
-          <bdi>
-            {pause.basisColumn} = {raw}
-          </bdi>
+          {sources.map((column, position) => (
+            <span key={column}>
+              {position > 0 && ' · '}
+              <bdi>
+                {column} = {String(table.rows[index][table.headers.indexOf(column)] ?? '').trim() || '—'}
+              </bdi>
+            </span>
+          ))}
         </small>
       )}
       {conflict && (

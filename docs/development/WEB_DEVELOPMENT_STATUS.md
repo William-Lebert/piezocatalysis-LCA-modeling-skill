@@ -1,5 +1,15 @@
 # 网站开发验收与交接
 
+## WEB-201 / WEB-501 · BA01–BA06 混合时长记录预检
+
+2027-01-02 UTC。基线 main `163495354a98e7d60c53c4070e56eea17bbf1039`，独立分支 `codex/web-duration-basis`，仅本地候选。见[双语手算](../../website/README.md#混合时长记录--mixed-duration-records)、[合成表](../../website/tests/fixtures/BA.csv)、[逐行测试](../../website/tests/catalyst-reuse.test.ts)与[浏览器用例](../../website/tests/e2e/workflow.spec.ts)。
+
+- 基线中英文 Chromium 四个新用例均复现。待机功率换单位会重建暂停映射，清空已确认的净运行时长。全程平均功率又会跳过暂停检查。现区分换单位与换列，按原表唯一口径列初始化既有逐行选择。总时长列只用于核对。手动覆盖优先，旧项目恢复不重新推断。全表预检独立于功率公式，对暂停超过总时长的所选行阻止交接，其他不一致逐行提醒。
+- 线上版本留存的合成表在本地重新导入。BA03 从待核对记录定位到第 3 行，暂停 40 min 大于总时长 32 min。仅在副本改为 8 min 后重跑。96 mg 表观去除目标，待机单位 W → kW → W，BA02 每次 30 Wh，目标处理 0.120 加制备 0.096 得 0.216 kWh。BA05 全程平均功率保留净运行 25 min 加暂停 5 min，每次 23 Wh，合计 0.1458 kWh。六组表观去除量依次为 24、24、24、27、32、18 mg。
+- 双语网页下载 Quick Audit 输入并调用本地 `experimental_quality.py`，导回后在 BA02、BA05 进入 Guided LCA，运行 `workflow_state.py resume` 生成前景，核对审查报告及映射 CSV 的来源摘要。两种语言的审查输入及 BA02 建模输入分别与上轮手动确认正确的原件逐字节一致。原先正确和错误选择的历史项目均按保存内容恢复，旧选择仍需人工核对。
+- 验证环境为 macOS、Python 3.11.15、Node 24.23.0。保留科研计算、CLI、导出字段、版本及历史档案。仅验证公开合成输入和本地前景交接，未进行真实背景核算或独立科学签审。日志和文件留在本工作树忽略目录 `website/.local-evidence/ba/`。未推送、未部署。
+- 核心 877、网站单元 379、科学一致性 59、发布守卫 5 通过。类型、lint、依赖审计及双路径链接核对通过。根路径 Chromium 194 通过。子路径首次 581/582，WebKit 英文 X01–X06 超时，轨迹显示提交时来源为空，未出现下载按钮，单一原因未确认。原构建单跑 5 次通过。预览焦点跳转已限定于新增的时间问题，原水量提示交互保持不变。调整后根路径相关 10 项、WebKit 英文 X01–X06 单跑 5 次及子路径三浏览器全量 582 项均通过。双语 360 像素键盘定位 6 次、四类单位往返切换 8 次通过。
+
 ## WEB-201 / WEB-501 · AZ01–AZ06 逐实验功率与净运行时长
 
 2027-01-02 UTC，基线 main `326d72dafd2deb77eed9bca2f564debc25f6fee1`，独立分支 `codex/web-run-power-basis`，范围止于本地。见[双语操作与手算](../../website/README.md#逐实验功率与净运行时长--power-and-net-running-time-by-run)、[合成表](../../website/tests/fixtures/AZ.csv)、[输入回归](../../website/tests/catalyst-reuse.test.ts)、[项目回放](../../website/tests/project.test.ts)与[浏览器用例](../../website/tests/e2e/workflow.spec.ts)。

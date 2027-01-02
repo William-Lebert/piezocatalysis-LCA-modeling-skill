@@ -9,6 +9,7 @@ import {
   previewRun,
   type Preparation,
   reviewMaterials,
+  reviewRows,
 } from '../src/lib/workflows/table-input';
 
 const csv = readFileSync('tests/fixtures/AS.csv', 'utf8');
@@ -1066,4 +1067,77 @@ test('AZ · Chinese power basis cannot turn a nameplate into a measured average'
   expect(() => generate(1)).toThrow(/nameplate/);
   expect(() => generate(-1)).toThrow(/nameplate/);
   expect(() => generate(2)).not.toThrow();
+});
+
+const ba = readFileSync('tests/fixtures/BA.csv', 'utf8');
+
+test('BA · preflight distinguishes a pause longer than the run from a missing or zero pause', () => {
+  const { table, mapping, set } = setup(ba);
+  const issues = () => reviewRows(table, mapping, -1).filter((r) => r.timing);
+  expect(issues().map((r) => r.id)).toEqual(['BA03']);
+  expect(issues()[0].timing).toMatchObject({ invalid: true });
+  set(2, 'pause_min', '32');
+  expect(issues()).toEqual([]);
+  for (const pause of ['', '-1', 'NaN']) {
+    set(2, 'pause_min', pause);
+    expect(issues()[0].timing?.message[1]).toContain('暂停时长');
+  }
+  set(2, 'pause_min', '0');
+  expect(issues()).toEqual([]);
+  set(1, 'elapsed_min', '9');
+  expect(issues()[0].timing?.message[0]).toContain('10 min exceeds elapsed time 9 min');
+  set(1, 'elapsed_min', '39');
+  expect(issues()[0].timing?.message[1]).toContain('39 min');
+  set(1, 'elapsed_min', 'invalid');
+  expect(issues()[0].timing?.message[1]).toContain('总时长');
+});
+
+test('BA · recognize original Chinese headings, respect overrides and never guess ambiguous columns', () => {
+  const table = readTable(
+    'run,time_h,时长口径,暂停时长_min,总时长（分钟）\nA,0.5,净运行时长,10,40\nB,0.5,总时长,10,30\nC,0.5,unknown,0,30',
+    'csv',
+  );
+  table.originalHeaders = [...table.headers];
+  table.headers[2] = 'basis';
+  const mapping = defaultMapping(table);
+  expect(mapping.pause_min.activeByRow).toEqual({ 0: 'net' });
+  const warnings = () => reviewRows(table, mapping, -1).filter((r) => r.timing);
+  expect(warnings().map((r) => r.id)).toEqual(['C']);
+  mapping.pause_min.activeByRow = {};
+  expect(warnings()[0].timing?.message[0]).toContain('40 min');
+  table.headers.push('time_basis');
+  expect(defaultMapping(table).pause_min.activeByRow).toBeUndefined();
+});
+
+test('BA · automatic time selections produce identical Quick Audit and Guided LCA inputs to manual confirmation', () => {
+  const { entry, table, mapping, generate, set } = setup(ba);
+  set(2, 'pause_min', '8');
+  Object.assign(entry.study, {
+    energyMode: 'average',
+    uses: 3,
+    trackMeterReview: true,
+    devices: mixedStudy().entry.study.devices,
+  });
+  expect(mapping.pause_min.activeByRow).toEqual({ 1: 'net', 4: 'net' });
+  const audit = generate(-1);
+  const guided = table.rows.map((_, i) => generate(i));
+  expect(JSON.parse(guided[1]).flows[3].quantity.value).toBeCloseTo(0.03, 12);
+  expect(JSON.parse(guided[4]).flows[3].quantity.value).toBeCloseTo(0.023, 12);
+  const runs = JSON.parse(audit).campaigns;
+  expect(runs[1].record.cycles[0].activities[0].duration.value).toBe(30);
+  expect(runs[4].record.cycles[0].activities[1].quantity.value).toBe(0);
+  table.headers[table.headers.indexOf('time_basis')] = 'unmapped';
+  mapping.pause_min.activeByRow = { 1: 'net', 4: 'net' };
+  expect(generate(-1)).toBe(audit);
+  expect(table.rows.map((_, i) => generate(i))).toEqual(guided);
+});
+
+test('BA · an impossible pause is still identified with an invalid elapsed cell or only a meter', () => {
+  const { table, mapping, set } = setup(ba);
+  set(2, 'elapsed_min', 'invalid');
+  expect(reviewRows(table, mapping, 2)[0]?.timing?.invalid).toBe(true);
+  const minimal = readTable('run,meter_Wh,elapsed_min,pause_min\nM,0,32,40', 'csv');
+  const [row] = reviewRows(minimal, defaultMapping(minimal), -1, undefined, 'quick', 'meter');
+  expect(row.timing?.invalid).toBe(true);
+  expect(row.meter?.kWh).toBe(0);
 });
