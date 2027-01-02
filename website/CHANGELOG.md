@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 平均功率已含分表的边界核对
+
+平均功率与运行时长推算的用电恰好等于已含分表合计时允许交接。超额仍会拦截。快速审查与引导建模在每次生成时复用当行的分表核对结果，编辑后重新核对。
+
+Included device readings may equal the energy calculated from average power and duration. Any excess still blocks handoff. Quick Audit and Guided LCA reuse the device review within each row and check again after edits.
+
 ## Unreleased · 平均功率与独立分表、处理时间窗口
 
 主设备采用平均输入功率时，可追加独立计量的辅助设备。工作流核对投加至回收的可用时长，提示来源及下游复用实验，保留记录值。旧项目仍按原摘要核验。

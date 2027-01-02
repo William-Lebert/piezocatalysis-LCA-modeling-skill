@@ -6,6 +6,7 @@ import {
   defaultMapping,
   makeTaskInput,
   meterNotes,
+  previewRun,
   type Preparation,
   reviewMaterials,
 } from '../src/lib/workflows/table-input';
@@ -670,6 +671,66 @@ function mixedStudy() {
   });
   return sample;
 }
+
+test.each([
+  ['30', 'W', '10', 'min'],
+  ['0.03', 'kW', '10', 'min'],
+  ['20', 'W', '0.25', 'h'],
+  ['0.02', 'kW', '0.25', 'h'],
+] as const)('AX01 · included devices against %s %s × %s %s', (power, unit, time, durationUnit) => {
+  const { entry, table, mapping, set } = mixedStudy();
+  entry.study.trackMeterReview = true;
+  for (const device of entry.study.devices ?? []) device.scope = 'included';
+  mapping.power_W.unit = unit;
+  mapping.time_min.unit = durationUnit;
+  set(0, 'power_W', power);
+  set(0, 'time_min', time);
+  const preview = () =>
+    previewRun(table, mapping, 0, undefined, 'average', entry.study.devices).combined;
+  const run = (task: 'quick' | 'guided') =>
+    makeTaskInput(entry.input, task, 0, mapping, entry.study, 'en');
+  for (const pump of ['1.999', '2']) {
+    set(0, 'pump_Wh', pump);
+    expect(preview()?.kWh).toBeCloseTo(0.005, 15);
+    expect(JSON.parse(run('quick')).campaigns[0].record.cycles[0].activities).toHaveLength(1);
+    expect(JSON.parse(run('guided')).flows[3].quantity.value).toBeCloseTo(0.005, 15);
+  }
+  const original = run('guided');
+  for (const pump of ['2.001', '2.0000000000000004']) {
+    set(0, 'pump_Wh', pump);
+    expect(preview()?.error).toBe('coverage');
+    for (const task of ['quick', 'guided'] as const) expect(() => run(task)).toThrow(/exceed/);
+  }
+  set(0, 'pump_Wh', '2');
+  delete entry.study.trackMeterReview;
+  expect(run('guided')).toBe(original);
+});
+
+test('AX02 · an upward rounding tail cannot absorb a real excess over 36 Wh', () => {
+  const { entry, generate, set } = mixedStudy();
+  for (const device of entry.study.devices ?? []) device.scope = 'included';
+  set(1, 'stirrer_Wh', '34');
+  set(1, 'pump_Wh', '2.0000000000000004');
+  expect(() => generate(1)).toThrow(/exceed/);
+  set(1, 'pump_Wh', '2');
+  expect(JSON.parse(generate(1)).flows[3].quantity.value).toBeCloseTo(0.036, 15);
+});
+
+test.each(['quick', 'guided'] as const)('AX04 · %s reviews each device once per edit', (task) => {
+  const { entry, table, mapping } = mixedStudy();
+  entry.study.trackMeterReview = true;
+  const devices = entry.study.devices;
+  if (!devices) throw Error('Missing device configuration');
+  const reads = countReads(table, 'pump_Wh');
+  const run = () => makeTaskInput(entry.input, task, 3, mapping, entry.study, 'en');
+  const original = run();
+  expect(reads).toEqual([0, 0, 0, 1, 0, 0]);
+  devices[1].byRow = { 3: 'included' };
+  expect(run()).not.toBe(original);
+  delete devices[1].byRow;
+  expect(run()).toBe(original);
+  expect(reads).toEqual([0, 0, 0, 3, 0, 0]);
+});
 
 test('AX04 · retain power pairs in audit, total only independent energy in guided', () => {
   const { entry, generate, set } = mixedStudy();

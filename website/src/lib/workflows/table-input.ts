@@ -18,6 +18,7 @@ import type { Table } from '../io/table';
 import { convert, electricity, removedMass, scale, units, type Unit } from '../science/inventory';
 import { t, type Lang, type Pair } from '../site';
 import {
+  decimalParts,
   decimalQuantity,
   type Decimal,
   differenceOf,
@@ -1243,8 +1244,9 @@ function deviceTotal(
   devices: Device[],
   primary: number | null,
   unit: string,
-  fromPower = false,
+  average?: { power: number | null; duration: number | null },
 ): DeviceTotal {
+  const fromPower = !!average;
   const main = primary === null ? null : decimalQuantity(primary, unit, 'energy');
   const terms = main ? [main] : [];
   const included: Decimal[] = [];
@@ -1357,10 +1359,27 @@ function deviceTotal(
   const badPair = parts.find((part) => part.pairError && part.readingSource === 'difference');
   if (badPair) return { ...review, error: badPair.column };
   if (!main || orphan) return { ...review, kWh: null };
-  const power = Math.min(...terms.map((term) => term.power), ...included.map((term) => term.power));
+  // Compare the original power × time before rounding minutes to hours.
+  // Keep the existing kWh calculation for the reported total.
+  let limit: Decimal = main;
+  let divisor = 1n;
+  if (included.length && average && average.power !== null && average.duration !== null) {
+    const load = decimalParts(average.power);
+    const time = decimalParts(average.duration);
+    limit = {
+      digits: load.digits * time.digits,
+      power: load.power + time.power - (mapping.power_W.unit === 'kW' ? 0 : 3),
+    };
+    if (mapping.time_min.unit === 'min') divisor = 60n;
+  }
+  const power = Math.min(
+    limit.power,
+    ...terms.map((term) => term.power),
+    ...included.map((term) => term.power),
+  );
   const digits = (term: Decimal) => term.digits * 10n ** BigInt(term.power - power);
   const sumDigits = (list: Decimal[]) => list.reduce((v, term) => v + digits(term), 0n);
-  if (sumDigits(included) > digits(main)) return { ...review, error: 'coverage' };
+  if (sumDigits(included) * divisor > digits(limit)) return { ...review, error: 'coverage' };
   if (incomplete) return { ...review, kWh: null };
   const sum = sumDigits(terms);
   const text = sum + 'e' + power;
@@ -1921,7 +1940,7 @@ function averageEnergy(power: number, duration: number, mapping: Mapping) {
   const watts = mapping.power_W.unit === 'kW' ? power * 1000 : power;
   const hours = convert(String(duration), mapping.time_min.unit as Unit, 'h');
   const kWh = electricity([{ power: String(watts), hours: String(hours) }], true);
-  return { kW: watts / 1000, hours, kWh };
+  return { power, duration, energy: { kW: watts / 1000, hours, kWh } };
 }
 
 // Never write normalized values back to the table.
@@ -2046,9 +2065,13 @@ export function previewRun(
           mapping,
           Math.max(rowIndex, 0),
           devices,
-          mode === 'average' ? (estimate?.kWh ?? null) : meter ? Number(meter.reading) : null,
+          mode === 'average'
+            ? (estimate?.energy.kWh ?? null)
+            : meter
+              ? Number(meter.reading)
+              : null,
           pair || mode === 'average' ? 'kWh' : mapping.meter_Wh.unit,
-          mode === 'average',
+          mode === 'average' ? (estimate ?? { power: null, duration: null }) : undefined,
         )
       : undefined;
   return {
@@ -2067,7 +2090,7 @@ export function previewRun(
     increase,
     missingPower: missing(cell('power_W')),
     missingTime: missing(cell('time_min')),
-    energy: estimate,
+    energy: estimate?.energy,
   };
 }
 
@@ -2132,13 +2155,14 @@ export function meterNotes(
   lang: Lang,
   stock = reviewMaterials(entry.input.table, entry.mapping, lang, entry.additions, entry.row),
 ) {
-  const notes = treatmentNotes(entry, lang);
+  const { notes, reviewRow } = treatmentReview(entry, lang);
   const {
     input: { table },
     mapping,
     row,
     study,
   } = entry;
+  if (reviewRow) for (const index of row === -1 ? table.rows.keys() : [row]) reviewRow(index);
   const batches = reviewBatches(table, mapping, study, lang, 'current', row, stock);
   const id = table.headers.indexOf(mapping.run.column);
   for (const i of row === -1 ? table.rows.keys() : [row]) {
@@ -2150,14 +2174,14 @@ export function meterNotes(
   return notes;
 }
 
-function treatmentNotes(
+function treatmentReview(
   { input: { table }, mapping, row, study, additions }: MeterEntry,
   lang: Lang,
 ) {
   const notes = new Map<number, string[]>();
   const { energyMode: mode, devices = [], mainByRow } = study;
   const mixed = mode === 'average' && devices.length > 0;
-  if (!mixed && mode !== 'meter' && mode !== 'difference') return notes;
+  if (!mixed && mode !== 'meter' && mode !== 'difference') return { notes, reviewRow: undefined };
   const id = table.headers.indexOf(mapping.run.column);
   const add = (index: number, kind: ReviewKind, detail: string) => {
     if (row !== -1 && row !== index) return;
@@ -2185,7 +2209,8 @@ function treatmentNotes(
         add(skip.index, skip.reason, mapping.meter_id.column || mapping.meter_start_kWh.column);
   }
   crossMeterIssues(reviews).forEach(interval);
-  for (const index of row === -1 ? table.rows.keys() : [row]) {
+  // Consume the reviewed readings in the same row, without retaining a second table.
+  const reviewRow = (index: number) => {
     const selected = energyAt(mode, index, mainByRow);
     const run = previewRun(table, mapping, index, additions?.get(index), selected, devices);
     function compare(
@@ -2214,8 +2239,9 @@ function treatmentNotes(
       if (part.pairError) add(index, 'reading', label);
       if (part.comparison) compare(label, part.comparison, part.readingSource === 'difference');
     }
-  }
-  return notes;
+    return run;
+  };
+  return { notes, reviewRow };
 }
 
 export class TaskSizeError extends Error {
@@ -2338,8 +2364,8 @@ export function makeTaskInput(
   const batches = legacy
     ? undefined
     : reviewBatches(table, mapping, study, sourceLang, provenance, rowIndex, stock);
-  const notes = study.trackMeterReview
-    ? treatmentNotes({ input, mapping, row: rowIndex, study, additions }, sourceLang)
+  const review = study.trackMeterReview
+    ? treatmentReview({ input, mapping, row: rowIndex, study, additions }, sourceLang)
     : undefined;
   const context = conditionColumns(table);
   const ids = new Set<string>();
@@ -2629,13 +2655,16 @@ export function makeTaskInput(
       mode === 'average' || mode === 'nameplate'
         ? { power: energyInput('power_W'), duration: quantity('time_min') }
         : undefined;
+    const reviewed = review?.reviewRow?.(index);
+    const notes = review?.notes.get(index) ?? [];
     function netElectricity() {
       if (powerInput) {
         const { power, duration } = powerInput;
         const value =
           power.value == null || duration.value == null
             ? null
-            : averageEnergy(power.value, duration.value, mapping).kWh;
+            : (reviewed?.energy?.kWh ??
+              averageEnergy(power.value, duration.value, mapping).energy.kWh);
         return {
           value,
           unit: 'kWh',
@@ -2658,7 +2687,7 @@ export function makeTaskInput(
         };
       }
       if (mode !== 'difference') return energyInput('meter_Wh');
-      const pair = meterDifference(table, mapping, index);
+      const pair = reviewed?.pair ?? meterDifference(table, mapping, index);
       if (pair.error) throw Error(at + ' · ' + id + ' · ' + t(lang, pair.error));
       return {
         value: pair.kWh,
@@ -2688,10 +2717,21 @@ export function makeTaskInput(
         ]
           .filter(Boolean)
           .join(' / ');
-      const annotations = [mainRegister, ...(notes?.get(index) ?? []), pending];
+      const annotations = [mainRegister, ...notes, pending];
       if (!study.devices?.length)
         return { ...main, source: [main.source, ...annotations].filter(Boolean).join(' · ') };
-      const total = deviceTotal(table, mapping, index, study.devices, main.value, main.unit, mixed);
+      // A preview can omit an unconvertible meter. Never treat that as missing input.
+      const total =
+        (mode === 'meter' && !reviewed?.meter ? undefined : reviewed?.combined) ??
+        deviceTotal(
+          table,
+          mapping,
+          index,
+          study.devices,
+          main.value,
+          main.unit,
+          powerInput && { power: powerInput.power.value, duration: powerInput.duration.value },
+        );
       if (total.repeat || total.orphan)
         throw Error(
           at +
@@ -2728,7 +2768,7 @@ export function makeTaskInput(
             },
           });
         }
-        powerInput.power.source = [powerInput.power.source, ...detail, ...(notes?.get(index) ?? [])]
+        powerInput.power.source = [powerInput.power.source, ...detail, ...notes]
           .filter(Boolean)
           .join(' · ');
       }

@@ -4306,6 +4306,26 @@ for (const zh of [true, false]) {
     return { form, alerts: form.locator('.preparation-meter .meter-conflict') };
   }
 
+  test(lang + ' AX01 · accept exactly 5 Wh of included devices and reject excess', async ({ page }) => {
+    const text = (await readFile('tests/fixtures/AX.csv', 'utf8')).replace(',30,45,3,', ',30,10,3,');
+    for (const excess of [true, false]) {
+      const csv = excess ? text.replace('ST-802,2,', 'ST-802,2.001,') : text;
+      const { form } = await openBatch(page, 'AX.csv', csv);
+      for (const column of ['stirrer_Wh', 'pump_Wh']) {
+        await form.locator('[name=deviceColumn]').selectOption(column);
+        await form.locator('[name=deviceScope]').last().selectOption('included');
+      }
+      const alert = form.getByRole('alert').filter({ hasText: /AX01.*(exceed|超过主表)/ });
+      if (excess) await expect(alert).toBeVisible();
+      else {
+        await expect(alert).toHaveCount(0);
+        await form.locator('[name=target]').fill('96');
+        await expect(form.locator('.run-preview')).toContainText('0.02 kWh');
+        await expect(form.locator('.run-preview .target-total')).toContainText('0.1928 kWh');
+      }
+    }
+  });
+
   test(lang + ' AX01–AX06 · mixed electricity and the treatment time window', async ({ page }) => {
     const text = await readFile('tests/fixtures/AX.csv', 'utf8');
     const { form } = await openBatch(page, 'AX.csv', text);

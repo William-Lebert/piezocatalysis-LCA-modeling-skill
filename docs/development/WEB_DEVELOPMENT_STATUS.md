@@ -1,5 +1,11 @@
 # 网站开发验收与交接
 
+## WEB-201 / WEB-501 · AX 分表覆盖边界与逐行复用
+
+2027-01-02，主线基线 `012f9c7`，独立分支 `codex/web-average-coverage`。仅本地修复。用 [AX 合成表](../../website/tests/fixtures/AX.csv) 将 AX01 调整为 30 W × 10 min，3 Wh 和 2 Wh 均选平均功率已含。原先小时换算的舍入误差导致等量误拒。现按原始十进制功率和时长交叉相乘判断覆盖，保留原用电输出与实测电表的严格比较。超额须核对来源，不能按显示精度抵消。
+
+[边界和读取次数回归](../../website/tests/catalyst-reuse.test.ts)覆盖 W、kW、min、h，等量两侧及向上舍入。启用电表审查时，AX04 两个入口每次生成各读一次泵用量，编辑后重新读取。中英文浏览器核对 5.001 Wh 被拒、5 Wh 恢复，目标 96 mg 的处理用电 0.02 kWh，含制备合计 0.1928 kWh。未改变文件格式、处理时长或原件摘要校验。
+
 ## WEB-201 / WEB-501 · AX01–AX06 混合计量与处理时间窗口
 
 2027-01-01 UTC，基线 main `d028247ef6ec290cc75ace2d38665b3e022e4eb0`，分支 `codex/web-mixed-duration`。授权到本地提交。见[复验步骤](../../website/README.md#平均功率分表与处理时长--average-power-separate-meters-and-treatment-duration)和[合成表](../../website/tests/fixtures/AX.csv)。
