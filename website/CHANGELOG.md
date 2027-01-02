@@ -1,5 +1,11 @@
 # PiezoLCA web
 
+## Unreleased · 逐实验功率口径与净运行时长
+
+混合记录可逐行核对全程平均功率、开机功率和待机用电。启停时长差恰好等于暂停时提示用户确认净运行时长，避免重复扣减。映射表在处理用电行标注本次时段异常。保留旧项目的原始摘要核验。
+
+Review full-period averages, operating power and standby consumption per run. When the duration discrepancy matches a pause, confirm whether the recorded time already excludes it. The mapping table places local timing warnings on treatment electricity. Saved projects retain their original digest checks.
+
 ## Unreleased · 平均功率已含分表的边界核对
 
 平均功率与运行时长推算的用电恰好等于已含分表合计时允许交接。超额仍会拦截。快速审查与引导建模在每次生成时复用当行的分表核对结果，编辑后重新核对。间歇模式按运行段和待机段的用电之和核对。

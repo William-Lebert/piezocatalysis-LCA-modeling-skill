@@ -128,6 +128,18 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
 3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
 
+### 逐实验功率与净运行时长 / Power and net running time by run
+
+1. 导入[合成表 AZ01–AZ06](tests/fixtures/AZ.csv)，在 Quick Audit 选择逐实验功率与时长、情景证据和 96 mg 表观去除目标。搅拌与水泵各按独立分表追加一次。映射功率和暂停列后，唯一的 `power_basis` 或“功率口径”列可为每行指定全程平均功率或开机功率。后者有待机功率列时分段计算。逐行选择优先于识别结果，未识别时使用默认值并提示核对。断电须确认，不能覆盖非零待机功率。
+2. 在预览中切换实验。AZ02 的开机功率为 60 W，42 分钟中有 10 分钟以 6 W 待机。单次用电为 (60 × 32 + 6 × 10) ÷ 60 + 4 + 3 = 40 Wh。AZ03 的 45 W 为全程平均功率，单次为 45 × 40 ÷ 60 + 3 + 2 = 35 Wh。混合记录中，AZ03 额外计入的待机用电为 0，实际待机已含在平均值内。分别进入 Guided LCA，均需三次，含制备后合计 0.216 和 0.205 kWh。
+3. 在副本中仅把 AZ02 的 `time_min` 改成 32。实际启停相隔 42 分钟，差值等于暂停时间。从提醒定位 AZ02，确认记录已扣暂停后选“净运行时长”。合计应从未确认的 0.186 恢复至 0.216 kWh。原表不变，其他行仍按各自设置。导出映射 CSV，未解决的本次时段差异应标在处理用电行。实测电表读数不扣暂停。
+
+Import [AZ01–AZ06](tests/fixtures/AZ.csv) into Quick Audit. Select power by run, scenario evidence and a 96 mg apparent removal target. Add the independent pump and stirrer once each. With power and pauses mapped, a unique `power_basis` or `功率口径` column can identify full-period averages and operating power with a standby column. A run-specific choice takes precedence. Check unknown labels against the default and confirm shutdown only when supported by the record.
+
+AZ02 uses 60 W for 32 minutes and 6 W for 10 minutes, plus 4 and 3 Wh, giving 40 Wh per run. AZ03 uses a full-period average of 45 W for 40 minutes plus 3 and 2 Wh, giving 35 Wh. Its standby load is already included. Guided LCA scales each to three runs. Including preparation, the respective totals are 0.216 and 0.205 kWh.
+
+In a copy, change only AZ02’s `time_min` to 32. Follow the warning to the preview. Confirm net running time only if the log excludes the 10-minute pause. The 42-minute window then agrees and the total changes from 0.186 to 0.216 kWh. Check unresolved timing warnings on the treatment electricity row of the mapping CSV. Meter readings retain their original values.
+
 ### 实际处理时段与间歇用电 / Treatment times and intermittent power
 
 1. 导入[合成表 AY01–AY06](tests/fixtures/AY.csv)，从 Quick Audit 核对 `treatment_start_at` 和 `treatment_end_at`。按本案例的工艺，催化剂须全程在场。AY02 在 08:35 开始，09:20 结束，却在 09:10 回收。点提醒查看提前 10 分钟的 AY02 和下游 AY04。副本中仅改回收为 09:20，AY04 在 09:15 复用，提前 5 分钟。再把 AY04 投加改为 09:23，保留日期和偏移，重跑后两项提醒均应消失。启停时刻须有时区，核验不会回写原表。

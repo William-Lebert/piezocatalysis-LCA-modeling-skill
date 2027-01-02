@@ -177,7 +177,14 @@ export function ReuseReview({
       <ul>
         {Array.from(warnings, ([note, indices]) => (
           <li key={note}>
-            <span>{note}</span>
+            <span>
+              {note}
+              {indices.some((i) => stock.get(i)?.charge?.possibleNetNote === note) &&
+                tr(
+                  ' · Difference equals pause. Check for net running time.',
+                  ' · 时长差等于暂停时间，请核对是否已填净运行时长。',
+                )}
+            </span>
             {indices
               .sort((a, b) => a - b)
               .map((i) => (

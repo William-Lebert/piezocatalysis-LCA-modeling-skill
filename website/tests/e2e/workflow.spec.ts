@@ -4326,6 +4326,39 @@ for (const zh of [true, false]) {
     }
   });
 
+  test(lang + ' AZ01–AZ06 · mixed power bases and confirmed net duration', async ({ page }) => {
+    const csv = await readFile('tests/fixtures/AZ.csv', 'utf8');
+    const { form } = await openBatch(page, 'AZ.csv', csv.replace(',60,42,4,', ',60,32,4,'));
+    const field = (name: string) => form.locator('[name=' + name + ']');
+    await field('energyMode').selectOption('average');
+    for (const column of ['stirrer_Wh', 'pump_Wh']) {
+      await field('deviceColumn').selectOption(column);
+      await field('deviceScope').last().selectOption('add');
+    }
+    await field('target').fill('96');
+    const preview = form.locator('.run-preview');
+    const total = preview.locator('.target-total');
+    await form.locator('.reuse-review').getByRole('button', { name: /AZ02/ }).click();
+    await expect(preview).toBeFocused();
+    await expect(preview).toContainText(zh ? '已扣除暂停' : 'already excludes pauses');
+    await expect(total).toContainText('0.186 kWh');
+    await field('runDurationBasis').selectOption('net');
+    await expect(preview).toContainText('32 + 10 = 42 min');
+    await expect(form.locator('.reuse-review')).toHaveCount(0);
+    await expect(total).toContainText('0.216 kWh');
+    await field('deviceRun').selectOption('2');
+    await expect(field('runDurationBasis')).toHaveValue('elapsed');
+    await expect(total).toContainText('0.205 kWh');
+    await field('runPowerBasis').selectOption('standby');
+    await expect(preview).toContainText(zh ? '与原表记录' : 'original record');
+    await expect(total).toContainText('0.1825 kWh');
+    await field('runPowerBasis').selectOption('average');
+    await expect(total).toContainText('0.205 kWh');
+    await field('deviceRun').selectOption('1');
+    await expect(field('runDurationBasis')).toHaveValue('net');
+    await expect(total).toContainText('0.216 kWh');
+  });
+
   test(
     lang + ' AY01–AY06 · actual treatment window, pause and downstream reuse',
     async ({ page }) => {

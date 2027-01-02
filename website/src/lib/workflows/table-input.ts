@@ -43,6 +43,7 @@ import {
   unsafeDoseUnit,
   unsafeStockUnit,
 } from './catalyst';
+import { basisColumn, canConfirmOff, runBasis, type RunBasis } from './run-basis';
 import { reviewReuse } from './reuse';
 import { validateSource } from './handoff';
 
@@ -135,7 +136,7 @@ export function requiredColumn(key: Key) {
 }
 type Selection = { column: string; unit: string };
 export type Mapping = Record<Key, Selection> & {
-  pause_min: Selection & { basis?: 'off' | 'standby' };
+  pause_min: Selection & RunBasis;
   catalyst_loading_mg_L: Selection & { basis?: DoseSource; byRow?: Record<number, DoseSource> };
   fresh_catalyst_g: Selection & { basis?: 'fresh' | 'shared' };
 };
@@ -250,6 +251,10 @@ export function defaultMapping(table: Table): Mapping {
   ) as Mapping;
   if (!mapping.catalyst_loading_mg_L.column) mapping.dose_volume_L = { column: '', unit: 'L' };
   else if (mapping.catalyst_g.column) mapping.catalyst_loading_mg_L.byRow = {};
+  if (mapping.pause_min.column && mapping.power_W.column) {
+    const column = basisColumn(table);
+    if (column) mapping.pause_min.basisColumn = column;
+  }
   return mapping;
 }
 
@@ -287,10 +292,11 @@ export function nameplateRows(table: Table, mapping: Mapping, row: number) {
   return [table.headers, table.originalHeaders].some((headers) => {
     if (!headers) return false;
     if (rating.test(headers[column])) return true;
-    const basis = headers.indexOf('power_basis');
-    if (basis < 0) return false;
-    if (row !== -1) return rating.test(String(table.rows[row][basis]));
-    return table.rows.some((r) => rating.test(String(r[basis])));
+    return headers.some((name, basis) => {
+      if (name !== 'power_basis' && name !== '功率口径') return false;
+      if (row !== -1) return rating.test(String(table.rows[row][basis]));
+      return table.rows.some((r) => rating.test(String(r[basis])));
+    });
   });
 }
 
@@ -1281,7 +1287,7 @@ function powerMinutes(
   const timeScale = Math.min(elapsed.power, paused.power);
   const loadScale = Math.min(load.power, standby.power);
   const idle = digitsAt(paused, timeScale);
-  const active = digitsAt(elapsed, timeScale) - idle;
+  const active = digitsAt(elapsed, timeScale) + (cycle.average ? idle : cycle.net ? 0n : -idle);
   return {
     digits: digitsAt(load, loadScale) * active + digitsAt(standby, loadScale) * idle,
     power: timeScale + loadScale,
@@ -1992,24 +1998,40 @@ function dutyCycle(
   mode: EnergyMode | '' | undefined,
 ) {
   const { pause_min: pause, standby_W: standby } = mapping;
-  if (!pause.basis || mode === 'nameplate') return;
+  if (!pause.column || mode === 'nameplate') return;
+  const { basis, net } = runBasis(table, mapping, index);
+  const average = basis === 'average';
+  if (average && !net) return;
   const read = (column: string) =>
     numericCell(table.rows[index][table.headers.indexOf(column)], false);
   try {
-    const elapsed = convert(
+    const recorded = convert(
       String(read(mapping.time_min.column)),
       mapping.time_min.unit as Unit,
       'min',
     );
     const pauseValue = read(pause.column);
     const minutes = convert(String(pauseValue), pause.unit as Unit, 'min');
-    if (minutes > elapsed || pause.column === mapping.time_min.column) return { error: pauseError };
+    const elapsed = net ? recorded + minutes : recorded;
+    if (!Number.isFinite(elapsed) || minutes > elapsed || pause.column === mapping.time_min.column)
+      return { error: pauseError };
     if (!minutes) return;
-    if (pause.basis === 'off' && standby.column) return { error: pauseError };
-    const standbyValue = pause.basis === 'off' ? 0 : read(standby.column);
+    if (basis === 'off' && !canConfirmOff(table, mapping, index)) return { error: pauseError };
+    const standbyValue = basis === 'standby' ? read(standby.column) : 0;
     const watts = standbyValue * (standby.unit === 'kW' ? 1000 : 1);
     const kWh = electricity([{ power: String(watts), hours: String(minutes / 60) }], true);
-    return { elapsed, active: elapsed - minutes, minutes, watts, kWh, pauseValue, standbyValue };
+    return {
+      net,
+      average,
+      recorded,
+      elapsed,
+      active: net ? recorded : elapsed - minutes,
+      minutes,
+      watts,
+      kWh,
+      pauseValue,
+      standbyValue,
+    };
   } catch {
     return { error: pauseError };
   }
@@ -2023,10 +2045,10 @@ function averageEnergy(
   const watts = mapping.power_W.unit === 'kW' ? power * 1000 : power;
   if (cycle?.error) throw Error('pause');
   const hours = cycle
-    ? cycle.active / 60
+    ? (cycle.average ? cycle.elapsed : cycle.active) / 60
     : convert(String(duration), mapping.time_min.unit as Unit, 'h');
   const segments = [{ power: String(watts), hours: String(hours) }];
-  if (cycle)
+  if (cycle && !cycle.average)
     segments.push({
       power: String(cycle.watts),
       hours: String(cycle.minutes / 60),
@@ -2219,7 +2241,9 @@ export function reviewRows(
       task === 'quick'
         ? recoveryState(table, mapping, index, additions?.get(index)).excess
         : undefined;
+    const basisConflict = mode !== 'nameplate' && runBasis(table, mapping, index).conflict;
     if (
+      basisConflict ||
       preview.combined?.repeat ||
       preview.combined?.orphan ||
       preview.combined?.missingId ||
@@ -2233,7 +2257,7 @@ export function reviewRows(
       !preview.water?.mass ||
       (mode === 'meter' || mode === 'difference' ? !preview.meter?.kWh : !preview.energy?.kWh)
     )
-      findings.push({ index, ...preview, excess });
+      findings.push({ index, ...preview, excess, basisConflict });
   }
   return findings;
 }
@@ -2305,6 +2329,8 @@ function treatmentReview(
   const reviewRow = (index: number) => {
     const selected = energyAt(mode, index, mainByRow);
     const run = previewRun(table, mapping, index, additions?.get(index), selected, devices);
+    const basis = runBasis(table, mapping, index);
+    if (basis.conflict) add(index, 'powerBasis', basis.basis);
     function compare(
       label: string,
       pair: { net: number; difference: number },
@@ -2376,7 +2402,7 @@ export function makeTaskInput(
   // Keep the source annotations of the applied input independent of the current UI.
   sourceLang: Lang = lang,
   additions?: Additions,
-  format: SourceFormat | ReuseFormat = 'current',
+  format: SourceFormat | ReuseFormat | 'beforeRunBasis' = 'current',
 ) {
   const historicalReuse =
     format === 'beforeDuration' ||
@@ -2384,7 +2410,7 @@ export function makeTaskInput(
     format === 'calendarReuse' ||
     format === 'directReuse' ||
     format === 'adjacentReuse';
-  const provenance = historicalReuse ? 'current' : format;
+  const provenance = historicalReuse || format === 'beforeRunBasis' ? 'current' : format;
   if (!(study.target > 0) || (task === 'guided' && !(study.production > 0)))
     throw Error(t(lang, ['Target quantities must be positive.', '目标量必须大于零。']));
   const { table, name } = input;
@@ -2480,6 +2506,15 @@ export function makeTaskInput(
     : undefined;
   const context = conditionColumns(table);
   const ids = new Set<string>();
+  // The CLI compares activity IDs across the selected campaigns. A full-period
+  // average already accounts for standby, so the *additional* load is zero.
+  const includeStandby =
+    task === 'quick' &&
+    defaultMode === 'average' &&
+    !!mapping.pause_min.column &&
+    (rowIndex === -1
+      ? table.rows.some((_, i) => runBasis(table, mapping, i).basis === 'standby')
+      : runBasis(table, mapping, rowIndex).basis === 'standby');
   const campaigns = [];
   let size = 0;
   for (const index of selected) {
@@ -2703,6 +2738,8 @@ export function makeTaskInput(
           .join(' · '),
       };
     }
+    // Preserve old project digests only on replay. New window findings belong to treatment.
+    const timing = format === 'current' ? (stock?.get(index)?.charge?.treatmentNotes ?? []) : [];
     function batchElectricity() {
       const batch = batches?.[index];
       const reading = batch?.primary ?? preparationReading(table, mapping, index, study.prepSource);
@@ -2716,7 +2753,7 @@ export function makeTaskInput(
         details && !reading.pair && q.value != null && q.value + ' ' + q.unit,
         ...deviceDetails(batch.parts, study.prepDevices ?? [], sourceLang),
         batch.stock?.evidence,
-        ...batch.notes,
+        ...batch.notes.filter((note) => !timing.includes(note)),
       ];
       return {
         ...q,
@@ -2762,7 +2799,11 @@ export function makeTaskInput(
       };
     };
     const reviewed = review?.reviewRow?.(index);
-    const notes = review?.notes.get(index) ?? [];
+    const notes = [...(review?.notes.get(index) ?? []), ...timing];
+    const basis = runBasis(table, mapping, index);
+    if (mode !== 'nameplate' && (basis.raw || basis.override)) {
+      notes.push((mapping.pause_min.basisColumn || 'power_basis') + ' → ' + basis.basis);
+    }
     const cycle = reviewed ? reviewed.cycle : dutyCycle(table, mapping, index, mode);
     if (cycle?.error) throw Error(at + ' · ' + id + ' · ' + t(lang, cycle.error));
     const mixed = mode === 'average' && (!!study.devices?.length || !!cycle);
@@ -2778,14 +2819,20 @@ export function makeTaskInput(
     };
     const pauseSource = cycle
       ? [
-          mapping.time_min.column + ' = ' + cycle.elapsed + ' min',
-          mapping.pause_min.column + ' = ' + cycle.minutes + ' min',
-          (mapping.pause_min.basis === 'off'
-            ? t(sourceLang, ['confirmed off', '确认断电'])
-            : mapping.standby_W.column) +
+          mapping.time_min.column +
             ' = ' +
-            cycle.watts +
-            ' W',
+            cycle.recorded +
+            ' min' +
+            (cycle.net ? t(sourceLang, [' net', ' 净运行']) : ''),
+          mapping.pause_min.column + ' = ' + cycle.minutes + ' min',
+          cycle.average
+            ? t(sourceLang, ['full-period average', '全程平均功率'])
+            : (basis.basis === 'off'
+                ? t(sourceLang, ['confirmed off', '确认断电'])
+                : mapping.standby_W.column) +
+              ' = ' +
+              cycle.watts +
+              ' W',
         ].join(' / ')
       : '';
     const calculated = ['measured', 'reported'].includes(study.evidence)
@@ -2793,7 +2840,7 @@ export function makeTaskInput(
       : study.evidence;
     if (powerInput && cycle) {
       powerInput.duration = {
-        value: cycle.active,
+        value: cycle.average ? cycle.elapsed : cycle.active,
         unit: 'min',
         source: source + ' · ' + pauseSource,
         evidence_class: calculated,
@@ -2855,7 +2902,7 @@ export function makeTaskInput(
     }[] = [];
     // In standby mode, a validated zero-length pause contributes exactly zero
     // even without a power measurement. Omission would look like a missing load.
-    if (task === 'quick' && mode === 'average' && mapping.pause_min.basis === 'standby')
+    if (includeStandby)
       auxiliary.push({
         activity_id: 'treatment-standby',
         flow_name: 'standby electricity',
@@ -2864,7 +2911,15 @@ export function makeTaskInput(
         quantity: {
           value: cycle ? cycle.kWh : 0,
           unit: 'kWh',
-          source: source + ' · ' + (pauseSource || mapping.pause_min.column + ' = 0 min'),
+          source:
+            source +
+            ' · ' +
+            (basis.basis === 'average'
+              ? t(sourceLang, [
+                  'Standby included in the full-period average. Additional load = 0 kWh.',
+                  '全程平均功率已含待机，额外计入 0 kWh。',
+                ])
+              : pauseSource || mapping.pause_min.column + ' = 0 min'),
           evidence_class: calculated,
         },
       });
