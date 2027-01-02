@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.7 — 2027-01-02
+
+- A13 独立回放在多项证据缺失时核对补测建议的顺序、归属和原始依据，拒绝遗漏、重复和错引。
+- A13 replay checks the order, scope and sources of follow-up recommendations when evidence is missing. It rejects omissions, duplicates and references to the wrong issue or input.
+
 ## 2.8.6 — 2027-01-02
 
 - A13 独立回放核对诊断原因与已验证批次的一致性，拒绝将水量缺测改报为零，或将计量缺口指向错误的路线、水批次或处理记录。
