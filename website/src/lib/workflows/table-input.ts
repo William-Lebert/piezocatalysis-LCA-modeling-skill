@@ -43,7 +43,15 @@ import {
   unsafeDoseUnit,
   unsafeStockUnit,
 } from './catalyst';
-import { basisColumn, canConfirmOff, runBasis, type RunBasis } from './run-basis';
+import {
+  basisColumn,
+  canConfirmOff,
+  durationColumns,
+  durationIssue,
+  initialDurations,
+  runBasis,
+  type RunBasis,
+} from './run-basis';
 import { reviewReuse } from './reuse';
 import { validateSource } from './handoff';
 
@@ -254,6 +262,10 @@ export function defaultMapping(table: Table): Mapping {
   if (mapping.pause_min.column && mapping.power_W.column) {
     const column = basisColumn(table);
     if (column) mapping.pause_min.basisColumn = column;
+  }
+  if (mapping.pause_min.column && mapping.time_min.column) {
+    const active = initialDurations(table);
+    if (active) mapping.pause_min.activeByRow = active;
   }
   return mapping;
 }
@@ -2228,6 +2240,7 @@ export function reviewRows(
   mainByRow?: MainSources,
 ) {
   const findings = [];
+  const columns = durationColumns(table);
   for (const index of row === -1 ? table.rows.keys() : [row]) {
     const preview = previewRun(
       table,
@@ -2241,8 +2254,10 @@ export function reviewRows(
       task === 'quick'
         ? recoveryState(table, mapping, index, additions?.get(index)).excess
         : undefined;
+    const timing = durationIssue(table, mapping, index, columns);
     const basisConflict = mode !== 'nameplate' && runBasis(table, mapping, index).conflict;
     if (
+      timing ||
       basisConflict ||
       preview.combined?.repeat ||
       preview.combined?.orphan ||
@@ -2257,7 +2272,7 @@ export function reviewRows(
       !preview.water?.mass ||
       (mode === 'meter' || mode === 'difference' ? !preview.meter?.kWh : !preview.energy?.kWh)
     )
-      findings.push({ index, ...preview, excess, basisConflict });
+      findings.push({ index, ...preview, excess, basisConflict, timing });
   }
   return findings;
 }

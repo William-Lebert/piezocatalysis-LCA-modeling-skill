@@ -128,6 +128,18 @@ Load the [synthetic AM series](tests/fixtures/AM.csv) into Quick Audit. Use main
 2. In a copy, change only AM02's `prep_end_kWh` to 3.050. Check the 500 Wh versus 50 Wh warning. After checking the meter, use the register difference for the selected runs or reverify a corrected 50 Wh net record. Both give 0.004 kWh for preparation. A final reading alone cannot establish consumption. Endpoints accept Wh and kWh. Net values also accept MJ. Keep missing readings blank and measured zeros as zero.
 3. Import the audit, open AM02 in Guided LCA, confirm reuse and rerun the local workflow. Check the per-batch and per-run rows in the mapping CSV. Choosing the difference retains the discrepancy and the selected amount. For older projects that reused preparation readings in treatment or used a cumulative reading as consumption, preserve the original and remap from the source table. Duplicate entries under unrelated names still need independent review.
 
+### 混合时长记录 / Mixed duration records
+
+[BA01–BA06 合成表](tests/fixtures/BA.csv)中，`time_min` 是仪器记录，`pause_min` 是暂停时长。导入时，唯一的 `time_basis`、`duration_basis`、“时长口径”或“时间口径”列可逐行标明 `net`（净运行时长）或 `elapsed`（总时长）。没有明确口径时默认总时长，须按原始记录核对。可用 `elapsed_min` 或“总时长_min”提供独立的分钟数。预检比较总时长与净运行加暂停，既不猜测缺失的暂停值，也不根据差异改写原始用电。手动选择优先，切换单位后仍保留。恢复历史项目时沿用已保存的口径，请核对旧选择。
+
+1. 确认映射并进入 Quick Audit。选择待核记录 BA03，暂停 40 分钟超过总时长 32 分钟，不能将该记录用于任务输入。核查实验日志后，在本合成表副本中把 BA03 的暂停改为 8 分钟并重新导入。
+2. 目标表观去除 96 mg，选择功率法和情景证据，水泵、搅拌器均独立计量。BA02 运行 30 分钟，暂停 10 分钟，单次用电为 48 × 30/60 + 6 × 10/60 + 2 + 3 = 30 Wh。待机单位从 W 改至 kW 再返回 W，目标用电仍为 0.120 + 0.096 = 0.216 kWh。
+3. BA05 的 36 W 为全程平均功率。净运行 25 分钟加暂停 5 分钟得到总时长 30 分钟，待机无需另加。每次 23 Wh，目标处理和制备合计 0.1458 kWh。
+
+Import the [synthetic BA table](tests/fixtures/BA.csv). A unique `time_basis` or `duration_basis` column can identify net and elapsed durations per run. Check the elapsed default for unspecified rows. The optional `elapsed_min` column provides a separate check in minutes. Manual selections survive unit changes. Restored projects keep their saved choices.
+
+In Quick Audit, locate BA03. Its 40-minute pause exceeds the 32-minute run, blocking handoff. For this synthetic exercise, correct the pause to 8 minutes in a copy and import it again. Use a 96 mg apparent removal target, scenario evidence, power estimates and two independent meters for stirring and pumping. Switch standby power from W to kW and back. BA02 stays at 0.216 kWh. BA05 uses the full 30 minutes with its full-period average, giving 0.1458 kWh including preparation. Standby is already included.
+
 ### 逐实验功率与净运行时长 / Power and net running time by run
 
 1. 导入[合成表 AZ01–AZ06](tests/fixtures/AZ.csv)，在 Quick Audit 选择逐实验功率与时长、情景证据和 96 mg 表观去除目标。搅拌与水泵各按独立分表追加一次。映射功率和暂停列后，唯一的 `power_basis` 或“功率口径”列可为每行指定全程平均功率或开机功率。后者有待机功率列时分段计算。逐行选择优先于识别结果，未识别时使用默认值并提示核对。断电须确认，不能覆盖非零待机功率。
