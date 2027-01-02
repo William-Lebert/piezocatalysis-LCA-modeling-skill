@@ -1,3 +1,4 @@
+import { basisColumn } from './run-basis';
 import { catalystFields, recoveryFields, reuseFields, unsafeDoseUnit } from './catalyst';
 import { pendingDevices } from './device-coverage';
 import {
@@ -215,6 +216,16 @@ function prepareRecord(
           typeof choice === 'string' &&
           allowed(choice),
       ));
+  const pause = (mapping as Mapping).pause_min;
+  if (pause.basisColumn !== undefined)
+    check(pause.column && pause.basisColumn === basisColumn(table));
+  if (pause.byRow !== undefined)
+    check(
+      pause.column &&
+        validOverrides(pause.byRow, (v) => v === 'average' || v === 'standby' || v === 'off'),
+    );
+  if (pause.activeByRow !== undefined)
+    check(pause.column && validOverrides(pause.activeByRow, (v) => v === 'net'));
   const loading = (mapping as Mapping).catalyst_loading_mg_L;
   if (loading.byRow !== undefined) {
     check(loading.column && (mapping as Mapping).catalyst_g.column);
@@ -317,7 +328,19 @@ async function verifiedInput(item: Preparation, task: TableTask, lang: Lang, exp
     (['catalyst_g', 'catalyst_recovered_mg', 'yield_g'] as const).some((k) =>
       unsafeDoseUnit(input.table, mapping, k),
     );
-  const formats: (SourceFormat | ReuseFormat)[] = archivedUnit ? ['beforeDose'] : ['current'];
+  const formats: (SourceFormat | ReuseFormat | 'beforeRunBasis')[] = archivedUnit
+    ? ['beforeDose']
+    : ['current'];
+  if (
+    !archivedUnit &&
+    !mapping.pause_min.basisColumn &&
+    !mapping.pause_min.byRow &&
+    !mapping.pause_min.activeByRow &&
+    (mapping.treatment_start_at.column ||
+      mapping.treatment_end_at.column ||
+      mapping.dosed_at.column)
+  )
+    formats.push('beforeRunBasis');
   // Prior time-zone-aware projects only annotated proven cross-run reversals.
   if (
     !archivedUnit &&

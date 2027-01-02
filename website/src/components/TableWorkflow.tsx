@@ -1,3 +1,5 @@
+import { basisColumn } from '../lib/workflows/run-basis';
+import RunBasis from './RunBasis';
 import { columnUnit } from '../lib/workflows/table-quantities';
 import {
   hasDosingColumn,
@@ -228,6 +230,7 @@ export default function TableWorkflow({
   }
   const unused = table.headers.filter(
     (name) =>
+      (mode === 'nameplate' || name !== mapping.pause_min.basisColumn) &&
       !allDevices.some((device) => deviceColumns(device).includes(name)) &&
       !context.some((c) => c.column === name) &&
       !fields.some(
@@ -500,6 +503,7 @@ export default function TableWorkflow({
       if (part.comparison || part.pairError) messages.push(registerMessage(part));
     }
     if (item.meterConflict) messages.push(comparison(item.meterConflict));
+    if (item.basisConflict) messages.push(tr('Check power basis', '核对功率口径'));
     if (item.cycle?.error) messages.push(t(lang, item.cycle.error));
     if (item.discrepancy)
       messages.push(
@@ -559,8 +563,12 @@ export default function TableWorkflow({
       setBasis('');
     if (key === 'effective_uses') setEditedUses(undefined);
     const next = { ...mapping, [key]: value };
-    if (['power_W', 'time_min', 'pause_min', 'standby_W'].includes(key)) {
-      next.pause_min = { column: next.pause_min.column, unit: next.pause_min.unit };
+    if (['run', 'power_W', 'time_min', 'pause_min', 'standby_W'].includes(key)) {
+      next.pause_min = {
+        column: next.pause_min.column,
+        unit: next.pause_min.unit,
+        basisColumn: next.pause_min.column && next.power_W.column ? basisColumn(table) : undefined,
+      };
     }
     if (key === 'catalyst_loading_mg_L' && !value.column)
       next.dose_volume_L = { column: '', unit: 'L' };
@@ -1149,6 +1157,11 @@ export default function TableWorkflow({
             onChange={(e) => {
               resetScopes();
               if (e.target.value !== 'meter' && e.target.value !== 'difference') setMainByRow({});
+              if (e.target.value === 'nameplate' && mapping.pause_min.activeByRow)
+                setMapping({
+                  ...mapping,
+                  pause_min: { ...mapping.pause_min, activeByRow: undefined },
+                });
               setChoice(e.target.value as EnergyMode | '');
               setError('');
             }}
@@ -1166,9 +1179,11 @@ export default function TableWorkflow({
             )}
             {!rated && (
               <option value="average">
-                {mapping.pause_min.basis
-                  ? tr('Operating power and pauses', '运行功率与暂停用电')
-                  : tr('Average input power × duration', '平均输入功率 × 时长')}
+                {mapping.pause_min.basisColumn || Object.keys(mapping.pause_min.byRow ?? {}).length
+                  ? tr('Power × time by run', '逐实验功率与时长')
+                  : mapping.pause_min.basis
+                    ? tr('Operating power and pauses', '运行功率与暂停用电')
+                    : tr('Average input power × duration', '平均输入功率 × 时长')}
               </option>
             )}
             <option value="nameplate">
@@ -1178,7 +1193,7 @@ export default function TableWorkflow({
         </label>
         {mapping.pause_min.column && mode !== 'nameplate' && (
           <label>
-            {tr('Main power basis', '主设备功率口径')}
+            {tr('Default power basis', '默认主设备功率口径')}
             <select
               name="pauseBasis"
               value={mapping.pause_min.basis ?? ''}
@@ -1206,11 +1221,20 @@ export default function TableWorkflow({
             </select>
             <small>
               {tr(
-                'Use elapsed duration including pauses. Map standby power for nonzero use. Meter readings are never reduced.',
-                '处理时长须包含暂停。待机有耗电时请映射待机功率列。电表读数不扣暂停。',
+                'Elapsed time includes pauses. Adjust power and duration for each run in the preview. Meter readings are never reduced.',
+                '默认时长含暂停。可在计算预览中逐实验调整功率和时长口径。电表读数不扣暂停。',
               )}
             </small>
           </label>
+        )}
+        {mapping.pause_min.basisColumn && mode !== 'nameplate' && (
+          <p>
+            <bdi>{mapping.pause_min.basisColumn}</bdi> ·{' '}
+            {tr(
+              'Detected run values take precedence over the default. Review mixed power records in the preview.',
+              '识别到的逐行口径优先于默认值。混合记录请在预览中逐行核对。',
+            )}
+          </p>
         )}
         {canSelectMain && (
           <small>
@@ -1561,6 +1585,7 @@ export default function TableWorkflow({
       )}
       {row === -1 &&
         (loading.column ||
+          mapping.pause_min.column ||
           devices.length > 0 ||
           canSelectMain ||
           hasPrepReadings ||
@@ -1712,6 +1737,19 @@ export default function TableWorkflow({
                 )
               )}
             </p>
+            {mapping.pause_min.column && mode !== 'nameplate' && (
+              <RunBasis
+                table={table}
+                mapping={mapping}
+                index={selected}
+                lang={lang}
+                possibleNet={!!batch.stock?.charge?.possibleNetNote}
+                change={(pause) => {
+                  setMapping({ ...mapping, pause_min: pause });
+                  setError('');
+                }}
+              />
+            )}
             <p>
               {devices.length
                 ? mode === 'average'
@@ -1750,10 +1788,28 @@ export default function TableWorkflow({
                 <strong>
                   {preview.cycle && !preview.cycle.error ? (
                     <>
-                      {display(preview.cycle.elapsed)} − {display(preview.cycle.minutes)} ={' '}
-                      {display(preview.cycle.active)} min · {display(energy.kW * 1000)} W ×{' '}
-                      {display(preview.cycle.active)} min + {display(preview.cycle.watts)} W ×{' '}
-                      {display(preview.cycle.minutes)} min → {display(energy.kWh)} kWh
+                      {preview.cycle.net ? (
+                        <>
+                          {display(preview.cycle.active)} + {display(preview.cycle.minutes)} ={' '}
+                          {display(preview.cycle.elapsed)} min {tr('elapsed', '总时长')}
+                        </>
+                      ) : (
+                        <>
+                          {display(preview.cycle.elapsed)} − {display(preview.cycle.minutes)} ={' '}
+                          {display(preview.cycle.active)} min
+                        </>
+                      )}
+                      {' · '}
+                      {display(energy.kW * 1000)} W ×{' '}
+                      {preview.cycle.average ? (
+                        <>{display(preview.cycle.elapsed)} min</>
+                      ) : (
+                        <>
+                          {display(preview.cycle.active)} min + {display(preview.cycle.watts)} W ×{' '}
+                          {display(preview.cycle.minutes)} min
+                        </>
+                      )}{' '}
+                      → {display(energy.kWh)} kWh
                     </>
                   ) : (
                     <>
@@ -2095,7 +2151,7 @@ export default function TableWorkflow({
                     : tr('Only the selected meter reading is counted.', '仅计入选中的电表读数。')
                   : mode === 'nameplate'
                     ? tr('Nameplate power is a scenario estimate.', '铭牌功率仅作情景估算。')
-                    : preview.cycle
+                    : preview.cycle && !preview.cycle.average
                       ? tr(
                           'Only the main estimate uses operating and standby intervals.',
                           '仅主设备功率估算按运行和暂停分段。',

@@ -404,3 +404,62 @@ test('AX · restore pre-duration projects by exact hash and rebuild the current 
     restoreProject(file, new File([text.replace('09:25', '10:10')], source.name), 'zh'),
   ).rejects.toThrow('sourceChanged');
 });
+
+test.each([true, false])(
+  'AZ · restore confirmed durations or a pre-basis project by exact hash (legacy %s)',
+  async (legacy) => {
+    const text = readFileSync('tests/fixtures/AZ.csv', 'utf8').replace(',60,42,4,', ',60,32,4,');
+    const file = new File([text], 'AZ.csv');
+    const table = readTable(text, 'csv');
+    const input = { table, name: file.name, fileSha256: await digest(await file.arrayBuffer()) };
+    const mapping = defaultMapping(table);
+    if (legacy) {
+      delete mapping.pause_min.basisColumn;
+      mapping.pause_min.basis = 'standby';
+    } else {
+      mapping.pause_min.byRow = { 2: 'average' };
+      mapping.pause_min.activeByRow = { 1: 'net' };
+    }
+    const study: Preparation['study'] = {
+      source: 'AZ',
+      boundary: 'Lab',
+      target: 96,
+      production: 1000,
+      uses: 3,
+      evidence: 'scenario',
+      energyMode: 'average',
+      trackMeterReview: true,
+      prepDevices: [],
+    };
+    const quick: Preparation = { input, study, row: -1, sourceLang: 'en', mapping };
+    const raw = makeTaskInput(
+      input,
+      'quick',
+      -1,
+      mapping,
+      study,
+      'en',
+      'en',
+      undefined,
+      legacy ? 'beforeRunBasis' : 'current',
+    );
+    const saved = await saveProject(
+      { active: 'quick', prepared: { quick }, drafts: { quick: raw }, reports: {}, review: false },
+      'a'.repeat(40),
+    );
+    const restore = (s: string) => restoreProject(new File([s], 'p.json'), file, 'zh');
+    const result = await restore(saved);
+    expect(result.drafts.quick).toBe(raw);
+    expect(result.prepared.quick?.mapping.pause_min).toEqual(mapping.pause_min);
+    for (const bad of [
+      { byRow: { 6: 'off' } },
+      { activeByRow: { 1: 'elapsed' } },
+      { basisColumn: 'run' },
+    ]) {
+      const data = JSON.parse(saved);
+      Object.assign(data.project.records.quick.mapping.pause_min, bad);
+      data.sha256 = await digest(JSON.stringify(data.project));
+      await expect(restore(JSON.stringify(data))).rejects.toThrow();
+    }
+  },
+);

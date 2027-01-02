@@ -963,3 +963,107 @@ test('AY · unmapped pauses preserve pre-existing model inputs, full pauses pres
   set(3, 'pause_min', '12');
   expect(power().value).toBe(0.024);
 });
+
+function azStudy() {
+  const sample = setup(readFileSync('tests/fixtures/AZ.csv', 'utf8'));
+  Object.assign(sample.entry.study, {
+    energyMode: 'average',
+    uses: 3,
+    trackMeterReview: true,
+    devices: mixedStudy().entry.study.devices,
+  });
+  const energy = (i: number) => JSON.parse(sample.generate(i)).flows[3].quantity;
+  return { ...sample, energy };
+}
+
+test('AZ · operating and average rows have distinct durations and a single standby load', () => {
+  const { generate, energy, mapping, entry, table } = azStudy();
+  const runs = JSON.parse(generate(-1)).campaigns;
+  const loads = (i: number) => runs[i].record.cycles[0].activities;
+  expect(loads(1)[0].duration.value).toBe(32);
+  expect(loads(1)[1]).toMatchObject({
+    activity_id: 'treatment-standby',
+    quantity: { value: 0.001 },
+  });
+  expect(loads(2)[0].duration.value).toBe(40);
+  expect(loads(2)[1]).toMatchObject({
+    activity_id: 'treatment-standby',
+    quantity: { value: 0, source: expect.stringContaining('included in the full-period average') },
+  });
+  expect(loads(2)).toHaveLength(4);
+  expect(energy(1).value).toBeCloseTo(0.04);
+  expect(energy(2).value).toBeCloseTo(0.035);
+  expect(energy(2).source).toContain('power_basis');
+  for (const i of [1, 2])
+    expect(
+      previewRun(table, mapping, i, undefined, 'average', entry.study.devices).combined?.kWh,
+    ).toBeCloseTo(energy(i).value);
+});
+
+test('AZ · explicitly confirm net time and keep elapsed-window warning on treatment until resolved', () => {
+  const { set, at, energy, mapping, generate, entry } = azStudy();
+  set(1, 'time_min', '32');
+  expect(at(1)?.possibleNetNote).toContain('elapsed 42 min');
+  const raw = JSON.parse(generate(1)).flows;
+  expect(raw[3].quantity.source).toContain('42 min');
+  expect(raw[1].quantity.source).not.toContain('42 min');
+  mapping.pause_min.activeByRow = { 1: 'net' };
+  expect(at(1)?.warnings).toEqual([]);
+  expect(energy(1).value).toBeCloseTo(0.04);
+  expect(energy(1).source).toContain('net');
+  expect(JSON.parse(generate(-1)).campaigns[1].record.cycles[0].activities[0].duration.value).toBe(
+    32,
+  );
+  set(1, 'meter_Wh', '33');
+  entry.study.energyMode = 'meter';
+  expect(energy(1).value).toBeCloseTo(0.04);
+});
+
+test('AZ · net duration with a full-period average restores elapsed time exactly once', () => {
+  const { mapping, energy, generate, set, at, entry } = azStudy();
+  set(2, 'time_min', '0.5');
+  mapping.time_min.unit = 'h';
+  mapping.pause_min.activeByRow = { 2: 'net' };
+  expect(at(2)?.warnings).toEqual([]);
+  expect(energy(2).value).toBeCloseTo(0.035);
+  expect(JSON.parse(generate(-1)).campaigns[2].record.cycles[0].activities[0].duration.value).toBe(
+    40,
+  );
+  const stirrer = entry.study.devices?.[0];
+  if (!stirrer) throw Error('Missing stirrer');
+  stirrer.scope = 'included';
+  set(2, 'stirrer_Wh', '30');
+  expect(energy(2).value).toBeCloseTo(0.032);
+  set(2, 'stirrer_Wh', '30.001');
+  expect(() => energy(2)).toThrow(/exceed/);
+});
+
+test('AZ · explicit off can resolve missing standby without masking a measurement', () => {
+  const { mapping, energy, set, generate } = azStudy();
+  mapping.pause_min.byRow = { 1: 'off' };
+  expect(() => energy(1)).toThrow(/AZ02/);
+  set(1, 'standby_W', '');
+  expect(energy(1).value).toBeCloseTo(0.039);
+  delete mapping.pause_min.byRow;
+  expect(() => energy(1)).toThrow(/AZ02/);
+  set(1, 'standby_W', '0');
+  expect(energy(1).value).toBeCloseTo(0.039);
+  mapping.pause_min.byRow = { 2: 'standby' };
+  expect(generate(2)).toContain('Check power basis');
+  expect(energy(2).value).toBeCloseTo(0.0275);
+  expect(energy(1).value).toBeCloseTo(0.039);
+});
+
+test('AZ · Chinese power basis cannot turn a nameplate into a measured average', () => {
+  const csv = readFileSync('tests/fixtures/AZ.csv', 'utf8').replace('power_basis', '功率口径');
+  const { mapping, entry, set, generate } = setup(csv);
+  expect(mapping.pause_min.basisColumn).toBe('功率口径');
+  entry.study.energyMode = 'average';
+  set(1, '功率口径', '开机功率');
+  expect(JSON.parse(generate(1)).flows[3].quantity.value).toBeCloseTo(0.033);
+  set(1, '功率口径', '铭牌功率');
+  mapping.pause_min.byRow = { 1: 'average' };
+  expect(() => generate(1)).toThrow(/nameplate/);
+  expect(() => generate(-1)).toThrow(/nameplate/);
+  expect(() => generate(2)).not.toThrow();
+});

@@ -1,3 +1,4 @@
+import { runBasis } from './run-basis';
 import { catalystMode } from './catalyst';
 import { sourceAt } from './device-coverage';
 import {
@@ -85,8 +86,11 @@ export function comparePlans(audit: Preparation, foreground: Preparation) {
       audit.mapping.fresh_catalyst_g.basis !== foreground.mapping.fresh_catalyst_g.basis
     )
       return true;
-    if (key === 'pause_min' && audit.mapping.pause_min.basis !== foreground.mapping.pause_min.basis)
-      return true;
+    if (key === 'pause_min') {
+      const a = runBasis(audit.input.table, audit.mapping, row);
+      const b = runBasis(foreground.input.table, foreground.mapping, row);
+      if (a.basis !== b.basis || a.net !== b.net) return true;
+    }
     const a = audit.mapping[key],
       b = foreground.mapping[key];
     const i = audit.input.table.headers.indexOf(a.column);

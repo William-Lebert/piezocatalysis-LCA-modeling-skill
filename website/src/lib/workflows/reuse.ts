@@ -9,6 +9,7 @@ import {
   type StockReview,
 } from './catalyst';
 import { meterNote, type ReviewKind } from './device-coverage';
+import { pauseMinutes } from './run-basis';
 import { numericCell } from './table-quantities';
 import type { Mapping, ReuseFormat } from './table-input';
 
@@ -28,6 +29,8 @@ export type Charge = {
     left?: string;
   };
   warnings: string[];
+  treatmentNotes?: string[];
+  possibleNetNote?: string;
   // Original finding → selected run’s downstream explanation.
   upstream?: Map<string, string>;
   uncertainOrder?: boolean;
@@ -115,10 +118,15 @@ export function reviewReuse(
     return;
   }
   const rows = table.rows.map((_, i) => chargeAt(i));
-  const flag = (i: number, kind: ReviewKind, detail: string) => {
+  const flag = (i: number, kind: ReviewKind, detail: string, window = false) => {
     const note = meterNote(kind, detail, lang);
+    if (window || kind === 'treatmentWindow' || kind === 'durationGap') {
+      rows[i].treatmentNotes ??= [];
+      rows[i].treatmentNotes.push(note);
+    }
     rows[i].warnings.push(note);
     stock.get(i)?.notes.push(note);
+    return note;
   };
   const links = new Map<number, number>();
   const outgoing = new Map<number, number[]>();
@@ -153,6 +161,7 @@ export function reviewReuse(
         [id, label, event.time ? tr('time of day missing', '缺少具体时刻') : reason(event)].join(
           ' / ',
         ),
+        true,
       );
     };
     const start = instant(starts[i], tr('start', '处理开始'));
@@ -186,8 +195,11 @@ export function reviewReuse(
     } catch {
       return;
     }
-    if (Math.abs(recorded - elapsed) > 8 * Number.EPSILON * Math.max(recorded, elapsed))
-      flag(
+    const pause = pauseMinutes(table, m, i);
+    const net = m.pause_min.activeByRow?.[i] === 'net';
+    if (net && pause !== undefined) recorded += pause;
+    if (Math.abs(recorded - elapsed) > 8 * Number.EPSILON * Math.max(recorded, elapsed)) {
+      const note = flag(
         i,
         'treatmentWindow',
         id +
@@ -195,10 +207,13 @@ export function reviewReuse(
           tr('elapsed ', '实际 ') +
           elapsed +
           ' min / ' +
-          tr('recorded ', '记录 ') +
+          (net ? tr('net + pause ', '净运行加暂停 ') : tr('recorded ', '记录 ')) +
           Number(recorded.toPrecision(10)) +
           ' min',
       );
+      if (!net && pause && Math.abs(recorded + pause - elapsed) <= 8 * Number.EPSILON * elapsed)
+        rows[i].possibleNetNote = note;
+    }
   }
   const checkOrder = (origin: number, child: number, via = '') => {
     // A single experiment date is never evidence for both events in that run.
@@ -243,6 +258,11 @@ export function reviewReuse(
           (m.time_min.unit === 'h' ? 60 : 1);
       } catch {
         return;
+      }
+      if (m.pause_min.activeByRow?.[origin] === 'net') {
+        const pause = pauseMinutes(table, m, origin);
+        if (pause === undefined) return;
+        duration += pause;
       }
       const short = duration - minutes;
       if (!Number.isFinite(short) || short <= Number.EPSILON * 8 * duration) return;

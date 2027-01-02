@@ -199,6 +199,7 @@ export const reviewLabels = {
     zh: '实际处理时段待核对',
     en: 'Check actual treatment window',
   },
+  powerBasis: { en: 'Check power basis against the source', zh: '核对原表功率口径' },
   powerGap: {
     zh: '电表与功率法不一致，核对暂停及计量范围',
     en: 'Meter vs power mismatch. Check pauses and scope',
