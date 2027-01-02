@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.6 — 2027-01-02
+
+- A13 独立回放核对诊断原因与已验证批次的一致性，拒绝将水量缺测改报为零，或将计量缺口指向错误的路线、水批次或处理记录。
+- A13 replay checks diagnostics against the verified batch. It rejects missing water reported as zero and meter coverage gaps assigned to the wrong route, water batch or attempt.
+
 ## 2.8.5 — 2026-12-31
 
 - A13 独立回放在组批前拒绝与清单不符的预检回包。核对筛查字段的路径和单位、原始阈值、分次计量及矩形情景补测依据。每次批次核验只计算一次清单摘要。
